@@ -2758,3 +2758,398 @@
         font-size: 0.95rem;
       }
     }
+
+    /* =========================================================================
+       LINEAR / STRIPE ENTERPRISE DARK REDESIGN & ANGULAR UI PATTERNS LOADING
+       ========================================================================= */
+
+    .orders-cockpit {
+      position: relative;
+      background: #0b0f1a;
+      color: #e2e8f0;
+    }
+
+    /* 1. Top Indeterminate 3px Progress Bar */
+    .ui-top-progress-track {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: rgba(99, 102, 241, 0.14);
+      overflow: hidden;
+      z-index: 40;
+    }
+    .ui-top-progress-bar {
+      width: 42%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, #6366f1 35%, #22d3ee 75%, transparent);
+      animation: uiProgressSlide 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+
+    /* 2. Crisp Inline SVG Spinners */
+    .ui-spinner {
+      display: inline-block;
+      border-radius: 50%;
+      border-style: solid;
+      border-color: rgba(255, 255, 255, 0.24);
+      border-top-color: #ffffff;
+      animation: uiSpin 0.72s linear infinite;
+      flex-shrink: 0;
+    }
+    .ui-spinner-xs { width: 12px; height: 12px; border-width: 2px; }
+    .ui-spinner-sm { width: 15px; height: 15px; border-width: 2px; }
+    .ui-spin { animation: uiSpin 0.85s linear infinite; }
+
+    /* 3. Refined Compact Studio Header & Inline Carrier Status Pills */
+    .cockpit-header {
+      background: rgba(11, 15, 26, 0.94);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.13);
+      padding: 10px 16px;
+      gap: 12px;
+    }
+    .header-icon-box {
+      background: rgba(99, 102, 241, 0.12);
+      border: 1px solid rgba(99, 102, 241, 0.28);
+      border-radius: 10px;
+    }
+    .header-carrier-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      min-width: 0;
+    }
+    .carrier-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(17, 24, 39, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      color: #cbd5e1;
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+    .carrier-status-pill:hover {
+      background: rgba(30, 41, 59, 0.95);
+      border-color: rgba(148, 163, 184, 0.34);
+      color: #f8fafc;
+    }
+    .carrier-status-pill.connected {
+      border-color: rgba(16, 185, 129, 0.28);
+      background: rgba(16, 185, 129, 0.08);
+      color: #d1fae5;
+    }
+    .carrier-status-pill.disconnected {
+      border-color: rgba(245, 158, 11, 0.3);
+      background: rgba(245, 158, 11, 0.08);
+      color: #fde68a;
+    }
+    .pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .pill-dot.ok {
+      background: #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+    }
+    .pill-dot.warn {
+      background: #f59e0b;
+      animation: uiPulseDot 1.8s ease-in-out infinite;
+    }
+
+    .ui-live-sync-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.12);
+      border: 1px solid rgba(99, 102, 241, 0.28);
+      color: #c7d2fe;
+      font-size: 0.72rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* 4. Calm Hairline Surfaces & Tabular Numbers */
+    .cockpit-region {
+      background: #0b0f1a;
+      border-right-color: rgba(148, 163, 184, 0.12);
+    }
+    .order-card,
+    .glass-card,
+    .delivery-address-card,
+    .order-detail-header-card,
+    .quote-card.compact-tile {
+      background: #111827;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 12px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+    }
+    .order-card {
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+    }
+    .order-card:hover {
+      background: #161f33;
+      border-color: rgba(148, 163, 184, 0.28);
+    }
+    .order-card.selected {
+      background: linear-gradient(135deg, rgba(79, 70, 229, 0.16), rgba(17, 24, 39, 0.96));
+      border-color: rgba(129, 140, 248, 0.55);
+      box-shadow: inset 3px 0 0 #6366f1, 0 4px 14px rgba(15, 23, 42, 0.45);
+    }
+    .quote-card.compact-tile {
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+    .quote-card.compact-tile:hover {
+      background: #151e31;
+      border-color: rgba(148, 163, 184, 0.28);
+    }
+    .quote-card.compact-tile.selected-carrier {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(17, 24, 39, 0.98));
+      border-color: rgba(16, 185, 129, 0.55);
+      box-shadow: inset 3px 0 0 #10b981;
+    }
+    .order-num,
+    .tile-usd,
+    .tile-try,
+    .desi-val,
+    .spec-num-input,
+    .summary-val {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 5. Non-blocking Warning / Error / Retry Banners & Live Quotes Strip */
+    .carrier-session-warning-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.32);
+      color: #fde68a;
+      font-size: 0.74rem;
+      line-height: 1.35;
+    }
+    .warn-banner-text {
+      flex: 1;
+      min-width: 0;
+    }
+    .ui-retry-btn {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(248, 250, 252, 0.2);
+      color: #f8fafc;
+      border-radius: 7px;
+      padding: 6px 12px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .ui-retry-btn:hover {
+      background: rgba(51, 65, 85, 0.95);
+      border-color: rgba(248, 250, 252, 0.38);
+    }
+    .ui-retry-btn-sm {
+      padding: 4px 9px;
+      font-size: 0.71rem;
+    }
+
+    .ui-quotes-loading-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 11px;
+      border-radius: 9px;
+      background: rgba(17, 24, 39, 0.95);
+      border: 1px solid rgba(99, 102, 241, 0.28);
+      color: #a5b4fc;
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+
+    /* 6. Shimmer Skeleton Cards (Angular UI Patterns) */
+    .ui-skeleton-card {
+      background: #111827;
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      border-radius: 12px;
+      padding: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .ui-skeleton-detail-head,
+    .ui-skeleton-detail-block {
+      margin: 12px 14px 0;
+      padding: 16px;
+    }
+    .sk-row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .sk-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .sk-quote-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .sk-quote-meta {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .sk-quote-price {
+      width: 72px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+    .ui-shimmer {
+      display: block;
+      position: relative;
+      overflow: hidden;
+      border-radius: 6px;
+      background: #1e293b;
+    }
+    .ui-shimmer::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      transform: translateX(-100%);
+      background: linear-gradient(
+        105deg,
+        transparent 15%,
+        rgba(148, 163, 184, 0.22) 48%,
+        rgba(226, 232, 240, 0.14) 54%,
+        transparent 85%
+      );
+      animation: uiShimmerSweep 1.5s ease-in-out infinite;
+    }
+    .sk-avatar { width: 36px; height: 36px; border-radius: 9px; flex-shrink: 0; }
+    .sk-pill { border-radius: 999px; }
+    .sk-w-22 { width: 22%; }
+    .sk-w-30 { width: 30%; }
+    .sk-w-35 { width: 35%; }
+    .sk-w-40 { width: 40%; }
+    .sk-w-52 { width: 52%; }
+    .sk-w-68 { width: 68%; }
+    .sk-w-80 { width: 80%; }
+    .sk-w-100 { width: 100%; }
+    .sk-h-10 { height: 10px; }
+    .sk-h-12 { height: 12px; }
+    .sk-h-14 { height: 14px; }
+    .sk-h-16 { height: 16px; }
+    .sk-h-18 { height: 18px; }
+    .sk-h-22 { height: 22px; }
+    .sk-h-34 { height: 34px; }
+
+    /* 7. Empty & Error State Cards */
+    .ui-state-card {
+      background: #111827;
+      border: 1px dashed rgba(148, 163, 184, 0.24);
+      border-radius: 12px;
+      padding: 24px 16px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin: 8px 0;
+    }
+    .ui-state-error {
+      border-style: solid;
+      border-color: rgba(245, 158, 11, 0.34);
+      background: rgba(245, 158, 11, 0.06);
+    }
+    .ui-state-icon { font-size: 1.5rem; }
+    .ui-state-msg {
+      margin: 0;
+      font-size: 0.8rem;
+      color: #94a3b8;
+      line-height: 1.45;
+    }
+
+    /* 8. Sticky Footer & Submitting CTA State */
+    .cockpit-footer {
+      background: rgba(11, 15, 26, 0.96);
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      backdrop-filter: blur(12px);
+    }
+    .btn-footer-create-shipment {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      border-radius: 9px;
+      font-weight: 700;
+      transition: transform 0.14s ease, filter 0.14s ease, opacity 0.14s ease;
+    }
+    .btn-footer-create-shipment:hover:not(:disabled) {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+    .btn-footer-create-shipment.is-submitting,
+    .btn-footer-create-shipment:disabled {
+      opacity: 0.78;
+      cursor: not-allowed;
+      transform: none;
+    }
+    .btn-save-costs:disabled,
+    .btn-footer-preview:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    @keyframes uiShimmerSweep {
+      100% { transform: translateX(100%); }
+    }
+    @keyframes uiProgressSlide {
+      0% { transform: translateX(-120%); }
+      100% { transform: translateX(320%); }
+    }
+    @keyframes uiSpin {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes uiPulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(0.85); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .ui-top-progress-bar,
+      .ui-shimmer::after,
+      .ui-spinner,
+      .ui-spin,
+      .pill-dot.warn {
+        animation: none;
+      }
+    }
+
+    @media (max-width: 1279.98px) {
+      .header-carrier-pills {
+        display: none;
+      }
+    }

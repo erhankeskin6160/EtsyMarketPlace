@@ -1,10 +1,19 @@
 <ng-container *transloco="let t">
     <div class="orders-cockpit">
-      <!-- 1. TOP HEADER & DESKTOP PARITY ACTION BAR -->
+      <!-- ANGULAR UI PATTERNS: NON-BLOCKING TOP INDETERMINATE PROGRESS BAR -->
+      <div
+        class="ui-top-progress-track"
+        *ngIf="ordersService.ordersLoading || isLoadingQuotes || isUploadingCsv || isGeneratingShipment"
+        aria-live="polite"
+        role="progressbar">
+        <div class="ui-top-progress-bar"></div>
+      </div>
+
+      <!-- 1. REDESIGNED COMPACT ENTERPRISE HEADER BAR -->
       <div class="cockpit-header">
         <div class="header-left">
           <div class="header-icon-box">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="1" y="3" width="15" height="13"></rect>
               <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
               <circle cx="5.5" cy="18.5" r="2.5"></circle>
@@ -20,14 +29,30 @@
           </div>
         </div>
 
-        <!-- RIGHT TOP ACTION BUTTONS MATCHING WINFORMS DESKTOP -->
+        <!-- INLINE COMPACT CARRIER STATUS PILLS (1-CLICK SESSION MODAL) -->
+        <div class="header-carrier-pills" *ngIf="carrierSessions.length > 0">
+          <button
+            *ngFor="let s of carrierSessions"
+            type="button"
+            class="carrier-status-pill"
+            [class.connected]="s.isConnected"
+            [class.disconnected]="!s.isConnected"
+            (click)="openSessionModal(s)"
+            [title]="s.name + ' — ' + (s.isConnected ? t('orders.hub.statusConnected') : t('orders.hub.statusLogin'))">
+            <span class="pill-dot" [class.ok]="s.isConnected" [class.warn]="!s.isConnected"></span>
+            <span class="pill-name">{{ s.name }}</span>
+          </button>
+        </div>
+
+        <!-- RIGHT TOP ACTION BUTTONS -->
         <div class="header-actions-right">
+          <div class="ui-live-sync-chip" *ngIf="isLoadingQuotes || ordersService.ordersLoading">
+            <span class="ui-spinner ui-spinner-xs"></span>
+            <span>{{ ordersService.ordersLoading ? 'Siparişler yükleniyor...' : 'Canlı teklifler güncelleniyor...' }}</span>
+          </div>
+
           <button class="btn-top-action" (click)="openArasTemplateModal()" [title]="t('orders.header.captureTemplateTitle')">
             {{ t('orders.header.captureTemplateBtn') }}
-          </button>
-          
-          <button class="btn-top-action" (click)="openShiptomoreModal()" [title]="t('orders.header.shiptomoreTitle')">
-            🌐 Ship to More
           </button>
 
           <button 
@@ -36,7 +61,6 @@
             (click)="toggleAccountsHub()" 
             [title]="t('orders.header.accountsHubTitle')">
             <span class="bolt-icon">⚡</span>
-            <span>{{ t('orders.header.accountsHubBtn') }}</span>
             <span class="accounts-badge" [class.badge-ok]="connectedSessionsCount === carrierSessions.length">
               {{ connectedSessionsCount }}/{{ carrierSessions.length }}
             </span>
@@ -49,18 +73,18 @@
             (click)="csvFileInput.click()" 
             [disabled]="isUploadingCsv" 
             [title]="t('orders.header.uploadCsvTitle')">
-            <span>📥</span>
-            <span *ngIf="!isUploadingCsv">{{ t('orders.header.uploadCsvBtn') }}</span>
-            <span *ngIf="isUploadingCsv">{{ t('orders.header.uploading') }}</span>
+            <span *ngIf="isUploadingCsv" class="ui-spinner ui-spinner-xs"></span>
+            <span *ngIf="!isUploadingCsv">📥</span>
+            <span>{{ isUploadingCsv ? t('orders.header.uploading') : t('orders.header.uploadCsvBtn') }}</span>
           </button>
 
-          <button class="btn-refresh" (click)="refreshOrders()" [title]="t('orders.header.refreshTitle')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <button class="btn-refresh" [disabled]="ordersService.ordersLoading" (click)="refreshOrders()" [title]="t('orders.header.refreshTitle')">
+            <svg [class.ui-spin]="ordersService.ordersLoading" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M23 4v6h-6"></path>
               <path d="M1 20v-6h6"></path>
               <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
             </svg>
-            {{ t('orders.header.refreshBtn') }}
+            <span>{{ t('orders.header.refreshBtn') }}</span>
           </button>
         </div>
       </div>
@@ -186,10 +210,25 @@
             </select>
           </div>
 
-          <!-- Queue Scroll List -->
+          <!-- Queue Scroll List (angular-ui-patterns: Error -> Skeleton when empty -> Empty -> Data) -->
           <div class="order-list-scroll">
-            <div *ngIf="ordersService.ordersLoading" class="empty-orders-view"><p>{{ t('orders.queue.loadingAlerts') }}</p></div>
-            <div *ngIf="ordersService.ordersLoadError" class="empty-orders-view"><p>{{ ordersService.ordersLoadError }}</p></div>
+            <div *ngIf="ordersService.ordersLoadError && filteredOrders.length === 0" class="ui-state-card ui-state-error">
+              <div class="ui-state-icon">⚠️</div>
+              <p class="ui-state-msg">{{ ordersService.ordersLoadError }}</p>
+              <button type="button" class="ui-retry-btn" (click)="refreshOrders()">Yeniden Dene</button>
+            </div>
+
+            <ng-container *ngIf="ordersService.ordersLoading && filteredOrders.length === 0">
+              <div *ngFor="let sk of skeletonOrderRows" class="ui-skeleton-card ui-skeleton-order">
+                <div class="sk-row-between">
+                  <span class="ui-shimmer sk-w-40 sk-h-12"></span>
+                  <span class="ui-shimmer sk-w-22 sk-h-16 sk-pill"></span>
+                </div>
+                <span class="ui-shimmer sk-w-68 sk-h-14"></span>
+                <span class="ui-shimmer sk-w-52 sk-h-10"></span>
+              </div>
+            </ng-container>
+
             <div 
               *ngFor="let order of filteredOrders" 
               class="order-card"
@@ -226,8 +265,32 @@
               </div>
             </div>
 
-            <div *ngIf="filteredOrders.length === 0" class="empty-orders-view">
-              <p *ngIf="!ordersService.ordersLoading && !ordersService.ordersLoadError">{{ t('orders.queue.emptyList') }}</p>
+            <div *ngIf="!ordersService.ordersLoading && !ordersService.ordersLoadError && filteredOrders.length === 0" class="ui-state-card">
+              <div class="ui-state-icon">📦</div>
+              <p class="ui-state-msg">{{ t('orders.queue.emptyList') }}</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- DETAIL REGION SKELETON (INITIAL LOAD WHEN NO ORDER SELECTED YET) -->
+        <div class="cockpit-region detail-region" *ngIf="!selectedOrder && ordersService.ordersLoading">
+          <div class="ui-skeleton-card ui-skeleton-detail-head">
+            <span class="ui-shimmer sk-w-30 sk-h-12"></span>
+            <span class="ui-shimmer sk-w-52 sk-h-22"></span>
+            <span class="ui-shimmer sk-w-40 sk-h-14"></span>
+          </div>
+          <div class="ui-skeleton-card ui-skeleton-detail-block">
+            <span class="ui-shimmer sk-w-35 sk-h-14"></span>
+            <span class="ui-shimmer sk-w-80 sk-h-12"></span>
+            <span class="ui-shimmer sk-w-68 sk-h-12"></span>
+          </div>
+          <div class="ui-skeleton-card ui-skeleton-detail-block">
+            <span class="ui-shimmer sk-w-35 sk-h-14"></span>
+            <div class="sk-grid-4">
+              <span class="ui-shimmer sk-h-34"></span>
+              <span class="ui-shimmer sk-h-34"></span>
+              <span class="ui-shimmer sk-h-34"></span>
+              <span class="ui-shimmer sk-h-34"></span>
             </div>
           </div>
         </div>
@@ -634,9 +697,22 @@
               </button>
             </div>
 
-            <!-- Aras Global / Carrier token expired warning banner matching desktop screenshot -->
-            <div *ngIf="carrierWarningMessage" class="carrier-session-warning-banner" (click)="openSessionModal(carrierSessions[0])" [title]="t('orders.quotes.tokenWarningTitle')">
-              {{ carrierWarningMessage }}
+            <!-- Non-blocking Carrier Token Warning Banner with Retry Action (Graceful Degradation) -->
+            <div *ngIf="carrierWarningMessage" class="carrier-session-warning-banner" [title]="t('orders.quotes.tokenWarningTitle')">
+              <span class="warn-banner-text">⚠️ {{ carrierWarningMessage }}</span>
+              <button type="button" class="ui-retry-btn ui-retry-btn-sm" (click)="openSessionModal(carrierSessions[0])">Oturum Aç</button>
+            </div>
+
+            <!-- Non-blocking Live Quotes Error Banner with Retry -->
+            <div *ngIf="quotesErrorMessage" class="carrier-session-warning-banner">
+              <span class="warn-banner-text">⚠️ {{ quotesErrorMessage }}</span>
+              <button type="button" class="ui-retry-btn ui-retry-btn-sm" (click)="loadQuotesForSelected()">Yeniden Dene</button>
+            </div>
+
+            <!-- Live Carrier Fetching Status Strip -->
+            <div *ngIf="isLoadingQuotes" class="ui-quotes-loading-strip">
+              <span class="ui-spinner ui-spinner-xs"></span>
+              <span class="loading-strip-text">Canlı kargo teklifleri hesaplanıyor...</span>
             </div>
           </div>
 
@@ -651,8 +727,27 @@
             </button>
           </div>
 
-          <!-- Carrier Quotes Scroll (14 Teklif) -->
+          <!-- Carrier Quotes Scroll (Skeletons when loading with no quotes) -->
           <div class="quotes-scroll-area">
+            <ng-container *ngIf="isLoadingQuotes && filteredQuotes.length === 0">
+              <div *ngFor="let sk of skeletonQuoteCards" class="ui-skeleton-card ui-skeleton-quote">
+                <div class="sk-quote-top">
+                  <span class="ui-shimmer sk-avatar"></span>
+                  <div class="sk-quote-meta">
+                    <span class="ui-shimmer sk-w-68 sk-h-14"></span>
+                    <span class="ui-shimmer sk-w-52 sk-h-10"></span>
+                  </div>
+                  <div class="sk-quote-price">
+                    <span class="ui-shimmer sk-w-100 sk-h-18"></span>
+                    <span class="ui-shimmer sk-w-80 sk-h-12"></span>
+                  </div>
+                </div>
+                <div class="sk-row-between">
+                  <span class="ui-shimmer sk-w-40 sk-h-16 sk-pill"></span>
+                  <span class="ui-shimmer sk-w-22 sk-h-22 sk-pill"></span>
+                </div>
+              </div>
+            </ng-container>
             <div 
               *ngFor="let quote of filteredQuotes" 
               class="quote-card compact-tile"
@@ -969,7 +1064,7 @@
         </div>
 
         <div class="footer-right">
-          <button class="btn-save-costs" (click)="saveCosts()" [title]="t('orders.footer.saveCostsTitle')">
+          <button class="btn-save-costs" [disabled]="isGeneratingShipment" (click)="saveCosts()" [title]="t('orders.footer.saveCostsTitle')">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
               <polyline points="17 21 17 13 7 13 7 21"></polyline>
@@ -981,6 +1076,7 @@
           <button 
             type="button" 
             class="btn-footer-preview" 
+            [disabled]="isGeneratingShipment"
             (click)="openLabelPreviewModal()" 
             [title]="t('orders.footer.previewLabelTitle')">
             {{ t('orders.footer.previewLabelBtn') }}
@@ -993,6 +1089,7 @@
             [title]="notifyEtsyOnShipment ? t('orders.footer.etsySyncLiveTitle') : t('orders.footer.etsySyncTestTitle')">
             <input 
               type="checkbox" 
+              [disabled]="isGeneratingShipment"
               [(ngModel)]="notifyEtsyOnShipment" 
               name="notifyEtsyOnShipment" />
             <span class="sync-toggle-label">
@@ -1004,11 +1101,12 @@
           <button 
             type="button" 
             class="btn-footer-create-shipment" 
+            [class.is-submitting]="isGeneratingShipment"
             [disabled]="isGeneratingShipment"
             (click)="executeCreateShipment()" 
             [title]="t('orders.footer.createShipmentTitle')">
-            <span *ngIf="!isGeneratingShipment">{{ t('orders.footer.createShipmentBtn') }}</span>
-            <span *ngIf="isGeneratingShipment">{{ t('orders.footer.creatingShipmentBtn') }}</span>
+            <span *ngIf="isGeneratingShipment" class="ui-spinner ui-spinner-sm"></span>
+            <span>{{ isGeneratingShipment ? t('orders.footer.creatingShipmentBtn') : t('orders.footer.createShipmentBtn') }}</span>
           </button>
         </div>
       </div>

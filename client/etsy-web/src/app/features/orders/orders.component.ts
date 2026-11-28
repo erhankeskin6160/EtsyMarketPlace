@@ -69,8 +69,14 @@ export class OrdersComponent implements OnInit, OnDestroy {
   sortMode: 'newest' | 'oldest' | 'name_asc' | 'name_desc' = 'newest';
   selectedCarrierFilter: string = 'Tümü';
 
-  // CARRIER HUB TOGGLE
-  isAccountsHubVisible: boolean = true;
+  // CARRIER HUB TOGGLE (kompakt üst bar varsayılan açık, detaylı hub isteğe bağlı açılır)
+  isAccountsHubVisible: boolean = false;
+
+  // ANGULAR UI PATTERNS — LOADING & SKELETON STATES
+  isLoadingQuotes: boolean = false;
+  quotesErrorMessage: string | null = null;
+  readonly skeletonOrderRows = [1, 2, 3, 4, 5];
+  readonly skeletonQuoteCards = [1, 2, 3];
 
   // GTIP SEARCH
   gtipSearchTerm: string = '';
@@ -627,6 +633,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
     }
     this.customsDebounceTimer = setTimeout(() => {
       if (!this.selectedOrder) return;
+      this.isLoadingQuotes = true;
+      this.quotesErrorMessage = null;
       this.ordersService.fetchLiveCarrierQuotes(
         this.selectedOrder.packageSpecs,
         this.selectedOrder.countryCode,
@@ -635,10 +643,17 @@ export class OrdersComponent implements OnInit, OnDestroy {
         this.selectedOrder.city,
         this.selectedOrder.state,
         customsOpts
-      ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(res => {
-        if (res && res.quotes && res.quotes.length > 0) {
-          this.carrierQuotes = res.quotes;
-          this.syncSelectedQuoteCost();
+      ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (res) => {
+          this.isLoadingQuotes = false;
+          if (res && res.quotes && res.quotes.length > 0) {
+            this.carrierQuotes = res.quotes;
+            this.syncSelectedQuoteCost();
+          }
+        },
+        error: () => {
+          this.isLoadingQuotes = false;
+          this.quotesErrorMessage = 'Canlı kargo teklifleri alınamadı. Tahmini tarifeler gösteriliyor.';
         }
       });
     }, 350);
@@ -660,6 +675,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
       customsOpts
     );
 
+    this.isLoadingQuotes = true;
+    this.quotesErrorMessage = null;
     this.ordersService.fetchLiveCarrierQuotes(
       this.selectedOrder.packageSpecs,
       this.selectedOrder.countryCode,
@@ -668,10 +685,17 @@ export class OrdersComponent implements OnInit, OnDestroy {
       this.selectedOrder.city,
       this.selectedOrder.state,
       customsOpts
-    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(res => {
-      if (res && res.quotes && res.quotes.length > 0) {
-        this.carrierQuotes = res.quotes;
-        this.syncSelectedQuoteCost();
+    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res) => {
+        this.isLoadingQuotes = false;
+        if (res && res.quotes && res.quotes.length > 0) {
+          this.carrierQuotes = res.quotes;
+          this.syncSelectedQuoteCost();
+        }
+      },
+      error: () => {
+        this.isLoadingQuotes = false;
+        this.quotesErrorMessage = 'Canlı kargo teklifleri alınamadı. Tahmini tarifeler gösteriliyor.';
       }
     });
   }
