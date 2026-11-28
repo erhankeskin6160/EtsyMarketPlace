@@ -1126,61 +1126,233 @@
               </div>
             </div>
 
-            <!-- NAVLUNGO QUICK SESSION CONNECT (BOOKMARKLET + SMART CLIPBOARD PASTE) -->
-            <div *ngIf="activeModalCarrier?.id === 'navlungo'" class="aras-auto-login-section" style="margin-bottom: 14px; padding: 14px; border-radius: 10px; background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.3);">
+            <!-- RESMÎ NAVLUNGO STORE API (1-TIKLA OAUTH2 + PKCE + OTOMATİK REFRESH) -->
+            <div *ngIf="activeModalCarrier?.id === 'navlungo'" class="aras-auto-login-section" style="margin-bottom: 14px; padding: 16px; border-radius: 12px; background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(59, 130, 246, 0.35);">
               <div class="guide-title" style="margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-                <span>⚡ <strong>Navlungo Hızlı Oturum Bağlantısı</strong></span>
+                <span style="display: inline-flex; align-items: center; gap: 6px;">
+                  <span>🔗</span>
+                  <strong>Resmî Navlungo Store API (OAuth2)</strong>
+                  <span
+                    *ngIf="navlungoStoreStatus"
+                    [style.background]="navlungoStoreStatus.environment === 'Production' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)'"
+                    [style.color]="navlungoStoreStatus.environment === 'Production' ? '#6ee7b7' : '#fcd34d'"
+                    style="font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 6px;">
+                    {{ navlungoStoreStatus.environment === 'Production' ? 'CANLI' : 'QA TEST' }}
+                  </span>
+                </span>
                 <span
-                  [style.color]="getNavlungoLiveExpiryBadge().color"
-                  [style.background]="getNavlungoLiveExpiryBadge().bg"
-                  style="font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;">
-                  {{ getNavlungoLiveExpiryBadge().text }}
+                  [style.color]="getNavlungoStoreBadge().color"
+                  [style.background]="getNavlungoStoreBadge().bg"
+                  style="font-size: 0.72rem; font-weight: 700; padding: 3px 10px; border-radius: 999px;">
+                  {{ getNavlungoStoreBadge().text }}
                 </span>
               </div>
 
-              <p class="guide-text" style="margin-bottom: 10px; font-size: 0.8rem; line-height: 1.45; color: #cbd5e1;">
-                Navlungo JWT oturumları <strong>1 saat</strong> geçerlidir. Kendi tarayıcınızda <code>ship.navlungo.com</code>'a giriş yapıp aşağıdaki iki yöntemden biriyle 3 saniyede bağlanabilirsiniz:
-              </p>
+              <!-- Platform Admin Yapılandırması Eksik Uyarısı -->
+              <div *ngIf="navlungoStoreStatus && !navlungoStoreStatus.isAppConfigured" style="margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); font-size: 0.78rem; color: #fde68a; line-height: 1.5;">
+                <strong>ℹ️ Tek Seferlik Platform Kurulumu Bekleniyor:</strong>
+                Navlungo Store API uygulama anahtarları (<code>Client ID</code> / <code>Client Secret</code>) henüz tanımlanmamış.
+                Yönetici iseniz <strong>Yönetim &amp; Admin Paneli → Resmî Navlungo Store API</strong> kartından anahtarları kaydederek tüm satıcılar için 1-tıkla bağlantıyı aktif edebilirsiniz.
+              </div>
 
-              <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
-                <button
-                  type="button"
-                  class="btn-test-session"
-                  style="flex: 1; min-width: 155px;"
-                  (click)="openNavlungoPortal()">
-                  🌐 ship.navlungo.com'u Aç
-                </button>
+              <!-- Reauth Required Uyarısı -->
+              <div *ngIf="navlungoStoreStatus?.connectionStatus === 'ReauthRequired'" style="margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); font-size: 0.78rem; color: #fecaca; line-height: 1.45;">
+                ⚠️ Navlungo yetkilendirmenizin yenilenmesi gerekiyor{{ navlungoStoreStatus?.lastError ? ': ' + navlungoStoreStatus?.lastError : '.' }}
+                Aşağıdaki butona tıklayıp 1 kez yeniden onay verin.
+              </div>
+
+              <!-- Durum 1: Bağlı Değil veya Yeniden Yetkilendirme Gerekli -->
+              <div *ngIf="!navlungoStoreStatus?.isConnected">
+                <p class="guide-text" style="margin-bottom: 12px; font-size: 0.82rem; line-height: 1.5; color: #cbd5e1;">
+                  Tek tıkla Navlungo hesabınıza güvenli OAuth2 bağlantısı kurun. Bağlantı sonrasında oturumunuz arka planda
+                  <strong>otomatik olarak yenilenir</strong> — manuel token kopyalamanız gerekmez.
+                </p>
+
                 <button
                   type="button"
                   class="btn-save-session"
-                  style="flex: 1.3; min-width: 185px; background: linear-gradient(135deg, #2563eb, #3b82f6); border: none;"
-                  [disabled]="isConnectingCarrier"
-                  (click)="pasteAndConnectNavlungoFromClipboard()">
-                  📋 Panodan Akıllı Yapıştır &amp; Bağlan
+                  style="width: 100%; padding: 12px 16px; font-size: 0.92rem; font-weight: 700; background: linear-gradient(135deg, #2563eb, #1d4ed8); border: none; border-radius: 10px;"
+                  [disabled]="isLoadingNavlungoOAuth || (navlungoStoreStatus !== null && !navlungoStoreStatus.isAppConfigured)"
+                  (click)="connectNavlungoOAuth()">
+                  <span *ngIf="!isLoadingNavlungoOAuth">🔗 Navlungo ile Bağlan</span>
+                  <span *ngIf="isLoadingNavlungoOAuth">⏳ Navlungo Yetkilendirme Sayfası Açılıyor...</span>
                 </button>
               </div>
 
-              <div style="padding: 9px 11px; border-radius: 8px; background: rgba(15, 23, 42, 0.55); border: 1px dashed rgba(96, 165, 250, 0.35); font-size: 0.76rem; color: #cbd5e1; line-height: 1.45;">
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
-                  <strong style="color: #93c5fd;">📌 1-Tıkla Yer İmi (Tek Seferlik Kurulum)</strong>
-                  <a
-                    [href]="navlungoBookmarkletUrl"
-                    (click)="$event.preventDefault(); copyNavlungoBookmarkletInfo()"
-                    title="Chrome yer imleri çubuğuna sürükleyip bırakın"
-                    style="display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 6px; background: #1d4ed8; color: #fff; font-weight: 600; font-size: 0.74rem; text-decoration: none; cursor: grab;">
-                    ⚡ Navlungo Token Yakala
-                  </a>
+              <!-- Durum 2: Bağlı (Store Seçici + Yenile + Bağlantıyı Kes) -->
+              <div *ngIf="navlungoStoreStatus?.isConnected">
+                <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.28); font-size: 0.78rem; color: #d1fae5;">
+                  <div>
+                    <div><strong>Otomatik Yenileme:</strong> {{ navlungoStoreStatus?.hasRefreshToken ? 'Aktif (Refresh Token Şifreli)' : 'Yalnızca Erişim Anahtarı' }}</div>
+                    <div *ngIf="navlungoStoreStatus?.storeName"><strong>Aktif Mağaza:</strong> {{ navlungoStoreStatus?.storeName }}</div>
+                  </div>
+                  <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <button
+                      type="button"
+                      class="btn-test-session"
+                      style="padding: 5px 10px; font-size: 0.75rem;"
+                      [disabled]="isLoadingNavlungoOAuth"
+                      (click)="refreshNavlungoStoreToken()">
+                      🔄 Yenile
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-test-session"
+                      style="padding: 5px 10px; font-size: 0.75rem; border-color: rgba(239, 68, 68, 0.45); color: #fca5a5;"
+                      [disabled]="isLoadingNavlungoOAuth"
+                      (click)="disconnectNavlungoStoreApi()">
+                      🔌 Bağlantıyı Kes
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  1) Mavi <strong>⚡ Navlungo Token Yakala</strong> butonunu tarayıcı yer imi çubuğuna sürükleyin.<br/>
-                  2) <code>ship.navlungo.com</code> açıkken yer imine 1 kez tıklayın — geçerli <code>access_token</code> otomatik yakalanıp bu sayfaya aktarılır ve <strong>yapıştırmadan otomatik kaydedilir</strong>.<br/>
-                  <span style="color: #94a3b8;">Alternatif: DevTools Network'ten <code>Copy as cURL</code> veya <code>Authorization: Bearer ...</code> kopyalayıp yukarıdaki <strong>Panodan Akıllı Yapıştır &amp; Bağlan</strong>'a basabilirsiniz.</span>
+
+                <!-- Mevcut Mağaza Seçimi -->
+                <div *ngIf="navlungoStores.length > 0" style="margin-bottom: 10px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px;">
+                    <label class="form-label" style="margin-bottom: 0; font-size: 0.76rem;">Gönderici Navlungo Mağazası</label>
+                    <button
+                      type="button"
+                      style="background: transparent; border: none; color: #60a5fa; font-size: 0.74rem; font-weight: 600; cursor: pointer;"
+                      (click)="showNavlungoCreateStoreForm = !showNavlungoCreateStoreForm">
+                      {{ showNavlungoCreateStoreForm ? '✕ Formu Gizle' : '+ Yeni Mağaza Ekle' }}
+                    </button>
+                  </div>
+                  <select
+                    class="form-control"
+                    [ngModel]="navlungoStoreStatus?.storeId || ''"
+                    (ngModelChange)="onSelectNavlungoStore($event)">
+                    <option *ngFor="let st of navlungoStores" [value]="st.storeId">
+                      {{ st.name }} ({{ st.storeId }})
+                    </option>
+                  </select>
+                </div>
+
+                <!-- 1-Kerelik Gönderici Mağaza & Adres Kurulumu (0 Mağaza Varsa Otomatik Açık) -->
+                <div *ngIf="showNavlungoCreateStoreForm || navlungoStoreStatus?.connectionStatus === 'NeedsStoreSetup'" style="margin-top: 10px; padding: 12px; border-radius: 10px; background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(96, 165, 250, 0.35);">
+                  <div style="font-size: 0.8rem; font-weight: 700; color: #93c5fd; margin-bottom: 8px;">
+                    🏪 Tek Seferlik Gönderici Mağaza &amp; Fatura Adresi Kurulumu
+                  </div>
+
+                  <div class="form-row-2" style="margin-bottom: 8px;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" style="font-size: 0.72rem;">Mağaza Adı *</label>
+                      <input type="text" [(ngModel)]="newNavlungoStoreForm.name" class="form-control" placeholder="Ör. Etsy Mağazam" />
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" style="font-size: 0.72rem;">Hesap Türü *</label>
+                      <select [(ngModel)]="newNavlungoStoreForm.type" class="form-control">
+                        <option value="Individual">Bireysel (TCKN)</option>
+                        <option value="Corporate">Kurumsal (VKN + Şirket)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div *ngIf="newNavlungoStoreForm.type === 'Corporate'" class="form-row-2" style="margin-bottom: 8px;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" style="font-size: 0.72rem;">Şirket Ünvanı *</label>
+                      <input type="text" [(ngModel)]="newNavlungoStoreForm.companyName" class="form-control" placeholder="Şirket Ltd. Şti." />
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" style="font-size: 0.72rem;">Vergi Dairesi *</label>
+                      <input type="text" [(ngModel)]="newNavlungoStoreForm.taxOffice" class="form-control" placeholder="Ör. Kadıköy VD" />
+                    </div>
+                  </div>
+
+                  <div class="form-row-2" style="margin-bottom: 8px;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" style="font-size: 0.72rem;">{{ newNavlungoStoreForm.type === 'Corporate' ? 'Vergi Kimlik No (10 hane) *' : 'TC Kimlik No (11 hane) *' }}</label>
+                      <input type="text" [(ngModel)]="newNavlungoStoreForm.identificationNumber" class="form-control" maxlength="11" placeholder="11111111111" />
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" style="font-size: 0.72rem;">Yetkili Ad Soyad *</label>
+                      <input type="text" [(ngModel)]="newNavlungoStoreForm.contactName" class="form-control" placeholder="Ad Soyad" />
+                    </div>
+                  </div>
+
+                  <div class="form-row-2" style="margin-bottom: 8px;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" style="font-size: 0.72rem;">Telefon *</label>
+                      <input type="text" [(ngModel)]="newNavlungoStoreForm.contactPhone" class="form-control" placeholder="+905551234567" />
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" style="font-size: 0.72rem;">E-posta *</label>
+                      <input type="email" [(ngModel)]="newNavlungoStoreForm.contactMail" class="form-control" placeholder="mail@domain.com" />
+                    </div>
+                  </div>
+
+                  <div class="form-row-3" style="margin-bottom: 8px;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" style="font-size: 0.72rem;">Şehir *</label>
+                      <input type="text" [(ngModel)]="newNavlungoStoreForm.city" class="form-control" placeholder="İstanbul" />
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" style="font-size: 0.72rem;">İlçe *</label>
+                      <input type="text" [(ngModel)]="newNavlungoStoreForm.town" class="form-control" placeholder="Kadıköy" />
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" style="font-size: 0.72rem;">Posta Kodu *</label>
+                      <input type="text" [(ngModel)]="newNavlungoStoreForm.postalCode" class="form-control" placeholder="34710" />
+                    </div>
+                  </div>
+
+                  <div class="form-group" style="margin-bottom: 8px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                      <label class="form-label" style="font-size: 0.72rem; margin-bottom: 2px;">Adres Satırı 1 (10–30 karakter) *</label>
+                      <span
+                        [style.color]="newNavlungoStoreForm.firstLine.trim().length >= 10 && newNavlungoStoreForm.firstLine.trim().length <= 30 ? '#6ee7b7' : '#fbbf24'"
+                        style="font-size: 0.68rem; font-weight: 700;">
+                        {{ newNavlungoStoreForm.firstLine.trim().length }}/30
+                      </span>
+                    </div>
+                    <input type="text" [(ngModel)]="newNavlungoStoreForm.firstLine" maxlength="30" class="form-control" placeholder="Caferağa Mah. Moda Cad. No:12" />
+                  </div>
+
+                  <div class="form-group" style="margin-bottom: 10px;">
+                    <label class="form-label" style="font-size: 0.72rem;">Adres Satırı 2 (İsteğe Bağlı, maks 30 karakter)</label>
+                    <input type="text" [(ngModel)]="newNavlungoStoreForm.secondLine" maxlength="30" class="form-control" placeholder="Kat:3 Daire:5" />
+                  </div>
+
+                  <button
+                    type="button"
+                    class="btn-save-session"
+                    style="width: 100%; background: linear-gradient(135deg, #059669, #10b981); border: none;"
+                    [disabled]="isCreatingNavlungoStore"
+                    (click)="submitCreateNavlungoStore()">
+                    <span *ngIf="!isCreatingNavlungoStore">✅ Gönderici Mağazayı Oluştur &amp; Bağla</span>
+                    <span *ngIf="isCreatingNavlungoStore">⏳ Navlungo Mağazası Oluşturuluyor...</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Daraltılmış Gelişmiş / Acil Manuel Portal Yedeği -->
+              <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(148, 163, 184, 0.18);">
+                <button
+                  type="button"
+                  style="background: transparent; border: none; color: #94a3b8; font-size: 0.74rem; cursor: pointer; padding: 0; display: inline-flex; align-items: center; gap: 5px;"
+                  (click)="showLegacyNavlungoPortalFallback = !showLegacyNavlungoPortalFallback">
+                  <span>{{ showLegacyNavlungoPortalFallback ? '▾' : '▸' }}</span>
+                  <span>Gelişmiş / Manuel Portal Oturumu Yedeği</span>
+                  <span *ngIf="navlungoStoreStatus?.legacyPortalFallbackActive" style="color: #86efac; font-weight: 600;">(Aktif)</span>
+                </button>
+
+                <div *ngIf="showLegacyNavlungoPortalFallback" style="margin-top: 10px; padding: 10px; border-radius: 8px; background: rgba(15, 23, 42, 0.5); border: 1px dashed rgba(148, 163, 184, 0.3);">
+                  <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+                    <button type="button" class="btn-test-session" style="flex: 1; font-size: 0.76rem;" (click)="openNavlungoPortal()">
+                      🌐 ship.navlungo.com'u Aç
+                    </button>
+                    <button type="button" class="btn-save-session" style="flex: 1; font-size: 0.76rem;" [disabled]="isConnectingCarrier" (click)="pasteAndConnectNavlungoFromClipboard()">
+                      📋 Panodan Yapıştır &amp; Bağlan
+                    </button>
+                  </div>
+                  <span style="font-size: 0.72rem; color: #94a3b8;">
+                    Bu yedek yalnızca Resmî Store API uygulama anahtarlarınız onaylanana kadar geçici kullanım içindir.
+                  </span>
                 </div>
               </div>
             </div>
 
-            <!-- OTHER CARRIERS TOKEN INPUT -->
-            <div *ngIf="activeModalCarrier?.id !== 'shipentegra'" class="form-group">
+            <!-- OTHER CARRIERS TOKEN INPUT (Navlungo için yalnızca gelişmiş yedek açıksa görünür) -->
+            <div *ngIf="activeModalCarrier?.id !== 'shipentegra' && (activeModalCarrier?.id !== 'navlungo' || showLegacyNavlungoPortalFallback)" class="form-group">
               <label class="form-label">{{ t('orders.sessionModal.tokenInputLabel') }}</label>
               <textarea 
                 [(ngModel)]="modalTokenInput" 
@@ -1190,7 +1362,7 @@
               <span class="form-hint">{{ t('orders.sessionModal.tokenInputHint') }}</span>
             </div>
 
-            <div class="modal-actions-row">
+            <div *ngIf="activeModalCarrier?.id !== 'navlungo' || showLegacyNavlungoPortalFallback" class="modal-actions-row">
               <button type="button" class="btn-test-session" [disabled]="isConnectingCarrier" (click)="testCarrierConnection()">
                 <span *ngIf="!isConnectingCarrier">{{ t('orders.sessionModal.testBtn') }}</span>
                 <span *ngIf="isConnectingCarrier">{{ t('orders.sessionModal.testingBtn') }}</span>

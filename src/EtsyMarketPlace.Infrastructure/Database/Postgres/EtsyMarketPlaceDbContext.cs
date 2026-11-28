@@ -39,6 +39,8 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
     public DbSet<ShopCarrierSession> ShopCarrierSessions => Set<ShopCarrierSession>();
     public DbSet<ShopAiSetting> ShopAiSettings => Set<ShopAiSetting>();
     public DbSet<UserAiSetting> UserAiSettings => Set<UserAiSetting>();
+    public DbSet<UserNavlungoConnection> UserNavlungoConnections => Set<UserNavlungoConnection>();
+    public DbSet<NavlungoAppConfigEntity> NavlungoAppConfigs => Set<NavlungoAppConfigEntity>();
     public DbSet<ChartSnapshot> ChartSnapshots => Set<ChartSnapshot>();
     public DbSet<OrderAddress> OrderAddresses => Set<OrderAddress>();
     public DbSet<ListingAbTest> ListingAbTests => Set<ListingAbTest>();
@@ -742,6 +744,44 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
             entity.Property(e => e.PaytrMerchantKey).HasColumnName("paytr_merchant_key").HasMaxLength(256).HasDefaultValue(string.Empty);
             entity.Property(e => e.PaytrMerchantSalt).HasColumnName("paytr_merchant_salt").HasMaxLength(256).HasDefaultValue(string.Empty);
             entity.Property(e => e.StripeSecretKey).HasColumnName("stripe_secret_key").HasMaxLength(512).HasDefaultValue(string.Empty);
+            entity.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at_utc").HasColumnType("timestamp with time zone");
+        });
+
+        // 31. UserNavlungoConnections (Kullanıcı bazlı şifreli Resmî Navlungo Store API OAuth2 bağlantısı)
+        modelBuilder.Entity<UserNavlungoConnection>(entity =>
+        {
+            entity.ToTable("user_navlungo_connections");
+            entity.HasKey(e => e.UserId);
+            entity.Property(e => e.UserId).HasColumnName("user_id").HasColumnType("text");
+            entity.Property(e => e.Environment).HasColumnName("environment").HasMaxLength(20).HasDefaultValue("Qa");
+            entity.Property(e => e.EncryptedAccessToken).HasColumnName("encrypted_access_token").HasColumnType("text").HasDefaultValue(string.Empty);
+            entity.Property(e => e.EncryptedRefreshToken).HasColumnName("encrypted_refresh_token").HasColumnType("text").HasDefaultValue(string.Empty);
+            entity.Property(e => e.AccessTokenExpiresAtUtc).HasColumnName("access_token_expires_at_utc").HasColumnType("timestamp with time zone");
+            entity.Property(e => e.StoreId).HasColumnName("store_id").HasMaxLength(128).HasDefaultValue(string.Empty);
+            entity.Property(e => e.StoreName).HasColumnName("store_name").HasMaxLength(200).HasDefaultValue(string.Empty);
+            entity.Property(e => e.IossNumber).HasColumnName("ioss_number").HasMaxLength(32).HasDefaultValue(string.Empty);
+            entity.Property(e => e.ConnectionStatus).HasColumnName("connection_status").HasMaxLength(32).HasDefaultValue("Disconnected");
+            entity.Property(e => e.LastError).HasColumnName("last_error").HasColumnType("text");
+            entity.Property(e => e.ConnectedAtUtc).HasColumnName("connected_at_utc").HasColumnType("timestamp with time zone");
+            entity.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at_utc").HasColumnType("timestamp with time zone");
+
+            entity.HasOne<ApplicationIdentityUser>()
+                .WithOne()
+                .HasForeignKey<UserNavlungoConnection>(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // 32. NavlungoAppConfigs (Platform düzeyi şifreli Navlungo Store API uygulama kimlik bilgileri)
+        modelBuilder.Entity<NavlungoAppConfigEntity>(entity =>
+        {
+            entity.ToTable("navlungo_app_configs");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id").HasMaxLength(50);
+            entity.Property(e => e.Environment).HasColumnName("environment").HasMaxLength(20).HasDefaultValue("Qa");
+            entity.Property(e => e.ClientId).HasColumnName("client_id").HasMaxLength(256).HasDefaultValue(string.Empty);
+            entity.Property(e => e.EncryptedClientSecret).HasColumnName("encrypted_client_secret").HasColumnType("text").HasDefaultValue(string.Empty);
+            entity.Property(e => e.CallbackUrl).HasColumnName("callback_url").HasMaxLength(500).HasDefaultValue(string.Empty);
+            entity.Property(e => e.FrontendReturnUrl).HasColumnName("frontend_return_url").HasMaxLength(256).HasDefaultValue("/orders");
             entity.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at_utc").HasColumnType("timestamp with time zone");
         });
     }

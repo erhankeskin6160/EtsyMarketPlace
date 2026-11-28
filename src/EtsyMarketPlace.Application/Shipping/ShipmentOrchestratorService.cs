@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using EtsyMarketPlace.Application.Auth;
 using EtsyMarketPlace.Application.Orders;
 using EtsyMarketPlace.Domain.Orders;
 using EtsyMarketPlace.Domain.Shipping;
@@ -25,6 +26,9 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
     private readonly IOrderAddressRepository? _addressRepository;
     private readonly IShippingSessionManager? _sessionManager;
     private readonly INavlungoApiClient? _navlungoApiClient;
+    private readonly INavlungoStoreApiClient? _navlungoStoreApiClient;
+    private readonly INavlungoConnectionRepository? _navlungoConnectionRepository;
+    private readonly ICurrentUserAccessor? _currentUserAccessor;
 
     public ShipmentOrchestratorService(
         ShipmentCreationManager creationManager,
@@ -36,7 +40,10 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         IArasGlobalApiClient? arasGlobalApiClient = null,
         IOrderAddressRepository? addressRepository = null,
         IShippingSessionManager? sessionManager = null,
-        INavlungoApiClient? navlungoApiClient = null)
+        INavlungoApiClient? navlungoApiClient = null,
+        INavlungoStoreApiClient? navlungoStoreApiClient = null,
+        INavlungoConnectionRepository? navlungoConnectionRepository = null,
+        ICurrentUserAccessor? currentUserAccessor = null)
     {
         _creationManager = creationManager ?? throw new ArgumentNullException(nameof(creationManager));
         _logisticsApiClient = logisticsApiClient ?? throw new ArgumentNullException(nameof(logisticsApiClient));
@@ -48,6 +55,9 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         _addressRepository = addressRepository;
         _sessionManager = sessionManager;
         _navlungoApiClient = navlungoApiClient;
+        _navlungoStoreApiClient = navlungoStoreApiClient;
+        _navlungoConnectionRepository = navlungoConnectionRepository;
+        _currentUserAccessor = currentUserAccessor;
     }
 
     public async Task<CreateCarrierShipmentResult> CreateShipmentAsync(
@@ -615,22 +625,54 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             UpdatedAtUtc = se.TokenLastUpdatedUtc
         });
 
-        // 3. Navlungo
-        var nav = NavlungoSettingsStore.Load();
-        string navToken = (!string.IsNullOrWhiteSpace(nav.CleanToken) ? nav.CleanToken : nav.SessionCookie) ?? string.Empty;
-        bool navConnected = nav.IsSessionValid;
-        list.Add(new CarrierSessionStatusDto
+        // 3. Navlungo (Önce Resmî Store API OAuth2 bağlantısını, yoksa legacy portal oturumunu kontrol et)
+        NavlungoUserConnectionState? navStoreConn = null;
+        string? activeUserId = _currentUserAccessor?.UserId;
+        if (_navlungoConnectionRepository != null && !string.IsNullOrWhiteSpace(activeUserId))
         {
-            CarrierKey = "navlungo",
-            CarrierName = "Navlungo",
-            IsConnected = navConnected,
-            HasRefreshToken = !string.IsNullOrWhiteSpace(nav.SavedEmail),
-            BearerToken = navConnected ? navToken : null,
-            TokenSnippet = navToken.Length > 8 ? navToken[..4] + "..." + navToken[^4..] : null,
-            SavedEmail = nav.SavedEmail,
-            ExpiresAtUtc = nav.GetTokenExpiryUtc(),
-            UpdatedAtUtc = nav.TokenLastUpdatedUtc
-        });
+            try
+            {
+                navStoreConn = await _navlungoConnectionRepository.GetByUserIdAsync(activeUserId, ct).ConfigureAwait(false);
+            }
+            catch { }
+        }
+
+        if (navStoreConn != null && navStoreConn.IsUsable)
+        {
+            string storeLabel = !string.IsNullOrWhiteSpace(navStoreConn.StoreName)
+                ? $"Store API · {navStoreConn.StoreName}"
+                : $"Store API ({navStoreConn.Environment})";
+            list.Add(new CarrierSessionStatusDto
+            {
+                CarrierKey = "navlungo",
+                CarrierName = "Navlungo",
+                IsConnected = true,
+                HasRefreshToken = navStoreConn.HasRefreshToken,
+                BearerToken = null,
+                TokenSnippet = storeLabel,
+                SavedEmail = storeLabel,
+                ExpiresAtUtc = navStoreConn.AccessTokenExpiresAtUtc > DateTime.MinValue ? navStoreConn.AccessTokenExpiresAtUtc : null,
+                UpdatedAtUtc = navStoreConn.UpdatedAtUtc
+            });
+        }
+        else
+        {
+            var nav = NavlungoSettingsStore.Load();
+            string navToken = (!string.IsNullOrWhiteSpace(nav.CleanToken) ? nav.CleanToken : nav.SessionCookie) ?? string.Empty;
+            bool navConnected = nav.IsSessionValid;
+            list.Add(new CarrierSessionStatusDto
+            {
+                CarrierKey = "navlungo",
+                CarrierName = "Navlungo",
+                IsConnected = navConnected,
+                HasRefreshToken = !string.IsNullOrWhiteSpace(nav.SavedEmail),
+                BearerToken = navConnected ? navToken : null,
+                TokenSnippet = navToken.Length > 8 ? navToken[..4] + "..." + navToken[^4..] : null,
+                SavedEmail = nav.SavedEmail,
+                ExpiresAtUtc = nav.GetTokenExpiryUtc(),
+                UpdatedAtUtc = nav.TokenLastUpdatedUtc
+            });
+        }
 
         // 4. ShipToMore
         var stm = ShiptomoreSettingsStore.Load();
@@ -732,9 +774,8 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             DeclaredValueUsd = Math.Round(declaredValue * quantity, 2)
         };
         var navSettings = NavlungoSettingsStore.Load();
-        Task<List<NavlungoQuoteOffer>> navTask = _navlungoApiClient != null
-            ? SafeFetchNavlungoQuotesAsync(_navlungoApiClient, navReq, navSettings, cancellationToken)
-            : Task.FromResult(new List<NavlungoQuoteOffer>());
+        Task<List<NavlungoQuoteOffer>> navTask = FetchNavlungoQuotesUnifiedAsync(
+            query, navReq, hsCode, quantity, declaredValue, navSettings, cancellationToken);
 
         await Task.WhenAll(seTask, arasTask, stmTask, stmHsTask, navTask);
 
@@ -982,7 +1023,7 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                     _ => $"{offer.Carrier} {offer.ServiceType} — Navlungo"
                 };
 
-                bool offerLive = (navUsingLive && offer.Note.Contains("Canlı", StringComparison.OrdinalIgnoreCase)) || navSessionActive;
+                bool offerLive = navUsingLive && offer.Note.Contains("Canlı", StringComparison.OrdinalIgnoreCase);
                 double offerBillable = offer.ChargeableWeightKg > 0 ? offer.ChargeableWeightKg : billable;
 
                 var (navFee, navListFee, navLabel) = ResolveCarrierDdpProcessingFee(
@@ -1171,6 +1212,158 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         catch
         {
             return Array.Empty<ShiptomoreHsCode>();
+        }
+    }
+
+    private async Task<List<NavlungoQuoteOffer>> FetchNavlungoQuotesUnifiedAsync(
+        CarrierQuotesQuery query,
+        NavlungoQuoteRequest navReq,
+        string hsCode,
+        int quantity,
+        decimal unitDeclaredValueUsd,
+        NavlungoSettings legacySettings,
+        CancellationToken ct)
+    {
+        // 1. Öncelik: Kullanıcının Resmî Navlungo Store API (OAuth2 + StoreId) bağlantısı varsa canlı Store API tekliflerini çek.
+        string? userId = _currentUserAccessor?.UserId;
+        if (_navlungoStoreApiClient != null && _navlungoConnectionRepository != null && !string.IsNullOrWhiteSpace(userId))
+        {
+            try
+            {
+                var conn = await _navlungoConnectionRepository.GetByUserIdAsync(userId, ct).ConfigureAwait(false);
+                if (conn != null && conn.IsUsable && !string.IsNullOrWhiteSpace(conn.StoreId))
+                {
+                    var storeOffers = await SafeFetchNavlungoStoreApiQuotesAsync(
+                        _navlungoStoreApiClient, conn.UserId, conn.StoreId, query, navReq, hsCode, quantity, unitDeclaredValueUsd, ct).ConfigureAwait(false);
+                    if (storeOffers.Count > 0)
+                        return storeOffers;
+                }
+            }
+            catch
+            {
+                // Store API geçici hata verirse legacy/tarifeye düş
+            }
+        }
+
+        // 2. Yedek: Legacy portal JWT aktifse portal API üzerinden teklif çek.
+        if (_navlungoApiClient != null && legacySettings != null && legacySettings.IsSessionValid)
+        {
+            return await SafeFetchNavlungoQuotesAsync(_navlungoApiClient, navReq, legacySettings, ct).ConfigureAwait(false);
+        }
+
+        return new List<NavlungoQuoteOffer>();
+    }
+
+    private static async Task<List<NavlungoQuoteOffer>> SafeFetchNavlungoStoreApiQuotesAsync(
+        INavlungoStoreApiClient storeApi,
+        string userId,
+        string storeId,
+        CarrierQuotesQuery query,
+        NavlungoQuoteRequest navReq,
+        string hsCode,
+        int quantity,
+        decimal unitDeclaredValueUsd,
+        CancellationToken ct)
+    {
+        try
+        {
+            string orderRef = query.ReceiptId.HasValue && query.ReceiptId.Value > 0
+                ? $"ETSY-{query.ReceiptId.Value}"
+                : $"QUOTE-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
+            string country = string.IsNullOrWhiteSpace(navReq.ToCountry) ? "US" : navReq.ToCountry.Trim().ToUpperInvariant();
+            string state = !string.IsNullOrWhiteSpace(navReq.State)
+                ? navReq.State.Trim().ToUpperInvariant()
+                : (country == "US" ? "NY" : country == "CA" ? "ON" : string.Empty);
+
+            int qty = Math.Max(1, quantity);
+            decimal unitPrice = unitDeclaredValueUsd > 0m ? Math.Round(unitDeclaredValueUsd, 2) : 10.00m;
+            decimal totalValue = unitPrice * qty;
+            bool requiresEuPid = NavlungoEuPidCompliancePolicy.RequiresEuProductIdentifiers(country, totalValue, "USD", "sales");
+
+            var item = new NavlungoOrderItemDto
+            {
+                Quantity = qty,
+                Price = unitPrice,
+                Description = "Handmade Decorative Gift Item",
+                Sku = $"ETSY-{orderRef}",
+                HsCode = hsCode.Length > 10 ? hsCode[..10] : hsCode
+            };
+            NavlungoEuPidCompliancePolicy.ApplyItemCompliance(item, orderRef, 0, requiresEuPid);
+
+            var req = new NavlungoCreateOrderQuoteRequest
+            {
+                ShipmentType = "sales",
+                Order = new NavlungoOrderPayload
+                {
+                    OrderReference = orderRef,
+                    CurrencyCode = "USD",
+                    ReceiverEmail = "quote@etsy-buyer.com",
+                    ReceiverPhoneNumber = country == "US" ? "+14805550199" : "+442079460199",
+                    ReceiverAddress = new NavlungoOrderReceiverAddress
+                    {
+                        ContactName = string.IsNullOrWhiteSpace(query.ReceiverName) ? "Etsy Buyer" : query.ReceiverName.Trim(),
+                        CountryCode = country,
+                        State = string.IsNullOrWhiteSpace(state) ? null : state,
+                        City = string.IsNullOrWhiteSpace(navReq.City) ? (country == "US" ? "New York" : "London") : navReq.City.Trim(),
+                        PostalCode = string.IsNullOrWhiteSpace(navReq.PostalCode) ? "10001" : navReq.PostalCode.Trim(),
+                        FirstLine = string.IsNullOrWhiteSpace(query.StreetAddress) ? "100 Main Street" : query.StreetAddress.Trim()
+                    },
+                    OrderItems = new List<NavlungoOrderItemDto> { item }
+                },
+                Packages = new List<NavlungoOrderPackageDto>
+                {
+                    new()
+                    {
+                        Quantity = 1,
+                        Type = "box",
+                        Weight = Math.Round((decimal)navReq.WeightKg, 2),
+                        Width = Math.Round((decimal)navReq.WidthCm, 2),
+                        Length = Math.Round((decimal)navReq.LengthCm, 2),
+                        Height = Math.Round((decimal)navReq.HeightCm, 2)
+                    }
+                }
+            };
+
+            var res = await storeApi.CreateOrderQuoteAsync(userId, storeId, req, ct).ConfigureAwait(false);
+            if (!res.IsSuccess || res.Data == null || res.Data.Quotes.Count == 0)
+                return new List<NavlungoQuoteOffer>();
+
+            var offers = new List<NavlungoQuoteOffer>();
+            foreach (var q in res.Data.Quotes)
+            {
+                var ddpSvc = q.AdditionalServices?.FirstOrDefault(s =>
+                    string.Equals(s.ServiceCode?.Trim(), "ddp", StringComparison.OrdinalIgnoreCase));
+                string days = q.MinTransitTime.HasValue && q.MaxTransitTime.HasValue
+                    ? $"{q.MinTransitTime}-{q.MaxTransitTime} iş günü"
+                    : "2-5 iş günü";
+
+                offers.Add(new NavlungoQuoteOffer
+                {
+                    QuoteId = q.QuoteReference.ToString(),
+                    SearchId = res.Data.SearchId.ToString(),
+                    Carrier = string.IsNullOrWhiteSpace(q.Carrier) ? "Navlungo" : q.Carrier.Trim(),
+                    CustomerName = q.Description ?? string.Empty,
+                    ServiceName = !string.IsNullOrWhiteSpace(q.ServiceType) ? q.ServiceType.Trim() : q.Carrier,
+                    ServiceType = !string.IsNullOrWhiteSpace(q.ServiceType) ? q.ServiceType.Trim() : "Express",
+                    DeliveryEstimate = days,
+                    Price = q.Price,
+                    Currency = string.IsNullOrWhiteSpace(q.Currency) ? "USD" : q.Currency.Trim(),
+                    BaseSystemOfferUsd = q.Price,
+                    ChargeableWeightKg = navReq.BillableWeightKg,
+                    VolumetricWeightKg = navReq.VolumetricDesi,
+                    DdpFeeUsd = ddpSvc?.PriceAmount ?? 0m,
+                    IsDdpRequired = ddpSvc?.IsRequired ?? false,
+                    AvailableValueAddedServices = q.AdditionalServices?.Select(s => s.ServiceCode).Where(s => !string.IsNullOrWhiteSpace(s)).ToList() ?? new List<string>(),
+                    QuoteDescription = q.Description ?? string.Empty,
+                    Note = "Resmî Navlungo Store API Canlı Teklif"
+                });
+            }
+
+            return offers;
+        }
+        catch
+        {
+            return new List<NavlungoQuoteOffer>();
         }
     }
 

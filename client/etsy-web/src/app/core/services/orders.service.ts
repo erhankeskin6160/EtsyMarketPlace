@@ -84,7 +84,19 @@ export class OrdersService {
           if (idx < 0) continue;
 
           const item = { ...current[idx] };
-          if (srv.bearerToken && srv.bearerToken.length > 20 && srv.isConnected) {
+          if (srv.isConnected && srv.carrierKey === 'navlungo' && !srv.bearerToken) {
+            item.isConnected = true;
+            item.statusLabel = this.t('core.orders.statusApiConnected', '🟢 API Bağlı');
+            item.expiresAtUtc = srv.expiresAtUtc || undefined;
+            if (srv.tokenSnippet) {
+              item.notes = srv.tokenSnippet;
+            }
+            if (srv.updatedAtUtc) {
+              item.lastUpdated = this.localeFormat.formatDateTime(srv.updatedAtUtc);
+            }
+            current[idx] = item;
+            changed = true;
+          } else if (srv.bearerToken && srv.bearerToken.length > 20 && srv.isConnected) {
             item.tokenOrKey = srv.bearerToken;
             item.isConnected = true;
             item.statusLabel = this.t('core.orders.statusConnected', '🟢 Bağlı');

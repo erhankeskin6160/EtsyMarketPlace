@@ -967,6 +967,64 @@ export class EtsyApiService {
     return this.http.post<any>(`${this.API_BASE}/api/etsy/oauth/exchange-code`, payload);
   }
 
+  // ── Resmî Navlungo Store API (OAuth2 + PKCE + Mağaza / Gönderi / ETGB / İptal) ──
+  getNavlungoStoreStatus(): Observable<NavlungoStoreStatusDto> {
+    return this.http.get<NavlungoStoreStatusDto>(`${this.API_BASE}/api/etsy/shipping/navlungo/status`);
+  }
+
+  getNavlungoOAuthConnectUrl(returnUrl: string = '/orders'): Observable<{ authorizeUrl: string; state: string; callbackUrl: string; environment: string }> {
+    return this.http.get<{ authorizeUrl: string; state: string; callbackUrl: string; environment: string }>(
+      `${this.API_BASE}/api/etsy/shipping/navlungo/oauth/connect-url?returnUrl=${encodeURIComponent(returnUrl)}`
+    );
+  }
+
+  refreshNavlungoOAuthToken(): Observable<any> {
+    return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/refresh`, {});
+  }
+
+  disconnectNavlungoStore(): Observable<any> {
+    return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/disconnect`, {});
+  }
+
+  getNavlungoStores(): Observable<{ selectedStoreId?: string | null; stores: NavlungoStoreItemDto[] }> {
+    return this.http.get<{ selectedStoreId?: string | null; stores: NavlungoStoreItemDto[] }>(
+      `${this.API_BASE}/api/etsy/shipping/navlungo/stores`
+    );
+  }
+
+  createNavlungoStore(payload: CreateNavlungoStorePayloadDto): Observable<{ storeId: string; name: string }> {
+    return this.http.post<{ storeId: string; name: string }>(
+      `${this.API_BASE}/api/etsy/shipping/navlungo/stores`,
+      payload
+    );
+  }
+
+  selectNavlungoStore(storeId: string, storeName?: string): Observable<any> {
+    return this.http.put<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/stores/select`, { storeId, storeName });
+  }
+
+  syncNavlungoStoreIoss(storeId: string | null, iossNumber: string): Observable<any> {
+    return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/stores/ioss`, { storeId, iossNumber });
+  }
+
+  voidNavlungoShipment(shipmentId: string): Observable<any> {
+    return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/shipments/${encodeURIComponent(shipmentId)}/void`, {});
+  }
+
+  getNavlungoEtgbUrl(shipmentId: string): Observable<{ downloadUrl: string }> {
+    return this.http.get<{ downloadUrl: string }>(
+      `${this.API_BASE}/api/etsy/shipping/navlungo/shipments/${encodeURIComponent(shipmentId)}/etgb`
+    );
+  }
+
+  getAdminNavlungoConfig(): Observable<NavlungoAdminAppConfigDto> {
+    return this.http.get<NavlungoAdminAppConfigDto>(`${this.API_BASE}/api/etsy/shipping/navlungo/admin/config`);
+  }
+
+  saveAdminNavlungoConfig(payload: SaveNavlungoAdminAppConfigDto): Observable<NavlungoAdminAppConfigDto> {
+    return this.http.put<NavlungoAdminAppConfigDto>(`${this.API_BASE}/api/etsy/shipping/navlungo/admin/config`, payload);
+  }
+
   // ── Shop Active Listings & AI Optimization ──────────────────────────────
   getShopActiveListings(shopId?: string, limit: number = 25): Observable<ShopListingItemDto[]> {
     const id = shopId || this.activeShopId();
@@ -1707,6 +1765,82 @@ export interface SuggestListingVariationsResultDto {
   warningMessage?: string | null;
   suggestedVariations: SuggestedVariationGroupDto[];
   suggestedOfferings: CompetitorVariationOfferingDto[];
+}
+
+// ── Resmî Navlungo Store API DTO'ları ──────────────────────────────────────
+export interface NavlungoStoreStatusDto {
+  isAppConfigured: boolean;
+  environment: 'Qa' | 'Production' | string;
+  apiBaseUrl: string;
+  callbackUrl: string;
+  isConnected: boolean;
+  connectionStatus: 'Connected' | 'NeedsStoreSetup' | 'ReauthRequired' | 'Disconnected' | string;
+  hasRefreshToken: boolean;
+  isAccessTokenValid: boolean;
+  accessTokenExpiresAtUtc?: string | null;
+  storeId?: string | null;
+  storeName?: string | null;
+  iossNumber?: string | null;
+  lastError?: string | null;
+  connectedAtUtc?: string | null;
+  updatedAtUtc?: string | null;
+  legacyPortalFallbackActive: boolean;
+}
+
+export interface NavlungoStoreAddressDto {
+  type: 'Individual' | 'Corporate';
+  companyName?: string | null;
+  identificationNumber: string;
+  taxOffice?: string | null;
+  contactName: string;
+  contactPhone: string;
+  contactMail: string;
+  countryCode: string;
+  state?: string | null;
+  city: string;
+  town: string;
+  postalCode: string;
+  firstLine: string;
+  secondLine?: string | null;
+  thirdLine?: string | null;
+}
+
+export interface NavlungoStoreItemDto {
+  storeId: string;
+  name: string;
+  url?: string | null;
+  storeAddress?: NavlungoStoreAddressDto | null;
+  invoiceAddress?: NavlungoStoreAddressDto | null;
+}
+
+export interface CreateNavlungoStorePayloadDto {
+  name: string;
+  url?: string | null;
+  storeAddress: NavlungoStoreAddressDto;
+  invoiceAddress?: NavlungoStoreAddressDto | null;
+  invoiceSameAsStore: boolean;
+}
+
+export interface NavlungoAdminAppConfigDto {
+  environment: 'Qa' | 'Production' | string;
+  clientId: string;
+  hasClientSecret: boolean;
+  clientSecretMask: string;
+  callbackUrl: string;
+  frontendReturnUrl: string;
+  isConfigured: boolean;
+  source: string;
+  authorizeBaseUrl: string;
+  apiBaseUrl: string;
+  updatedAtUtc?: string | null;
+}
+
+export interface SaveNavlungoAdminAppConfigDto {
+  environment: 'Qa' | 'Production' | string;
+  clientId: string;
+  clientSecret?: string;
+  callbackUrl: string;
+  frontendReturnUrl: string;
 }
 
 

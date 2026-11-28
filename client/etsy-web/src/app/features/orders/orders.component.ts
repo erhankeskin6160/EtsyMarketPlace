@@ -114,6 +114,45 @@ export class OrdersComponent implements OnInit, OnDestroy {
   browserCaptureStatus: string | null = null;
   isConnectingCarrier: boolean = false;
 
+  // RESMÎ NAVLUNGO STORE API (OAUTH2 + MAĞAZA KURULUMU) STATE
+  navlungoStoreStatus: import('../../core/services/etsy-api.service').NavlungoStoreStatusDto | null = null;
+  navlungoStores: import('../../core/services/etsy-api.service').NavlungoStoreItemDto[] = [];
+  isLoadingNavlungoOAuth: boolean = false;
+  showNavlungoCreateStoreForm: boolean = false;
+  isCreatingNavlungoStore: boolean = false;
+  showLegacyNavlungoPortalFallback: boolean = false;
+  newNavlungoStoreForm: {
+    name: string;
+    type: 'Individual' | 'Corporate';
+    companyName: string;
+    taxOffice: string;
+    identificationNumber: string;
+    contactName: string;
+    contactPhone: string;
+    contactMail: string;
+    countryCode: string;
+    city: string;
+    town: string;
+    postalCode: string;
+    firstLine: string;
+    secondLine: string;
+  } = {
+    name: 'Etsy Mağazam',
+    type: 'Individual',
+    companyName: '',
+    taxOffice: '',
+    identificationNumber: '',
+    contactName: '',
+    contactPhone: '+90',
+    contactMail: '',
+    countryCode: 'TR',
+    city: 'İstanbul',
+    town: '',
+    postalCode: '',
+    firstLine: '',
+    secondLine: ''
+  };
+
   // ADDRESS EDIT MODAL
   isAddressModalOpen: boolean = false;
   editAddressModel: {
@@ -178,7 +217,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    // 0. Bookmarklet üzerinden gelen #navlungo_token=... parçasını otomatik yakala ve URL'den temizle
+    // 0. Resmî Navlungo OAuth2 callback dönüş parametrelerini (?navlungo_oauth=connected|error) yakala ve temizle
+    this.consumeNavlungoOAuthCallbackQueryParams();
+    // 0.1. Eski bookmarklet üzerinden gelen #navlungo_token=... yedeğini yakala ve URL'den temizle
     this.consumeNavlungoHashToken();
 
     // 1. Subscribe to orders stream
@@ -1215,10 +1256,228 @@ export class OrdersComponent implements OnInit, OnDestroy {
         this.ordersService.syncCarrierSessionsFromServer();
       } else if (carrier.id === 'navlungo') {
         this.navlungoEmail = localStorage.getItem('navlungo_saved_email') || '';
+        this.showLegacyNavlungoPortalFallback = false;
+        this.showNavlungoCreateStoreForm = false;
         this.ordersService.syncCarrierSessionsFromServer();
+        this.loadNavlungoStoreStatusAndStores();
       }
     }
     this.isSessionModalOpen = true;
+  }
+
+  // --- RESMÎ NAVLUNGO STORE API (OAUTH2 + MAĞAZA KURULUMU) ---
+  private consumeNavlungoOAuthCallbackQueryParams(): void {
+    try {
+      const search = new URLSearchParams(window.location.search);
+      const oauthResult = search.get('navlungo_oauth');
+      if (!oauthResult) return;
+
+      const needsStore = search.get('needs_store') === '1';
+      const reason = search.get('reason') || '';
+
+      search.delete('navlungo_oauth');
+      search.delete('needs_store');
+      search.delete('reason');
+      const nextSearch = search.toString();
+      window.history.replaceState(null, '', window.location.pathname + (nextSearch ? `?${nextSearch}` : '') + window.location.hash);
+
+      if (oauthResult === 'connected') {
+        this.ordersService.syncCarrierSessionsFromServer();
+        this.loadNavlungoStoreStatusAndStores();
+        if (needsStore) {
+          this.toastr.info('Navlungo hesabınız bağlandı! Son adım olarak gönderici mağaza ve adresinizi oluşturun.');
+          const navSession = this.carrierSessions.find(s => s.id === 'navlungo');
+          if (navSession) {
+            this.openSessionModal(navSession);
+            this.showNavlungoCreateStoreForm = true;
+          }
+        } else {
+          this.toastr.success('Resmî Navlungo Store API hesabınız başarıyla bağlandı! Canlı teklifler yenileniyor.');
+          setTimeout(() => this.loadQuotesForSelected(), 500);
+        }
+      } else {
+        this.toastr.error(reason || 'Navlungo OAuth2 bağlantısı tamamlanamadı.');
+      }
+    } catch {}
+  }
+
+  loadNavlungoStoreStatusAndStores(): void {
+    this.isLoadingNavlungoOAuth = true;
+    this.etsyApi.getNavlungoStoreStatus().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: status => {
+        this.isLoadingNavlungoOAuth = false;
+        this.navlungoStoreStatus = status;
+        if (status.isConnected) {
+          this.etsyApi.getNavlungoStores().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: res => {
+              this.navlungoStores = res?.stores || [];
+              if (this.navlungoStores.length === 0) {
+                this.showNavlungoCreateStoreForm = true;
+              }
+              this.cdr.detectChanges();
+            },
+            error: () => {}
+          });
+        } else {
+          this.navlungoStores = [];
+        }
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.isLoadingNavlungoOAuth = false;
+      }
+    });
+  }
+
+  getNavlungoStoreBadge(): { text: string; color: string; bg: string } {
+    const st = this.navlungoStoreStatus;
+    if (!st) {
+      return { text: '⏳ Kontrol ediliyor...', color: '#cbd5e1', bg: 'rgba(148, 163, 184, 0.18)' };
+    }
+    if (st.isConnected && st.connectionStatus === 'NeedsStoreSetup') {
+      return { text: '🟡 Mağaza Kurulumu Gerekli', color: '#fde047', bg: 'rgba(234, 179, 8, 0.2)' };
+    }
+    if (st.isConnected) {
+      return { text: '🟢 Resmî Store API Bağlı', color: '#86efac', bg: 'rgba(34, 197, 94, 0.2)' };
+    }
+    if (st.connectionStatus === 'ReauthRequired') {
+      return { text: '🔴 Yeniden Onay Gerekli', color: '#fca5a5', bg: 'rgba(239, 68, 68, 0.22)' };
+    }
+    if (st.legacyPortalFallbackActive) {
+      return { text: '🟡 Manuel Portal Yedeği Aktif', color: '#fde047', bg: 'rgba(234, 179, 8, 0.18)' };
+    }
+    return { text: '⚪ Bağlı Değil', color: '#cbd5e1', bg: 'rgba(148, 163, 184, 0.18)' };
+  }
+
+  connectNavlungoOAuth(): void {
+    this.isLoadingNavlungoOAuth = true;
+    this.etsyApi.getNavlungoOAuthConnectUrl('/orders').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        this.isLoadingNavlungoOAuth = false;
+        if (res && res.authorizeUrl) {
+          window.location.href = res.authorizeUrl;
+        } else {
+          this.toastr.error('Navlungo yetkilendirme bağlantısı oluşturulamadı.');
+        }
+      },
+      error: (err: any) => {
+        this.isLoadingNavlungoOAuth = false;
+        if (!err?.status) {
+          this.toastr.error(err?.error?.message || err?.message || 'Navlungo bağlantısı başlatılamadı.');
+        }
+      }
+    });
+  }
+
+  refreshNavlungoStoreToken(): void {
+    this.isLoadingNavlungoOAuth = true;
+    this.etsyApi.refreshNavlungoOAuthToken().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.isLoadingNavlungoOAuth = false;
+        this.toastr.success('Navlungo erişim anahtarı başarıyla yenilendi.');
+        this.loadNavlungoStoreStatusAndStores();
+        this.ordersService.syncCarrierSessionsFromServer();
+      },
+      error: (err: any) => {
+        this.isLoadingNavlungoOAuth = false;
+        if (!err?.status) {
+          this.toastr.error(err?.error?.message || err?.message || 'Token yenilenemedi.');
+        }
+      }
+    });
+  }
+
+  disconnectNavlungoStoreApi(): void {
+    this.isLoadingNavlungoOAuth = true;
+    this.etsyApi.disconnectNavlungoStore().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.isLoadingNavlungoOAuth = false;
+        this.navlungoStores = [];
+        this.toastr.info('Navlungo Store API bağlantısı kaldırıldı.');
+        this.loadNavlungoStoreStatusAndStores();
+        this.ordersService.syncCarrierSessionsFromServer();
+      },
+      error: (err: any) => {
+        this.isLoadingNavlungoOAuth = false;
+        if (!err?.status) {
+          this.toastr.error(err?.error?.message || err?.message || 'Bağlantı kaldırılamadı.');
+        }
+      }
+    });
+  }
+
+  onSelectNavlungoStore(storeId: string): void {
+    if (!storeId) return;
+    const match = this.navlungoStores.find(s => s.storeId === storeId);
+    this.etsyApi.selectNavlungoStore(storeId, match?.name).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        if (this.navlungoStoreStatus) {
+          this.navlungoStoreStatus.storeId = storeId;
+          this.navlungoStoreStatus.storeName = match?.name || storeId;
+          this.navlungoStoreStatus.connectionStatus = 'Connected';
+        }
+        this.toastr.success(`Aktif Navlungo mağazası '${match?.name || storeId}' olarak seçildi.`);
+        this.ordersService.syncCarrierSessionsFromServer();
+        this.loadQuotesForSelected();
+      },
+      error: () => {}
+    });
+  }
+
+  submitCreateNavlungoStore(): void {
+    const f = this.newNavlungoStoreForm;
+    const firstLine = f.firstLine.trim();
+    if (!f.name.trim() || !f.identificationNumber.trim() || !f.contactName.trim() || !f.contactPhone.trim() || !f.contactMail.trim() || !f.city.trim() || !f.town.trim() || !f.postalCode.trim()) {
+      this.toastr.warning('Lütfen yıldızlı (*) tüm gönderici mağaza ve adres alanlarını doldurun.');
+      return;
+    }
+    if (firstLine.length < 10 || firstLine.length > 30) {
+      this.toastr.warning('Navlungo kuralı gereği Adres Satırı 1 en az 10, en fazla 30 karakter olmalıdır.');
+      return;
+    }
+    if (f.type === 'Corporate' && (!f.companyName.trim() || !f.taxOffice.trim())) {
+      this.toastr.warning('Kurumsal hesaplarda Şirket Ünvanı ve Vergi Dairesi zorunludur.');
+      return;
+    }
+
+    this.isCreatingNavlungoStore = true;
+    const addr: import('../../core/services/etsy-api.service').NavlungoStoreAddressDto = {
+      type: f.type,
+      companyName: f.type === 'Corporate' ? f.companyName.trim() : null,
+      identificationNumber: f.identificationNumber.trim(),
+      taxOffice: f.type === 'Corporate' ? f.taxOffice.trim() : null,
+      contactName: f.contactName.trim(),
+      contactPhone: f.contactPhone.trim(),
+      contactMail: f.contactMail.trim(),
+      countryCode: (f.countryCode || 'TR').trim().toUpperCase(),
+      city: f.city.trim(),
+      town: f.town.trim(),
+      postalCode: f.postalCode.trim(),
+      firstLine,
+      secondLine: f.secondLine.trim() || null
+    };
+
+    this.etsyApi.createNavlungoStore({
+      name: f.name.trim(),
+      storeAddress: addr,
+      invoiceAddress: addr,
+      invoiceSameAsStore: true
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: created => {
+        this.isCreatingNavlungoStore = false;
+        this.showNavlungoCreateStoreForm = false;
+        this.toastr.success(`Navlungo mağazası '${created.name}' oluşturuldu ve aktif edildi!`);
+        this.loadNavlungoStoreStatusAndStores();
+        this.ordersService.syncCarrierSessionsFromServer();
+        this.loadQuotesForSelected();
+      },
+      error: (err: any) => {
+        this.isCreatingNavlungoStore = false;
+        if (!err?.status) {
+          this.toastr.error(err?.error?.message || err?.message || 'Navlungo mağazası oluşturulamadı.');
+        }
+      }
+    });
   }
 
   getCarrierRemainingValidityText(carrier: CarrierAccountSession | null): string {

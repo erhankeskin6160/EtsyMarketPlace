@@ -1446,6 +1446,180 @@ public sealed class SqliteEtsyIntegrationStore : IEtsyTokenStore, IEtsyIntegrati
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public async Task<EtsyMarketPlace.Domain.Entities.UserNavlungoConnection?> GetUserNavlungoConnectionAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return null;
+        await InitializeAsync(cancellationToken);
+        await using var connection = await OpenAsync(cancellationToken);
+        await EnsureNavlungoTablesAsync(connection, cancellationToken);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            SELECT user_id, environment, encrypted_access_token, encrypted_refresh_token,
+                   access_token_expires_at_utc, store_id, store_name, ioss_number,
+                   connection_status, last_error, connected_at_utc, updated_at_utc
+            FROM user_navlungo_connections
+            WHERE user_id = $user_id
+            LIMIT 1;
+            """;
+        cmd.Parameters.AddWithValue("$user_id", userId.Trim());
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+
+        return new EtsyMarketPlace.Domain.Entities.UserNavlungoConnection
+        {
+            UserId = reader.GetString(0),
+            Environment = reader.GetString(1),
+            EncryptedAccessToken = reader.GetString(2),
+            EncryptedRefreshToken = reader.GetString(3),
+            AccessTokenExpiresAtUtc = DateTime.Parse(reader.GetString(4), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind).ToUniversalTime(),
+            StoreId = reader.GetString(5),
+            StoreName = reader.GetString(6),
+            IossNumber = reader.GetString(7),
+            ConnectionStatus = reader.GetString(8),
+            LastError = reader.IsDBNull(9) ? null : reader.GetString(9),
+            ConnectedAtUtc = DateTime.Parse(reader.GetString(10), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind).ToUniversalTime(),
+            UpdatedAtUtc = DateTime.Parse(reader.GetString(11), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind).ToUniversalTime()
+        };
+    }
+
+    public async Task SaveUserNavlungoConnectionAsync(EtsyMarketPlace.Domain.Entities.UserNavlungoConnection entity, CancellationToken cancellationToken = default)
+    {
+        if (entity is null || string.IsNullOrWhiteSpace(entity.UserId)) return;
+        await InitializeAsync(cancellationToken);
+        await using var connection = await OpenAsync(cancellationToken);
+        await EnsureNavlungoTablesAsync(connection, cancellationToken);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO user_navlungo_connections(
+                user_id, environment, encrypted_access_token, encrypted_refresh_token,
+                access_token_expires_at_utc, store_id, store_name, ioss_number,
+                connection_status, last_error, connected_at_utc, updated_at_utc)
+            VALUES($user_id, $env, $acc, $ref, $exp, $store_id, $store_name, $ioss, $status, $err, $conn_at, $upd_at)
+            ON CONFLICT(user_id) DO UPDATE SET
+                environment = excluded.environment,
+                encrypted_access_token = excluded.encrypted_access_token,
+                encrypted_refresh_token = excluded.encrypted_refresh_token,
+                access_token_expires_at_utc = excluded.access_token_expires_at_utc,
+                store_id = excluded.store_id,
+                store_name = excluded.store_name,
+                ioss_number = excluded.ioss_number,
+                connection_status = excluded.connection_status,
+                last_error = excluded.last_error,
+                updated_at_utc = excluded.updated_at_utc;
+            """;
+        cmd.Parameters.AddWithValue("$user_id", entity.UserId.Trim());
+        cmd.Parameters.AddWithValue("$env", entity.Environment ?? "Qa");
+        cmd.Parameters.AddWithValue("$acc", entity.EncryptedAccessToken ?? string.Empty);
+        cmd.Parameters.AddWithValue("$ref", entity.EncryptedRefreshToken ?? string.Empty);
+        cmd.Parameters.AddWithValue("$exp", entity.AccessTokenExpiresAtUtc.ToUniversalTime().ToString("O"));
+        cmd.Parameters.AddWithValue("$store_id", entity.StoreId ?? string.Empty);
+        cmd.Parameters.AddWithValue("$store_name", entity.StoreName ?? string.Empty);
+        cmd.Parameters.AddWithValue("$ioss", entity.IossNumber ?? string.Empty);
+        cmd.Parameters.AddWithValue("$status", entity.ConnectionStatus ?? "Disconnected");
+        cmd.Parameters.AddWithValue("$err", (object?)entity.LastError ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$conn_at", entity.ConnectedAtUtc.ToUniversalTime().ToString("O"));
+        cmd.Parameters.AddWithValue("$upd_at", entity.UpdatedAtUtc.ToUniversalTime().ToString("O"));
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task DeleteUserNavlungoConnectionAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return;
+        await InitializeAsync(cancellationToken);
+        await using var connection = await OpenAsync(cancellationToken);
+        await EnsureNavlungoTablesAsync(connection, cancellationToken);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "DELETE FROM user_navlungo_connections WHERE user_id = $user_id;";
+        cmd.Parameters.AddWithValue("$user_id", userId.Trim());
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<EtsyMarketPlace.Domain.Entities.NavlungoAppConfigEntity?> GetNavlungoAppConfigAsync(CancellationToken cancellationToken = default)
+    {
+        await InitializeAsync(cancellationToken);
+        await using var connection = await OpenAsync(cancellationToken);
+        await EnsureNavlungoTablesAsync(connection, cancellationToken);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            SELECT id, environment, client_id, encrypted_client_secret, callback_url, frontend_return_url, updated_at_utc
+            FROM navlungo_app_configs
+            WHERE id = 'default'
+            LIMIT 1;
+            """;
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+
+        return new EtsyMarketPlace.Domain.Entities.NavlungoAppConfigEntity
+        {
+            Id = reader.GetString(0),
+            Environment = reader.GetString(1),
+            ClientId = reader.GetString(2),
+            EncryptedClientSecret = reader.GetString(3),
+            CallbackUrl = reader.GetString(4),
+            FrontendReturnUrl = reader.GetString(5),
+            UpdatedAtUtc = DateTime.Parse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind).ToUniversalTime()
+        };
+    }
+
+    public async Task SaveNavlungoAppConfigAsync(EtsyMarketPlace.Domain.Entities.NavlungoAppConfigEntity entity, CancellationToken cancellationToken = default)
+    {
+        if (entity is null) return;
+        await InitializeAsync(cancellationToken);
+        await using var connection = await OpenAsync(cancellationToken);
+        await EnsureNavlungoTablesAsync(connection, cancellationToken);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO navlungo_app_configs(id, environment, client_id, encrypted_client_secret, callback_url, frontend_return_url, updated_at_utc)
+            VALUES($id, $env, $cid, $csec, $cb, $ret, $upd)
+            ON CONFLICT(id) DO UPDATE SET
+                environment = excluded.environment,
+                client_id = excluded.client_id,
+                encrypted_client_secret = excluded.encrypted_client_secret,
+                callback_url = excluded.callback_url,
+                frontend_return_url = excluded.frontend_return_url,
+                updated_at_utc = excluded.updated_at_utc;
+            """;
+        cmd.Parameters.AddWithValue("$id", string.IsNullOrWhiteSpace(entity.Id) ? "default" : entity.Id);
+        cmd.Parameters.AddWithValue("$env", entity.Environment ?? "Qa");
+        cmd.Parameters.AddWithValue("$cid", entity.ClientId ?? string.Empty);
+        cmd.Parameters.AddWithValue("$csec", entity.EncryptedClientSecret ?? string.Empty);
+        cmd.Parameters.AddWithValue("$cb", entity.CallbackUrl ?? string.Empty);
+        cmd.Parameters.AddWithValue("$ret", entity.FrontendReturnUrl ?? "/orders");
+        cmd.Parameters.AddWithValue("$upd", entity.UpdatedAtUtc.ToUniversalTime().ToString("O"));
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task EnsureNavlungoTablesAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS user_navlungo_connections (
+                user_id TEXT PRIMARY KEY,
+                environment TEXT NOT NULL DEFAULT 'Qa',
+                encrypted_access_token TEXT NOT NULL DEFAULT '',
+                encrypted_refresh_token TEXT NOT NULL DEFAULT '',
+                access_token_expires_at_utc TEXT NOT NULL,
+                store_id TEXT NOT NULL DEFAULT '',
+                store_name TEXT NOT NULL DEFAULT '',
+                ioss_number TEXT NOT NULL DEFAULT '',
+                connection_status TEXT NOT NULL DEFAULT 'Disconnected',
+                last_error TEXT NULL,
+                connected_at_utc TEXT NOT NULL,
+                updated_at_utc TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS navlungo_app_configs (
+                id TEXT PRIMARY KEY,
+                environment TEXT NOT NULL DEFAULT 'Qa',
+                client_id TEXT NOT NULL DEFAULT '',
+                encrypted_client_secret TEXT NOT NULL DEFAULT '',
+                callback_url TEXT NOT NULL DEFAULT '',
+                frontend_return_url TEXT NOT NULL DEFAULT '/orders',
+                updated_at_utc TEXT NOT NULL
+            );
+            """;
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     private static string MaskSecret(string? secret)
     {
         if (string.IsNullOrWhiteSpace(secret)) return string.Empty;

@@ -375,6 +375,100 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
         </form>
       </section>
 
+      <!-- RESMÎ NAVLUNGO STORE API (OAUTH2 PLATFORM AYARLARI) -->
+      <section class="glass-card users-section">
+        <div class="table-header">
+          <div>
+            <h3 class="section-title">🚚 Resmî Navlungo Store API (OAuth2 Uygulama Ayarları)</h3>
+            <span class="section-sub">
+              Tek seferlik platform kimlik bilgilerinizi girin; tüm satıcılar kendi Navlungo hesaplarını tek tıkla OAuth2 ile bağlayabilir.
+            </span>
+          </div>
+          <span class="badge" [class.badge-success]="navlungoAdminConfig?.isConfigured" [class.badge-danger]="!navlungoAdminConfig?.isConfigured">
+            {{ navlungoAdminConfig?.isConfigured ? ('Aktif · ' + (navlungoAdminConfig?.environment || 'Qa')) : 'Yapılandırılmadı' }}
+          </span>
+        </div>
+
+        <form (ngSubmit)="saveNavlungoAdminConfig()" class="pg-form">
+          <div class="pg-fields-grid">
+            <div class="pg-field">
+              <label for="nav-env">Navlungo API Ortamı</label>
+              <select id="nav-env" name="navEnvironment" [(ngModel)]="navlungoConfigForm.environment" class="pg-input">
+                <option value="Qa">QA Test (qa.navlungo.com / api-qa.navlungo.com)</option>
+                <option value="Production">Canlı Production (navlungo.com / api.navlungo.com)</option>
+              </select>
+            </div>
+
+            <div class="pg-field">
+              <label for="nav-client-id">Navlungo Client ID</label>
+              <input id="nav-client-id"
+                     name="navClientId"
+                     type="text"
+                     class="pg-input pg-mono"
+                     autocorrect="off"
+                     autocapitalize="none"
+                     spellcheck="false"
+                     [(ngModel)]="navlungoConfigForm.clientId"
+                     placeholder="Navlungo'dan alınan uygulama client_id" />
+            </div>
+
+            <div class="pg-field">
+              <div class="pg-label-row">
+                <label for="nav-client-secret">Navlungo Client Secret</label>
+                <span *ngIf="navlungoAdminConfig?.hasClientSecret" class="pg-saved-badge">
+                  Kayıtlı ({{ navlungoAdminConfig?.clientSecretMask }})
+                </span>
+              </div>
+              <input id="nav-client-secret"
+                     name="navClientSecret"
+                     type="password"
+                     class="pg-input pg-mono"
+                     autocomplete="off"
+                     autocorrect="off"
+                     autocapitalize="none"
+                     spellcheck="false"
+                     [(ngModel)]="navlungoConfigForm.clientSecret"
+                     placeholder="Değiştirmek için yeni client_secret girin (boş bırakılırsa mevcut korunur)" />
+            </div>
+
+            <div class="pg-field">
+              <label for="nav-callback-url">Kayıtlı Callback URL (İsteğe Bağlı Override)</label>
+              <input id="nav-callback-url"
+                     name="navCallbackUrl"
+                     type="url"
+                     class="pg-input pg-mono"
+                     autocorrect="off"
+                     autocapitalize="none"
+                     spellcheck="false"
+                     [(ngModel)]="navlungoConfigForm.callbackUrl"
+                     [placeholder]="navlungoDefaultCallbackUrl" />
+            </div>
+          </div>
+
+          <div class="pg-callback-notice">
+            <i class="fa-solid fa-link" aria-hidden="true"></i>
+            <div>
+              <strong>Navlungo Geliştirici Başvurusu (api-destek&#64;navlungo.com) Callback URL'iniz:</strong>
+              <code>{{ navlungoConfigForm.callbackUrl || navlungoDefaultCallbackUrl }}</code>
+            </div>
+          </div>
+
+          <div class="pg-footer-actions">
+            <span class="pg-hint-note">
+              Client Secret ASP.NET Core DataProtection ile şifrelenerek saklanır; yanıt veya loglarda asla açık metin görünmez.
+            </span>
+            <button type="submit" class="btn pg-btn-save" [disabled]="savingNavlungoConfig">
+              <ng-container *ngIf="!savingNavlungoConfig">
+                <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Navlungo Ayarlarını Kaydet
+              </ng-container>
+              <ng-container *ngIf="savingNavlungoConfig">
+                <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Kaydediliyor...
+              </ng-container>
+            </button>
+          </div>
+        </form>
+      </section>
+
       <!-- AUDIT LOGS SECTION -->
       <section class="glass-card audit-section">
         <div class="table-header">
@@ -766,6 +860,59 @@ export class AdminComponent implements OnInit {
     return `${window.location.origin}/api/subscriptions/callback/paytr`;
   }
 
+  navlungoAdminConfig: import('../../core/services/etsy-api.service').NavlungoAdminAppConfigDto | null = null;
+  savingNavlungoConfig = false;
+  navlungoConfigForm = {
+    environment: 'Qa' as 'Qa' | 'Production',
+    clientId: '',
+    clientSecret: '',
+    callbackUrl: '',
+    frontendReturnUrl: '/orders'
+  };
+
+  get navlungoDefaultCallbackUrl(): string {
+    return `${window.location.origin}/api/navlungo/oauth/callback`;
+  }
+
+  saveNavlungoAdminConfig(): void {
+    if (this.savingNavlungoConfig) return;
+    if (!this.navlungoConfigForm.clientId.trim()) {
+      this.showToast('Navlungo Client ID zorunludur.', 'error');
+      return;
+    }
+
+    this.savingNavlungoConfig = true;
+    this.apiService.saveAdminNavlungoConfig({
+      environment: this.navlungoConfigForm.environment,
+      clientId: this.navlungoConfigForm.clientId.trim(),
+      clientSecret: this.navlungoConfigForm.clientSecret.trim() || undefined,
+      callbackUrl: this.navlungoConfigForm.callbackUrl.trim(),
+      frontendReturnUrl: this.navlungoConfigForm.frontendReturnUrl.trim() || '/orders'
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: saved => {
+        this.savingNavlungoConfig = false;
+        this.hydrateNavlungoConfig(saved);
+        this.showToast(`Resmî Navlungo Store API (${saved.environment}) ayarları kaydedildi.`, 'success');
+      },
+      error: err => {
+        this.savingNavlungoConfig = false;
+        const msg = err?.error?.message || err?.message || 'Navlungo ayarları kaydedilemedi.';
+        this.showToast(msg, 'error');
+      }
+    });
+  }
+
+  private hydrateNavlungoConfig(cfg: import('../../core/services/etsy-api.service').NavlungoAdminAppConfigDto): void {
+    this.navlungoAdminConfig = cfg;
+    this.navlungoConfigForm = {
+      environment: cfg.environment === 'Production' ? 'Production' : 'Qa',
+      clientId: cfg.clientId || '',
+      clientSecret: '',
+      callbackUrl: cfg.callbackUrl || '',
+      frontendReturnUrl: cfg.frontendReturnUrl || '/orders'
+    };
+  }
+
   showToast(message: string, type: 'success' | 'error' | 'info' = 'info'): void {
     this.toastMessage = message;
     this.toastType = type;
@@ -816,6 +963,11 @@ export class AdminComponent implements OnInit {
 
     this.subscriptionService.getAdminPaymentSettings().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: cfg => this.hydratePaymentForm(cfg),
+      error: () => {}
+    });
+
+    this.apiService.getAdminNavlungoConfig().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: cfg => this.hydrateNavlungoConfig(cfg),
       error: () => {}
     });
   }

@@ -239,6 +239,12 @@ builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.IEtsyLogisti
 builder.Services.AddScoped<EtsyMarketPlace.Application.Shipping.IEtsyLogisticsService, EtsyMarketPlace.Application.Shipping.EtsyLogisticsService>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.IShipEntegraApiClient, EtsyMarketPlace.Infrastructure.Shipping.ShipEntegraApiClient>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.INavlungoApiClient, EtsyMarketPlace.Infrastructure.Shipping.NavlungoApiClient>();
+builder.Services.Configure<EtsyMarketPlace.Application.Shipping.NavlungoStoreApiOptions>(
+    builder.Configuration.GetSection(EtsyMarketPlace.Application.Shipping.NavlungoStoreApiOptions.SectionName));
+builder.Services.AddScoped<EtsyMarketPlace.Application.Shipping.INavlungoAppConfigService, EtsyMarketPlace.Infrastructure.Shipping.NavlungoAppConfigService>();
+builder.Services.AddScoped<EtsyMarketPlace.Application.Shipping.INavlungoConnectionRepository, EtsyMarketPlace.Infrastructure.Persistence.Repositories.EfPostgreSqlNavlungoConnectionRepository>();
+builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.INavlungoOAuthService, EtsyMarketPlace.Infrastructure.Shipping.NavlungoOAuthService>();
+builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.INavlungoStoreApiClient, EtsyMarketPlace.Infrastructure.Shipping.NavlungoStoreApiClient>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.IArasGlobalApiClient, EtsyMarketPlace.Infrastructure.Shipping.ArasGlobalApiClient>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.IShiptomoreOfficialApi, EtsyMarketPlace.Infrastructure.Shipping.ShiptomoreOfficialApiClient>();
 EtsyMarketPlace.Application.Shipping.ShippingSecretProtector.Current =
@@ -250,7 +256,8 @@ builder.Services.AddScoped<EtsyMarketPlace.Application.Orders.EtsyOrderService>(
 builder.Services.AddScoped<EtsyMarketPlace.Application.Orders.IEtsyOrderFulfillmentService, EtsyMarketPlace.Application.Orders.EtsyOrderFulfillmentService>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Orders.IAiAddressParserService, EtsyMarketPlace.Infrastructure.Orders.AiAddressParserService>();
 
-builder.Services.AddSingleton<EtsyMarketPlace.Application.Shipping.ShipmentCreationManager>(sp =>
+// Scoped kayıt: Kullanıcı bazlı Resmî Navlungo Store API (ICurrentUserAccessor + PostgreSQL DbContext) ile güvenli yaşam süresi.
+builder.Services.AddScoped<EtsyMarketPlace.Application.Shipping.ShipmentCreationManager>(sp =>
 {
     var manager = new EtsyMarketPlace.Application.Shipping.ShipmentCreationManager();
     var shipEntegraApi = sp.GetService<EtsyMarketPlace.Application.Shipping.IShipEntegraApiClient>();
@@ -275,9 +282,23 @@ builder.Services.AddSingleton<EtsyMarketPlace.Application.Shipping.ShipmentCreat
         manager.RegisterProvider(new EtsyMarketPlace.Application.Shipping.ShiptomoreOfficialShipmentCreationProvider(shiptomoreApi));
     }
     var navlungoApi = sp.GetService<EtsyMarketPlace.Application.Shipping.INavlungoApiClient>();
-    if (navlungoApi != null)
+    var navlungoPortalFallback = navlungoApi != null
+        ? new EtsyMarketPlace.Application.Shipping.NavlungoPortalShipmentCreationProvider(navlungoApi)
+        : null;
+    var navlungoStoreApi = sp.GetService<EtsyMarketPlace.Application.Shipping.INavlungoStoreApiClient>();
+    var navlungoConnRepo = sp.GetService<EtsyMarketPlace.Application.Shipping.INavlungoConnectionRepository>();
+    var currentUser = sp.GetService<EtsyMarketPlace.Application.Auth.ICurrentUserAccessor>();
+    if (navlungoStoreApi != null && navlungoConnRepo != null)
     {
-        manager.RegisterProvider(new EtsyMarketPlace.Application.Shipping.NavlungoPortalShipmentCreationProvider(navlungoApi));
+        manager.RegisterProvider(new EtsyMarketPlace.Application.Shipping.NavlungoStoreShipmentCreationProvider(
+            navlungoStoreApi,
+            navlungoConnRepo,
+            currentUser,
+            navlungoPortalFallback));
+    }
+    else if (navlungoPortalFallback != null)
+    {
+        manager.RegisterProvider(navlungoPortalFallback);
     }
     return manager;
 });
@@ -400,6 +421,7 @@ using (var scope = app.Services.CreateScope())
         await AccountingPostgresSchemaBootstrapper.EnsureTablesExistAsync(db, app.Logger, cts.Token);
         await SubscriptionPostgresSchemaBootstrapper.EnsureTablesExistAsync(db, app.Logger, cts.Token);
         await IdentityPostgresSchemaBootstrapper.EnsureTablesExistAsync(db, app.Logger, cts.Token);
+        await NavlungoPostgresSchemaBootstrapper.EnsureTablesExistAsync(db, app.Logger, cts.Token);
 
         var migrator = scope.ServiceProvider.GetRequiredService<PostgreSqlDataMigrator>();
         var migrationRes = await migrator.MigrateAndSeedAsync();

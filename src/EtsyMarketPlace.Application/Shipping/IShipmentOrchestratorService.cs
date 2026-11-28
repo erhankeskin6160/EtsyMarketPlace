@@ -87,6 +87,9 @@ public sealed class CarrierQuotesQuery
     public string PostalCode { get; set; } = "10001";
     public string City { get; set; } = string.Empty;
     public string State { get; set; } = string.Empty;
+    public string? ReceiverName { get; set; }
+    public string? StreetAddress { get; set; }
+    public long? ReceiptId { get; set; }
     public double WeightKg { get; set; } = 0.4;
     public double WidthCm { get; set; } = 15.0;
     public double LengthCm { get; set; } = 20.0;
