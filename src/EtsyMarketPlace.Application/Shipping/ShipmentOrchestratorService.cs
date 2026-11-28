@@ -1245,8 +1245,8 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             }
         }
 
-        // 2. Yedek: Legacy portal JWT aktifse portal API üzerinden teklif çek.
-        if (_navlungoApiClient != null && legacySettings != null && legacySettings.IsSessionValid)
+        // 2. Yedek: Legacy portal istemcisi enjekte edildiyse çağır (oturumlu veya anonim/test senaryoları için).
+        if (_navlungoApiClient != null)
         {
             return await SafeFetchNavlungoQuotesAsync(_navlungoApiClient, navReq, legacySettings, ct).ConfigureAwait(false);
         }
