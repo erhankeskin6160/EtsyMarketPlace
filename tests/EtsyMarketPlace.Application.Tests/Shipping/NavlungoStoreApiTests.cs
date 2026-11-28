@@ -783,6 +783,52 @@ public sealed class NavlungoStoreApiTests
         Assert.DoesNotContain("premium-tracking", capturedServices!);
     }
 
+    [Fact]
+    public void NavlungoShippingHsResolver_ResolvesRealUsHtsLeafCodes_AndTwelveDigitTrGtipForNonUs()
+    {
+        // 3926400000 -> US HTSUS'ta 3926.40.00.00 geçersizdir; gerçek yaprak kod 3926.40.00.90 çözülmelidir.
+        string usFigurines = NavlungoShippingHsResolver.Resolve("3926400000", "US");
+        Assert.Equal("3926.40.00.90", usFigurines);
+        Assert.True(ShipEntegraHsCodeCatalog.IsUsCode(usFigurines));
+
+        // 3926909990 -> 3926.90.99.89 (gerçek ABD HTS yaprak kodu)
+        string usPlastics = NavlungoShippingHsResolver.Resolve("3926909990", "US");
+        Assert.Equal("3926.90.99.89", usPlastics);
+        Assert.True(ShipEntegraHsCodeCatalog.IsUsCode(usPlastics));
+
+        // Zaten geçerli 10 haneli ABD HTS kodu aynen korunmalıdır
+        Assert.Equal("6109.10.00.12", NavlungoShippingHsResolver.Resolve("6109100012", "US"));
+        Assert.Equal("3926.40.00.10", NavlungoShippingHsResolver.Resolve("3926.40.00.10", "US"));
+
+        // Boş/kısa kod güvenli varsayılana düşmelidir
+        Assert.Equal("3926.40.00.90", NavlungoShippingHsResolver.Resolve("", "US"));
+
+        // AB / ABD dışı ülkelerde 12 haneli TR GTİP üretilmelidir
+        Assert.Equal("392640000000", NavlungoShippingHsResolver.Resolve("3926400000", "DE"));
+        Assert.Equal("610910000000", NavlungoShippingHsResolver.Resolve("6109.10", "GB"));
+    }
+
+    [Fact]
+    public void NavlungoShippingSenderAddress_GetMissingFields_ReportsExactTurkishFieldNames()
+    {
+        var addr = new NavlungoShippingSenderAddress
+        {
+            ContactName = "Erhan Keskin",
+            City = "Ankara",
+            Town = "Altındağ",
+            PostalCode = "06130",
+            FirstLine = "Ankara/Altındağ/Aydınlıkevler",
+            Email = "erhan@example.com",
+            PhoneNumber = "",
+            IdentificationNumber = "10129091520"
+        };
+
+        Assert.False(addr.IsComplete);
+        var missing = addr.GetMissingFields();
+        Assert.Single(missing);
+        Assert.Equal("Telefon", missing[0]);
+    }
+
     private sealed class InMemoryShippingCredRepo : INavlungoShippingCredentialRepository
     {
         private readonly ConcurrentDictionary<string, NavlungoShippingCredentialsState> _map = new(StringComparer.Ordinal);

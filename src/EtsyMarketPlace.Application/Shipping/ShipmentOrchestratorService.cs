@@ -1320,7 +1320,7 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
 
             int qty = Math.Max(1, quantity);
             decimal unitPrice = unitDeclaredValueUsd > 0m ? Math.Round(unitDeclaredValueUsd, 2) : 10.00m;
-            string formattedHs = NavlungoShippingFormatHelper.FormatHsCode(hsCode, country);
+            string formattedHs = NavlungoShippingHsResolver.Resolve(hsCode, country);
             string sku = query.ReceiptId.HasValue && query.ReceiptId.Value > 0 ? $"ETSY-{query.ReceiptId.Value}" : "ETSY-QUOTE-1";
             var (phoneCode, phoneNum) = NavlungoShippingFormatHelper.SplitPhone(null, country);
 
@@ -1390,10 +1390,13 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                     ? $"{r.MinTransitTime}-{r.MaxTransitTime} iş günü"
                     : "2-5 iş günü";
 
-                string carrierShort = r.Carrier.Contains("Federal", StringComparison.OrdinalIgnoreCase) ? "FedEx"
-                    : r.Carrier.Contains("Parcel Service", StringComparison.OrdinalIgnoreCase) ? "UPS"
-                    : (r.ServiceType.Contains("widect", StringComparison.OrdinalIgnoreCase) || r.Description.Contains("widect", StringComparison.OrdinalIgnoreCase)) ? "Widect"
-                    : r.Carrier;
+                string carrierRaw = r.Carrier ?? string.Empty;
+                string serviceTypeRaw = r.ServiceType ?? string.Empty;
+                string descRaw = r.Description ?? string.Empty;
+                string carrierShort = carrierRaw.Contains("Federal", StringComparison.OrdinalIgnoreCase) ? "FedEx"
+                    : carrierRaw.Contains("Parcel Service", StringComparison.OrdinalIgnoreCase) ? "UPS"
+                    : (serviceTypeRaw.Contains("widect", StringComparison.OrdinalIgnoreCase) || descRaw.Contains("widect", StringComparison.OrdinalIgnoreCase)) ? "Widect"
+                    : carrierRaw;
 
                 offers.Add(new NavlungoQuoteOffer
                 {

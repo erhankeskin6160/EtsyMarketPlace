@@ -419,7 +419,11 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
     {
         if (!creds.HasCompleteSenderAddress || creds.SenderAddress is null)
         {
-            return Fail("Navlungo Shipping API kimlik bilgileriniz kayıtlı ancak Gönderici Çıkış/Fatura Adresiniz eksik. Lütfen 'Navlungo → Oturum Aç' penceresinden gönderici adresinizi kaydedin.");
+            var missingSender = creds.SenderAddress?.GetMissingFields();
+            string detail = missingSender != null && missingSender.Count > 0
+                ? $" Eksik alanlar: {string.Join(", ", missingSender)}."
+                : string.Empty;
+            return Fail($"Navlungo Shipping API kimlik bilgileriniz kayıtlı ancak Gönderici Çıkış/Fatura Adresiniz eksik.{detail} Lütfen 'Navlungo → Oturum Aç' penceresinden tamamlayıp kaydedin.");
         }
 
         var order = context.Order;
@@ -443,7 +447,7 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
             ? $"order.{order.ReceiptId}@etsy-buyer.com"
             : order.BuyerEmail.Trim();
         var (phoneCode, phoneNum) = NavlungoShippingFormatHelper.SplitPhone(order.Phone, countryCode);
-        string formattedHs = NavlungoShippingFormatHelper.FormatHsCode(context.HsCode, countryCode);
+        string formattedHs = NavlungoShippingHsResolver.Resolve(context.HsCode, countryCode);
         string currency = string.IsNullOrWhiteSpace(order.Currency) ? "USD" : order.Currency.Trim().ToUpperInvariant();
 
         var products = new List<NavlungoShippingProductDto>();

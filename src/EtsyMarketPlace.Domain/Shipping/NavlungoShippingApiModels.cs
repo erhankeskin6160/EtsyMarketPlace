@@ -72,16 +72,21 @@ public sealed class NavlungoShippingSenderAddress
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TaxOffice { get; set; }
 
-    public bool IsComplete =>
-        !string.IsNullOrWhiteSpace(ContactName) &&
-        !string.IsNullOrWhiteSpace(City) &&
-        !string.IsNullOrWhiteSpace(Town) &&
-        !string.IsNullOrWhiteSpace(PostalCode) &&
-        !string.IsNullOrWhiteSpace(FirstLine) &&
-        FirstLine.Trim().Length >= 10 &&
-        !string.IsNullOrWhiteSpace(Email) &&
-        !string.IsNullOrWhiteSpace(PhoneNumber) &&
-        !string.IsNullOrWhiteSpace(IdentificationNumber);
+    public bool IsComplete => GetMissingFields().Count == 0;
+
+    public IReadOnlyList<string> GetMissingFields()
+    {
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(ContactName)) missing.Add("Ad Soyad");
+        if (string.IsNullOrWhiteSpace(City)) missing.Add("Şehir");
+        if (string.IsNullOrWhiteSpace(Town)) missing.Add("İlçe");
+        if (string.IsNullOrWhiteSpace(PostalCode)) missing.Add("Posta Kodu");
+        if (string.IsNullOrWhiteSpace(FirstLine) || FirstLine.Trim().Length < 10) missing.Add("Adres Satırı 1 (en az 10 karakter)");
+        if (string.IsNullOrWhiteSpace(Email)) missing.Add("E-posta");
+        if (string.IsNullOrWhiteSpace(PhoneNumber)) missing.Add("Telefon");
+        if (string.IsNullOrWhiteSpace(IdentificationNumber)) missing.Add("TCKN / VKN");
+        return missing;
+    }
 }
 
 public sealed class NavlungoShippingReceiverAddress

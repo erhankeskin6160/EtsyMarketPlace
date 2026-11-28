@@ -2248,8 +2248,12 @@
 
 .form-row-3 {
   display: grid;
-  grid-template-columns: 2fr 1fr 1.5fr;
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.form-row-3 > * {
+  min-width: 0;
 }
 
 .shipentegra-credentials-section {
