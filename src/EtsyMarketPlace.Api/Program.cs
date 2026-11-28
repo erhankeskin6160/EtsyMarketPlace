@@ -243,8 +243,10 @@ builder.Services.Configure<EtsyMarketPlace.Application.Shipping.NavlungoStoreApi
     builder.Configuration.GetSection(EtsyMarketPlace.Application.Shipping.NavlungoStoreApiOptions.SectionName));
 builder.Services.AddScoped<EtsyMarketPlace.Application.Shipping.INavlungoAppConfigService, EtsyMarketPlace.Infrastructure.Shipping.NavlungoAppConfigService>();
 builder.Services.AddScoped<EtsyMarketPlace.Application.Shipping.INavlungoConnectionRepository, EtsyMarketPlace.Infrastructure.Persistence.Repositories.EfPostgreSqlNavlungoConnectionRepository>();
+builder.Services.AddScoped<EtsyMarketPlace.Application.Shipping.INavlungoShippingCredentialRepository, EtsyMarketPlace.Infrastructure.Persistence.Repositories.EfPostgreSqlNavlungoShippingCredentialRepository>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.INavlungoOAuthService, EtsyMarketPlace.Infrastructure.Shipping.NavlungoOAuthService>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.INavlungoStoreApiClient, EtsyMarketPlace.Infrastructure.Shipping.NavlungoStoreApiClient>();
+builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.INavlungoShippingApiClient, EtsyMarketPlace.Infrastructure.Shipping.NavlungoShippingApiClient>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.IArasGlobalApiClient, EtsyMarketPlace.Infrastructure.Shipping.ArasGlobalApiClient>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.IShiptomoreOfficialApi, EtsyMarketPlace.Infrastructure.Shipping.ShiptomoreOfficialApiClient>();
 EtsyMarketPlace.Application.Shipping.ShippingSecretProtector.Current =
@@ -287,6 +289,8 @@ builder.Services.AddScoped<EtsyMarketPlace.Application.Shipping.ShipmentCreation
         : null;
     var navlungoStoreApi = sp.GetService<EtsyMarketPlace.Application.Shipping.INavlungoStoreApiClient>();
     var navlungoConnRepo = sp.GetService<EtsyMarketPlace.Application.Shipping.INavlungoConnectionRepository>();
+    var navlungoShippingApi = sp.GetService<EtsyMarketPlace.Application.Shipping.INavlungoShippingApiClient>();
+    var navlungoShippingCredRepo = sp.GetService<EtsyMarketPlace.Application.Shipping.INavlungoShippingCredentialRepository>();
     var currentUser = sp.GetService<EtsyMarketPlace.Application.Auth.ICurrentUserAccessor>();
     if (navlungoStoreApi != null && navlungoConnRepo != null)
     {
@@ -294,7 +298,9 @@ builder.Services.AddScoped<EtsyMarketPlace.Application.Shipping.ShipmentCreation
             navlungoStoreApi,
             navlungoConnRepo,
             currentUser,
-            navlungoPortalFallback));
+            navlungoPortalFallback,
+            navlungoShippingApi,
+            navlungoShippingCredRepo));
     }
     else if (navlungoPortalFallback != null)
     {

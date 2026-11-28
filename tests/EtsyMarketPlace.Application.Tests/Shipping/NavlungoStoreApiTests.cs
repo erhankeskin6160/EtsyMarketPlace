@@ -578,6 +578,242 @@ public sealed class NavlungoStoreApiTests
         Assert.All(navFallback, q => Assert.Equal("Tahmini tarife", q.QuoteSourceBadge));
     }
 
+    [Fact]
+    public void ShippingApiFormatHelper_FormatsUsHtsTrGtipAndSplitsPhones()
+    {
+        Assert.Equal("3926.40.00.00", NavlungoShippingFormatHelper.FormatHsCode("3926400000", "US"));
+        Assert.Equal("392640000000", NavlungoShippingFormatHelper.FormatHsCode("39264000", "DE"));
+
+        var (usCode, usNum) = NavlungoShippingFormatHelper.SplitPhone("+1 (480) 555-0199", "US");
+        Assert.Equal("+1", usCode);
+        Assert.Equal("4805550199", usNum);
+
+        var (trCode, trNum) = NavlungoShippingFormatHelper.SplitPhone("05321234567", "TR");
+        Assert.Equal("+90", trCode);
+        Assert.Equal("5321234567", trNum);
+    }
+
+    [Fact]
+    public async Task ShippingApiClient_CachesClientCredentialsToken_RetriesOnceOn401_AndParsesInvalidClient()
+    {
+        int tokenCalls = 0;
+        int rateCalls = 0;
+        var handler = new ScriptedHttpHandler(req =>
+        {
+            if (req.RequestUri!.AbsoluteUri == "https://identity-qa.navlungo.com/connect/token")
+            {
+                int tc = Interlocked.Increment(ref tokenCalls);
+                string body = req.Content!.ReadAsStringAsync().Result;
+                Assert.Contains("grant_type=client_credentials", body);
+                Assert.Contains("shipping_rates_write", body);
+                return JsonResponse(HttpStatusCode.OK, new
+                {
+                    access_token = $"ship-tok-{tc}",
+                    expires_in = 3600,
+                    token_type = "Bearer"
+                });
+            }
+
+            if (req.RequestUri!.AbsoluteUri == "https://api-qa.navlungo.com/api/shipping/v1/rates")
+            {
+                int rc = Interlocked.Increment(ref rateCalls);
+                if (rc == 1) return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                Assert.Equal("ship-tok-2", req.Headers.Authorization?.Parameter);
+                return JsonResponse(HttpStatusCode.OK, new
+                {
+                    reference = 458213,
+                    searchId = Guid.NewGuid(),
+                    rates = new[]
+                    {
+                        new { rateId = Guid.NewGuid(), price = 22.40m, currency = "USD", serviceType = "express", carrier = "United Parcel Service", minTransitTime = 2, maxTransitTime = 4, description = "UPS Express", chargeableWeight = 1.0m }
+                    }
+                });
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var credRepo = new InMemoryShippingCredRepo();
+        await credRepo.SaveAsync(new NavlungoShippingCredentialsState
+        {
+            UserId = "ship-user-1",
+            Environment = NavlungoEnvironment.Qa,
+            ClientId = "qa-client-id-1",
+            ClientSecret = "qa-client-secret-1",
+            IsVerified = true
+        });
+
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var client = new NavlungoShippingApiClient(new HttpClient(handler), credRepo, cache, NullLogger<NavlungoShippingApiClient>.Instance);
+
+        var res = await client.CreateRatesAsync("ship-user-1", new NavlungoShippingRatesRequest());
+        Assert.True(res.IsSuccess);
+        Assert.Equal(458213, res.Data!.Reference);
+        Assert.Equal(2, tokenCalls); // İlk token + 401 sonrası tek yenileme
+        Assert.Equal(2, rateCalls);
+
+        // Hatalı kimlik bilgisi parsing testi (token.md HTTP 500 + invalid_client)
+        var (errCode, errMsg) = NavlungoShippingApiClient.ParseTokenError(
+            "{\"status\":500,\"extensions\":{\"exceptionDetails\":{\"error\":\"invalid_client\"}}}",
+            HttpStatusCode.InternalServerError,
+            NavlungoEnvironment.Qa);
+        Assert.Equal("invalid_client", errCode);
+        Assert.Contains("invalid_client", errMsg);
+    }
+
+    [Fact]
+    public async Task ShippingApiProvider_CreatesShipmentAndReturnsBase64PdfLabel_WithRequiredServices()
+    {
+        var searchId = Guid.NewGuid();
+        var rateId = Guid.NewGuid();
+        List<string>? capturedServices = null;
+
+        var fakeShippingApi = new FakeNavlungoShippingApiClient
+        {
+            RatesHandler = (_, _) => NavlungoStoreApiResult<NavlungoShippingRatesResponse>.Ok(new NavlungoShippingRatesResponse
+            {
+                Reference = 900123,
+                SearchId = searchId,
+                Rates = new List<NavlungoShippingRateDto>
+                {
+                    new()
+                    {
+                        RateId = rateId,
+                        Carrier = "United Parcel Service",
+                        ServiceType = "express",
+                        Description = "UPS Express Saver",
+                        Price = 31.50m,
+                        Currency = "USD",
+                        ChargeableWeight = 1.0m,
+                        Services = new List<NavlungoShippingRateServiceDto>
+                        {
+                            new() { Code = "ddp", Price = 4.50m, Currency = "USD", IsRequired = false },
+                            new() { Code = "customs-tax-duty", Price = 2.10m, Currency = "USD", IsRequired = true },
+                            new() { Code = "premium-tracking", Price = 5.00m, Currency = "USD", IsRequired = false }
+                        }
+                    }
+                }
+            }),
+            ShipmentHandler = (_, req) =>
+            {
+                capturedServices = req.SelectedServices;
+                return NavlungoStoreApiResult<NavlungoShippingCreateShipmentResponse>.Ok(new NavlungoShippingCreateShipmentResponse
+                {
+                    ShipmentId = Guid.NewGuid(),
+                    Reference = 900123,
+                    TrackingNumber = "NVL000000900123",
+                    TrackingUrl = "https://navlungo.com/track?trackingNumber=NVL000000900123",
+                    TotalPrice = 38.10m,
+                    Currency = "USD"
+                });
+            },
+            LabelHandler = (_, _) => NavlungoStoreApiResult<NavlungoShippingCreateLabelResponse>.Ok(new NavlungoShippingCreateLabelResponse
+            {
+                TrackingNumber = "NVL000000900123",
+                LastMileTrackingNumber = "1Z999AA10123456784",
+                LastMileCarrier = "ups",
+                Created = true,
+                Label = new NavlungoShippingLabelFileDto { ContentType = "application/pdf", Base64 = "JVBERi0xLjQKTEST" }
+            })
+        };
+
+        var credRepo = new InMemoryShippingCredRepo();
+        await credRepo.SaveAsync(new NavlungoShippingCredentialsState
+        {
+            UserId = "ship-seller",
+            Environment = NavlungoEnvironment.Qa,
+            ClientId = "cid-1",
+            ClientSecret = "csec-1",
+            IsVerified = true,
+            SenderAddress = new NavlungoShippingSenderAddress
+            {
+                ContactName = "Erhan Keskin",
+                CountryCode = "TR",
+                City = "İstanbul",
+                Town = "Kadıköy",
+                PostalCode = "34710",
+                FirstLine = "Caferaga Mah Moda Cad No 12",
+                Email = "erhan@example.com",
+                PhoneCode = "+90",
+                PhoneNumber = "5321234567",
+                IdentificationNumber = "12345678901"
+            }
+        });
+
+        var provider = new NavlungoStoreShipmentCreationProvider(
+            new FakeNavlungoStoreApiClient(),
+            new InMemoryNavlungoConnectionRepository(),
+            new StaticCurrentUserAccessor("ship-seller"),
+            null,
+            fakeShippingApi,
+            credRepo);
+
+        var result = await provider.CreateShipmentAsync(new ShipmentCreationContext
+        {
+            Order = new EtsyOrderFulfillmentItem
+            {
+                ReceiptId = 555111,
+                BuyerName = "John Carter",
+                BuyerEmail = "john@example.com",
+                Phone = "+12125550147",
+                StreetAddress = "350 5th Ave Suite 4400",
+                City = "New York",
+                State = "NY",
+                PostalCode = "10001",
+                CountryCode = "US",
+                TotalPrice = 45m,
+                Currency = "USD"
+            },
+            WeightKg = 0.5,
+            LengthCm = 20,
+            WidthCm = 15,
+            HeightCm = 10,
+            HsCode = "3926400000",
+            SelectedSubCarrier = "ups",
+            IsDdp = true,
+            NotifyEtsy = false
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("1Z999AA10123456784", result.TrackingNumber);
+        Assert.Equal("JVBERi0xLjQKTEST", result.LabelBase64);
+        Assert.NotNull(capturedServices);
+        Assert.Contains("customs-tax-duty", capturedServices!);
+        Assert.Contains("ddp", capturedServices!);
+        Assert.DoesNotContain("premium-tracking", capturedServices!);
+    }
+
+    private sealed class InMemoryShippingCredRepo : INavlungoShippingCredentialRepository
+    {
+        private readonly ConcurrentDictionary<string, NavlungoShippingCredentialsState> _map = new(StringComparer.Ordinal);
+        public Task<NavlungoShippingCredentialsState?> GetByUserIdAsync(string userId, CancellationToken ct = default)
+            => Task.FromResult(_map.TryGetValue(userId, out var v) ? v : null);
+        public Task SaveAsync(NavlungoShippingCredentialsState state, CancellationToken ct = default)
+        { _map[state.UserId] = state; return Task.CompletedTask; }
+        public Task DeleteAsync(string userId, CancellationToken ct = default)
+        { _map.TryRemove(userId, out _); return Task.CompletedTask; }
+    }
+
+    private sealed class FakeNavlungoShippingApiClient : INavlungoShippingApiClient
+    {
+        public Func<string, NavlungoShippingRatesRequest, NavlungoStoreApiResult<NavlungoShippingRatesResponse>>? RatesHandler { get; set; }
+        public Func<string, NavlungoShippingCreateShipmentRequest, NavlungoStoreApiResult<NavlungoShippingCreateShipmentResponse>>? ShipmentHandler { get; set; }
+        public Func<string, long, NavlungoStoreApiResult<NavlungoShippingCreateLabelResponse>>? LabelHandler { get; set; }
+
+        public Task<NavlungoStoreApiResult<NavlungoOAuthTokenResult>> RequestClientCredentialsTokenAsync(NavlungoEnvironment environment, string clientId, string clientSecret, string? scope = null, CancellationToken ct = default)
+            => Task.FromResult(NavlungoStoreApiResult<NavlungoOAuthTokenResult>.Ok(new NavlungoOAuthTokenResult { AccessToken = "tok", ExpiresInSeconds = 3600 }));
+        public Task<NavlungoStoreApiResult<NavlungoShippingRatesResponse>> CreateRatesAsync(string userId, NavlungoShippingRatesRequest request, CancellationToken ct = default)
+            => Task.FromResult(RatesHandler!(userId, request));
+        public Task<NavlungoStoreApiResult<NavlungoShippingCreateShipmentResponse>> CreateShipmentAsync(string userId, NavlungoShippingCreateShipmentRequest request, CancellationToken ct = default)
+            => Task.FromResult(ShipmentHandler!(userId, request));
+        public Task<NavlungoStoreApiResult<NavlungoShippingCreateLabelResponse>> CreateLabelAsync(string userId, long reference, CancellationToken ct = default)
+            => Task.FromResult(LabelHandler!(userId, reference));
+        public Task<NavlungoStoreApiResult<bool>> VoidShipmentAsync(string userId, long reference, CancellationToken ct = default)
+            => Task.FromResult(NavlungoStoreApiResult<bool>.Ok(true));
+        public Task<NavlungoStoreApiResult<NavlungoEtgbDownloadResponse>> GetEtgbDownloadUrlAsync(string userId, long reference, CancellationToken ct = default)
+            => Task.FromResult(NavlungoStoreApiResult<NavlungoEtgbDownloadResponse>.Ok(new NavlungoEtgbDownloadResponse()));
+    }
+
     private sealed class DummyLogisticsApiClient : IEtsyLogisticsApiClient
     {
         public Task<string> GetRawShippingProfilesJsonAsync(string shopId, CancellationToken cancellationToken = default) => Task.FromResult("{}");

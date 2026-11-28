@@ -1616,7 +1616,96 @@ public sealed class SqliteEtsyIntegrationStore : IEtsyTokenStore, IEtsyIntegrati
                 frontend_return_url TEXT NOT NULL DEFAULT '/orders',
                 updated_at_utc TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS user_navlungo_shipping_credentials (
+                user_id TEXT PRIMARY KEY,
+                environment TEXT NOT NULL DEFAULT 'Qa',
+                client_id TEXT NOT NULL DEFAULT '',
+                encrypted_client_secret TEXT NOT NULL DEFAULT '',
+                encrypted_sender_address_json TEXT NOT NULL DEFAULT '{}',
+                is_verified INTEGER NOT NULL DEFAULT 0,
+                last_tested_at_utc TEXT NULL,
+                last_error TEXT NULL,
+                updated_at_utc TEXT NOT NULL
+            );
             """;
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<EtsyMarketPlace.Domain.Entities.UserNavlungoShippingCredential?> GetUserNavlungoShippingCredentialAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return null;
+        await InitializeAsync(cancellationToken);
+        await using var connection = await OpenAsync(cancellationToken);
+        await EnsureNavlungoTablesAsync(connection, cancellationToken);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            SELECT user_id, environment, client_id, encrypted_client_secret, encrypted_sender_address_json,
+                   is_verified, last_tested_at_utc, last_error, updated_at_utc
+            FROM user_navlungo_shipping_credentials
+            WHERE user_id = $user_id
+            LIMIT 1;
+            """;
+        cmd.Parameters.AddWithValue("$user_id", userId.Trim());
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+
+        return new EtsyMarketPlace.Domain.Entities.UserNavlungoShippingCredential
+        {
+            UserId = reader.GetString(0),
+            Environment = reader.GetString(1),
+            ClientId = reader.GetString(2),
+            EncryptedClientSecret = reader.GetString(3),
+            EncryptedSenderAddressJson = reader.GetString(4),
+            IsVerified = reader.GetInt32(5) != 0,
+            LastTestedAtUtc = reader.IsDBNull(6) ? null : DateTime.Parse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind).ToUniversalTime(),
+            LastError = reader.IsDBNull(7) ? null : reader.GetString(7),
+            UpdatedAtUtc = DateTime.Parse(reader.GetString(8), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind).ToUniversalTime()
+        };
+    }
+
+    public async Task SaveUserNavlungoShippingCredentialAsync(EtsyMarketPlace.Domain.Entities.UserNavlungoShippingCredential entity, CancellationToken cancellationToken = default)
+    {
+        if (entity is null || string.IsNullOrWhiteSpace(entity.UserId)) return;
+        await InitializeAsync(cancellationToken);
+        await using var connection = await OpenAsync(cancellationToken);
+        await EnsureNavlungoTablesAsync(connection, cancellationToken);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO user_navlungo_shipping_credentials(
+                user_id, environment, client_id, encrypted_client_secret, encrypted_sender_address_json,
+                is_verified, last_tested_at_utc, last_error, updated_at_utc)
+            VALUES($uid, $env, $cid, $sec, $sender, $ver, $tested, $err, $upd)
+            ON CONFLICT(user_id) DO UPDATE SET
+                environment = excluded.environment,
+                client_id = excluded.client_id,
+                encrypted_client_secret = excluded.encrypted_client_secret,
+                encrypted_sender_address_json = excluded.encrypted_sender_address_json,
+                is_verified = excluded.is_verified,
+                last_tested_at_utc = excluded.last_tested_at_utc,
+                last_error = excluded.last_error,
+                updated_at_utc = excluded.updated_at_utc;
+            """;
+        cmd.Parameters.AddWithValue("$uid", entity.UserId.Trim());
+        cmd.Parameters.AddWithValue("$env", entity.Environment ?? "Qa");
+        cmd.Parameters.AddWithValue("$cid", entity.ClientId ?? string.Empty);
+        cmd.Parameters.AddWithValue("$sec", entity.EncryptedClientSecret ?? string.Empty);
+        cmd.Parameters.AddWithValue("$sender", entity.EncryptedSenderAddressJson ?? "{}");
+        cmd.Parameters.AddWithValue("$ver", entity.IsVerified ? 1 : 0);
+        cmd.Parameters.AddWithValue("$tested", entity.LastTestedAtUtc.HasValue ? entity.LastTestedAtUtc.Value.ToUniversalTime().ToString("O") : DBNull.Value);
+        cmd.Parameters.AddWithValue("$err", (object?)entity.LastError ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$upd", entity.UpdatedAtUtc.ToUniversalTime().ToString("O"));
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task DeleteUserNavlungoShippingCredentialAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return;
+        await InitializeAsync(cancellationToken);
+        await using var connection = await OpenAsync(cancellationToken);
+        await EnsureNavlungoTablesAsync(connection, cancellationToken);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "DELETE FROM user_navlungo_shipping_credentials WHERE user_id = $uid;";
+        cmd.Parameters.AddWithValue("$uid", userId.Trim());
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 

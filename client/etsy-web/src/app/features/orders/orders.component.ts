@@ -1259,10 +1259,179 @@ export class OrdersComponent implements OnInit, OnDestroy {
         this.showLegacyNavlungoPortalFallback = false;
         this.showNavlungoCreateStoreForm = false;
         this.ordersService.syncCarrierSessionsFromServer();
+        this.loadNavlungoShippingConfig();
         this.loadNavlungoStoreStatusAndStores();
       }
     }
     this.isSessionModalOpen = true;
+  }
+
+  // --- RESMÎ NAVLUNGO SHIPPING API v1 (CLIENT ID + CLIENT SECRET) ---
+  navlungoShippingConfig: import('../../core/services/etsy-api.service').NavlungoShippingConfigViewDto | null = null;
+  isTestingNavlungoShipping = false;
+  isSavingNavlungoShipping = false;
+  showNavlungoSenderForm = false;
+  navlungoShippingForm: {
+    environment: 'Qa' | 'Production';
+    clientId: string;
+    clientSecret: string;
+    sender: import('../../core/services/etsy-api.service').NavlungoShippingSenderAddressDto;
+  } = {
+    environment: 'Qa',
+    clientId: '',
+    clientSecret: '',
+    sender: {
+      contactName: '',
+      companyName: '',
+      countryCode: 'TR',
+      city: 'İstanbul',
+      town: '',
+      postalCode: '',
+      firstLine: '',
+      email: '',
+      phoneCode: '+90',
+      phoneNumber: '',
+      identificationNumber: '',
+      taxOffice: ''
+    }
+  };
+
+  openNavlungoApiKeysPortal(): void {
+    const url = this.navlungoShippingForm.environment === 'Production'
+      ? 'https://ship.navlungo.com/ship/integrations/api-keys'
+      : 'https://ship.qa.navlungo.com/ship/integrations/api-keys';
+    window.open(url, '_blank', 'noopener');
+  }
+
+  loadNavlungoShippingConfig(): void {
+    this.etsyApi.getNavlungoShippingConfig().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: cfg => {
+        this.navlungoShippingConfig = cfg;
+        this.navlungoShippingForm.environment = cfg.environment === 'Production' ? 'Production' : 'Qa';
+        this.navlungoShippingForm.clientId = cfg.clientId || '';
+        this.navlungoShippingForm.clientSecret = '';
+        if (cfg.senderAddress) {
+          this.navlungoShippingForm.sender = {
+            ...this.navlungoShippingForm.sender,
+            ...cfg.senderAddress,
+            countryCode: cfg.senderAddress.countryCode || 'TR',
+            phoneCode: cfg.senderAddress.phoneCode || '+90'
+          };
+        }
+        if (cfg.isConfigured && !cfg.hasCompleteSenderAddress) {
+          this.showNavlungoSenderForm = true;
+        }
+        this.cdr.detectChanges();
+      },
+      error: () => {}
+    });
+  }
+
+  testNavlungoShippingApi(): void {
+    const cid = this.navlungoShippingForm.clientId.trim();
+    const sec = this.navlungoShippingForm.clientSecret.trim();
+    if (!cid && !this.navlungoShippingConfig?.clientId) {
+      this.toastr.warning('Lütfen Navlungo API Kimliği (Client ID) girin.');
+      return;
+    }
+    this.isTestingNavlungoShipping = true;
+    this.etsyApi.testNavlungoShippingCredentials({
+      environment: this.navlungoShippingForm.environment,
+      clientId: cid || undefined,
+      clientSecret: sec || undefined
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        this.isTestingNavlungoShipping = false;
+        this.toastr.success(res?.message || 'Navlungo Shipping API bağlantısı başarıyla doğrulandı!');
+      },
+      error: (err: any) => {
+        this.isTestingNavlungoShipping = false;
+        if (!err?.status) {
+          this.toastr.error(err?.error?.message || err?.message || 'Navlungo API testi başarısız.');
+        }
+      }
+    });
+  }
+
+  saveNavlungoShippingApi(): void {
+    const cid = this.navlungoShippingForm.clientId.trim();
+    const sec = this.navlungoShippingForm.clientSecret.trim();
+    if (!cid) {
+      this.toastr.warning('Lütfen Navlungo API Kimliği (Client ID) girin.');
+      return;
+    }
+    if (!sec && !this.navlungoShippingConfig?.hasClientSecret) {
+      this.toastr.warning('Lütfen Navlungo API Anahtarı (Client Secret) girin.');
+      return;
+    }
+
+    const s = this.navlungoShippingForm.sender;
+    const hasAnySender = Boolean(s.contactName.trim() || s.firstLine.trim() || s.identificationNumber.trim());
+    if (hasAnySender && (s.firstLine.trim().length < 10 || s.firstLine.trim().length > 30)) {
+      this.toastr.warning('Navlungo kuralı gereği Gönderici Adres Satırı 1 en az 10, en fazla 30 karakter olmalıdır.');
+      return;
+    }
+
+    this.isSavingNavlungoShipping = true;
+    this.etsyApi.saveNavlungoShippingConfig({
+      environment: this.navlungoShippingForm.environment,
+      clientId: cid,
+      clientSecret: sec || undefined,
+      senderAddress: hasAnySender ? {
+        ...s,
+        contactName: s.contactName.trim(),
+        companyName: s.companyName?.trim() || null,
+        taxOffice: s.taxOffice?.trim() || null,
+        countryCode: (s.countryCode || 'TR').trim().toUpperCase(),
+        city: s.city.trim(),
+        town: s.town.trim(),
+        postalCode: s.postalCode.trim(),
+        firstLine: s.firstLine.trim(),
+        email: s.email.trim(),
+        phoneCode: s.phoneCode?.trim() || '+90',
+        phoneNumber: s.phoneNumber.trim(),
+        identificationNumber: s.identificationNumber.trim()
+      } : null
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        this.isSavingNavlungoShipping = false;
+        if (res?.data) {
+          this.navlungoShippingConfig = res.data;
+          this.navlungoShippingForm.clientSecret = '';
+        }
+        if (res?.data?.isVerified) {
+          this.toastr.success(res.message || 'Navlungo Shipping API doğrulandı ve kaydedildi!');
+        } else {
+          this.toastr.warning(res?.message || 'Anahtarlar kaydedildi; canlı doğrulama uyarısı alındı.');
+        }
+        this.ordersService.syncCarrierSessionsFromServer();
+        this.loadQuotesForSelected();
+        this.cdr.detectChanges();
+      },
+      error: (err: any) => {
+        this.isSavingNavlungoShipping = false;
+        if (!err?.status) {
+          this.toastr.error(err?.error?.message || err?.message || 'Navlungo Shipping API ayarları kaydedilemedi.');
+        }
+      }
+    });
+  }
+
+  deleteNavlungoShippingApi(): void {
+    this.isSavingNavlungoShipping = true;
+    this.etsyApi.deleteNavlungoShippingConfig().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.isSavingNavlungoShipping = false;
+        this.navlungoShippingForm.clientId = '';
+        this.navlungoShippingForm.clientSecret = '';
+        this.toastr.info('Navlungo Shipping API kimlik bilgileri kaldırıldı.');
+        this.loadNavlungoShippingConfig();
+        this.ordersService.syncCarrierSessionsFromServer();
+      },
+      error: () => {
+        this.isSavingNavlungoShipping = false;
+      }
+    });
   }
 
   // --- RESMÎ NAVLUNGO STORE API (OAUTH2 + MAĞAZA KURULUMU) ---

@@ -1,0 +1,352 @@
+namespace EtsyMarketPlace.Infrastructure.Shipping;
+
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
+using EtsyMarketPlace.Application.Shipping;
+using EtsyMarketPlace.Domain.Shipping;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+
+/// <summary>
+/// Resmî Navlungo Shipping API v1 (OAuth2 client_credentials — identity[-qa].navlungo.com/connect/token
+/// ve api[-qa].navlungo.com/api/shipping/v1/*) tip güvenli HTTP istemcisi.
+/// </summary>
+public sealed class NavlungoShippingApiClient : INavlungoShippingApiClient
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> TokenLocks = new(StringComparer.Ordinal);
+
+    private readonly HttpClient _httpClient;
+    private readonly INavlungoShippingCredentialRepository _credentialRepository;
+    private readonly IMemoryCache _memoryCache;
+    private readonly ILogger<NavlungoShippingApiClient> _logger;
+
+    public NavlungoShippingApiClient(
+        HttpClient httpClient,
+        INavlungoShippingCredentialRepository credentialRepository,
+        IMemoryCache memoryCache,
+        ILogger<NavlungoShippingApiClient> logger)
+    {
+        _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+        _credentialRepository = credentialRepository ?? throw new ArgumentNullException(nameof(credentialRepository));
+        _memoryCache = memoryCache ?? throw new ArgumentNullException(nameof(memoryCache));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    public async Task<NavlungoStoreApiResult<NavlungoOAuthTokenResult>> RequestClientCredentialsTokenAsync(
+        NavlungoEnvironment environment,
+        string clientId,
+        string clientSecret,
+        string? scope = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
+            return NavlungoStoreApiResult<NavlungoOAuthTokenResult>.Fail(400, "Client ID ve Client Secret zorunludur.", "missing_credentials");
+
+        string tokenUrl = NavlungoShippingApiEndpoints.GetIdentityTokenUrl(environment);
+        string effectiveScope = string.IsNullOrWhiteSpace(scope)
+            ? NavlungoShippingApiEndpoints.DefaultScope
+            : scope.Trim();
+
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, tokenUrl)
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["grant_type"] = "client_credentials",
+                    ["client_id"] = clientId.Trim(),
+                    ["client_secret"] = clientSecret.Trim(),
+                    ["scope"] = effectiveScope
+                })
+            };
+            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+            using var resp = await _httpClient.SendAsync(req, ct).ConfigureAwait(false);
+            string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+
+            if (!resp.IsSuccessStatusCode)
+            {
+                var (errCode, errMsg) = ParseTokenError(body, resp.StatusCode, environment);
+                return NavlungoStoreApiResult<NavlungoOAuthTokenResult>.Fail((int)resp.StatusCode, errMsg, errCode);
+            }
+
+            var parsed = JsonSerializer.Deserialize<RawTokenResponse>(body, JsonOptions);
+            if (parsed is null || string.IsNullOrWhiteSpace(parsed.AccessToken))
+            {
+                return NavlungoStoreApiResult<NavlungoOAuthTokenResult>.Fail(502, "Navlungo kimlik sunucusu geçerli bir access_token döndürmedi.", "invalid_token_response");
+            }
+
+            int expiresIn = parsed.ExpiresIn > 0 ? parsed.ExpiresIn : 3600;
+            return NavlungoStoreApiResult<NavlungoOAuthTokenResult>.Ok(new NavlungoOAuthTokenResult
+            {
+                AccessToken = parsed.AccessToken.Trim(),
+                TokenType = string.IsNullOrWhiteSpace(parsed.TokenType) ? "Bearer" : parsed.TokenType.Trim(),
+                ExpiresInSeconds = expiresIn,
+                AccessTokenExpiresAtUtc = DateTime.UtcNow.AddSeconds(expiresIn)
+            });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            string qaHint = environment == NavlungoEnvironment.Qa
+                ? " (Not: Navlungo QA test ortamı hafta içi gece ve hafta sonları kapalı olabilir.)"
+                : string.Empty;
+            return NavlungoStoreApiResult<NavlungoOAuthTokenResult>.Fail(
+                503,
+                $"Navlungo kimlik sunucusuna ({tokenUrl}) ulaşılamadı: {ex.Message}{qaHint}",
+                "network_error");
+        }
+    }
+
+    public Task<NavlungoStoreApiResult<NavlungoShippingRatesResponse>> CreateRatesAsync(
+        string userId, NavlungoShippingRatesRequest request, CancellationToken ct = default)
+    {
+        string payload = JsonSerializer.Serialize(request, JsonOptions);
+        return SendJsonAsync(
+            userId,
+            baseUrl => CreateJsonRequest(HttpMethod.Post, $"{baseUrl}/api/shipping/v1/rates", payload),
+            body => JsonSerializer.Deserialize<NavlungoShippingRatesResponse>(body, JsonOptions) ?? new NavlungoShippingRatesResponse(),
+            ct);
+    }
+
+    public Task<NavlungoStoreApiResult<NavlungoShippingCreateShipmentResponse>> CreateShipmentAsync(
+        string userId, NavlungoShippingCreateShipmentRequest request, CancellationToken ct = default)
+    {
+        string payload = JsonSerializer.Serialize(request, JsonOptions);
+        return SendJsonAsync(
+            userId,
+            baseUrl => CreateJsonRequest(HttpMethod.Post, $"{baseUrl}/api/shipping/v1/shipments", payload),
+            body => JsonSerializer.Deserialize<NavlungoShippingCreateShipmentResponse>(body, JsonOptions) ?? new NavlungoShippingCreateShipmentResponse(),
+            ct);
+    }
+
+    public Task<NavlungoStoreApiResult<NavlungoShippingCreateLabelResponse>> CreateLabelAsync(
+        string userId, long reference, CancellationToken ct = default)
+    {
+        return SendJsonAsync(
+            userId,
+            baseUrl => new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/shipping/v1/shipments/{reference}/labels"),
+            body => JsonSerializer.Deserialize<NavlungoShippingCreateLabelResponse>(body, JsonOptions) ?? new NavlungoShippingCreateLabelResponse(),
+            ct);
+    }
+
+    public Task<NavlungoStoreApiResult<bool>> VoidShipmentAsync(
+        string userId, long reference, CancellationToken ct = default)
+    {
+        return SendNoContentAsync(
+            userId,
+            baseUrl => new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/shipping/v1/shipments/{reference}/void"),
+            ct);
+    }
+
+    public Task<NavlungoStoreApiResult<NavlungoEtgbDownloadResponse>> GetEtgbDownloadUrlAsync(
+        string userId, long reference, CancellationToken ct = default)
+    {
+        return SendJsonAsync(
+            userId,
+            baseUrl => new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/shipping/v1/shipments/{reference}/etgb/download-url"),
+            body => JsonSerializer.Deserialize<NavlungoEtgbDownloadResponse>(body, JsonOptions) ?? new NavlungoEtgbDownloadResponse(),
+            ct);
+    }
+
+    private async Task<NavlungoStoreApiResult<T>> SendJsonAsync<T>(
+        string userId,
+        Func<string, HttpRequestMessage> requestFactory,
+        Func<string, T> parser,
+        CancellationToken ct)
+    {
+        var (response, body, authErr) = await SendWithClientCredentialsAsync(userId, requestFactory, ct).ConfigureAwait(false);
+        if (authErr != null)
+            return NavlungoStoreApiResult<T>.Fail(401, authErr, "shipping_auth_error");
+
+        using (response)
+        {
+            int status = (int)response!.StatusCode;
+            if (!response.IsSuccessStatusCode)
+            {
+                var (code, msg) = NavlungoStoreApiClient.ParseApiError(body, response.StatusCode);
+                return NavlungoStoreApiResult<T>.Fail(status, msg, code);
+            }
+
+            try
+            {
+                return NavlungoStoreApiResult<T>.Ok(parser(body), status);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Navlungo Shipping API yanıtı ayrıştırılamadı (HTTP {Status})", status);
+                return NavlungoStoreApiResult<T>.Fail(status, $"Navlungo yanıtı okunamadı: {ex.Message}", "parse_error");
+            }
+        }
+    }
+
+    private async Task<NavlungoStoreApiResult<bool>> SendNoContentAsync(
+        string userId,
+        Func<string, HttpRequestMessage> requestFactory,
+        CancellationToken ct)
+    {
+        var (response, body, authErr) = await SendWithClientCredentialsAsync(userId, requestFactory, ct).ConfigureAwait(false);
+        if (authErr != null)
+            return NavlungoStoreApiResult<bool>.Fail(401, authErr, "shipping_auth_error");
+
+        using (response)
+        {
+            int status = (int)response!.StatusCode;
+            if (!response.IsSuccessStatusCode)
+            {
+                var (code, msg) = NavlungoStoreApiClient.ParseApiError(body, response.StatusCode);
+                return NavlungoStoreApiResult<bool>.Fail(status, msg, code);
+            }
+            return NavlungoStoreApiResult<bool>.Ok(true, status);
+        }
+    }
+
+    private async Task<(HttpResponseMessage? Response, string Body, string? AuthError)> SendWithClientCredentialsAsync(
+        string userId,
+        Func<string, HttpRequestMessage> requestFactory,
+        CancellationToken ct)
+    {
+        var creds = await _credentialRepository.GetByUserIdAsync(userId, ct).ConfigureAwait(false);
+        if (creds is null || !creds.HasCredentials)
+            return (null, string.Empty, "Navlungo Shipping API (Client ID / Client Secret) kimlik bilgileri kayıtlı değil.");
+
+        var (token, err) = await GetOrRefreshCachedTokenAsync(creds, forceRefresh: false, ct).ConfigureAwait(false);
+        if (token is null)
+            return (null, string.Empty, err ?? "Navlungo erişim anahtarı alınamadı.");
+
+        string baseUrl = NavlungoShippingApiEndpoints.GetApiBaseUrl(creds.Environment);
+        var response = await SendOnceAsync(requestFactory(baseUrl), token, ct).ConfigureAwait(false);
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            response.Dispose();
+            var (refreshedToken, retryErr) = await GetOrRefreshCachedTokenAsync(creds, forceRefresh: true, ct).ConfigureAwait(false);
+            if (refreshedToken is null)
+                return (null, string.Empty, retryErr ?? "Navlungo token yenilenemedi.");
+
+            response = await SendOnceAsync(requestFactory(baseUrl), refreshedToken, ct).ConfigureAwait(false);
+        }
+
+        string body = response.Content != null
+            ? await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false)
+            : string.Empty;
+
+        return (response, body, null);
+    }
+
+    private async Task<(string? Token, string? Error)> GetOrRefreshCachedTokenAsync(
+        NavlungoShippingCredentialsState creds,
+        bool forceRefresh,
+        CancellationToken ct)
+    {
+        string cacheKey = $"navlungo_shipping_tok:{creds.Environment}:{creds.ClientId}";
+        if (!forceRefresh && _memoryCache.TryGetValue(cacheKey, out string? cached) && !string.IsNullOrWhiteSpace(cached))
+            return (cached, null);
+
+        var sem = TokenLocks.GetOrAdd(cacheKey, _ => new SemaphoreSlim(1, 1));
+        await sem.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!forceRefresh && _memoryCache.TryGetValue(cacheKey, out cached) && !string.IsNullOrWhiteSpace(cached))
+                return (cached, null);
+
+            if (forceRefresh)
+                _memoryCache.Remove(cacheKey);
+
+            var tokenRes = await RequestClientCredentialsTokenAsync(
+                creds.Environment, creds.ClientId, creds.ClientSecret, null, ct).ConfigureAwait(false);
+
+            if (!tokenRes.IsSuccess || tokenRes.Data is null || string.IsNullOrWhiteSpace(tokenRes.Data.AccessToken))
+                return (null, tokenRes.ErrorMessage);
+
+            int ttlSec = Math.Max(60, tokenRes.Data.ExpiresInSeconds - 120);
+            _memoryCache.Set(cacheKey, tokenRes.Data.AccessToken, TimeSpan.FromSeconds(ttlSec));
+            return (tokenRes.Data.AccessToken, null);
+        }
+        finally
+        {
+            sem.Release();
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendOnceAsync(HttpRequestMessage request, string accessToken, CancellationToken ct)
+    {
+        using (request)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            if (!request.Headers.Accept.Any(a => a.MediaType == "application/json"))
+                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            return await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
+        }
+    }
+
+    private static HttpRequestMessage CreateJsonRequest(HttpMethod method, string url, string jsonBody) => new(method, url)
+    {
+        Content = new StringContent(jsonBody, Encoding.UTF8, "application/json")
+    };
+
+    public static (string Code, string Message) ParseTokenError(string? body, HttpStatusCode statusCode, NavlungoEnvironment env)
+    {
+        string envName = NavlungoEnvironmentHelper.ToStorageString(env);
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+                string? oauthErr = null;
+                if (root.TryGetProperty("extensions", out var ext) &&
+                    ext.ValueKind == JsonValueKind.Object &&
+                    ext.TryGetProperty("exceptionDetails", out var details) &&
+                    details.ValueKind == JsonValueKind.Object &&
+                    details.TryGetProperty("error", out var errProp) &&
+                    errProp.ValueKind == JsonValueKind.String)
+                {
+                    oauthErr = errProp.GetString()?.Trim();
+                }
+                else if (root.TryGetProperty("error", out var directErr) && directErr.ValueKind == JsonValueKind.String)
+                {
+                    oauthErr = directErr.GetString()?.Trim();
+                }
+
+                if (string.Equals(oauthErr, "invalid_client", StringComparison.OrdinalIgnoreCase))
+                {
+                    return ("invalid_client", $"Navlungo {envName} kimlik doğrulaması reddedildi (invalid_client): Client ID veya Client Secret hatalı ya da farklı ortam ({envName}) seçilmiş olabilir.");
+                }
+                if (string.Equals(oauthErr, "invalid_scope", StringComparison.OrdinalIgnoreCase))
+                {
+                    return ("invalid_scope", "Navlungo API anahtarında istenen Shipping API scope yetkileri tanımlı değil (invalid_scope).");
+                }
+            }
+            catch { }
+        }
+
+        string qaNote = env == NavlungoEnvironment.Qa
+            ? " (QA test ortamı hafta içi gece ve hafta sonları kapalı olabilir.)"
+            : string.Empty;
+        return ($"http_{(int)statusCode}", $"Navlungo {envName} token isteği başarısız oldu (HTTP {(int)statusCode}).{qaNote}");
+    }
+
+    private sealed class RawTokenResponse
+    {
+        [JsonPropertyName("access_token")] public string AccessToken { get; set; } = string.Empty;
+        [JsonPropertyName("token_type")] public string? TokenType { get; set; }
+        [JsonPropertyName("expires_in")] public int ExpiresIn { get; set; }
+        [JsonPropertyName("scope")] public string? Scope { get; set; }
+    }
+}

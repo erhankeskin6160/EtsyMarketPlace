@@ -20,17 +20,23 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
     private readonly INavlungoConnectionRepository _connectionRepository;
     private readonly ICurrentUserAccessor? _currentUserAccessor;
     private readonly NavlungoPortalShipmentCreationProvider? _legacyPortalFallback;
+    private readonly INavlungoShippingApiClient? _shippingApiClient;
+    private readonly INavlungoShippingCredentialRepository? _shippingCredentialRepository;
 
     public NavlungoStoreShipmentCreationProvider(
         INavlungoStoreApiClient storeApiClient,
         INavlungoConnectionRepository connectionRepository,
         ICurrentUserAccessor? currentUserAccessor = null,
-        NavlungoPortalShipmentCreationProvider? legacyPortalFallback = null)
+        NavlungoPortalShipmentCreationProvider? legacyPortalFallback = null,
+        INavlungoShippingApiClient? shippingApiClient = null,
+        INavlungoShippingCredentialRepository? shippingCredentialRepository = null)
     {
         _storeApiClient = storeApiClient ?? throw new ArgumentNullException(nameof(storeApiClient));
         _connectionRepository = connectionRepository ?? throw new ArgumentNullException(nameof(connectionRepository));
         _currentUserAccessor = currentUserAccessor;
         _legacyPortalFallback = legacyPortalFallback;
+        _shippingApiClient = shippingApiClient;
+        _shippingCredentialRepository = shippingCredentialRepository;
     }
 
     public string ProviderName => "Navlungo";
@@ -45,6 +51,17 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
             return Fail("Sipariş bilgisi bulunamadı.");
 
         string? userId = _currentUserAccessor?.UserId;
+
+        // 0. Öncelik: Resmî Navlungo Shipping API v1 (client_credentials — Client ID + Client Secret)
+        if (!string.IsNullOrWhiteSpace(userId) && _shippingApiClient != null && _shippingCredentialRepository != null)
+        {
+            var shippingCreds = await _shippingCredentialRepository.GetByUserIdAsync(userId, cancellationToken).ConfigureAwait(false);
+            if (shippingCreds != null && shippingCreds.HasCredentials)
+            {
+                return await CreateViaShippingApiV1Async(context, shippingCreds, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         NavlungoUserConnectionState? connection = null;
         if (!string.IsNullOrWhiteSpace(userId))
         {
@@ -393,6 +410,260 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
         }
 
         return selected;
+    }
+
+    private async Task<ShipmentCreationResult> CreateViaShippingApiV1Async(
+        ShipmentCreationContext context,
+        NavlungoShippingCredentialsState creds,
+        CancellationToken ct)
+    {
+        if (!creds.HasCompleteSenderAddress || creds.SenderAddress is null)
+        {
+            return Fail("Navlungo Shipping API kimlik bilgileriniz kayıtlı ancak Gönderici Çıkış/Fatura Adresiniz eksik. Lütfen 'Navlungo → Oturum Aç' penceresinden gönderici adresinizi kaydedin.");
+        }
+
+        var order = context.Order;
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(order.BuyerName)) missing.Add("Alıcı Adı Soyadı");
+        if (string.IsNullOrWhiteSpace(order.StreetAddress)) missing.Add("Adres Satırı");
+        if (string.IsNullOrWhiteSpace(order.City)) missing.Add("Şehir");
+        if (string.IsNullOrWhiteSpace(order.PostalCode)) missing.Add("Posta Kodu");
+
+        string countryCode = string.IsNullOrWhiteSpace(order.CountryCode)
+            ? "US"
+            : order.CountryCode.Trim().ToUpperInvariant();
+        string stateCode = order.State?.Trim().ToUpperInvariant() ?? string.Empty;
+        if ((countryCode == "US" || countryCode == "CA") && string.IsNullOrWhiteSpace(stateCode))
+            missing.Add($"Eyalet ({countryCode})");
+
+        if (missing.Count > 0)
+            return Fail("Navlungo Shipping API için zorunlu alanlar eksik: " + string.Join(", ", missing) + ".");
+
+        string email = string.IsNullOrWhiteSpace(order.BuyerEmail)
+            ? $"order.{order.ReceiptId}@etsy-buyer.com"
+            : order.BuyerEmail.Trim();
+        var (phoneCode, phoneNum) = NavlungoShippingFormatHelper.SplitPhone(order.Phone, countryCode);
+        string formattedHs = NavlungoShippingFormatHelper.FormatHsCode(context.HsCode, countryCode);
+        string currency = string.IsNullOrWhiteSpace(order.Currency) ? "USD" : order.Currency.Trim().ToUpperInvariant();
+
+        var products = new List<NavlungoShippingProductDto>();
+        if (order.Items != null && order.Items.Count > 0)
+        {
+            for (int i = 0; i < order.Items.Count; i++)
+            {
+                var src = order.Items[i];
+                int qty = Math.Max(1, src.Quantity);
+                decimal price = src.Price > 0m ? Math.Round(src.Price, 2, MidpointRounding.AwayFromZero) : 10.00m;
+                string sku = src.ListingId > 0 ? $"ETSY-{src.ListingId}" : $"ETSY-{order.ReceiptId}-{i + 1}";
+                products.Add(new NavlungoShippingProductDto
+                {
+                    Description = NavlungoPortalShipmentCreationProvider.NormalizeProductDescription(src.Title),
+                    HsCode = formattedHs,
+                    Quantity = qty,
+                    UnitPrice = price,
+                    Currency = currency,
+                    OriginCountry = "TR",
+                    MerchantProductIdentifier = sku,
+                    NonStandardisedManufacturerProductIdentifier = $"MFR-{sku}"
+                });
+            }
+        }
+        else
+        {
+            decimal total = order.TotalPrice > 0m ? Math.Round(order.TotalPrice, 2, MidpointRounding.AwayFromZero) : 10.00m;
+            string sku = $"ETSY-{order.ReceiptId}-1";
+            products.Add(new NavlungoShippingProductDto
+            {
+                Description = NavlungoPortalShipmentCreationProvider.NormalizeProductDescription(context.Category),
+                HsCode = formattedHs,
+                Quantity = 1,
+                UnitPrice = total,
+                Currency = currency,
+                OriginCountry = "TR",
+                MerchantProductIdentifier = sku,
+                NonStandardisedManufacturerProductIdentifier = $"MFR-{sku}"
+            });
+        }
+
+        string? validIoss = NavlungoEuPidCompliancePolicy.IsValidIossNumber(order.IossNumber)
+            ? order.IossNumber!.Trim().ToUpperInvariant()
+            : null;
+
+        var ratesReq = new NavlungoShippingRatesRequest
+        {
+            ShipmentType = "sales",
+            Currency = currency,
+            WeightUnit = "kg",
+            DimensionUnit = "cm",
+            IossNumber = validIoss,
+            SenderShippingAddress = creds.SenderAddress,
+            SenderInvoiceAddress = creds.SenderAddress,
+            ReceiverAddress = new NavlungoShippingReceiverAddress
+            {
+                ContactName = order.BuyerName.Trim().Length >= 5 ? order.BuyerName.Trim() : $"{order.BuyerName.Trim()} Buyer",
+                CountryCode = countryCode,
+                StateCode = string.IsNullOrWhiteSpace(stateCode) ? null : stateCode,
+                City = order.City.Trim(),
+                PostalCode = order.PostalCode.Trim(),
+                FirstLine = NavlungoShippingFormatHelper.NormalizeAddressLine(order.StreetAddress, 10, 30),
+                SecondLine = string.IsNullOrWhiteSpace(order.SecondAddress) ? null : NavlungoEuPidCompliancePolicy.TruncateLine(order.SecondAddress, 30),
+                Email = email,
+                PhoneCode = phoneCode,
+                PhoneNumber = phoneNum
+            },
+            Products = products,
+            Packages = new List<NavlungoShippingPackageDto>
+            {
+                new()
+                {
+                    Type = "box",
+                    Quantity = 1,
+                    Weight = Math.Round((decimal)(context.WeightKg > 0 ? context.WeightKg : 0.4), 2, MidpointRounding.AwayFromZero),
+                    Length = Math.Round((decimal)(context.LengthCm > 0 ? context.LengthCm : 20.0), 2, MidpointRounding.AwayFromZero),
+                    Width = Math.Round((decimal)(context.WidthCm > 0 ? context.WidthCm : 15.0), 2, MidpointRounding.AwayFromZero),
+                    Height = Math.Round((decimal)(context.HeightCm > 0 ? context.HeightCm : 10.0), 2, MidpointRounding.AwayFromZero)
+                }
+            }
+        };
+
+        // 1. POST /api/shipping/v1/rates
+        var ratesRes = await _shippingApiClient!.CreateRatesAsync(creds.UserId, ratesReq, ct).ConfigureAwait(false);
+        if (!ratesRes.IsSuccess || ratesRes.Data is null || ratesRes.Data.Rates.Count == 0)
+        {
+            return Fail(string.IsNullOrWhiteSpace(ratesRes.ErrorMessage)
+                ? "Navlungo Shipping API canlı teklif döndürmedi."
+                : $"Navlungo Shipping API teklif hatası: {ratesRes.ErrorMessage}");
+        }
+
+        var chosenRate = SelectMatchingShippingRate(
+            ratesRes.Data.Rates,
+            context.SelectedSubCarrier,
+            context.SelectedServiceCode,
+            context.ServiceType);
+        if (chosenRate is null)
+            return Fail("Seçilen kargo servisine uygun Navlungo Shipping API teklifi eşleştirilemedi.");
+
+        var selectedServices = ResolveShippingSelectedServices(chosenRate, context.IsDdp);
+
+        // 2. POST /api/shipping/v1/shipments
+        var shipRes = await _shippingApiClient.CreateShipmentAsync(
+            creds.UserId,
+            new NavlungoShippingCreateShipmentRequest
+            {
+                Reference = ratesRes.Data.Reference,
+                SearchId = ratesRes.Data.SearchId,
+                RateId = chosenRate.RateId,
+                SelectedServices = selectedServices
+            },
+            ct).ConfigureAwait(false);
+
+        if (!shipRes.IsSuccess || shipRes.Data is null)
+        {
+            return Fail(string.IsNullOrWhiteSpace(shipRes.ErrorMessage)
+                ? "Navlungo Shipping API gönderi oluşturulamadı."
+                : $"Navlungo gönderi hatası: {shipRes.ErrorMessage}");
+        }
+
+        string trackingNumber = shipRes.Data.TrackingNumber;
+        string? labelBase64 = null;
+
+        // 3. POST /api/shipping/v1/shipments/{reference}/labels (idempotent; yetki varsa lastMileTrackingNumber + PDF base64 döner)
+        var labelRes = await _shippingApiClient.CreateLabelAsync(creds.UserId, shipRes.Data.Reference, ct).ConfigureAwait(false);
+        if (labelRes.IsSuccess && labelRes.Data != null)
+        {
+            if (!string.IsNullOrWhiteSpace(labelRes.Data.LastMileTrackingNumber))
+                trackingNumber = labelRes.Data.LastMileTrackingNumber.Trim();
+            if (!string.IsNullOrWhiteSpace(labelRes.Data.Label?.Base64))
+                labelBase64 = labelRes.Data.Label.Base64.Trim();
+        }
+
+        return new ShipmentCreationResult
+        {
+            IsSuccess = true,
+            ShipmentId = shipRes.Data.Reference.ToString(),
+            TrackingNumber = string.IsNullOrWhiteSpace(trackingNumber) ? $"NVL{shipRes.Data.Reference:D12}" : trackingNumber,
+            LabelUrl = shipRes.Data.TrackingUrl ?? string.Empty,
+            LabelBase64 = labelBase64
+        };
+    }
+
+    public static NavlungoShippingRateDto? SelectMatchingShippingRate(
+        IReadOnlyList<NavlungoShippingRateDto> rates,
+        string? subCarrier,
+        string? serviceCode,
+        string? serviceType)
+    {
+        if (rates == null || rates.Count == 0) return null;
+        if (Guid.TryParse(serviceCode, out var exactGuid))
+        {
+            var byId = rates.FirstOrDefault(r => r.RateId == exactGuid);
+            if (byId != null) return byId;
+        }
+
+        string hint = $"{subCarrier} {serviceCode} {serviceType}".Trim().ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(hint))
+        {
+            if (hint.Contains("widect"))
+            {
+                var m = rates.FirstOrDefault(r =>
+                    r.ServiceType.Contains("widect", StringComparison.OrdinalIgnoreCase) ||
+                    r.Carrier.Contains("widect", StringComparison.OrdinalIgnoreCase) ||
+                    r.Description.Contains("widect", StringComparison.OrdinalIgnoreCase));
+                if (m != null) return m;
+            }
+            if (hint.Contains("fedex") || hint.Contains("federal"))
+            {
+                var m = rates.FirstOrDefault(r =>
+                    r.Carrier.Contains("fedex", StringComparison.OrdinalIgnoreCase) ||
+                    r.Carrier.Contains("federal", StringComparison.OrdinalIgnoreCase) ||
+                    r.Description.Contains("fedex", StringComparison.OrdinalIgnoreCase));
+                if (m != null) return m;
+            }
+            if (hint.Contains("ups") || hint.Contains("parcel"))
+            {
+                var ups = rates.Where(r =>
+                    r.Carrier.Contains("ups", StringComparison.OrdinalIgnoreCase) ||
+                    r.Carrier.Contains("parcel", StringComparison.OrdinalIgnoreCase) ||
+                    r.Description.Contains("ups", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(r => r.Price).ToList();
+                if (ups.Count > 0)
+                {
+                    if (hint.Contains("saver") || hint.Contains("expedited"))
+                        return ups.FirstOrDefault(r => r.Description.Contains("saver", StringComparison.OrdinalIgnoreCase) || r.Description.Contains("expedited", StringComparison.OrdinalIgnoreCase)) ?? ups[0];
+                    return ups[0];
+                }
+            }
+            if (hint.Contains("dhl"))
+            {
+                var m = rates.FirstOrDefault(r => r.Carrier.Contains("dhl", StringComparison.OrdinalIgnoreCase));
+                if (m != null) return m;
+            }
+        }
+
+        return rates.OrderBy(r => r.Price).First();
+    }
+
+    public static List<string> ResolveShippingSelectedServices(NavlungoShippingRateDto rate, bool userRequestedDdp)
+    {
+        var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (rate?.Services == null) return new List<string>();
+
+        foreach (var svc in rate.Services)
+        {
+            string code = svc.Code?.Trim().ToLowerInvariant() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(code) || code == "premium-tracking") continue;
+
+            if (svc.IsRequired)
+            {
+                selected.Add(code);
+            }
+            else if (userRequestedDdp && (code == "ddp" || code == "customs-tax-duty"))
+            {
+                selected.Add(code);
+            }
+        }
+
+        return selected.ToList();
     }
 
     private static ShipmentCreationResult Fail(string message) => new()

@@ -42,6 +42,20 @@ public static class NavlungoPostgresSchemaBootstrapper
             updated_at_utc timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
             CONSTRAINT "PK_navlungo_app_configs" PRIMARY KEY (id)
         );
+
+        CREATE TABLE IF NOT EXISTS user_navlungo_shipping_credentials (
+            user_id text NOT NULL,
+            environment character varying(20) NOT NULL DEFAULT 'Qa',
+            client_id character varying(256) NOT NULL DEFAULT '',
+            encrypted_client_secret text NOT NULL DEFAULT '',
+            encrypted_sender_address_json text NOT NULL DEFAULT '{}',
+            is_verified boolean NOT NULL DEFAULT FALSE,
+            last_tested_at_utc timestamp with time zone NULL,
+            last_error text NULL,
+            updated_at_utc timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            CONSTRAINT "PK_user_navlungo_shipping_credentials" PRIMARY KEY (user_id),
+            CONSTRAINT "FK_user_navlungo_shipping_credentials_AspNetUsers_user_id" FOREIGN KEY (user_id) REFERENCES "AspNetUsers" ("Id") ON DELETE CASCADE
+        );
         """;
 
     public static async Task EnsureTablesExistAsync(

@@ -41,6 +41,7 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
     public DbSet<UserAiSetting> UserAiSettings => Set<UserAiSetting>();
     public DbSet<UserNavlungoConnection> UserNavlungoConnections => Set<UserNavlungoConnection>();
     public DbSet<NavlungoAppConfigEntity> NavlungoAppConfigs => Set<NavlungoAppConfigEntity>();
+    public DbSet<UserNavlungoShippingCredential> UserNavlungoShippingCredentials => Set<UserNavlungoShippingCredential>();
     public DbSet<ChartSnapshot> ChartSnapshots => Set<ChartSnapshot>();
     public DbSet<OrderAddress> OrderAddresses => Set<OrderAddress>();
     public DbSet<ListingAbTest> ListingAbTests => Set<ListingAbTest>();
@@ -783,6 +784,27 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
             entity.Property(e => e.CallbackUrl).HasColumnName("callback_url").HasMaxLength(500).HasDefaultValue(string.Empty);
             entity.Property(e => e.FrontendReturnUrl).HasColumnName("frontend_return_url").HasMaxLength(256).HasDefaultValue("/orders");
             entity.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at_utc").HasColumnType("timestamp with time zone");
+        });
+
+        // 33. UserNavlungoShippingCredentials (Kullanıcı bazlı şifreli Resmî Navlungo Shipping API client_credentials)
+        modelBuilder.Entity<UserNavlungoShippingCredential>(entity =>
+        {
+            entity.ToTable("user_navlungo_shipping_credentials");
+            entity.HasKey(e => e.UserId);
+            entity.Property(e => e.UserId).HasColumnName("user_id").HasColumnType("text");
+            entity.Property(e => e.Environment).HasColumnName("environment").HasMaxLength(20).HasDefaultValue("Qa");
+            entity.Property(e => e.ClientId).HasColumnName("client_id").HasMaxLength(256).HasDefaultValue(string.Empty);
+            entity.Property(e => e.EncryptedClientSecret).HasColumnName("encrypted_client_secret").HasColumnType("text").HasDefaultValue(string.Empty);
+            entity.Property(e => e.EncryptedSenderAddressJson).HasColumnName("encrypted_sender_address_json").HasColumnType("text").HasDefaultValue("{}");
+            entity.Property(e => e.IsVerified).HasColumnName("is_verified").HasDefaultValue(false);
+            entity.Property(e => e.LastTestedAtUtc).HasColumnName("last_tested_at_utc").HasColumnType("timestamp with time zone");
+            entity.Property(e => e.LastError).HasColumnName("last_error").HasColumnType("text");
+            entity.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at_utc").HasColumnType("timestamp with time zone");
+
+            entity.HasOne<ApplicationIdentityUser>()
+                .WithOne()
+                .HasForeignKey<UserNavlungoShippingCredential>(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

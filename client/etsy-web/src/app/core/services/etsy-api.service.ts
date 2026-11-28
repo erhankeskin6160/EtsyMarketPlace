@@ -1025,6 +1025,23 @@ export class EtsyApiService {
     return this.http.put<NavlungoAdminAppConfigDto>(`${this.API_BASE}/api/etsy/shipping/navlungo/admin/config`, payload);
   }
 
+  // ── Resmî Navlungo Shipping API v1 (Client ID + Client Secret) ──────────────
+  getNavlungoShippingConfig(): Observable<NavlungoShippingConfigViewDto> {
+    return this.http.get<NavlungoShippingConfigViewDto>(`${this.API_BASE}/api/etsy/shipping/navlungo/shipping-api/config`);
+  }
+
+  testNavlungoShippingCredentials(payload: { environment: string; clientId?: string; clientSecret?: string }): Observable<{ success: boolean; environment: string; message: string; grantedScope?: string; expiresInSeconds?: number }> {
+    return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/shipping-api/test`, payload);
+  }
+
+  saveNavlungoShippingConfig(payload: SaveNavlungoShippingConfigDto): Observable<{ success: boolean; message: string; data: NavlungoShippingConfigViewDto }> {
+    return this.http.put<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/shipping-api/config`, payload);
+  }
+
+  deleteNavlungoShippingConfig(): Observable<any> {
+    return this.http.delete<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/shipping-api/config`);
+  }
+
   // ── Shop Active Listings & AI Optimization ──────────────────────────────
   getShopActiveListings(shopId?: string, limit: number = 25): Observable<ShopListingItemDto[]> {
     const id = shopId || this.activeShopId();
@@ -1841,6 +1858,49 @@ export interface SaveNavlungoAdminAppConfigDto {
   clientSecret?: string;
   callbackUrl: string;
   frontendReturnUrl: string;
+}
+
+// ── Resmî Navlungo Shipping API v1 DTO'ları (client_credentials) ───────────
+export interface NavlungoShippingSenderAddressDto {
+  contactName: string;
+  companyName?: string | null;
+  countryCode: string;
+  stateCode?: string | null;
+  city: string;
+  town: string;
+  postalCode: string;
+  firstLine: string;
+  secondLine?: string | null;
+  thirdLine?: string | null;
+  email: string;
+  phoneCode: string;
+  phoneNumber: string;
+  identificationNumber: string;
+  taxOffice?: string | null;
+}
+
+export interface NavlungoShippingConfigViewDto {
+  environment: 'Qa' | 'Production' | string;
+  clientId: string;
+  hasClientSecret: boolean;
+  clientSecretMask: string;
+  isConfigured: boolean;
+  isVerified: boolean;
+  hasCompleteSenderAddress: boolean;
+  senderAddress?: NavlungoShippingSenderAddressDto | null;
+  lastTestedAtUtc?: string | null;
+  lastError?: string | null;
+  updatedAtUtc?: string | null;
+  identityTokenUrl: string;
+  apiBaseUrl: string;
+}
+
+export interface SaveNavlungoShippingConfigDto {
+  environment: 'Qa' | 'Production' | string;
+  clientId: string;
+  clientSecret?: string;
+  senderAddress?: NavlungoShippingSenderAddressDto | null;
+  skipLiveVerification?: boolean;
 }
 
 

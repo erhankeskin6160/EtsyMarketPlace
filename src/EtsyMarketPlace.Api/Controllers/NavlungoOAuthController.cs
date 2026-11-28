@@ -212,6 +212,51 @@ public sealed class NavlungoOAuthController : BaseApiController
         return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
     }
 
+    // ── Resmî Navlungo Shipping API v1 (client_credentials — Client ID + Client Secret) ──
+    [HttpGet("shipping-api/config")]
+    [EndpointSummary("Kullanıcının Resmî Navlungo Shipping API (Client ID / Secret + Gönderici Adresi) Durumunu Getir")]
+    public async Task<IActionResult> GetShippingApiConfig(CancellationToken cancellationToken = default)
+    {
+        var response = await _mediator.Send(new GetNavlungoShippingConfigQuery(), cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
+    [HttpPost("shipping-api/test")]
+    [EndpointSummary("Navlungo Shipping API Client ID + Client Secret Bağlantısını Canlı Test Et")]
+    public async Task<IActionResult> TestShippingApiCredentials(
+        [FromBody] NavlungoTestShippingApiRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null)
+            return BadRequest(new { success = false, message = "Test isteği boş olamaz." });
+
+        var response = await _mediator.Send(
+            new TestNavlungoShippingCredentialsCommand(request.Environment, request.ClientId, request.ClientSecret),
+            cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
+    [HttpPut("shipping-api/config")]
+    [EndpointSummary("Navlungo Shipping API Client ID + Client Secret + Gönderici Adresini Şifreli Kaydet")]
+    public async Task<IActionResult> SaveShippingApiConfig(
+        [FromBody] SaveNavlungoShippingConfigDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null)
+            return BadRequest(new { success = false, message = "Yapılandırma gövdesi boş olamaz." });
+
+        var response = await _mediator.Send(new SaveNavlungoShippingConfigCommand(request), cancellationToken);
+        return response.Success ? Ok(new { success = true, message = response.Message, data = response.Data }) : StatusCode(response.StatusCode, response);
+    }
+
+    [HttpDelete("shipping-api/config")]
+    [EndpointSummary("Navlungo Shipping API Kimlik Bilgilerini Kaldır")]
+    public async Task<IActionResult> DeleteShippingApiConfig(CancellationToken cancellationToken = default)
+    {
+        var response = await _mediator.Send(new DeleteNavlungoShippingConfigCommand(), cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
     private string ResolveRequestOrigin()
     {
         if (Request?.Host.HasValue == true)
@@ -223,3 +268,4 @@ public sealed class NavlungoOAuthController : BaseApiController
 }
 
 public sealed record NavlungoExchangeCodeApiRequest(string Code, string State);
+public sealed record NavlungoTestShippingApiRequest(string Environment, string? ClientId, string? ClientSecret);
