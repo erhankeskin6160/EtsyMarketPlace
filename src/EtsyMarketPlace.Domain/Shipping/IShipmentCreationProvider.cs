@@ -30,6 +30,10 @@ public sealed class ShipmentCreationContext
     public bool NotifyEtsy { get; set; } = true;
     /// <summary>DDP (Delivered Duty Paid) aktif ise gümrük alıcıya yansıtılmadan gönderici tarafından ödenir; false ise DAP.</summary>
     public bool IsDdp { get; set; } = true;
+    /// <summary>Kullanıcının Sipariş Stüdyosunda seçtiği gümrük beyan birim değeri (USD). Null ise sipariş kalemi fiyatı kullanılır.</summary>
+    public decimal? DeclaredValueUsd { get; set; }
+    /// <summary>Kullanıcının Sipariş Stüdyosunda seçtiği gümrük beyan adedi. Null ise sipariş adedi kullanılır.</summary>
+    public int? DeclaredQuantity { get; set; }
 }
 
 /// <summary>

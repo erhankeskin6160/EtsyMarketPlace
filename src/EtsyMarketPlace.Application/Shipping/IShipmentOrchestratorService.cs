@@ -26,6 +26,10 @@ public sealed class CreateCarrierShipmentCommand
     public bool NotifyEtsy { get; set; } = true;
     /// <summary>DDP (Gümrük Dahil) teslim şartı aktif ise true, DAP (sadece navlun) ise false.</summary>
     public bool IsDdp { get; set; } = true;
+    /// <summary>Kullanıcının seçtiği gümrük beyan birim değeri (USD).</summary>
+    public decimal? DeclaredValueUsd { get; set; }
+    /// <summary>Kullanıcının seçtiği gümrük beyan adedi.</summary>
+    public int? DeclaredQuantity { get; set; }
     public EtsyOrderFulfillmentItem? RecipientAddress { get; set; }
 }
 

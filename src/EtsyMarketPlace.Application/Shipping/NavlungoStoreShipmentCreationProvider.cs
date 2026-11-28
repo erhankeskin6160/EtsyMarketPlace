@@ -443,12 +443,19 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
         if (missing.Count > 0)
             return Fail("Navlungo Shipping API için zorunlu alanlar eksik: " + string.Join(", ", missing) + ".");
 
+        long safeReceiptId = order.ReceiptId > 0 ? order.ReceiptId : DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         string email = string.IsNullOrWhiteSpace(order.BuyerEmail)
-            ? $"order.{order.ReceiptId}@etsy-buyer.com"
+            ? $"order.{safeReceiptId}@etsy-buyer.com"
             : order.BuyerEmail.Trim();
         var (phoneCode, phoneNum) = NavlungoShippingFormatHelper.SplitPhone(order.Phone, countryCode);
         string formattedHs = NavlungoShippingHsResolver.Resolve(context.HsCode, countryCode);
         string currency = string.IsNullOrWhiteSpace(order.Currency) ? "USD" : order.Currency.Trim().ToUpperInvariant();
+        decimal? declaredUnitOverride = context.DeclaredValueUsd.HasValue && context.DeclaredValueUsd.Value > 0m
+            ? Math.Round(context.DeclaredValueUsd.Value, 2, MidpointRounding.AwayFromZero)
+            : null;
+        int? declaredQtyOverride = context.DeclaredQuantity.HasValue && context.DeclaredQuantity.Value > 0
+            ? context.DeclaredQuantity.Value
+            : null;
 
         var products = new List<NavlungoShippingProductDto>();
         if (order.Items != null && order.Items.Count > 0)
@@ -456,9 +463,12 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
             for (int i = 0; i < order.Items.Count; i++)
             {
                 var src = order.Items[i];
-                int qty = Math.Max(1, src.Quantity);
-                decimal price = src.Price > 0m ? Math.Round(src.Price, 2, MidpointRounding.AwayFromZero) : 10.00m;
-                string sku = src.ListingId > 0 ? $"ETSY-{src.ListingId}" : $"ETSY-{order.ReceiptId}-{i + 1}";
+                int qty = i == 0 && declaredQtyOverride.HasValue && order.Items.Count == 1
+                    ? declaredQtyOverride.Value
+                    : Math.Max(1, src.Quantity);
+                decimal price = declaredUnitOverride
+                    ?? (src.Price > 0m ? Math.Round(src.Price, 2, MidpointRounding.AwayFromZero) : 10.00m);
+                string sku = src.ListingId > 0 ? $"ETSY-{src.ListingId}" : $"ETSY-{safeReceiptId}-{i + 1}";
                 products.Add(new NavlungoShippingProductDto
                 {
                     Description = NavlungoPortalShipmentCreationProvider.NormalizeProductDescription(src.Title),
@@ -474,14 +484,16 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
         }
         else
         {
-            decimal total = order.TotalPrice > 0m ? Math.Round(order.TotalPrice, 2, MidpointRounding.AwayFromZero) : 10.00m;
-            string sku = $"ETSY-{order.ReceiptId}-1";
+            int qty = declaredQtyOverride ?? 1;
+            decimal unitPrice = declaredUnitOverride
+                ?? (order.TotalPrice > 0m ? Math.Round(order.TotalPrice, 2, MidpointRounding.AwayFromZero) : 10.00m);
+            string sku = $"ETSY-{safeReceiptId}-1";
             products.Add(new NavlungoShippingProductDto
             {
                 Description = NavlungoPortalShipmentCreationProvider.NormalizeProductDescription(context.Category),
                 HsCode = formattedHs,
-                Quantity = 1,
-                UnitPrice = total,
+                Quantity = qty,
+                UnitPrice = unitPrice,
                 Currency = currency,
                 OriginCountry = "TR",
                 MerchantProductIdentifier = sku,

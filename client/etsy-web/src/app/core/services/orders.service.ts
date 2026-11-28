@@ -832,6 +832,8 @@ export class OrdersService {
     heightCm: number;
     hsCode?: string;
     cargoPrice?: number;
+    declaredValueUsd?: number;
+    declaredQuantity?: number;
     notifyEtsy?: boolean;
     isDdp?: boolean;
     recipientAddress?: any;

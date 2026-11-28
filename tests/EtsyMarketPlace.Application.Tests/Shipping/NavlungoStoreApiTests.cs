@@ -829,6 +829,111 @@ public sealed class NavlungoStoreApiTests
         Assert.Equal("Telefon", missing[0]);
     }
 
+    [Fact]
+    public async Task ShippingApiV1_UsesDeclaredValueUsdAndRealReceiptId_InRatesPayload()
+    {
+        NavlungoShippingRatesRequest? capturedRates = null;
+        var rateId = Guid.NewGuid();
+        var fakeShippingApi = new FakeNavlungoShippingApiClient
+        {
+            RatesHandler = (_, req) =>
+            {
+                capturedRates = req;
+                return NavlungoStoreApiResult<NavlungoShippingRatesResponse>.Ok(new NavlungoShippingRatesResponse
+                {
+                    Reference = 900777,
+                    SearchId = Guid.NewGuid(),
+                    Rates = new List<NavlungoShippingRateDto>
+                    {
+                        new() { RateId = rateId, Carrier = "PTT", ServiceType = "registered-package-air", Price = 20.09m, Currency = "USD" }
+                    }
+                });
+            },
+            ShipmentHandler = (_, _) => NavlungoStoreApiResult<NavlungoShippingCreateShipmentResponse>.Ok(new NavlungoShippingCreateShipmentResponse
+            {
+                ShipmentId = Guid.NewGuid(),
+                Reference = 900777,
+                TrackingNumber = "NVL000000900777",
+                TotalPrice = 20.09m,
+                Currency = "USD"
+            }),
+            LabelHandler = (_, _) => NavlungoStoreApiResult<NavlungoShippingCreateLabelResponse>.Ok(new NavlungoShippingCreateLabelResponse
+            {
+                TrackingNumber = "NVL000000900777",
+                Created = true
+            })
+        };
+
+        var credRepo = new InMemoryShippingCredRepo();
+        await credRepo.SaveAsync(new NavlungoShippingCredentialsState
+        {
+            UserId = "ship-seller",
+            Environment = NavlungoEnvironment.Qa,
+            ClientId = "cid-1",
+            ClientSecret = "csec-1",
+            IsVerified = true,
+            SenderAddress = new NavlungoShippingSenderAddress
+            {
+                ContactName = "Erhan Keskin",
+                CountryCode = "TR",
+                City = "Ankara",
+                Town = "Altındağ",
+                PostalCode = "06130",
+                FirstLine = "Ankara/Altındağ/Aydınlıkevler",
+                Email = "erhan@example.com",
+                PhoneCode = "+90",
+                PhoneNumber = "5342600561",
+                IdentificationNumber = "10129091520"
+            }
+        });
+
+        var provider = new NavlungoStoreShipmentCreationProvider(
+            new FakeNavlungoStoreApiClient(),
+            new InMemoryNavlungoConnectionRepository(),
+            new StaticCurrentUserAccessor("ship-seller"),
+            null,
+            fakeShippingApi,
+            credRepo);
+
+        var res = await provider.CreateShipmentAsync(new ShipmentCreationContext
+        {
+            Order = new EtsyOrderFulfillmentItem
+            {
+                ReceiptId = 4228782400,
+                BuyerName = "Bryan Sanon",
+                BuyerEmail = "",
+                Phone = "+15551234567",
+                StreetAddress = "3562 E Presidio Circle",
+                City = "Mesa",
+                State = "AZ",
+                PostalCode = "85213",
+                CountryCode = "US",
+                TotalPrice = 0m,
+                Currency = "USD"
+            },
+            WeightKg = 0.4,
+            LengthCm = 25,
+            WidthCm = 10.5,
+            HeightCm = 24,
+            HsCode = "3926400000",
+            DeclaredValueUsd = 1.00m,
+            DeclaredQuantity = 2,
+            SelectedSubCarrier = "ptt",
+            IsDdp = true,
+            NotifyEtsy = false
+        });
+
+        Assert.True(res.IsSuccess);
+        Assert.NotNull(capturedRates);
+        Assert.Single(capturedRates!.Products);
+        Assert.Equal(1.00m, capturedRates.Products[0].UnitPrice);
+        Assert.Equal(2, capturedRates.Products[0].Quantity);
+        Assert.Equal("3926.40.00.90", capturedRates.Products[0].HsCode);
+        Assert.Equal("ETSY-4228782400-1", capturedRates.Products[0].MerchantProductIdentifier);
+        Assert.Equal("MFR-ETSY-4228782400-1", capturedRates.Products[0].NonStandardisedManufacturerProductIdentifier);
+        Assert.Equal("order.4228782400@etsy-buyer.com", capturedRates.ReceiverAddress.Email);
+    }
+
     private sealed class InMemoryShippingCredRepo : INavlungoShippingCredentialRepository
     {
         private readonly ConcurrentDictionary<string, NavlungoShippingCredentialsState> _map = new(StringComparer.Ordinal);

@@ -127,6 +127,11 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             };
         }
 
+        if (order.ReceiptId <= 0 && command.ReceiptId > 0)
+        {
+            order.ReceiptId = command.ReceiptId;
+        }
+
         // Kargo sağlayıcı adını çözümle
         string providerName = ResolveProviderName(command.CarrierKey);
 
@@ -143,7 +148,9 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             ServiceType = !string.IsNullOrWhiteSpace(command.ServiceType) ? command.ServiceType : "Eco Express",
             CargoPrice = command.CargoPrice,
             NotifyEtsy = command.NotifyEtsy,
-            IsDdp = command.IsDdp
+            IsDdp = command.IsDdp,
+            DeclaredValueUsd = command.DeclaredValueUsd,
+            DeclaredQuantity = command.DeclaredQuantity
         };
 
         // Kargo platformunda gönderiyi oluştur

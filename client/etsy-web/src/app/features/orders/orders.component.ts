@@ -812,9 +812,12 @@ export class OrdersComponent implements OnInit, OnDestroy {
       heightCm: this.selectedOrder.packageSpecs.heightCm,
       hsCode: this.selectedOrder.gtipCode,
       cargoPrice: quote?.priceUsd || this.selectedOrder.shippingCost,
+      declaredValueUsd: this.customsDeclaredValueUsd > 0 ? this.customsDeclaredValueUsd : 1.00,
+      declaredQuantity: this.customsQuantity > 0 ? this.customsQuantity : 1,
       notifyEtsy: this.notifyEtsyOnShipment,
       isDdp: this.isDdpEnabled,
       recipientAddress: {
+        receiptId: rId,
         buyerName: this.selectedOrder.buyerName,
         name: this.selectedOrder.buyerName,
         streetAddress: this.selectedOrder.streetAddress || '',
