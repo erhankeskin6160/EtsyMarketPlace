@@ -293,6 +293,15 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
     {
         long receiptId = receipt.TryGetProperty("receipt_id", out var rIdProp) && rIdProp.TryGetInt64(out var rId) ? rId : 0;
         var (total, currency) = ReadMoney(receipt, "grandtotal");
+        var (subtotal, _) = ReadMoney(receipt, "subtotal");
+        var (shippingCost, _) = ReadMoney(receipt, "total_shipping_cost");
+        var (discountAmt, _) = ReadMoney(receipt, "discount_amt");
+        var (taxCost, _) = ReadMoney(receipt, "total_tax_cost");
+        if (taxCost <= 0m)
+        {
+            (taxCost, _) = ReadMoney(receipt, "total_vat_cost");
+        }
+        bool isFromOffsiteAds = receipt.TryGetProperty("is_from_offsite_ads", out var oaProp) && oaProp.ValueKind == JsonValueKind.True;
 
         var lines = new List<EtsyFulfillmentLine>();
         if (receipt.TryGetProperty("transactions", out var txArray) && txArray.ValueKind == JsonValueKind.Array)
@@ -300,10 +309,11 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
             foreach (var tx in txArray.EnumerateArray())
             {
                 long listingId = tx.TryGetProperty("listing_id", out var lIdProp) && lIdProp.TryGetInt64(out var lId) ? lId : 0;
+                long txId = tx.TryGetProperty("transaction_id", out var txIdProp) && txIdProp.TryGetInt64(out var tid) ? tid : 0;
                 string title = tx.TryGetProperty("title", out var titleProp) ? titleProp.GetString() ?? string.Empty : string.Empty;
                 int quantity = tx.TryGetProperty("quantity", out var qProp) && qProp.TryGetInt32(out var q) ? Math.Max(1, q) : 1;
                 var (price, _) = ReadMoney(tx, "price");
-                lines.Add(new EtsyFulfillmentLine(listingId, title, quantity, price));
+                lines.Add(new EtsyFulfillmentLine(listingId, title, quantity, price, txId));
             }
         }
 
@@ -368,7 +378,12 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
             createdTimestamp > 0 ? DateTimeOffset.FromUnixTimeSeconds(createdTimestamp) : DateTimeOffset.UtcNow,
             wasShipped,
             trackingCodes,
-            lines);
+            lines,
+            subtotal,
+            shippingCost,
+            discountAmt,
+            taxCost,
+            isFromOffsiteAds);
     }
 
     private static (decimal Amount, string Currency) ReadMoney(JsonElement parent, string propertyName)

@@ -1,0 +1,232 @@
+namespace EtsyMarketPlace.Application.Orders;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using EtsyMarketPlace.Application.EtsyIntegration;
+using EtsyMarketPlace.Domain.Orders;
+
+/// <summary>
+/// Sipariş Kargo Stüdyosu için sipariş bazlı gerçek Etsy kesinti ve net hakediş kırılımını hesaplar.
+/// Öncelik: canlı Etsy ödeme defteri (ledger-entries) eşleşmesi; defterde henüz yoksa
+/// EtsyLiveDashboardCalculator parite formülü (receipt_formula) kullanılır.
+/// </summary>
+public static class EtsyOrderFeeBreakdownPolicy
+{
+    public static Dictionary<long, List<EtsyLedgerEntryDetail>> IndexLedgerByReference(
+        IReadOnlyList<EtsyLedgerEntryDetail>? entries)
+    {
+        var map = new Dictionary<long, List<EtsyLedgerEntryDetail>>();
+        if (entries == null || entries.Count == 0)
+        {
+            return map;
+        }
+
+        foreach (var entry in entries)
+        {
+            if (entry.ReferenceId <= 0) continue;
+            if (!map.TryGetValue(entry.ReferenceId, out var list))
+            {
+                list = new List<EtsyLedgerEntryDetail>();
+                map[entry.ReferenceId] = list;
+            }
+            list.Add(entry);
+        }
+
+        return map;
+    }
+
+    public static void ApplyFeeBreakdown(
+        EtsyOrderFulfillmentItem item,
+        EtsyFulfillmentReceipt receipt,
+        IReadOnlyDictionary<long, List<EtsyLedgerEntryDetail>>? ledgerByReference = null)
+    {
+        if (item == null || receipt == null) return;
+
+        var total = item.TotalPrice > 0m ? item.TotalPrice : receipt.TotalPrice;
+        var subtotal = receipt.Subtotal;
+        var shippingCost = receipt.ShippingCost;
+        var discountAmt = receipt.DiscountAmt;
+        var tax = receipt.TaxCost;
+
+        if (subtotal <= 0m && total > 0m)
+        {
+            subtotal = Math.Max(0m, total - shippingCost - tax + discountAmt);
+        }
+
+        item.SubtotalUsd = Math.Round(subtotal, 2);
+        item.CustomerShippingUsd = Math.Round(shippingCost, 2);
+        item.DiscountAmtUsd = Math.Round(discountAmt, 2);
+        item.TaxUsd = Math.Round(tax, 2);
+
+        if (total <= 0m)
+        {
+            item.EtsyTotalDeductionUsd = 0m;
+            item.EtsyNetPayoutUsd = 0m;
+            item.FeeSource = "receipt_formula";
+            return;
+        }
+
+        var matchedEntries = CollectMatchedLedgerEntries(receipt, ledgerByReference);
+        if (matchedEntries.Count > 0 && TryApplyFromLedger(item, total, tax, matchedEntries))
+        {
+            return;
+        }
+
+        ApplyFromReceiptFormula(item, total, subtotal, shippingCost, tax, receipt.IsFromOffsiteAds);
+    }
+
+    private static List<EtsyLedgerEntryDetail> CollectMatchedLedgerEntries(
+        EtsyFulfillmentReceipt receipt,
+        IReadOnlyDictionary<long, List<EtsyLedgerEntryDetail>>? ledgerByReference)
+    {
+        var result = new List<EtsyLedgerEntryDetail>();
+        if (ledgerByReference == null || ledgerByReference.Count == 0)
+        {
+            return result;
+        }
+
+        var seenEntryIds = new HashSet<long>();
+        void AddFromRef(long refId)
+        {
+            if (refId <= 0 || !ledgerByReference.TryGetValue(refId, out var list)) return;
+            foreach (var entry in list)
+            {
+                if (entry.EntryId > 0 && !seenEntryIds.Add(entry.EntryId)) continue;
+                result.Add(entry);
+            }
+        }
+
+        AddFromRef(receipt.ReceiptId);
+        foreach (var line in receipt.Lines)
+        {
+            AddFromRef(line.TransactionId);
+        }
+
+        return result;
+    }
+
+    private static bool TryApplyFromLedger(
+        EtsyOrderFulfillmentItem item,
+        decimal total,
+        decimal receiptTax,
+        List<EtsyLedgerEntryDetail> entries)
+    {
+        decimal txFee = 0m;
+        decimal payFee = 0m;
+        decimal regFee = 0m;
+        decimal listFee = 0m;
+        decimal offsiteFee = 0m;
+        decimal otherFee = 0m;
+        decimal ledgerTax = 0m;
+        decimal saleCredit = 0m;
+        bool hasAnyFee = false;
+
+        foreach (var e in entries)
+        {
+            if (e.Type == "sale" && e.Amount > 0m)
+            {
+                saleCredit += e.Amount;
+                continue;
+            }
+
+            if (e.Type == "deposit" || e.Type == "refund" || e.Amount >= 0m)
+            {
+                continue;
+            }
+
+            hasAnyFee = true;
+            var absAmt = Math.Abs(e.Amount);
+            var raw = (e.RawType ?? string.Empty).ToLowerInvariant();
+            var desc = (e.Description ?? string.Empty).ToLowerInvariant();
+
+            switch (e.Type)
+            {
+                case "transaction_fee":
+                    txFee += absAmt;
+                    break;
+                case "payment_processing":
+                    payFee += absAmt;
+                    break;
+                case "listing_fee":
+                    listFee += absAmt;
+                    break;
+                case "offsite_ads":
+                    offsiteFee += absAmt;
+                    break;
+                case "etsy_tax_fee":
+                    if (raw.Contains("regulatory") || desc.Contains("regulatory") || desc.Contains("operating"))
+                        regFee += absAmt;
+                    else
+                        ledgerTax += absAmt;
+                    break;
+                default:
+                    otherFee += absAmt;
+                    break;
+            }
+        }
+
+        if (!hasAnyFee)
+        {
+            return false;
+        }
+
+        // Etsy defterinde 'sale' tutarı alıcı vergisi düşülmüş olarak geldiyse aradaki vergi farkını dahil et
+        decimal impliedTaxRemittance = 0m;
+        if (saleCredit > 0m && saleCredit < total && receiptTax > 0m)
+        {
+            var diff = total - saleCredit;
+            if (diff > 0m && diff <= receiptTax + 0.05m)
+            {
+                impliedTaxRemittance = diff;
+            }
+        }
+        else if (ledgerTax == 0m && receiptTax > 0m)
+        {
+            impliedTaxRemittance = receiptTax;
+        }
+
+        var totalTaxAndVat = Math.Round(ledgerTax + impliedTaxRemittance, 2);
+        var totalDeduction = Math.Round(txFee + payFee + regFee + listFee + offsiteFee + otherFee + totalTaxAndVat, 2);
+
+        item.TransactionFeeUsd = Math.Round(txFee, 2);
+        item.PaymentFeeUsd = Math.Round(payFee, 2);
+        item.RegulatoryFeeUsd = Math.Round(regFee, 2);
+        item.ListingFeeUsd = Math.Round(listFee, 2);
+        item.OffsiteAdFeeUsd = Math.Round(offsiteFee, 2);
+        item.TaxUsd = totalTaxAndVat > 0m ? totalTaxAndVat : Math.Round(receiptTax, 2);
+        item.EtsyTotalDeductionUsd = totalDeduction;
+        item.EtsyNetPayoutUsd = Math.Round(Math.Max(0m, total - totalDeduction), 2);
+        item.FeeSource = "ledger";
+        return true;
+    }
+
+    private static void ApplyFromReceiptFormula(
+        EtsyOrderFulfillmentItem item,
+        decimal total,
+        decimal subtotal,
+        decimal shippingCost,
+        decimal tax,
+        bool isFromOffsiteAds)
+    {
+        var feeBase = subtotal > 0m
+            ? (subtotal + shippingCost)
+            : Math.Max(0m, total - tax);
+
+        var transactionFee = Math.Round(feeBase * 0.065m, 2);
+        var paymentFee = Math.Round(total * 0.065m, 2) + 0.14m;
+        var regulatoryFee = Math.Round(feeBase * 0.0167m, 2);
+        var offsiteAdFee = isFromOffsiteAds ? Math.Round(feeBase * 0.15m, 2) : 0m;
+        var totalDeduction = Math.Round(transactionFee + paymentFee + regulatoryFee + tax + offsiteAdFee, 2);
+
+        item.TransactionFeeUsd = transactionFee;
+        item.PaymentFeeUsd = paymentFee;
+        item.RegulatoryFeeUsd = regulatoryFee;
+        item.ListingFeeUsd = 0m;
+        item.OffsiteAdFeeUsd = offsiteAdFee;
+        item.TaxUsd = Math.Round(tax, 2);
+        item.EtsyTotalDeductionUsd = totalDeduction;
+        item.EtsyNetPayoutUsd = Math.Round(Math.Max(0m, total - totalDeduction), 2);
+        item.FeeSource = "receipt_formula";
+    }
+}

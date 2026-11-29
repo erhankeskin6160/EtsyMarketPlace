@@ -135,6 +135,20 @@ public sealed class EtsyOrderFulfillmentItem
     public DateTime OrderDate { get; set; } = DateTime.UtcNow;
     public string Status { get; set; } = "Unfulfilled"; // Unfulfilled, Fulfilled, Shipped
 
+    // Etsy Kesinti ve Hakediş Kırılımı (USD)
+    public decimal SubtotalUsd { get; set; } = 0m;
+    public decimal CustomerShippingUsd { get; set; } = 0m;
+    public decimal DiscountAmtUsd { get; set; } = 0m;
+    public decimal TaxUsd { get; set; } = 0m;
+    public decimal TransactionFeeUsd { get; set; } = 0m;
+    public decimal PaymentFeeUsd { get; set; } = 0m;
+    public decimal RegulatoryFeeUsd { get; set; } = 0m;
+    public decimal ListingFeeUsd { get; set; } = 0m;
+    public decimal OffsiteAdFeeUsd { get; set; } = 0m;
+    public decimal EtsyTotalDeductionUsd { get; set; } = 0m;
+    public decimal EtsyNetPayoutUsd { get; set; } = 0m;
+    public string FeeSource { get; set; } = "receipt_formula";
+
     public List<EtsyOrderItem> Items { get; set; } = new();
 
     // Seçilen kargo, maliyet, paket ölçüleri ve etiket bilgisi

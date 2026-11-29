@@ -26,11 +26,17 @@ public sealed record EtsyFulfillmentReceipt(
     DateTimeOffset CreatedAt,
     bool WasShipped,
     IReadOnlyList<string> TrackingCodes,
-    IReadOnlyList<EtsyFulfillmentLine> Lines);
+    IReadOnlyList<EtsyFulfillmentLine> Lines,
+    decimal Subtotal = 0m,
+    decimal ShippingCost = 0m,
+    decimal DiscountAmt = 0m,
+    decimal TaxCost = 0m,
+    bool IsFromOffsiteAds = false);
 
 /// <summary>Receipt içindeki tek bir ürün satırı.</summary>
 public sealed record EtsyFulfillmentLine(
     long ListingId,
     string Title,
     int Quantity,
-    decimal UnitPrice);
+    decimal UnitPrice,
+    long TransactionId = 0L);

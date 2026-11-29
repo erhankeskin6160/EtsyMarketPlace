@@ -910,6 +910,64 @@
     .text-profit { color: #34d399; }
     .text-margin { color: #38bdf8; }
     .try-sub { font-size: 0.65rem; color: #94a3b8; }
+    .order-fee-line {
+      margin-top: 4px;
+      font-size: 0.67rem;
+      font-weight: 600;
+      color: #94a3b8;
+    }
+    .fee-col {
+      cursor: pointer;
+    }
+    .fee-label-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .fee-source-chip {
+      font-size: 0.56rem;
+      font-weight: 700;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: rgba(148, 163, 184, 0.16);
+      color: #cbd5e1;
+    }
+    .fee-source-chip.ledger {
+      background: rgba(16, 185, 129, 0.18);
+      color: #34d399;
+    }
+    .fee-chevron {
+      font-size: 0.55rem;
+      color: #64748b;
+    }
+    .fee-breakdown-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+      padding: 8px 10px;
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 6px;
+    }
+    .fee-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.68rem;
+      color: #94a3b8;
+      background: rgba(30, 41, 59, 0.7);
+      padding: 3px 7px;
+      border-radius: 4px;
+    }
+    .fee-chip strong {
+      color: #f87171;
+      font-weight: 700;
+    }
+    .fee-chip.payout strong {
+      color: #34d399;
+    }
     .cost-status-badge {
       font-size: 0.65rem;
       font-weight: 700;

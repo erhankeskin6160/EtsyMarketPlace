@@ -105,6 +105,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
   editableShippingCost: number = 0;
   liveNetProfit: number = 0;
   liveProfitMargin: number = 0;
+  showFeeBreakdown: boolean = false;
 
   // MODALS STATE
   isSessionModalOpen: boolean = false;
@@ -755,10 +756,26 @@ export class OrdersComponent implements OnInit, OnDestroy {
   }
 
   // --- FINANCIAL PROFIT CALCULATOR ---
+  getOrderEtsyDeduction(order: OrderFulfillmentItem | null | undefined): number {
+    if (!order) return 0;
+    if (order.etsyTotalDeductionUsd !== undefined && order.etsyTotalDeductionUsd !== null) {
+      return Number(order.etsyTotalDeductionUsd);
+    }
+    return Number(((order.totalAmount || 0) * 0.16).toFixed(2));
+  }
+
+  getOrderEtsyNetPayout(order: OrderFulfillmentItem | null | undefined): number {
+    if (!order) return 0;
+    if (order.etsyNetPayoutUsd !== undefined && order.etsyNetPayoutUsd !== null) {
+      return Number(order.etsyNetPayoutUsd);
+    }
+    return Number(Math.max(0, (order.totalAmount || 0) - this.getOrderEtsyDeduction(order)).toFixed(2));
+  }
+
   calculateLiveProfit(): void {
     if (!this.selectedOrder) return;
     const totalAmount = this.selectedOrder.totalAmount;
-    const etsyFee = totalAmount * 0.095;
+    const etsyFee = this.getOrderEtsyDeduction(this.selectedOrder);
     const totalCost = (Number(this.editableProductCost) || 0) + (Number(this.editableShippingCost) || 0) + etsyFee;
     
     this.liveNetProfit = Number((totalAmount - totalCost).toFixed(2));

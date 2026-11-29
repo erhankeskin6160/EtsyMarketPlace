@@ -576,7 +576,13 @@ export class OrdersService {
             const total = Number(item.totalPrice || item.totalAmount || 0);
             const pCost = Number(item.productCostUsd ?? item.productCost ?? 0);
             const sCost = Number(item.shippingCostUsd ?? item.shippingCost ?? 0);
-            const netProfit = Number((total - (pCost + sCost + (total * 0.095))).toFixed(2));
+            const etsyDeduction = item.etsyTotalDeductionUsd !== undefined && item.etsyTotalDeductionUsd !== null
+              ? Number(item.etsyTotalDeductionUsd)
+              : Number((total * 0.16).toFixed(2));
+            const etsyNetPayout = item.etsyNetPayoutUsd !== undefined && item.etsyNetPayoutUsd !== null
+              ? Number(item.etsyNetPayoutUsd)
+              : Number(Math.max(0, total - etsyDeduction).toFixed(2));
+            const netProfit = Number((total - (pCost + sCost + etsyDeduction)).toFixed(2));
             const profitMargin = total > 0 ? Number(((netProfit / total) * 100).toFixed(1)) : 0;
 
             const orderItems = (item.items || []).map((it: any, idx: number) => ({
@@ -639,6 +645,18 @@ export class OrdersService {
               isCostMissing: pCost <= 0 || sCost <= 0,
               netProfit: netProfit,
               profitMarginPercent: profitMargin,
+              subtotalUsd: Number(item.subtotalUsd ?? 0),
+              customerShippingUsd: Number(item.customerShippingUsd ?? 0),
+              discountAmtUsd: Number(item.discountAmtUsd ?? 0),
+              taxUsd: Number(item.taxUsd ?? 0),
+              transactionFeeUsd: Number(item.transactionFeeUsd ?? 0),
+              paymentFeeUsd: Number(item.paymentFeeUsd ?? 0),
+              regulatoryFeeUsd: Number(item.regulatoryFeeUsd ?? 0),
+              listingFeeUsd: Number(item.listingFeeUsd ?? 0),
+              offsiteAdFeeUsd: Number(item.offsiteAdFeeUsd ?? 0),
+              etsyTotalDeductionUsd: etsyDeduction,
+              etsyNetPayoutUsd: etsyNetPayout,
+              feeSource: item.feeSource || 'receipt_formula',
               packageSpecs: { widthCm, lengthCm, heightCm, weightKg, desi },
               invoicedWeightKg,
               gtipCode: rawGtip,

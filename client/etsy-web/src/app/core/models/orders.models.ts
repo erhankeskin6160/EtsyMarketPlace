@@ -129,6 +129,18 @@ export interface OrderFulfillmentItem {
   isCostMissing: boolean;
   netProfit: number;
   profitMarginPercent: number;
+  subtotalUsd?: number;
+  customerShippingUsd?: number;
+  discountAmtUsd?: number;
+  taxUsd?: number;
+  transactionFeeUsd?: number;
+  paymentFeeUsd?: number;
+  regulatoryFeeUsd?: number;
+  listingFeeUsd?: number;
+  offsiteAdFeeUsd?: number;
+  etsyTotalDeductionUsd?: number;
+  etsyNetPayoutUsd?: number;
+  feeSource?: 'ledger' | 'receipt_formula' | string;
   packageSpecs: PackageSpecs;
   gtipCode?: string;
   gtipDescription?: string;

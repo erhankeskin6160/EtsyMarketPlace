@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using EtsyMarketPlace.Application.EtsyIntegration;
 using EtsyMarketPlace.Application.Shipping;
 using EtsyMarketPlace.Domain.Orders;
 
@@ -15,13 +16,16 @@ public sealed class EtsyOrderFulfillmentService : IEtsyOrderFulfillmentService
 {
     private readonly IEtsyLogisticsApiClient _logisticsApiClient;
     private readonly IOrderAddressRepository? _addressRepository;
+    private readonly IEtsyDataClient? _integrationDataClient;
 
     public EtsyOrderFulfillmentService(
         IEtsyLogisticsApiClient logisticsApiClient,
-        IOrderAddressRepository? addressRepository = null)
+        IOrderAddressRepository? addressRepository = null,
+        IEtsyDataClient? integrationDataClient = null)
     {
         _logisticsApiClient = logisticsApiClient ?? throw new ArgumentNullException(nameof(logisticsApiClient));
         _addressRepository = addressRepository;
+        _integrationDataClient = integrationDataClient;
     }
 
     public async Task<IReadOnlyList<EtsyOrderFulfillmentItem>> GetFulfillmentQueueAsync(
@@ -55,10 +59,28 @@ public sealed class EtsyOrderFulfillmentService : IEtsyOrderFulfillmentService
             }
         }
 
+        // Canlı Etsy defter kayıtlarını (ledger-entries) çek; hata olursa formül fallback'i çalışır
+        Dictionary<long, List<EtsyLedgerEntryDetail>>? ledgerByRef = null;
+        if (_integrationDataClient != null)
+        {
+            try
+            {
+                var minCreated = receipts.Min(r => r.CreatedAt).AddDays(-1);
+                var ledgerEntries = await _integrationDataClient.GetLedgerEntriesDetailedAsync(
+                    shopId, minCreated, DateTimeOffset.UtcNow, cancellationToken);
+                ledgerByRef = EtsyOrderFeeBreakdownPolicy.IndexLedgerByReference(ledgerEntries);
+            }
+            catch
+            {
+                // Defter alınamasa dahi sipariş kuyruğu receipt formülüyle devam eder
+            }
+        }
+
         var queue = new List<EtsyOrderFulfillmentItem>(receipts.Count);
         foreach (var receipt in receipts)
         {
             var item = EtsyFulfillmentQueuePolicy.ToQueueItem(receipt);
+            EtsyOrderFeeBreakdownPolicy.ApplyFeeBreakdown(item, receipt, ledgerByRef);
 
             // Takip no ve gönderim durumu: "No tracking" takip kodu sayılamaz
             if (receipt.TrackingCodes != null && receipt.TrackingCodes.Count > 0)
@@ -116,6 +138,21 @@ public sealed class EtsyOrderFulfillmentService : IEtsyOrderFulfillmentService
         if (receipt == null) return null;
 
         var item = EtsyFulfillmentQueuePolicy.ToQueueItem(receipt);
+        Dictionary<long, List<EtsyLedgerEntryDetail>>? ledgerByRef = null;
+        if (_integrationDataClient != null)
+        {
+            try
+            {
+                var ledgerEntries = await _integrationDataClient.GetLedgerEntriesDetailedAsync(
+                    shopId, receipt.CreatedAt.AddDays(-1), DateTimeOffset.UtcNow, cancellationToken);
+                ledgerByRef = EtsyOrderFeeBreakdownPolicy.IndexLedgerByReference(ledgerEntries);
+            }
+            catch
+            {
+                // Defter alınamasa dahi receipt formülüyle devam eder
+            }
+        }
+        EtsyOrderFeeBreakdownPolicy.ApplyFeeBreakdown(item, receipt, ledgerByRef);
 
         if (receipt.TrackingCodes != null && receipt.TrackingCodes.Count > 0)
         {

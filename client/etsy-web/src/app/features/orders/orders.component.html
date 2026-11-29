@@ -257,6 +257,10 @@
                 <span>{{ order.exportType || t('orders.queue.defaultExportType') }}</span>
               </div>
 
+              <div class="order-fee-line" *ngIf="order.totalAmount > 0">
+                <span>{{ t('orders.cost.queueFeeSummary', { fee: (getOrderEtsyDeduction(order) | number:'1.2-2'), payout: (getOrderEtsyNetPayout(order) | number:'1.2-2') }) }}</span>
+              </div>
+
               <div *ngIf="order.isAddressMissing" class="order-alert-tag address">
                 {{ t('orders.queue.alertAddressMissing') }}
               </div>
@@ -627,10 +631,18 @@
                 <div class="summary-col">
                   <span class="summary-label">{{ t('orders.cost.grossAmount') }}</span>
                   <span class="summary-val">{{ selectedOrder.totalAmount | number:'1.2-2' }} USD</span>
+                  <span class="try-sub">({{ formatTry(selectedOrder.totalAmount) }})</span>
                 </div>
-                <div class="summary-col">
-                  <span class="summary-label">{{ t('orders.cost.estimatedEtsyFee') }}</span>
-                  <span class="summary-val text-fee">-{{ (selectedOrder.totalAmount * 0.095) | number:'1.2-2' }} USD</span>
+                <div class="summary-col fee-col" (click)="showFeeBreakdown = !showFeeBreakdown" [title]="t('orders.cost.feeBreakdownToggle')">
+                  <span class="summary-label fee-label-row">
+                    {{ t('orders.cost.estimatedEtsyFee') }}
+                    <span class="fee-source-chip" [class.ledger]="selectedOrder.feeSource === 'ledger'">
+                      {{ selectedOrder.feeSource === 'ledger' ? t('orders.cost.etsyFeeSourceLedger') : t('orders.cost.etsyFeeSourceFormula') }}
+                    </span>
+                    <span class="fee-chevron">{{ showFeeBreakdown ? '▲' : '▼' }}</span>
+                  </span>
+                  <span class="summary-val text-fee">-{{ getOrderEtsyDeduction(selectedOrder) | number:'1.2-2' }} USD</span>
+                  <span class="try-sub">(-{{ formatTry(getOrderEtsyDeduction(selectedOrder)) }})</span>
                 </div>
                 <div class="summary-col highlight">
                   <span class="summary-label">{{ liveNetProfit >= 0 ? t('orders.cost.netProfit') : t('orders.cost.netLoss') }}</span>
@@ -640,6 +652,38 @@
                 <div class="summary-col">
                   <span class="summary-label">{{ t('orders.cost.profitMargin') }}</span>
                   <span class="summary-val text-margin">%{{ liveProfitMargin }}</span>
+                  <span class="try-sub">{{ t('orders.cost.etsyPayout') }}: ${{ getOrderEtsyNetPayout(selectedOrder) | number:'1.2-2' }}</span>
+                </div>
+              </div>
+
+              <div class="fee-breakdown-strip" *ngIf="showFeeBreakdown">
+                <div class="fee-chip">
+                  <span>{{ t('orders.cost.feeTransaction') }}</span>
+                  <strong>-${{ (selectedOrder.transactionFeeUsd || 0) | number:'1.2-2' }}</strong>
+                </div>
+                <div class="fee-chip">
+                  <span>{{ t('orders.cost.feePayment') }}</span>
+                  <strong>-${{ (selectedOrder.paymentFeeUsd || 0) | number:'1.2-2' }}</strong>
+                </div>
+                <div class="fee-chip" *ngIf="(selectedOrder.regulatoryFeeUsd || 0) > 0">
+                  <span>{{ t('orders.cost.feeRegulatory') }}</span>
+                  <strong>-${{ (selectedOrder.regulatoryFeeUsd || 0) | number:'1.2-2' }}</strong>
+                </div>
+                <div class="fee-chip" *ngIf="(selectedOrder.listingFeeUsd || 0) > 0">
+                  <span>{{ t('orders.cost.feeListing') }}</span>
+                  <strong>-${{ (selectedOrder.listingFeeUsd || 0) | number:'1.2-2' }}</strong>
+                </div>
+                <div class="fee-chip" *ngIf="(selectedOrder.taxUsd || 0) > 0">
+                  <span>{{ t('orders.cost.feeTax') }}</span>
+                  <strong>-${{ (selectedOrder.taxUsd || 0) | number:'1.2-2' }}</strong>
+                </div>
+                <div class="fee-chip" *ngIf="(selectedOrder.offsiteAdFeeUsd || 0) > 0">
+                  <span>{{ t('orders.cost.feeOffsiteAds') }}</span>
+                  <strong>-${{ (selectedOrder.offsiteAdFeeUsd || 0) | number:'1.2-2' }}</strong>
+                </div>
+                <div class="fee-chip payout">
+                  <span>{{ t('orders.cost.etsyPayout') }}</span>
+                  <strong>${{ getOrderEtsyNetPayout(selectedOrder) | number:'1.2-2' }}</strong>
                 </div>
               </div>
             </div>
