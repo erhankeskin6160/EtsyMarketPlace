@@ -95,4 +95,31 @@ public sealed class EtsyOrderFeeBreakdownPolicyTests
         Assert.Equal(29.47m, item.EtsyTotalDeductionUsd);
         Assert.Equal(55.06m, item.EtsyNetPayoutUsd);
     }
+
+    [Fact]
+    public void ApplyFeeBreakdown_DoesNotSkipBuyerTax_WhenTurkeyVatOnSellerFeesExistsInLedger()
+    {
+        var receipt = CreateSampleReceipt();
+        var item = EtsyFulfillmentQueuePolicy.ToQueueItem(receipt);
+
+        // Gerçek VDS regresyonu: sale kaydı payment_id ile geldiği için receiptId ile eşleşmemiş,
+        // ancak satıcı komisyon KDV'si (vat_seller_services) etsy_tax_fee olarak eşleşmiş.
+        // Alıcı satış vergisi ($5.53) yine de kesintiye dahil edilmelidir!
+        var entries = new List<EtsyLedgerEntryDetail>
+        {
+            new("transaction_fee", "transaction", "transaction", "Transaction fee", -5.13m, -5.13m, -254m, "USD", DateTimeOffset.UtcNow, 49.53m, 9001L, 10L),
+            new("payment_processing", "payment_processing_fee", "receipt", "Payment processing", -5.63m, -5.63m, -279m, "USD", DateTimeOffset.UtcNow, 49.53m, 4252081777L, 11L),
+            new("etsy_tax_fee", "regulatory_operating_fee", "receipt", "Regulatory Operating fee", -1.32m, -1.32m, -65m, "USD", DateTimeOffset.UtcNow, 49.53m, 4252081777L, 12L),
+            new("etsy_tax_fee", "vat_seller_services", "receipt", "VAT: seller services", -0.05m, -0.05m, -2.48m, "USD", DateTimeOffset.UtcNow, 49.53m, 4252081777L, 13L)
+        };
+
+        var index = EtsyOrderFeeBreakdownPolicy.IndexLedgerByReference(entries);
+        EtsyOrderFeeBreakdownPolicy.ApplyFeeBreakdown(item, receipt, index);
+
+        Assert.Equal("ledger", item.FeeSource);
+        Assert.Equal(0.05m, item.VatOnFeesUsd);
+        Assert.Equal(5.53m, item.TaxUsd);
+        Assert.Equal(17.66m, item.EtsyTotalDeductionUsd); // 5.13 + 5.63 + 1.32 + 0.05 + 5.53 (asla 12.13 değil!)
+        Assert.Equal(66.87m, item.EtsyNetPayoutUsd);
+    }
 }

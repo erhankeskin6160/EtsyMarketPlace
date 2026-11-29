@@ -645,9 +645,11 @@ export class EtsyApiService {
     return this.http.post<any>(`${this.API_BASE}/api/etsy/orders/save-address?receiptId=${receiptId}`, address);
   }
 
-  /** Siparişin maliyet, paket ölçüsü, GTİP ve seçili taşıyıcı verilerini kalıcı SQLite deposuna kaydeder. */
-  saveOrderFulfillmentMeta(receiptId: number, meta: any): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/orders/save-fulfillment-meta?receiptId=${receiptId}`, meta);
+  /** Siparişin maliyet, paket ölçüsü, GTİP ve seçili taşıyıcı verilerini kalıcı veritabanına kaydeder ve order_costs ile senkronlar. */
+  saveOrderFulfillmentMeta(receiptId: number, meta: any, shopId?: string): Observable<any> {
+    const resolvedShop = (shopId || this.activeShopId() || '').trim();
+    const shopQuery = resolvedShop ? `&shopId=${encodeURIComponent(resolvedShop)}` : '';
+    return this.http.post<any>(`${this.API_BASE}/api/etsy/orders/save-fulfillment-meta?receiptId=${receiptId}${shopQuery}`, meta);
   }
 
   /** Ham adres metnini yapay zeka ile ayrıştırıp form alanlarına dönüştürür. */

@@ -144,6 +144,7 @@ public sealed class EtsyOrderFulfillmentItem
     public decimal PaymentFeeUsd { get; set; } = 0m;
     public decimal RegulatoryFeeUsd { get; set; } = 0m;
     public decimal ListingFeeUsd { get; set; } = 0m;
+    public decimal VatOnFeesUsd { get; set; } = 0m;
     public decimal OffsiteAdFeeUsd { get; set; } = 0m;
     public decimal EtsyTotalDeductionUsd { get; set; } = 0m;
     public decimal EtsyNetPayoutUsd { get; set; } = 0m;
@@ -154,6 +155,7 @@ public sealed class EtsyOrderFulfillmentItem
     // Seçilen kargo, maliyet, paket ölçüleri ve etiket bilgisi
     public decimal ProductCostUsd { get; set; } = 0m;
     public decimal ShippingCostUsd { get; set; } = 0m;
+    public decimal PackagingCostUsd { get; set; } = 0m;
     public double WeightKg { get; set; } = 0.4;
     public double WidthCm { get; set; } = 15.0;
     public double LengthCm { get; set; } = 20.0;

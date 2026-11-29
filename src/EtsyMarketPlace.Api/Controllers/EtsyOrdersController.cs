@@ -113,12 +113,14 @@ public class EtsyOrdersController : BaseApiController
     public async Task<IActionResult> SaveFulfillmentMeta(
         [FromQuery] long receiptId,
         [FromBody] EtsyOrderFulfillmentItem updatedMeta,
+        [FromQuery] string? shopId = null,
         CancellationToken cancellationToken = default)
     {
         long resolvedId = receiptId > 0 ? receiptId : (updatedMeta?.ReceiptId ?? 0);
         var request = new SaveFulfillmentMetaRequest
         {
             ReceiptId = resolvedId,
+            ShopId = shopId,
             UpdatedMeta = updatedMeta
         };
 

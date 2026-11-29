@@ -428,6 +428,16 @@ export class AccountingComponent implements OnInit, OnDestroy {
     return Number((this.getCostModalPreviewNetUsd() * rateToUse).toFixed(2));
   }
 
+  getCostModalPreviewActualNetTry(): number {
+    if (!this.selectedOrder) return 0;
+    const rateToUse = this.selectedOrder.exchangeRate || this.liveRate || 49.12;
+    const payoutTry = this.selectedOrder.etsyNetPayoutTry ?? Number(
+      ((this.selectedOrder.etsyNetPayoutUsd ?? Math.max(0, this.selectedOrder.grandTotalUsd - this.selectedOrder.etsyFeesUsd - (this.selectedOrder.offsiteAdFeeUsd || 0))) * rateToUse * 0.975).toFixed(2)
+    );
+    const costTry = this.getCostModalPreviewTotalCostUsd() * rateToUse;
+    return Number((payoutTry - costTry).toFixed(2));
+  }
+
   private isCanceledOrRefundedOrder(o: OrderFinancialRow): boolean {
     return o.orderStatus === 'canceled' || o.orderStatus === 'refunded' || o.costNotes === 'cross_period_refund';
   }

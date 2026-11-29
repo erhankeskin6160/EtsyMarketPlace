@@ -576,13 +576,14 @@ export class OrdersService {
             const total = Number(item.totalPrice || item.totalAmount || 0);
             const pCost = Number(item.productCostUsd ?? item.productCost ?? 0);
             const sCost = Number(item.shippingCostUsd ?? item.shippingCost ?? 0);
+            const pkgCost = Number(item.packagingCostUsd ?? item.packagingCost ?? 0);
             const etsyDeduction = item.etsyTotalDeductionUsd !== undefined && item.etsyTotalDeductionUsd !== null
               ? Number(item.etsyTotalDeductionUsd)
               : Number((total * 0.16).toFixed(2));
             const etsyNetPayout = item.etsyNetPayoutUsd !== undefined && item.etsyNetPayoutUsd !== null
               ? Number(item.etsyNetPayoutUsd)
               : Number(Math.max(0, total - etsyDeduction).toFixed(2));
-            const netProfit = Number((total - (pCost + sCost + etsyDeduction)).toFixed(2));
+            const netProfit = Number((total - (pCost + sCost + pkgCost + etsyDeduction)).toFixed(2));
             const profitMargin = total > 0 ? Number(((netProfit / total) * 100).toFixed(1)) : 0;
 
             const orderItems = (item.items || []).map((it: any, idx: number) => ({
@@ -642,7 +643,8 @@ export class OrdersService {
               totalAmount: total,
               productCost: pCost,
               shippingCost: sCost,
-              isCostMissing: pCost <= 0 || sCost <= 0,
+              packagingCost: pkgCost,
+              isCostMissing: (pCost + sCost + pkgCost) <= 0,
               netProfit: netProfit,
               profitMarginPercent: profitMargin,
               subtotalUsd: Number(item.subtotalUsd ?? 0),
@@ -653,6 +655,7 @@ export class OrdersService {
               paymentFeeUsd: Number(item.paymentFeeUsd ?? 0),
               regulatoryFeeUsd: Number(item.regulatoryFeeUsd ?? 0),
               listingFeeUsd: Number(item.listingFeeUsd ?? 0),
+              vatOnFeesUsd: Number(item.vatOnFeesUsd ?? 0),
               offsiteAdFeeUsd: Number(item.offsiteAdFeeUsd ?? 0),
               etsyTotalDeductionUsd: etsyDeduction,
               etsyNetPayoutUsd: etsyNetPayout,
@@ -946,11 +949,14 @@ export class OrdersService {
     if (updated) this.selectedOrderSubject.next(updated);
   }
 
-  public updateOrderCosts(orderId: string, productCost: number, shippingCost: number): Observable<boolean> {
+  public updateOrderCosts(orderId: string, productCost: number, shippingCost: number, packagingCost: number = 0): Observable<boolean> {
     const orders = this.ordersSubject.value.map(order => {
       if (order.orderId === orderId) {
-        const isCostMissing = productCost <= 0 || shippingCost <= 0;
-        const totalCosts = productCost + shippingCost + (order.totalAmount * 0.095);
+        const isCostMissing = (productCost + shippingCost + packagingCost) <= 0;
+        const etsyDeduction = order.etsyTotalDeductionUsd !== undefined && order.etsyTotalDeductionUsd !== null
+          ? Number(order.etsyTotalDeductionUsd)
+          : Number((order.totalAmount * 0.16).toFixed(2));
+        const totalCosts = productCost + shippingCost + packagingCost + etsyDeduction;
         const netProfit = Number((order.totalAmount - totalCosts).toFixed(2));
         const profitMarginPercent = order.totalAmount > 0 
           ? Number(((netProfit / order.totalAmount) * 100).toFixed(1)) 
@@ -960,6 +966,7 @@ export class OrdersService {
           ...order,
           productCost,
           shippingCost,
+          packagingCost,
           isCostMissing,
           netProfit,
           profitMarginPercent
@@ -1008,6 +1015,7 @@ export class OrdersService {
       iossNumber: order.iossNumber || '',
       productCostUsd: Number(order.productCost || 0),
       shippingCostUsd: Number(order.shippingCost || 0),
+      packagingCostUsd: Number(order.packagingCost || 0),
       weightKg: Number(order.packageSpecs?.weightKg || 0.4),
       widthCm: Number(order.packageSpecs?.widthCm || 15),
       lengthCm: Number(order.packageSpecs?.lengthCm || 20),

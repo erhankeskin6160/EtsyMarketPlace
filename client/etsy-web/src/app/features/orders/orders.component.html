@@ -637,6 +637,18 @@
                     class="form-control" />
                   <span class="try-conversion">≈ {{ formatTry(editableShippingCost) }}</span>
                 </div>
+
+                <div class="cost-field">
+                  <label>{{ t('orders.cost.packagingCostLabel') }}</label>
+                  <input 
+                    type="number" 
+                    step="0.5" 
+                    [(ngModel)]="editablePackagingCost" 
+                    (ngModelChange)="calculateLiveProfit()"
+                    placeholder="0.00" 
+                    class="form-control" />
+                  <span class="try-conversion">≈ {{ formatTry(editablePackagingCost) }}</span>
+                </div>
               </div>
 
               <div class="profit-summary-banner" [class.negative]="liveNetProfit < 0">
@@ -684,6 +696,10 @@
                 <div class="fee-chip" *ngIf="(selectedOrder.listingFeeUsd || 0) > 0">
                   <span>{{ t('orders.cost.feeListing') }}</span>
                   <strong>-${{ (selectedOrder.listingFeeUsd || 0) | number:'1.2-2' }}</strong>
+                </div>
+                <div class="fee-chip" *ngIf="(selectedOrder.vatOnFeesUsd || 0) > 0">
+                  <span>{{ t('orders.cost.feeVatOnFees') }}</span>
+                  <strong>-${{ (selectedOrder.vatOnFeesUsd || 0) | number:'1.2-2' }}</strong>
                 </div>
                 <div class="fee-chip" *ngIf="(selectedOrder.taxUsd || 0) > 0">
                   <span>{{ t('orders.cost.feeTax') }}</span>

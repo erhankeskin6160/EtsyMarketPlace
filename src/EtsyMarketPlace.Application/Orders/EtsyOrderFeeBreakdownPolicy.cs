@@ -116,9 +116,10 @@ public static class EtsyOrderFeeBreakdownPolicy
         decimal payFee = 0m;
         decimal regFee = 0m;
         decimal listFee = 0m;
+        decimal vatOnFees = 0m;
         decimal offsiteFee = 0m;
         decimal otherFee = 0m;
-        decimal ledgerTax = 0m;
+        decimal buyerTaxFromLedger = 0m;
         decimal saleCredit = 0m;
         bool hasAnyFee = false;
 
@@ -157,8 +158,10 @@ public static class EtsyOrderFeeBreakdownPolicy
                 case "etsy_tax_fee":
                     if (raw.Contains("regulatory") || desc.Contains("regulatory") || desc.Contains("operating"))
                         regFee += absAmt;
+                    else if (raw.Contains("sales_tax") || desc.Contains("sales tax") || desc.Contains("buyer") || desc.Contains("remitted"))
+                        buyerTaxFromLedger += absAmt;
                     else
-                        ledgerTax += absAmt;
+                        vatOnFees += absAmt;
                     break;
                 default:
                     otherFee += absAmt;
@@ -171,30 +174,34 @@ public static class EtsyOrderFeeBreakdownPolicy
             return false;
         }
 
-        // Etsy defterinde 'sale' tutarı alıcı vergisi düşülmüş olarak geldiyse aradaki vergi farkını dahil et
-        decimal impliedTaxRemittance = 0m;
-        if (saleCredit > 0m && saleCredit < total && receiptTax > 0m)
+        // Alıcı tarafından ödenen satış vergisi (Tax paid by buyer) Etsy defterinde ayrı negatif satır olarak gelmeyebilir;
+        // satıcı komisyon KDV'si (vatOnFees) ile karıştırılmadan her zaman doğru tutarla kesintiye eklenir.
+        decimal buyerTax = 0m;
+        if (buyerTaxFromLedger > 0m)
+        {
+            buyerTax = buyerTaxFromLedger;
+        }
+        else if (saleCredit > 0m && saleCredit < total && receiptTax > 0m)
         {
             var diff = total - saleCredit;
-            if (diff > 0m && diff <= receiptTax + 0.05m)
-            {
-                impliedTaxRemittance = diff;
-            }
+            buyerTax = (diff > 0m && diff <= receiptTax + 0.10m) ? diff : receiptTax;
         }
-        else if (ledgerTax == 0m && receiptTax > 0m)
+        else if (receiptTax > 0m)
         {
-            impliedTaxRemittance = receiptTax;
+            buyerTax = receiptTax;
         }
 
-        var totalTaxAndVat = Math.Round(ledgerTax + impliedTaxRemittance, 2);
-        var totalDeduction = Math.Round(txFee + payFee + regFee + listFee + offsiteFee + otherFee + totalTaxAndVat, 2);
+        var roundedBuyerTax = Math.Round(buyerTax, 2);
+        var roundedVatOnFees = Math.Round(vatOnFees, 2);
+        var totalDeduction = Math.Round(txFee + payFee + regFee + listFee + offsiteFee + roundedVatOnFees + otherFee + roundedBuyerTax, 2);
 
         item.TransactionFeeUsd = Math.Round(txFee, 2);
         item.PaymentFeeUsd = Math.Round(payFee, 2);
         item.RegulatoryFeeUsd = Math.Round(regFee, 2);
         item.ListingFeeUsd = Math.Round(listFee, 2);
+        item.VatOnFeesUsd = roundedVatOnFees;
         item.OffsiteAdFeeUsd = Math.Round(offsiteFee, 2);
-        item.TaxUsd = totalTaxAndVat > 0m ? totalTaxAndVat : Math.Round(receiptTax, 2);
+        item.TaxUsd = roundedBuyerTax;
         item.EtsyTotalDeductionUsd = totalDeduction;
         item.EtsyNetPayoutUsd = Math.Round(Math.Max(0m, total - totalDeduction), 2);
         item.FeeSource = "ledger";

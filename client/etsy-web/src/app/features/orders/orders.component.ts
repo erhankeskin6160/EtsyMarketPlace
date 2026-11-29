@@ -103,6 +103,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
   // EDITABLE COSTS
   editableProductCost: number = 0;
   editableShippingCost: number = 0;
+  editablePackagingCost: number = 0;
   liveNetProfit: number = 0;
   liveProfitMargin: number = 0;
   showFeeBreakdown: boolean = false;
@@ -245,6 +246,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
         this.selectedOrder = order;
         this.editableProductCost = order.productCost;
         this.editableShippingCost = order.shippingCost;
+        this.editablePackagingCost = order.packagingCost || 0;
         if (!order.gtipCode) {
           const suggested = this.ordersService.suggestGtipForOrder(order);
           order.gtipCode = suggested.code;
@@ -792,7 +794,11 @@ export class OrdersComponent implements OnInit, OnDestroy {
     if (!this.selectedOrder) return;
     const totalAmount = this.selectedOrder.totalAmount;
     const etsyFee = this.getOrderEtsyDeduction(this.selectedOrder);
-    const totalCost = (Number(this.editableProductCost) || 0) + (Number(this.editableShippingCost) || 0) + etsyFee;
+    const totalCost =
+      (Number(this.editableProductCost) || 0) +
+      (Number(this.editableShippingCost) || 0) +
+      (Number(this.editablePackagingCost) || 0) +
+      etsyFee;
     
     this.liveNetProfit = Number((totalAmount - totalCost).toFixed(2));
     this.liveProfitMargin = totalAmount > 0 
@@ -814,7 +820,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
     this.ordersService.updateOrderCosts(
       this.selectedOrder.orderId, 
       Number(this.editableProductCost) || 0, 
-      Number(this.editableShippingCost) || 0
+      Number(this.editableShippingCost) || 0,
+      Number(this.editablePackagingCost) || 0
     ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(saved => {
       this.saveSuccessMessage = saved
         ? this.transloco.translate('orders.messages.costsSavedDb')

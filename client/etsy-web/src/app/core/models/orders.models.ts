@@ -126,6 +126,7 @@ export interface OrderFulfillmentItem {
   totalAmount: number;
   productCost: number;
   shippingCost: number;
+  packagingCost?: number;
   isCostMissing: boolean;
   netProfit: number;
   profitMarginPercent: number;
@@ -137,6 +138,7 @@ export interface OrderFulfillmentItem {
   paymentFeeUsd?: number;
   regulatoryFeeUsd?: number;
   listingFeeUsd?: number;
+  vatOnFeesUsd?: number;
   offsiteAdFeeUsd?: number;
   etsyTotalDeductionUsd?: number;
   etsyNetPayoutUsd?: number;

@@ -7,5 +7,6 @@ using MediatR;
 public class SaveFulfillmentMetaRequest : IRequest<ServiceResponse>
 {
     public long ReceiptId { get; set; }
+    public string? ShopId { get; set; }
     public EtsyOrderFulfillmentItem? UpdatedMeta { get; set; }
 }

@@ -478,7 +478,8 @@ var staticFileOptions = new StaticFileOptions
     OnPrepareResponse = ctx =>
     {
         var name = ctx.File.Name;
-        if (string.Equals(name, "index.html", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(name, "index.html", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
         {
             ctx.Context.Response.Headers.CacheControl = "no-cache, no-store, must-revalidate";
             ctx.Context.Response.Headers.Pragma = "no-cache";

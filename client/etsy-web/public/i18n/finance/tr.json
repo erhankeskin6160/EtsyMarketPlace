@@ -804,6 +804,7 @@
         "calcNetLossUsd": "Hesaplanan Net Zarar ($):",
         "calcNetProfitTry": "Hesaplanan Net Kâr (₺):",
         "calcNetLossTry": "Hesaplanan Net Zarar (₺):",
+        "calcActualFxNetTry": "🏦 Fiili Kur (%2.5 Kesinti Sonrası) Net Kâr (₺):",
         "reserveBlock": "🔒 Rezerve Blokesi (%{{pct}} - {{days}} Gün):",
         "availableBal": "🔓 Kullanılabilir Bakiye (%{{pct}}):",
         "saveBtn": "💾 Kaydet & Kârı Güncelle"

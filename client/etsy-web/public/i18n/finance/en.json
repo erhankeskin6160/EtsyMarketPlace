@@ -804,6 +804,7 @@
         "calcNetLossUsd": "Calculated Net Loss ($):",
         "calcNetProfitTry": "Calculated Net Profit (₺):",
         "calcNetLossTry": "Calculated Net Loss (₺):",
+        "calcActualFxNetTry": "🏦 Actual FX (After 2.5% Spread) Net Profit (₺):",
         "reserveBlock": "🔒 Reserve Hold ({{pct}}% - {{days}} Days):",
         "availableBal": "🔓 Available Balance ({{pct}}%):",
         "saveBtn": "💾 Save & Update Profit"

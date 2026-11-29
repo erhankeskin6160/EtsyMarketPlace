@@ -1423,6 +1423,12 @@
                   {{ getCostModalPreviewNetTry() < 0 ? '-₺' : '₺' }}{{ formatNumber(getCostModalPreviewNetTry() < 0 ? -getCostModalPreviewNetTry() : getCostModalPreviewNetTry()) }}
                 </strong>
               </div>
+              <div class="calc-row" *ngIf="selectedOrder?.etsyNetPayoutTry" style="font-size: 11.5px; color: #94a3b8;">
+                <span>{{ t('finance.accounting.modals.costEdit.calcActualFxNetTry') }}</span>
+                <strong [ngClass]="getCostModalPreviewActualNetTry() >= 0 ? 'text-emerald' : 'text-danger'">
+                  {{ getCostModalPreviewActualNetTry() < 0 ? '-₺' : '₺' }}{{ formatNumber(getCostModalPreviewActualNetTry() < 0 ? -getCostModalPreviewActualNetTry() : getCostModalPreviewActualNetTry()) }}
+                </strong>
+              </div>
               <div class="calc-row reserve-calc-row">
                 <span>{{ t('finance.accounting.modals.costEdit.reserveBlock', { pct: reserveSnapshot.reservePercent, days: reserveSnapshot.reserveHoldDays }) }}</span>
                 <strong class="text-warning">₺{{ formatNumber(getCostModalPreviewNetTry() * (reserveSnapshot.reservePercent / 100)) }}</strong>

@@ -17,15 +17,18 @@ public sealed class EtsyOrderFulfillmentService : IEtsyOrderFulfillmentService
     private readonly IEtsyLogisticsApiClient _logisticsApiClient;
     private readonly IOrderAddressRepository? _addressRepository;
     private readonly IEtsyDataClient? _integrationDataClient;
+    private readonly IEtsyIntegrationRepository? _integrationRepository;
 
     public EtsyOrderFulfillmentService(
         IEtsyLogisticsApiClient logisticsApiClient,
         IOrderAddressRepository? addressRepository = null,
-        IEtsyDataClient? integrationDataClient = null)
+        IEtsyDataClient? integrationDataClient = null,
+        IEtsyIntegrationRepository? integrationRepository = null)
     {
         _logisticsApiClient = logisticsApiClient ?? throw new ArgumentNullException(nameof(logisticsApiClient));
         _addressRepository = addressRepository;
         _integrationDataClient = integrationDataClient;
+        _integrationRepository = integrationRepository;
     }
 
     public async Task<IReadOnlyList<EtsyOrderFulfillmentItem>> GetFulfillmentQueueAsync(
@@ -56,6 +59,20 @@ public sealed class EtsyOrderFulfillmentService : IEtsyOrderFulfillmentService
             catch
             {
                 // Yerel depo okunamasa dahi canlı API verisiyle devam et
+            }
+        }
+
+        // Finansal raporlamada (order_costs) kayıtlı ürün/kargo/paketleme maliyetlerini yükle
+        IReadOnlyDictionary<long, EtsyDashboardOrderCost>? savedOrderCosts = null;
+        if (_integrationRepository != null)
+        {
+            try
+            {
+                savedOrderCosts = await _integrationRepository.GetOrderCostsAsync(shopId, cancellationToken);
+            }
+            catch
+            {
+                // Maliyet tablosu okunamasa dahi kuyruk devam eder
             }
         }
 
@@ -105,6 +122,14 @@ public sealed class EtsyOrderFulfillmentService : IEtsyOrderFulfillmentService
             if (savedAddresses != null && savedAddresses.TryGetValue(item.ReceiptId, out var savedRecord))
             {
                 EtsyOrderService.ApplyRecord(item, savedRecord);
+            }
+
+            // Finansal raporlama (order_costs) maliyetlerini senkron uygula (tek gerçeklik kaynağı)
+            if (savedOrderCosts != null && savedOrderCosts.TryGetValue(item.ReceiptId, out var finCost))
+            {
+                if (finCost.ProductCost > 0m) item.ProductCostUsd = Math.Round(finCost.ProductCost, 2);
+                if (finCost.ShippingCost > 0m) item.ShippingCostUsd = Math.Round(finCost.ShippingCost, 2);
+                if (finCost.PackagingCost > 0m) item.PackagingCostUsd = Math.Round(finCost.PackagingCost, 2);
             }
 
             // Kural: "New" siparişleri ve "Completed" olup takip kodu olmayan siparişler kesinlikle Bekleyen (unfulfilled) sekmesindedir.
@@ -185,6 +210,24 @@ public sealed class EtsyOrderFulfillmentService : IEtsyOrderFulfillmentService
             catch
             {
                 // Yerel depo hatası akışı bozmasın
+            }
+        }
+
+        if (_integrationRepository != null)
+        {
+            try
+            {
+                var orderCosts = await _integrationRepository.GetOrderCostsAsync(shopId, cancellationToken);
+                if (orderCosts.TryGetValue(receiptId, out var finCost))
+                {
+                    if (finCost.ProductCost > 0m) item.ProductCostUsd = Math.Round(finCost.ProductCost, 2);
+                    if (finCost.ShippingCost > 0m) item.ShippingCostUsd = Math.Round(finCost.ShippingCost, 2);
+                    if (finCost.PackagingCost > 0m) item.PackagingCostUsd = Math.Round(finCost.PackagingCost, 2);
+                }
+            }
+            catch
+            {
+                // Maliyet tablosu okunamasa dahi detay devam eder
             }
         }
 
