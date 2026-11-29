@@ -494,7 +494,8 @@ public class EfPostgreSqlIntegrationRepository : IEtsyIntegrationRepository, IEt
             var dict = new Dictionary<long, EtsyDashboardOrderCost>();
             foreach (var e in entities)
             {
-                if (long.TryParse(e.OrderId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var receiptId))
+                var normalizedOrderId = (e.OrderId ?? string.Empty).Trim().TrimStart('#');
+                if (long.TryParse(normalizedOrderId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var receiptId))
                 {
                     dict[receiptId] = new EtsyDashboardOrderCost(
                         e.ProductCost ?? 0m,

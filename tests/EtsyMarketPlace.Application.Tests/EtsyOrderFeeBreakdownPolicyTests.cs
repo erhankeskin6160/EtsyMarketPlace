@@ -122,4 +122,31 @@ public sealed class EtsyOrderFeeBreakdownPolicyTests
         Assert.Equal(17.66m, item.EtsyTotalDeductionUsd); // 5.13 + 5.63 + 1.32 + 0.05 + 5.53 (asla 12.13 değil!)
         Assert.Equal(66.87m, item.EtsyNetPayoutUsd);
     }
+
+    [Fact]
+    public void ApplyFeeBreakdown_FallsBackToParityFormula_WhenPaymentProcessingFeeMissingFromLedger()
+    {
+        var receipt = CreateSampleReceipt();
+        var item = EtsyFulfillmentQueuePolicy.ToQueueItem(receipt);
+
+        // Gerçek Etsy durumu: payment_processing_fee payment_id ile geldiği için receipt_id ile eşleşmiyor.
+        // Bu durumda Ödeme İşleme asla $0.00 kalmamalı, Finansal Raporlama ile %100 parite ($17.62 / $66.91) sağlanmalı!
+        var entries = new List<EtsyLedgerEntryDetail>
+        {
+            new("transaction_fee", "transaction", "transaction", "Transaction fee", -4.26m, -4.26m, -205m, "USD", DateTimeOffset.UtcNow, 48.25m, 9001L, 20L),
+            new("shipping", "shipping_transaction", "receipt", "Shipping transaction fee", -0.99m, -0.99m, -48m, "USD", DateTimeOffset.UtcNow, 48.25m, 4252081777L, 21L),
+            new("etsy_tax_fee", "regulatory_operating_fee", "receipt", "Regulatory Operating fee", -1.35m, -1.35m, -65m, "USD", DateTimeOffset.UtcNow, 48.25m, 4252081777L, 22L)
+        };
+
+        var index = EtsyOrderFeeBreakdownPolicy.IndexLedgerByReference(entries);
+        EtsyOrderFeeBreakdownPolicy.ApplyFeeBreakdown(item, receipt, index);
+
+        Assert.Equal("receipt_formula", item.FeeSource);
+        Assert.Equal(5.14m, item.TransactionFeeUsd);
+        Assert.Equal(5.63m, item.PaymentFeeUsd);
+        Assert.Equal(1.32m, item.RegulatoryFeeUsd);
+        Assert.Equal(5.53m, item.TaxUsd);
+        Assert.Equal(17.62m, item.EtsyTotalDeductionUsd);
+        Assert.Equal(66.91m, item.EtsyNetPayoutUsd);
+    }
 }

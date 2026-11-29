@@ -73,7 +73,7 @@ public static class EtsyOrderFeeBreakdownPolicy
             return;
         }
 
-        ApplyFromReceiptFormula(item, total, subtotal, shippingCost, tax, receipt.IsFromOffsiteAds);
+        ApplyFromReceiptFormula(item, total, subtotal, shippingCost, tax, receipt.IsFromOffsiteAds, matchedEntries);
     }
 
     private static List<EtsyLedgerEntryDetail> CollectMatchedLedgerEntries(
@@ -146,6 +146,12 @@ public static class EtsyOrderFeeBreakdownPolicy
                 case "transaction_fee":
                     txFee += absAmt;
                     break;
+                case "shipping":
+                    if (raw.Contains("transaction") || desc.Contains("shipping transaction"))
+                        txFee += absAmt;
+                    else
+                        otherFee += absAmt;
+                    break;
                 case "payment_processing":
                     payFee += absAmt;
                     break;
@@ -169,7 +175,10 @@ public static class EtsyOrderFeeBreakdownPolicy
             }
         }
 
-        if (!hasAnyFee)
+        // Etsy defterinde payment_processing_fee genellikle payment_id ile anahtarlandığından
+        // yalnızca receipt_id/transaction_id eşleşmesinde payFee == 0 kalabilir.
+        // Eksik/kısmi defter eşleşmesini asla "tam defter" diye sunma; USD parite formülüne (defter offsite/listing katkısıyla) düş.
+        if (!hasAnyFee || payFee <= 0m)
         {
             return false;
         }
@@ -214,7 +223,8 @@ public static class EtsyOrderFeeBreakdownPolicy
         decimal subtotal,
         decimal shippingCost,
         decimal tax,
-        bool isFromOffsiteAds)
+        bool isFromOffsiteAds,
+        List<EtsyLedgerEntryDetail>? partialLedgerEntries = null)
     {
         var feeBase = subtotal > 0m
             ? (subtotal + shippingCost)
@@ -223,13 +233,30 @@ public static class EtsyOrderFeeBreakdownPolicy
         var transactionFee = Math.Round(feeBase * 0.065m, 2);
         var paymentFee = Math.Round(total * 0.065m, 2) + 0.14m;
         var regulatoryFee = Math.Round(feeBase * 0.0167m, 2);
-        var offsiteAdFee = isFromOffsiteAds ? Math.Round(feeBase * 0.15m, 2) : 0m;
-        var totalDeduction = Math.Round(transactionFee + paymentFee + regulatoryFee + tax + offsiteAdFee, 2);
+        var listingFee = 0m;
+        var ledgerOffsiteFee = 0m;
+
+        if (partialLedgerEntries is { Count: > 0 })
+        {
+            foreach (var e in partialLedgerEntries)
+            {
+                if (e.Amount >= 0m) continue;
+                if (e.Type == "offsite_ads") ledgerOffsiteFee += Math.Abs(e.Amount);
+                else if (e.Type == "listing_fee") listingFee += Math.Abs(e.Amount);
+            }
+        }
+
+        var offsiteAdFee = ledgerOffsiteFee > 0m
+            ? Math.Round(ledgerOffsiteFee, 2)
+            : (isFromOffsiteAds ? Math.Round(feeBase * 0.15m, 2) : 0m);
+        listingFee = Math.Round(listingFee, 2);
+        var totalDeduction = Math.Round(transactionFee + paymentFee + regulatoryFee + listingFee + tax + offsiteAdFee, 2);
 
         item.TransactionFeeUsd = transactionFee;
         item.PaymentFeeUsd = paymentFee;
         item.RegulatoryFeeUsd = regulatoryFee;
-        item.ListingFeeUsd = 0m;
+        item.ListingFeeUsd = listingFee;
+        item.VatOnFeesUsd = 0m;
         item.OffsiteAdFeeUsd = offsiteAdFee;
         item.TaxUsd = Math.Round(tax, 2);
         item.EtsyTotalDeductionUsd = totalDeduction;
