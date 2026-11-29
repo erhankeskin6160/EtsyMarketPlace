@@ -451,6 +451,18 @@
                   </div>
                 </div>
               </div>
+
+              <div class="package-desi-badge-row" *ngIf="selectedOrder">
+                <span class="desi-pill" [class.dominant]="isDesiDominant" [title]="t('orders.package.desiFormulaTooltip')">
+                  📦 {{ t('orders.package.desiBadge', { desi: (liveDesi | number:'1.2-2') }) }}
+                  <small class="desi-formula-hint">({{ selectedOrder.packageSpecs.heightCm }}×{{ selectedOrder.packageSpecs.lengthCm }}×{{ selectedOrder.packageSpecs.widthCm }} / 5000)</small>
+                </span>
+                <span class="billable-pill" [class.desi-based]="isDesiDominant">
+                  ⚖️ {{ t('orders.package.billableBadge', { weight: (liveBillableWeightKg | number:'1.2-2') }) }}
+                  <small class="billable-basis-tag">{{ isDesiDominant ? t('orders.package.basisDesi') : t('orders.package.basisActual') }}</small>
+                </span>
+                <span class="desi-sync-dot" *ngIf="isLoadingQuotes" [title]="t('orders.package.updatingQuotes')"></span>
+              </div>
             </div>
 
             <!-- 2. GTİP / HS KODU GÜMRÜK ARAMA BÖLÜMÜ (CANLI KATALOG & OTOMATİK EŞLEŞTİRME) -->

@@ -89,7 +89,13 @@
     "width": "Width",
     "desi": "Volumetric (Desi)",
     "desiSource": "(source: desi)",
-    "billableWeight": "BILLABLE WEIGHT"
+    "billableWeight": "BILLABLE WEIGHT",
+    "desiBadge": "Desi: {{desi}}",
+    "billableBadge": "Billable: {{weight}} kg",
+    "basisDesi": "Volumetric",
+    "basisActual": "Actual Weight",
+    "desiFormulaTooltip": "International IATA Volumetric Weight = (W × L × H) / 5000",
+    "updatingQuotes": "Updating carrier quotes..."
   },
   "gtip": {
     "title": "HS / GTIP CODE — type + Enter to search",

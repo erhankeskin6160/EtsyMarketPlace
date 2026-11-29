@@ -89,7 +89,13 @@
     "width": "En",
     "desi": "Desi",
     "desiSource": "(kaynak: desi)",
-    "billableWeight": "FATURALANDIRILACAK"
+    "billableWeight": "FATURALANDIRILACAK",
+    "desiBadge": "Desi: {{desi}}",
+    "billableBadge": "Faturalandırılacak: {{weight}} kg",
+    "basisDesi": "Desi Bazlı",
+    "basisActual": "Ağırlık Bazlı",
+    "desiFormulaTooltip": "Uluslararası IATA Hacimsel Ağırlık = (En × Boy × Yükseklik) / 5000",
+    "updatingQuotes": "Kargo teklifleri güncelleniyor..."
   },
   "gtip": {
     "title": "GTİP / HS KODU - yaz + Enter: panelde ara",

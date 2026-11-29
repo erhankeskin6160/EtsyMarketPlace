@@ -506,6 +506,22 @@ export class OrdersComponent implements OnInit, OnDestroy {
     this.loadQuotesForSelected();
   }
 
+  get liveDesi(): number {
+    const s = this.selectedOrder?.packageSpecs;
+    if (!s) return 0;
+    return Number((((Number(s.widthCm) || 0) * (Number(s.lengthCm) || 0) * (Number(s.heightCm) || 0)) / 5000).toFixed(2));
+  }
+
+  get liveBillableWeightKg(): number {
+    const w = Number(this.selectedOrder?.packageSpecs?.weightKg || 0);
+    return Number(Math.max(w, this.liveDesi).toFixed(2));
+  }
+
+  get isDesiDominant(): boolean {
+    const w = Number(this.selectedOrder?.packageSpecs?.weightKg || 0);
+    return this.liveDesi > w;
+  }
+
   getActiveHsCode(): string {
     const raw = (this.selectedOrder?.gtipCode || this.gtipSearchTerm || '').split('-')[0].trim();
     const digits = raw.replace(/\D/g, '');

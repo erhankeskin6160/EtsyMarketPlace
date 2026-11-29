@@ -652,6 +652,63 @@
       grid-template-columns: repeat(4, 1fr);
       gap: 12px;
     }
+    .package-desi-badge-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .desi-pill,
+    .billable-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      color: #7dd3fc;
+    }
+    .desi-pill.dominant {
+      background: rgba(168, 85, 247, 0.14);
+      border-color: rgba(168, 85, 247, 0.38);
+      color: #d8b4fe;
+    }
+    .desi-formula-hint {
+      font-size: 0.65rem;
+      font-weight: 500;
+      color: #94a3b8;
+    }
+    .billable-pill {
+      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(16, 185, 129, 0.3);
+      color: #6ee7b7;
+    }
+    .billable-pill.desi-based {
+      background: rgba(168, 85, 247, 0.14);
+      border-color: rgba(168, 85, 247, 0.38);
+      color: #e9d5ff;
+    }
+    .billable-basis-tag {
+      font-size: 0.62rem;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(15, 23, 42, 0.55);
+      color: #cbd5e1;
+    }
+    .desi-sync-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #38bdf8;
+      animation: ui-pulse 1.2s ease-in-out infinite;
+    }
     .spec-cell {
       display: flex;
       flex-direction: column;
