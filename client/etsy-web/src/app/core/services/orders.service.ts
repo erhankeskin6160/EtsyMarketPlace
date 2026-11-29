@@ -305,7 +305,7 @@ export class OrdersService {
     this.persistSessions(list);
   }
 
-  public connectCarrier(carrierId: string, token: string, secret?: string, apiKey?: string, apiSecret?: string): void {
+  public connectCarrier(carrierId: string, token: string, secret?: string, apiKey?: string, apiSecret?: string, refreshToken?: string): void {
     const list = this.sessionsSubject.value.map(s => {
       if (s.id === carrierId) {
         return {
@@ -328,7 +328,8 @@ export class OrdersService {
       carrierKey: carrierId,
       apiKey: apiKey,
       apiSecret: apiSecret,
-      bearerToken: token
+      bearerToken: token,
+      refreshToken: refreshToken
     }).subscribe({
       next: (res) => {
         if (res && res.isConnected === false) {

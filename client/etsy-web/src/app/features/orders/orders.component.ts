@@ -32,6 +32,34 @@ export class OrdersComponent implements OnInit, OnDestroy {
   private sanitizer = inject(DomSanitizer);
 
   readonly navlungoBookmarkletUrl: SafeUrl = this.buildNavlungoBookmarkletUrl();
+  readonly arasBookmarkletUrl: SafeUrl = this.buildArasBookmarkletUrl();
+
+  private buildArasBookmarkletUrl(): SafeUrl {
+    const targetOrdersUrl = `${window.location.origin}/orders`;
+    const code =
+      `javascript:(()=>{try{` +
+      `const dec=t=>{try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));}catch{return null;}};` +
+      `const ok=t=>{if(!t||typeof t!=='string'||t.split('.').length!==3)return false;const p=dec(t);return !p||!p.exp||p.exp>(Date.now()/1000+30);};` +
+      `let tok=null,ref=null;` +
+      `for(const st of[localStorage,sessionStorage]){` +
+      `for(let i=0;i<st.length;i++){` +
+      `const k=(st.key(i)||'').toLowerCase(),v=st.getItem(st.key(i))||'';` +
+      `if(!v)continue;` +
+      `try{const j=JSON.parse(v);if(j&&typeof j==='object'){` +
+      `const t=j.accessToken||j.access_token||j.token;if(!tok&&t&&ok(t))tok=t;` +
+      `const r=j.refreshToken||j.refresh_token;if(!ref&&r&&typeof r==='string'&&r.length>15)ref=r;` +
+      `}}catch{}` +
+      `if(!tok&&(k.includes('token')||k.includes('access'))&&!k.includes('refresh')&&ok(v))tok=v;` +
+      `if(!ref&&k.includes('refresh')&&v.length>15)ref=v;` +
+      `if(!tok){const m=v.match(/eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}/g)||[];for(const c of m){if(ok(c)){tok=c;break;}}}` +
+      `}}` +
+      `if(!tok){alert('Aktif Aras Global oturum tokeni bulunamadi. Lutfen panel.arasglobalcargo.com hesabina giris yapip sayfayi yenileyin.');return;}` +
+      `if(navigator.clipboard)navigator.clipboard.writeText(tok).catch(()=>{});` +
+      `const q='aras_token='+encodeURIComponent(tok)+(ref?'&aras_refresh='+encodeURIComponent(ref):'');` +
+      `window.open('${targetOrdersUrl}#'+q,'_blank');` +
+      `}catch(e){alert('Aras token okunamadi: '+e.message);}})();`;
+    return this.sanitizer.bypassSecurityTrustUrl(code);
+  }
 
   private buildNavlungoBookmarkletUrl(): SafeUrl {
     const targetOrdersUrl = `${window.location.origin}/orders`;
@@ -227,8 +255,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     // 0. Resmî Navlungo OAuth2 callback dönüş parametrelerini (?navlungo_oauth=connected|error) yakala ve temizle
     this.consumeNavlungoOAuthCallbackQueryParams();
-    // 0.1. Eski bookmarklet üzerinden gelen #navlungo_token=... yedeğini yakala ve URL'den temizle
+    // 0.1. Eski bookmarklet üzerinden gelen #navlungo_token=... ve #aras_token=... yedeğini yakala ve URL'den temizle
     this.consumeNavlungoHashToken();
+    this.consumeArasHashToken();
 
     // 1. Subscribe to orders stream
     const ordersSub = this.ordersService.orders$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(orders => {
@@ -1867,6 +1896,32 @@ export class OrdersComponent implements OnInit, OnDestroy {
 
       this.ordersService.connectCarrier('navlungo', extracted);
       this.toastr.success(`Navlungo oturumu otomatik bağlandı (${check.timeLeftStr || 'Aktif'}).`);
+      setTimeout(() => this.loadQuotesForSelected(), 600);
+    } catch {}
+  }
+
+  private consumeArasHashToken(): void {
+    try {
+      const hash = window.location.hash || '';
+      const tokMatch = hash.match(/aras_token=([^&]+)/);
+      if (!tokMatch || !tokMatch[1]) return;
+
+      const rawToken = decodeURIComponent(tokMatch[1]).replace(/^Bearer\s+/i, '').trim();
+      const refMatch = hash.match(/aras_refresh=([^&]+)/);
+      const rawRefresh = refMatch && refMatch[1] ? decodeURIComponent(refMatch[1]).trim() : undefined;
+
+      // Güvenlik: Token'ı tarayıcı adres çubuğundan hemen temizle
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+
+      const check = this.ordersService.validateJwt(rawToken);
+      if (check.expired) {
+        this.toastr.warning('Aktarılan Aras Global token\'ının süresi dolmuş. Lütfen panel.arasglobalcargo.com sayfasını yenileyip tekrar deneyin.');
+        return;
+      }
+
+      this.ordersService.connectCarrier('aras', rawToken, undefined, undefined, undefined, rawRefresh);
+      const refreshNote = rawRefresh ? ' + Otomatik Yenileme Aktif' : '';
+      this.toastr.success(`Aras Global canlı oturumu bağlandı (${check.timeLeftStr || 'Aktif'}${refreshNote}).`);
       setTimeout(() => this.loadQuotesForSelected(), 600);
     } catch {}
   }

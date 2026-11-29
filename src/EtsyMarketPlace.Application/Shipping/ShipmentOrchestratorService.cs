@@ -1598,6 +1598,15 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         }
 
         string sub = $"{subCarrier} {serviceCode}".ToLowerInvariant();
+        if (carrierKey == "aras")
+        {
+            // panel.arasglobalcargo.com Step 5 (Gönderici Öder / DDP) canlı kalibrasyonu:
+            // Gümrük İşlem Bedeli ($1.50 Widect / $2.50 Express) + Yoğun Dönem Ücreti ($1.00) + Aras Global Hizmet Bedeli ($0.25)
+            if (sub.Contains("widect") || sub.Contains("eco"))
+                return (2.75m, null, "Aras DDP ($1.50) + Yoğun Dönem ($1.00) + Hizmet ($0.25)");
+            return (3.75m, null, "Aras DDP ($2.50) + Yoğun Dönem ($1.00) + Hizmet ($0.25)");
+        }
+
         if (carrierKey == "navlungo")
         {
             if (sub.Contains("widect") || sub.Contains("eco"))

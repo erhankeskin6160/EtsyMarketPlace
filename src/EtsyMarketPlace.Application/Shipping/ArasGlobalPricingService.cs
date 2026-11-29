@@ -211,17 +211,19 @@ public sealed class ArasGlobalPricingService
     /// </summary>
     public static List<ArasGlobalQuoteOffer> GenerateFallbackOffers(double billableWeightKg, string countryCode)
     {
-        // ABD (US) için kullanıcının canlı test ettiği baz fiyatlar (1.0 kg/desiye kadar baz kademe: Widect $13.13, UPS $21.16)
+        // ABD (US) için panel.arasglobalcargo.com canlı kalibreli baz fiyatlar (1.0 kg: Widect $13.13, 3.0 desi: Widect $23.70, FedEx $29.44, UPS $33.51)
         double weightStep = Math.Max(1.0, Math.Ceiling(billableWeightKg * 2.0) / 2.0);
         double extraUnits = Math.Max(0, (weightStep - 1.0) / 0.5);
 
-        decimal widectBase = 13.13m + ((decimal)extraUnits * 2.40m);
-        decimal upsBase = 21.16m + ((decimal)extraUnits * 3.80m);
+        decimal widectBase = Math.Round(13.13m + ((decimal)extraUnits * 2.6425m), 2, MidpointRounding.AwayFromZero);
+        decimal fedexBase = Math.Round(17.00m + ((decimal)extraUnits * 3.11m), 2, MidpointRounding.AwayFromZero);
+        decimal upsBase = Math.Round(21.16m + ((decimal)extraUnits * 3.0875m), 2, MidpointRounding.AwayFromZero);
 
         bool isEu = IsEuropeanCountry(countryCode);
         if (isEu)
         {
             widectBase = Math.Round(widectBase * 0.85m, 2); // AB genelde bir miktar daha uygundur
+            fedexBase = Math.Round(fedexBase * 0.90m, 2);
             upsBase = Math.Round(upsBase * 0.90m, 2);
         }
 
@@ -236,6 +238,18 @@ public sealed class ArasGlobalPricingService
                 ProviderServiceType = "Eco Express",
                 EstimatedStartDeliveryDate = 7,
                 EstimatedEndDeliveryDate = 10,
+                IsActive = true,
+                IsLivePrice = false
+            },
+            new ArasGlobalQuoteOffer
+            {
+                Cargo = "FedEx",
+                Price = fedexBase,
+                UnDiscountedPrice = fedexBase,
+                Currency = "USD",
+                ProviderServiceType = "Express",
+                EstimatedStartDeliveryDate = 2,
+                EstimatedEndDeliveryDate = 4,
                 IsActive = true,
                 IsLivePrice = false
             },
