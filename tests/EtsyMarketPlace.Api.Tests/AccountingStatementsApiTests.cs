@@ -265,6 +265,51 @@ public sealed class AccountingStatementsApiTests : IClassFixture<ApiTestFactory>
         Assert.True(expDeleteResp.IsSuccessStatusCode);
     }
 
+    [Theory]
+    [InlineData("excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx")]
+    [InlineData("pdf", "application/pdf", ".pdf")]
+    [InlineData("html", "text/html", ".html")]
+    public async Task ExportIncomeStatement_ReturnsExpectedBinaryAndHeaders(string format, string expectedMediaType, string expectedExtension)
+    {
+        using var client = CreateAuthenticatedClient();
+
+        var resp = await client.GetAsync($"/api/etsy/accounting/income-statement/export?shopId={ShopId}&period=this_month&format={format}&includeDetails=true");
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        Assert.Equal(expectedMediaType, resp.Content.Headers.ContentType?.MediaType);
+        var fileName = resp.Content.Headers.ContentDisposition?.FileNameStar ?? resp.Content.Headers.ContentDisposition?.FileName ?? string.Empty;
+        Assert.EndsWith(expectedExtension, fileName.Trim('"'), StringComparison.OrdinalIgnoreCase);
+
+        var bytes = await resp.Content.ReadAsByteArrayAsync();
+        Assert.True(bytes.Length > 256);
+
+        if (format == "excel")
+        {
+            Assert.Equal((byte)'P', bytes[0]);
+            Assert.Equal((byte)'K', bytes[1]);
+        }
+        else if (format == "pdf")
+        {
+            Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(bytes, 0, 5));
+        }
+        else if (format == "html")
+        {
+            var html = System.Text.Encoding.UTF8.GetString(bytes);
+            Assert.Contains("<!DOCTYPE html>", html);
+            Assert.Contains("AYRINTILI GELİR TABLOSU", html);
+        }
+    }
+
+    [Fact]
+    public async Task ExportIncomeStatement_InvalidFormat_ReturnsBadRequest()
+    {
+        using var client = CreateAuthenticatedClient();
+
+        var resp = await client.GetAsync($"/api/etsy/accounting/income-statement/export?shopId={ShopId}&period=this_month&format=docx");
+
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+    }
+
     public void Dispose()
     {
         _factory.Dispose();

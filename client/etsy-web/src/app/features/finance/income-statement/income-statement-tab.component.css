@@ -90,6 +90,55 @@
   color: #fff;
 }
 
+.btn-is-pdf {
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.22), rgba(153, 27, 27, 0.28));
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+}
+
+.btn-is-pdf:hover:not(:disabled) {
+  border-color: #f87171;
+  background: rgba(220, 38, 38, 0.34);
+}
+
+.btn-is-html {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.2), rgba(2, 132, 199, 0.28));
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+}
+
+.btn-is-html:hover:not(:disabled) {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.32);
+}
+
+.export-options-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 4px;
+}
+
+.export-opt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid #334155;
+  color: #cbd5e1;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.export-opt-pill input {
+  accent-color: #6366f1;
+  cursor: pointer;
+}
+
 .btn-is-primary:hover:not(:disabled) {
   background: linear-gradient(135deg, #4f46e5, #4338ca);
 }

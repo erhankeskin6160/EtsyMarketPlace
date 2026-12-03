@@ -46,6 +46,9 @@ export class IncomeStatementTabComponent implements OnInit, OnChanges {
 
   readonly loading = signal(false);
   readonly saving = signal(false);
+  readonly exportingFormat = signal<'excel' | 'pdf' | 'html' | null>(null);
+  readonly exportIncludeDetails = signal(true);
+  readonly exportIncludePrevious = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly toast = signal<string | null>(null);
   readonly liveAnnouncement = signal<string>('');
@@ -350,6 +353,69 @@ export class IncomeStatementTabComponent implements OnInit, OnChanges {
 
   printReport(): void {
     window.print();
+  }
+
+  exportOfficial(format: 'excel' | 'pdf' | 'html'): void {
+    const d = this.doc();
+    if (!d || this.exportingFormat()) return;
+
+    this.errorMessage.set(null);
+    this.exportingFormat.set(format);
+
+    this.etsyApi
+      .exportIncomeStatement(
+        format,
+        this.period,
+        this.startDate,
+        this.endDate,
+        this.previewYoungOverride(),
+        {
+          includeDetails: this.exportIncludeDetails(),
+          includePreviousPeriod: this.exportIncludePrevious()
+        },
+        this.shopId
+      )
+      .pipe(
+        timeout(45000),
+        finalize(() => this.exportingFormat.set(null)),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe({
+        next: resp => {
+          const blob = resp.body;
+          if (!blob) {
+            this.setError(this.transloco.translate('finance.incomeStatement.exportError'));
+            return;
+          }
+          const ext = format === 'excel' ? 'xlsx' : format;
+          const fallbackName = `Gelir_Tablosu_${d.shopId}_${d.startDate.slice(0, 10)}.${ext}`;
+          const filename = this.extractFilenameFromDisposition(resp.headers.get('content-disposition')) || fallbackName;
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          a.click();
+          URL.revokeObjectURL(url);
+          this.showToast(this.transloco.translate('finance.incomeStatement.exportDownloaded', { format: ext.toUpperCase() }));
+        },
+        error: err => {
+          this.setError(this.extractHttpErrorMessage(err, this.transloco.translate('finance.incomeStatement.exportError')));
+        }
+      });
+  }
+
+  private extractFilenameFromDisposition(header: string | null): string | null {
+    if (!header) return null;
+    const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(header);
+    if (utf8Match?.[1]) {
+      try {
+        return decodeURIComponent(utf8Match[1].trim());
+      } catch {
+        return utf8Match[1].trim();
+      }
+    }
+    const plainMatch = /filename="?([^";]+)"?/i.exec(header);
+    return plainMatch?.[1]?.trim() || null;
   }
 
   exportExcelCsv(): void {

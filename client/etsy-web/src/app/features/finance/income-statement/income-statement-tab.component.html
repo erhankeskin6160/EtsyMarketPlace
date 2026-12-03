@@ -23,11 +23,27 @@
     </div>
 
     <div class="is-actions-bar no-print">
+      <div class="export-options-row">
+        <label class="export-opt-pill">
+          <input type="checkbox" [checked]="exportIncludeDetails()" (change)="exportIncludeDetails.set($any($event.target).checked)" />
+          <span>{{ t('finance.incomeStatement.optDetails') }}</span>
+        </label>
+        <label class="export-opt-pill">
+          <input type="checkbox" [checked]="exportIncludePrevious()" (change)="exportIncludePrevious.set($any($event.target).checked)" />
+          <span>{{ t('finance.incomeStatement.optPreviousPeriod') }}</span>
+        </label>
+      </div>
       <button type="button" class="btn-is" (click)="refreshStatement()" [disabled]="loading()">
         {{ loading() ? t('finance.incomeStatement.calculatingBtn') : t('finance.incomeStatement.refreshBtn') }}
       </button>
-      <button type="button" class="btn-is btn-is-success" (click)="exportExcelCsv()" [disabled]="!response()">
-        {{ t('finance.incomeStatement.exportCsvBtn') }}
+      <button type="button" class="btn-is btn-is-success" (click)="exportOfficial('excel')" [disabled]="!response() || exportingFormat() !== null">
+        {{ exportingFormat() === 'excel' ? t('finance.incomeStatement.exportingBtn') : t('finance.incomeStatement.exportExcelXlsxBtn') }}
+      </button>
+      <button type="button" class="btn-is btn-is-pdf" (click)="exportOfficial('pdf')" [disabled]="!response() || exportingFormat() !== null">
+        {{ exportingFormat() === 'pdf' ? t('finance.incomeStatement.exportingBtn') : t('finance.incomeStatement.exportPdfBtn') }}
+      </button>
+      <button type="button" class="btn-is btn-is-html" (click)="exportOfficial('html')" [disabled]="!response() || exportingFormat() !== null">
+        {{ exportingFormat() === 'html' ? t('finance.incomeStatement.exportingBtn') : t('finance.incomeStatement.exportHtmlBtn') }}
       </button>
       <button type="button" class="btn-is" (click)="printReport()" [disabled]="!response()">
         {{ t('finance.incomeStatement.printBtn') }}

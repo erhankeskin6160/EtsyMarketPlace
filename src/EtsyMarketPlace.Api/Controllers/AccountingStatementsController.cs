@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using EtsyMarketPlace.Application.Accounting;
 using EtsyMarketPlace.Application.Features.Accounting;
 using EtsyMarketPlace.Domain.Accounting;
 using MediatR;
@@ -36,6 +37,44 @@ public sealed class AccountingStatementsController(
             new GetIncomeStatementQuery(resolvedShopId, period, startDate, endDate, youngEntrepreneurMode),
             cancellationToken);
         return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
+    [HttpGet("income-statement/export")]
+    [EndpointSummary("Resmi MSUGT (600–692) Ayrıntılı Gelir Tablosunu Formüllü Excel (.xlsx), PDF veya HTML Olarak İndir")]
+    public async Task<IActionResult> ExportIncomeStatement(
+        [FromQuery] string format = "excel",
+        [FromQuery] string shopId = "53236321",
+        [FromQuery] string period = "this_month",
+        [FromQuery] DateTimeOffset? startDate = null,
+        [FromQuery] DateTimeOffset? endDate = null,
+        [FromQuery] bool? youngEntrepreneurMode = null,
+        [FromQuery] bool includeDetails = true,
+        [FromQuery] bool includePreviousPeriod = false,
+        [FromQuery] string? companyTitle = null,
+        [FromQuery] string? taxOffice = null,
+        [FromQuery] string? taxNumber = null,
+        CancellationToken cancellationToken = default)
+    {
+        var resolvedShopId = ResolveShopId(shopId, config);
+        var response = await mediator.Send(
+            new ExportIncomeStatementQuery(
+                resolvedShopId,
+                format,
+                period,
+                startDate,
+                endDate,
+                youngEntrepreneurMode,
+                includeDetails,
+                includePreviousPeriod,
+                companyTitle,
+                taxOffice,
+                taxNumber),
+            cancellationToken);
+
+        if (!response.Success || response.Data is not IncomeStatementExportFile file)
+            return StatusCode(response.StatusCode > 0 ? response.StatusCode : StatusCodes.Status500InternalServerError, response);
+
+        return File(file.Content, file.ContentType, file.FileName);
     }
 
     [HttpGet("profile")]

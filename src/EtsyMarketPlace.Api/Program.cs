@@ -20,6 +20,7 @@ using EtsyMarketPlace.Application.Subscriptions;
 using EtsyMarketPlace.Application.Tracking;
 using EtsyMarketPlace.Infrastructure.Subscriptions;
 using EtsyMarketPlace.Infrastructure.AbTesting;
+using EtsyMarketPlace.Infrastructure.Accounting.Export;
 using EtsyMarketPlace.Api.Filters;
 using EtsyMarketPlace.Api.Security;
 using Microsoft.AspNetCore.Authentication;
@@ -188,6 +189,7 @@ builder.Services.AddScoped<IShopSettingsRepository, EfPostgreSqlShopSettingsRepo
 builder.Services.AddScoped<IUserAiSettingsRepository, EfPostgreSqlUserAiSettingsRepository>();
 builder.Services.AddScoped<IUserAiSettingsResolver, UserAiSettingsResolver>();
 builder.Services.AddScoped<IAccountingRepository, EfPostgreSqlAccountingRepository>();
+builder.Services.AddSingleton<IIncomeStatementExporter, IncomeStatementExporter>();
 builder.Services.AddScoped<ISubscriptionRepository, EfPostgreSqlSubscriptionRepository>();
 builder.Services.AddHttpClient<ISubscriptionPaymentGateway, StripeVirtualPosPaymentGateway>();
 builder.Services.AddScoped<ISubscriptionEntitlementService, SubscriptionEntitlementService>();

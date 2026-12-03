@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpResponse } from '@angular/common/http';
 import { TRANSLOCO_LOADER, TranslocoService } from '@jsverse/transloco';
 import { Observable } from 'rxjs';
 import { DailyBrief, FinancialSummary, BankDeposit, EtsyConnectedShopDto } from '../models/etsy.models';
@@ -1227,6 +1227,47 @@ export class EtsyApiService {
       params.set('youngEntrepreneurMode', String(youngEntrepreneurMode));
     }
     return this.http.get<IncomeStatementResponseDto>(`${this.API_BASE}/api/etsy/accounting/income-statement?${params.toString()}`);
+  }
+
+  exportIncomeStatement(
+    format: 'excel' | 'pdf' | 'html',
+    period: string = 'this_month',
+    startDate?: Date | null,
+    endDate?: Date | null,
+    youngEntrepreneurMode?: boolean | null,
+    options?: {
+      includeDetails?: boolean;
+      includePreviousPeriod?: boolean;
+      companyTitle?: string;
+      taxOffice?: string;
+      taxNumber?: string;
+    },
+    shopId?: string
+  ): Observable<HttpResponse<Blob>> {
+    const sId = shopId || this.activeShopId();
+    const params = new URLSearchParams();
+    params.set('format', format);
+    params.set('shopId', sId);
+    params.set('period', period);
+    if (startDate) params.set('startDate', startDate.toISOString());
+    if (endDate) params.set('endDate', endDate.toISOString());
+    if (youngEntrepreneurMode !== undefined && youngEntrepreneurMode !== null) {
+      params.set('youngEntrepreneurMode', String(youngEntrepreneurMode));
+    }
+    if (options?.includeDetails !== undefined) {
+      params.set('includeDetails', String(options.includeDetails));
+    }
+    if (options?.includePreviousPeriod !== undefined) {
+      params.set('includePreviousPeriod', String(options.includePreviousPeriod));
+    }
+    if (options?.companyTitle) params.set('companyTitle', options.companyTitle);
+    if (options?.taxOffice) params.set('taxOffice', options.taxOffice);
+    if (options?.taxNumber) params.set('taxNumber', options.taxNumber);
+
+    return this.http.get(`${this.API_BASE}/api/etsy/accounting/income-statement/export?${params.toString()}`, {
+      responseType: 'blob',
+      observe: 'response'
+    });
   }
 
   saveAccountingProfile(profile: ShopAccountingProfileDto, shopId?: string): Observable<ShopAccountingProfileDto> {
