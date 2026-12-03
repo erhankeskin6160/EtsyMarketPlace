@@ -2,6 +2,7 @@ namespace EtsyMarketPlace.Api.Services;
 
 using System;
 using System.Collections.Generic;
+using System.Data.Common;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -10,6 +11,7 @@ using EtsyMarketPlace.Api.Security;
 using EtsyMarketPlace.Application.Auth;
 using EtsyMarketPlace.Infrastructure.Database.Postgres;
 using EtsyMarketPlace.Infrastructure.EtsyIntegration;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -129,7 +131,17 @@ public sealed class ConfigurationStatusService : IConfigurationStatusService
                 var db = scope.ServiceProvider.GetService<EtsyMarketPlaceDbContext>();
                 if (db != null)
                 {
-                    postgresOk = await db.Database.CanConnectAsync(cts.Token);
+                    if (db.Database.IsRelational())
+                    {
+                        await db.Database.OpenConnectionAsync(cts.Token);
+                        await db.Database.CloseConnectionAsync();
+                        postgresOk = true;
+                    }
+                    else
+                    {
+                        postgresOk = await db.Database.CanConnectAsync(cts.Token);
+                    }
+
                     if (postgresOk)
                     {
                         components["database"] = new ConfigComponentStatus
@@ -145,10 +157,8 @@ public sealed class ConfigurationStatusService : IConfigurationStatusService
                         {
                             IsConfigured = true,
                             Status = (requirePostgres || !sqliteOk) ? "Unhealthy" : "Degraded",
-                            Summary = sqliteOk 
-                                ? "PostgreSQL servisine bağlanılamadı; yerel SQLite veritabanı ile kesintisiz çalışılıyor."
-                                : "PostgreSQL veritabanına bağlanılamadı (CanConnect = false).",
-                            Action = "PostgreSQL servisinin çalıştığından emin olun."
+                            Summary = "PostgreSQL veritabanına bağlanılamadı (CanConnect = false). Sipariş adresleri ve kalıcı kayıt işlemleri etkilenebilir.",
+                            Action = "PostgreSQL servisinin çalıştığından ve pg_hba.conf kurallarının 127.0.0.1/32 erişimine izin verdiğinden emin olun."
                         };
                         if (requirePostgres || !sqliteOk)
                         {
@@ -164,14 +174,26 @@ public sealed class ConfigurationStatusService : IConfigurationStatusService
             catch (Exception ex)
             {
                 postgresOk = false;
+                var dbEx = FindDbException(ex);
+                var isPgHbaReject = dbEx is not null && string.Equals(dbEx.SqlState, "28000", StringComparison.OrdinalIgnoreCase);
+                var isAuthFailed = dbEx is not null && string.Equals(dbEx.SqlState, "28P01", StringComparison.OrdinalIgnoreCase);
+
+                var summary = isPgHbaReject
+                    ? "PostgreSQL bağlantısı pg_hba.conf tarafından reddedildi (SQLSTATE 28000). Sipariş adresleri ve veritabanı yazma işlemleri başarısız olacaktır."
+                    : isAuthFailed
+                        ? "PostgreSQL kullanıcı adı/parola doğrulaması başarısız (SQLSTATE 28P01)."
+                        : $"PostgreSQL canlı bağlantı hatası: {ex.Message}";
+
+                var action = isPgHbaReject
+                    ? "VDS üzerindeki pg_hba.conf dosyasına 'host all all 127.0.0.1/32 scram-sha-256' kuralını ekleyip PostgreSQL servisini yeniden başlatın (deploy/ensure_postgres_pg_hba.ps1)."
+                    : "PostgreSQL servisini ve ConnectionStrings:PostgreSql ayarını kontrol edin.";
+
                 components["database"] = new ConfigComponentStatus
                 {
                     IsConfigured = true,
                     Status = (requirePostgres || !sqliteOk) ? "Unhealthy" : "Degraded",
-                    Summary = sqliteOk 
-                        ? $"PostgreSQL bağlantı uyarısı ({ex.Message}); yerel SQLite veritabanı aktif."
-                        : $"PostgreSQL canlı bağlantı hatası: {ex.Message}",
-                    Action = "PostgreSQL servisini kontrol edin."
+                    Summary = summary,
+                    Action = action
                 };
                 if (requirePostgres || !sqliteOk)
                 {
@@ -305,5 +327,19 @@ public sealed class ConfigurationStatusService : IConfigurationStatusService
         }
 
         return result;
+    }
+
+    private static DbException? FindDbException(Exception? ex)
+    {
+        var current = ex;
+        while (current is not null)
+        {
+            if (current is DbException dbEx)
+                return dbEx;
+
+            current = current.InnerException;
+        }
+
+        return null;
     }
 }

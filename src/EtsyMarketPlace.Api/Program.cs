@@ -124,14 +124,8 @@ builder.Services.AddOptions<JwtOptions>()
 builder.Services.AddScoped<IConfigurationStatusService, ConfigurationStatusService>();
 
 // 2.1. PostgreSQL Entity Framework Core DbContext Kaydı
-var rawPgConnectionString = builder.Configuration.GetConnectionString("PostgreSql")
-    ?? "Host=localhost;Port=5432;Database=etsy_marketplace_db;Username=postgres;Password=admin123";
-var pgCsBuilder = new Npgsql.NpgsqlConnectionStringBuilder(rawPgConnectionString);
-if (!rawPgConnectionString.Contains("Timeout=", StringComparison.OrdinalIgnoreCase) && pgCsBuilder.Timeout > 5)
-{
-    pgCsBuilder.Timeout = 5;
-}
-var pgConnectionString = pgCsBuilder.ConnectionString;
+var rawPgConnectionString = builder.Configuration.GetConnectionString("PostgreSql");
+var pgConnectionString = PostgreSqlConnectionStringNormalizer.Normalize(rawPgConnectionString);
 
 builder.Services.AddDbContextFactory<EtsyMarketPlaceDbContext>(options =>
 {
