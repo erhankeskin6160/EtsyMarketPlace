@@ -1327,6 +1327,83 @@ export class EtsyApiService {
       { ...adjustment, shopId: sId }
     );
   }
+
+  // ── Etsy API v3 Dönüşüm & İade Koruma (Reviews API + Videos API) ──────────
+  getReviewRefundIntelligence(lookbackDays: number = 180, limit: number = 60, shopId?: string): Observable<ReviewRefundIntelligenceSummaryDto> {
+    const sId = shopId || this.activeShopId();
+    return this.http.get<ReviewRefundIntelligenceSummaryDto>(
+      `${this.API_BASE}/api/etsy/conversion/review-refund-intelligence?shopId=${encodeURIComponent(sId)}&lookbackDays=${lookbackDays}&limit=${limit}`
+    );
+  }
+
+  suggestListingProtectionFix(
+    listingId: number,
+    payload: {
+      shopId?: string;
+      title: string;
+      currentDescription: string;
+      detectedRootCauses: string[];
+      lowRatingReviewSamples: string[];
+      currentShippingProfileId?: number | null;
+      currentReadinessStateId?: number | null;
+      apiKey?: string;
+      model?: string;
+    }
+  ): Observable<ProtectionFixSuggestionDto> {
+    const sId = payload.shopId || this.activeShopId();
+    return this.http.post<ProtectionFixSuggestionDto>(
+      `${this.API_BASE}/api/etsy/conversion/listings/${listingId}/suggest-protection-fix?shopId=${encodeURIComponent(sId)}`,
+      { ...payload, shopId: sId }
+    );
+  }
+
+  applyListingProtectionFix(
+    listingId: number,
+    payload: {
+      shopId?: string;
+      newDescription?: string | null;
+      shippingProfileId?: number | null;
+      readinessStateId?: number | null;
+    }
+  ): Observable<{ listingId: number; updatedFields: string[] }> {
+    const sId = payload.shopId || this.activeShopId();
+    return this.http.post<{ listingId: number; updatedFields: string[] }>(
+      `${this.API_BASE}/api/etsy/conversion/listings/${listingId}/apply-protection-fix?shopId=${encodeURIComponent(sId)}`,
+      { ...payload, shopId: sId }
+    );
+  }
+
+  getListingVideoAudit(limit: number = 40, shopId?: string): Observable<ListingVideoAuditSummaryDto> {
+    const sId = shopId || this.activeShopId();
+    return this.http.get<ListingVideoAuditSummaryDto>(
+      `${this.API_BASE}/api/etsy/conversion/video-audit?shopId=${encodeURIComponent(sId)}&limit=${limit}`
+    );
+  }
+
+  uploadListingVideo(listingId: number, file: File | Blob, fileName: string, shopId?: string): Observable<EtsyListingVideoDto> {
+    const sId = shopId || this.activeShopId();
+    const form = new FormData();
+    form.append('video', file, fileName);
+    form.append('name', fileName);
+    return this.http.post<EtsyListingVideoDto>(
+      `${this.API_BASE}/api/etsy/conversion/listings/${listingId}/videos?shopId=${encodeURIComponent(sId)}`,
+      form
+    );
+  }
+
+  deleteListingVideo(listingId: number, videoId: number, shopId?: string): Observable<boolean> {
+    const sId = shopId || this.activeShopId();
+    return this.http.delete<boolean>(
+      `${this.API_BASE}/api/etsy/conversion/listings/${listingId}/videos/${videoId}?shopId=${encodeURIComponent(sId)}`
+    );
+  }
+
+  fetchProxiedEtsyImageBlob(imageUrl: string): Observable<Blob> {
+    return this.http.get(
+      `${this.API_BASE}/api/etsy/conversion/image-proxy?url=${encodeURIComponent(imageUrl)}`,
+      { responseType: 'blob' }
+    );
+  }
 }
 
 export interface MarketAiReportRequestDto {
@@ -1944,6 +2021,126 @@ export interface SaveNavlungoShippingConfigDto {
   clientSecret?: string;
   senderAddress?: NavlungoShippingSenderAddressDto | null;
   skipLiveVerification?: boolean;
+}
+
+export interface EtsyShopReviewDto {
+  shopId: number;
+  listingId: number;
+  transactionId: number;
+  buyerUserId: number;
+  rating: number;
+  review: string;
+  language: string;
+  createdAt: string;
+}
+
+export interface EtsyListingVideoDto {
+  videoId: number;
+  listingId: number;
+  height: number;
+  width: number;
+  thumbnailUrl: string;
+  videoUrl: string;
+  videoState: string;
+}
+
+export interface EtsyShippingProfileSummaryDto {
+  shippingProfileId: number;
+  title: string;
+  minProcessingDays: number;
+  maxProcessingDays: number;
+  processingDaysDisplayLabel: string;
+}
+
+export interface EtsyReadinessStateSummaryDto {
+  readinessStateId: number;
+  readinessState: string;
+  minProcessingTime: number;
+  maxProcessingTime: number;
+  processingTimeUnit: string;
+}
+
+export interface ListingRefundRiskItemDto {
+  listingId: number;
+  title: string;
+  url: string;
+  thumbnailUrl?: string | null;
+  priceUsd: number;
+  views: number;
+  numFavorers: number;
+  tagCount: number;
+  description: string;
+  shippingProfileId?: number | null;
+  readinessStateId?: number | null;
+  healthScore: number;
+  riskLevel: 'high' | 'medium' | 'low' | string;
+  totalOrders: number;
+  refundedOrders: number;
+  refundRatePct: number;
+  refundLossUsd: number;
+  refundLossTry: number;
+  reviewCount: number;
+  averageRating: number;
+  lowRatingCount: number;
+  detectedRootCauses: string[];
+  recommendedActionSummary: string;
+  recentReviews: EtsyShopReviewDto[];
+}
+
+export interface ReviewRefundIntelligenceSummaryDto {
+  shopId: string;
+  lookbackDays: number;
+  analyzedListingCount: number;
+  totalReviewCount: number;
+  storeAverageRating: number;
+  lowRatingReviewCount: number;
+  highRiskListingCount: number;
+  totalRefundedOrders: number;
+  totalRefundLossUsd: number;
+  totalRefundLossTry: number;
+  listings: ListingRefundRiskItemDto[];
+  shippingProfiles: EtsyShippingProfileSummaryDto[];
+  readinessStates: EtsyReadinessStateSummaryDto[];
+  warning?: string | null;
+}
+
+export interface ProtectionFixSuggestionDto {
+  listingId: number;
+  originalDescription: string;
+  suggestedProtectionBlock: string;
+  proposedFullDescription: string;
+  addressedRootCauses: string[];
+  rationale: string;
+  suggestedShippingProfileId?: number | null;
+  suggestedShippingProfileReason?: string | null;
+  suggestedReadinessStateId?: number | null;
+  suggestedReadinessStateReason?: string | null;
+  usedAi: boolean;
+  modelUsed?: string | null;
+}
+
+export interface ListingVideoAuditItemDto {
+  listingId: number;
+  title: string;
+  url: string;
+  thumbnailUrl?: string | null;
+  priceUsd: number;
+  views: number;
+  numFavorers: number;
+  priorityScore: number;
+  hasVideo: boolean;
+  videos: EtsyListingVideoDto[];
+  imageUrls: string[];
+}
+
+export interface ListingVideoAuditSummaryDto {
+  shopId: string;
+  totalScannedListings: number;
+  withVideoCount: number;
+  missingVideoCount: number;
+  videoCoveragePct: number;
+  listings: ListingVideoAuditItemDto[];
+  warning?: string | null;
 }
 
 

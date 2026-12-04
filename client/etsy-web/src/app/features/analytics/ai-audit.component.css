@@ -2308,3 +2308,38 @@
     grid-template-columns: 88px 1fr 28px;
   }
 }
+
+/* 3-Tab Studio Navigation */
+.studio-nav-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 18px 0;
+  padding: 6px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(51, 65, 85, 0.7);
+  border-radius: 12px;
+}
+
+.studio-tab-btn {
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.studio-tab-btn:hover {
+  color: #f8fafc;
+  background: rgba(51, 65, 85, 0.45);
+}
+
+.studio-tab-btn.active {
+  color: #fff;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.32), rgba(56, 189, 248, 0.2));
+  border-color: rgba(129, 140, 248, 0.55);
+}

@@ -46,6 +46,28 @@
     </div>
   </header>
 
+  <!-- 3-TAB STUDIO NAVIGATION -->
+  <nav class="studio-nav-tabs" role="tablist">
+    <button type="button" class="studio-tab-btn" [class.active]="activeStudioTab === 'seo'" (click)="activeStudioTab = 'seo'">
+      🔍 {{ t('analytics.conversion.tabs.seo') }}
+    </button>
+    <button type="button" class="studio-tab-btn" [class.active]="activeStudioTab === 'reviews'" (click)="activeStudioTab = 'reviews'">
+      🛡️ {{ t('analytics.conversion.tabs.reviews') }}
+    </button>
+    <button type="button" class="studio-tab-btn" [class.active]="activeStudioTab === 'video'" (click)="activeStudioTab = 'video'">
+      🎬 {{ t('analytics.conversion.tabs.video') }}
+    </button>
+  </nav>
+
+  @if (activeStudioTab === 'reviews') {
+    <app-review-refund-tab [shopId]="etsyApi.activeShopId()"></app-review-refund-tab>
+  }
+
+  @if (activeStudioTab === 'video') {
+    <app-video-studio-tab [shopId]="etsyApi.activeShopId()"></app-video-studio-tab>
+  }
+
+  <ng-container *ngIf="activeStudioTab === 'seo'">
   <!-- 4-PILL KPI STRIP -->
   <section class="kpi-strip">
     <div class="kpi-pill">
@@ -1068,5 +1090,6 @@
       </div>
     </div>
   </div>
+  </ng-container>
 </div>
 </ng-container>

@@ -16,6 +16,8 @@ import {
 import { AiSettingsService } from '../../core/services/ai-settings.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
+import { ReviewRefundTabComponent } from './conversion/review-refund-tab.component';
+import { VideoStudioTabComponent } from './conversion/video-studio-tab.component';
 
 type FilterType = 'all' | 'lowSeo' | 'missingTags' | 'hasAudit' | 'zeroFav';
 type SortColumn = 'seoScore' | 'aiScore' | 'tags' | 'price' | 'favorites' | 'stock';
@@ -34,7 +36,7 @@ export interface EditableListingImage {
 @Component({
   selector: 'app-ai-audit',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoDirective],
+  imports: [CommonModule, FormsModule, TranslocoDirective, ReviewRefundTabComponent, VideoStudioTabComponent],
   providers: [provideTranslocoScope('analytics')],
   templateUrl: './ai-audit.component.html',
   styleUrls: ['./ai-audit.component.css']
@@ -46,6 +48,7 @@ export class AiAuditComponent implements OnInit {
   etsyApi = inject(EtsyApiService);
   aiSettings = inject(AiSettingsService);
   readonly Math = Math;
+  activeStudioTab: 'seo' | 'reviews' | 'video' = 'seo';
 
   // Listing Image Management State
   listingImages: EditableListingImage[] = [];

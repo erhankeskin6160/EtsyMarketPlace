@@ -85,4 +85,43 @@ public interface IEtsyListingApiClient
         string listingId,
         IEnumerable<KeyValuePair<string, string>> formFields,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<EtsyShopReviewDto>> GetShopReviewsAsync(
+        string shopId,
+        int limit = 100,
+        int offset = 0,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<EtsyShopReviewDto>>(Array.Empty<EtsyShopReviewDto>());
+
+    Task<IReadOnlyList<EtsyListingVideoDto>> GetListingVideosAsync(
+        long listingId,
+        string shopId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<EtsyListingVideoDto>>(Array.Empty<EtsyListingVideoDto>());
+
+    Task<(bool Success, EtsyListingVideoDto? Video, string? ErrorMessage)> UploadListingVideoAsync(
+        string shopId,
+        long listingId,
+        byte[] videoBytes,
+        string fileName,
+        string contentType,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<(bool, EtsyListingVideoDto?, string?)>((false, null, "Not implemented."));
+
+    Task<(bool Success, string? ErrorMessage)> DeleteListingVideoAsync(
+        string shopId,
+        long listingId,
+        long videoId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<(bool, string?)>((false, "Not implemented."));
+
+    Task<IReadOnlyList<EtsyShippingProfileSummaryDto>> GetShopShippingProfilesAsync(
+        string shopId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<EtsyShippingProfileSummaryDto>>(Array.Empty<EtsyShippingProfileSummaryDto>());
+
+    Task<IReadOnlyList<EtsyReadinessStateSummaryDto>> GetShopReadinessStatesAsync(
+        string shopId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<EtsyReadinessStateSummaryDto>>(Array.Empty<EtsyReadinessStateSummaryDto>());
 }

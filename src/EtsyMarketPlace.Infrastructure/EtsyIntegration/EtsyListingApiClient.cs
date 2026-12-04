@@ -589,4 +589,222 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
 
         return (true, patchBody, null);
     }
+
+    public async Task<IReadOnlyList<EtsyShopReviewDto>> GetShopReviewsAsync(
+        string shopId,
+        int limit = 100,
+        int offset = 0,
+        CancellationToken cancellationToken = default)
+    {
+        var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
+        var safeLimit = Math.Clamp(limit, 1, 100);
+        var safeOffset = Math.Max(0, offset);
+        var url = $"https://api.etsy.com/v3/application/shops/{Uri.EscapeDataString(shopId)}/reviews?limit={safeLimit}&offset={safeOffset}";
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.Add("x-api-key", apiKeyHeader);
+        if (!string.IsNullOrWhiteSpace(accessToken))
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var res = await _httpClient.SendAsync(req, cancellationToken);
+        var body = await res.Content.ReadAsStringAsync(cancellationToken);
+        if (!res.IsSuccessStatusCode)
+            throw new HttpRequestException($"Etsy Reviews API hatası (HTTP {(int)res.StatusCode}): {body}");
+
+        var list = new List<EtsyShopReviewDto>();
+        using var doc = JsonDocument.Parse(body);
+        if (!doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+            return list;
+
+        foreach (var el in results.EnumerateArray())
+        {
+            long sId = TryGetLong(el, "shop_id");
+            long listingId = TryGetLong(el, "listing_id");
+            long txId = TryGetLong(el, "transaction_id");
+            long buyerId = TryGetLong(el, "buyer_user_id");
+            int rating = el.TryGetProperty("rating", out var rEl) && rEl.ValueKind == JsonValueKind.Number ? rEl.GetInt32() : 5;
+            string review = el.TryGetProperty("review", out var revEl) ? revEl.GetString() ?? "" : "";
+            string lang = el.TryGetProperty("language", out var lEl) ? lEl.GetString() ?? "en" : "en";
+            long ts = TryGetLong(el, "create_timestamp");
+            var createdAt = ts > 0 ? DateTimeOffset.FromUnixTimeSeconds(ts) : DateTimeOffset.UtcNow;
+
+            list.Add(new EtsyShopReviewDto(sId, listingId, txId, buyerId, rating, review, lang, createdAt));
+        }
+
+        return list;
+    }
+
+    public async Task<IReadOnlyList<EtsyListingVideoDto>> GetListingVideosAsync(
+        long listingId,
+        string shopId,
+        CancellationToken cancellationToken = default)
+    {
+        var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
+        var url = $"https://api.etsy.com/v3/application/listings/{listingId}/videos";
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.Add("x-api-key", apiKeyHeader);
+        if (!string.IsNullOrWhiteSpace(accessToken))
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var res = await _httpClient.SendAsync(req, cancellationToken);
+        if (!res.IsSuccessStatusCode)
+            return Array.Empty<EtsyListingVideoDto>();
+
+        var body = await res.Content.ReadAsStringAsync(cancellationToken);
+        var list = new List<EtsyListingVideoDto>();
+        using var doc = JsonDocument.Parse(body);
+        if (!doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+            return list;
+
+        foreach (var el in results.EnumerateArray())
+        {
+            list.Add(ParseVideoElement(el, listingId));
+        }
+
+        return list;
+    }
+
+    public async Task<(bool Success, EtsyListingVideoDto? Video, string? ErrorMessage)> UploadListingVideoAsync(
+        string shopId,
+        long listingId,
+        byte[] videoBytes,
+        string fileName,
+        string contentType,
+        CancellationToken cancellationToken = default)
+    {
+        var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
+        var url = $"https://api.etsy.com/v3/application/shops/{Uri.EscapeDataString(shopId)}/listings/{listingId}/videos";
+
+        using var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(videoBytes);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        form.Add(fileContent, "video", fileName);
+        form.Add(new StringContent(fileName), "name");
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
+        req.Headers.Add("x-api-key", apiKeyHeader);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var res = await _httpClient.SendAsync(req, cancellationToken);
+        var body = await res.Content.ReadAsStringAsync(cancellationToken);
+        if (!res.IsSuccessStatusCode)
+            return (false, null, $"Etsy Video yükleme hatası (HTTP {(int)res.StatusCode}): {body}");
+
+        using var doc = JsonDocument.Parse(body);
+        var dto = ParseVideoElement(doc.RootElement, listingId);
+        return (true, dto, null);
+    }
+
+    public async Task<(bool Success, string? ErrorMessage)> DeleteListingVideoAsync(
+        string shopId,
+        long listingId,
+        long videoId,
+        CancellationToken cancellationToken = default)
+    {
+        var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
+        var url = $"https://api.etsy.com/v3/application/shops/{Uri.EscapeDataString(shopId)}/listings/{listingId}/videos/{videoId}";
+
+        using var req = new HttpRequestMessage(HttpMethod.Delete, url);
+        req.Headers.Add("x-api-key", apiKeyHeader);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var res = await _httpClient.SendAsync(req, cancellationToken);
+        if (!res.IsSuccessStatusCode)
+        {
+            var body = await res.Content.ReadAsStringAsync(cancellationToken);
+            return (false, $"Etsy Video silme hatası (HTTP {(int)res.StatusCode}): {body}");
+        }
+
+        return (true, null);
+    }
+
+    public async Task<IReadOnlyList<EtsyShippingProfileSummaryDto>> GetShopShippingProfilesAsync(
+        string shopId,
+        CancellationToken cancellationToken = default)
+    {
+        var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
+        var url = $"https://api.etsy.com/v3/application/shops/{Uri.EscapeDataString(shopId)}/shipping-profiles";
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.Add("x-api-key", apiKeyHeader);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var res = await _httpClient.SendAsync(req, cancellationToken);
+        if (!res.IsSuccessStatusCode)
+            return Array.Empty<EtsyShippingProfileSummaryDto>();
+
+        var body = await res.Content.ReadAsStringAsync(cancellationToken);
+        var list = new List<EtsyShippingProfileSummaryDto>();
+        using var doc = JsonDocument.Parse(body);
+        if (!doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+            return list;
+
+        foreach (var el in results.EnumerateArray())
+        {
+            long id = TryGetLong(el, "shipping_profile_id");
+            if (id <= 0) continue;
+            string title = el.TryGetProperty("title", out var tEl) ? tEl.GetString() ?? $"Profil #{id}" : $"Profil #{id}";
+            int minDays = el.TryGetProperty("min_processing_days", out var minEl) && minEl.ValueKind == JsonValueKind.Number ? minEl.GetInt32() : 0;
+            int maxDays = el.TryGetProperty("max_processing_days", out var maxEl) && maxEl.ValueKind == JsonValueKind.Number ? maxEl.GetInt32() : 0;
+            string label = el.TryGetProperty("processing_days_display_label", out var lEl) ? lEl.GetString() ?? $"{minDays}-{maxDays} gün" : $"{minDays}-{maxDays} gün";
+            list.Add(new EtsyShippingProfileSummaryDto(id, title, minDays, maxDays, label));
+        }
+
+        return list;
+    }
+
+    public async Task<IReadOnlyList<EtsyReadinessStateSummaryDto>> GetShopReadinessStatesAsync(
+        string shopId,
+        CancellationToken cancellationToken = default)
+    {
+        var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
+        var url = $"https://api.etsy.com/v3/application/shops/{Uri.EscapeDataString(shopId)}/readiness-state-definitions";
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.Add("x-api-key", apiKeyHeader);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var res = await _httpClient.SendAsync(req, cancellationToken);
+        if (!res.IsSuccessStatusCode)
+            return Array.Empty<EtsyReadinessStateSummaryDto>();
+
+        var body = await res.Content.ReadAsStringAsync(cancellationToken);
+        var list = new List<EtsyReadinessStateSummaryDto>();
+        using var doc = JsonDocument.Parse(body);
+        if (!doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+            return list;
+
+        foreach (var el in results.EnumerateArray())
+        {
+            long id = TryGetLong(el, "readiness_state_id");
+            if (id <= 0) continue;
+            string state = el.TryGetProperty("readiness_state", out var sEl) ? sEl.GetString() ?? "made_to_order" : "made_to_order";
+            int minT = el.TryGetProperty("min_processing_time", out var minEl) && minEl.ValueKind == JsonValueKind.Number ? minEl.GetInt32() : 0;
+            int maxT = el.TryGetProperty("max_processing_time", out var maxEl) && maxEl.ValueKind == JsonValueKind.Number ? maxEl.GetInt32() : 0;
+            string unit = el.TryGetProperty("processing_time_unit", out var uEl) ? uEl.GetString() ?? "days" : "days";
+            list.Add(new EtsyReadinessStateSummaryDto(id, state, minT, maxT, unit));
+        }
+
+        return list;
+    }
+
+    private static EtsyListingVideoDto ParseVideoElement(JsonElement el, long listingId)
+    {
+        long videoId = TryGetLong(el, "video_id");
+        int height = el.TryGetProperty("height", out var hEl) && hEl.ValueKind == JsonValueKind.Number ? hEl.GetInt32() : 0;
+        int width = el.TryGetProperty("width", out var wEl) && wEl.ValueKind == JsonValueKind.Number ? wEl.GetInt32() : 0;
+        string thumb = el.TryGetProperty("thumbnail_url", out var tEl) ? tEl.GetString() ?? "" : "";
+        string videoUrl = el.TryGetProperty("video_url", out var vEl) ? vEl.GetString() ?? "" : "";
+        string state = el.TryGetProperty("video_state", out var sEl) ? sEl.GetString() ?? "active" : "active";
+        return new EtsyListingVideoDto(videoId, listingId, height, width, thumb, videoUrl, state);
+    }
+
+    private static long TryGetLong(JsonElement el, string propName)
+    {
+        if (!el.TryGetProperty(propName, out var p)) return 0;
+        if (p.ValueKind == JsonValueKind.Number && p.TryGetInt64(out var v)) return v;
+        if (p.ValueKind == JsonValueKind.String && long.TryParse(p.GetString(), out var vs)) return vs;
+        return 0;
+    }
 }
