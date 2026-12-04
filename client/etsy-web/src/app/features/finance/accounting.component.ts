@@ -1034,17 +1034,16 @@ export class AccountingComponent implements OnInit, OnDestroy {
     this.updateLiveForecastBaseline();
   }
 
-  private cachedIncomeStartKey = '';
-  private cachedIncomeStartDate: Date | null = null;
-  private cachedIncomeEndKey = '';
-  private cachedIncomeEndDate: Date | null = null;
+  private committedIncomePeriod = 'this_month';
+  private committedIncomeStartDate: Date | null = null;
+  private committedIncomeEndDate: Date | null = null;
 
   get activeShopId(): string {
     return this.etsyApi.activeShopId();
   }
 
-  get incomeStatementApiPeriod(): string {
-    switch (this.selectedDatePreset) {
+  private resolveIncomeStatementApiPeriod(preset: string): string {
+    switch (preset) {
       case 'thisMonth': return 'this_month';
       case 'lastMonth': return 'last_month';
       case 'all': return 'all_time';
@@ -1052,22 +1051,34 @@ export class AccountingComponent implements OnInit, OnDestroy {
     }
   }
 
-  get incomeStatementStartDate(): Date {
-    const key = `${this.selectedDatePreset}|${this.startDate}`;
-    if (this.cachedIncomeStartKey !== key || !this.cachedIncomeStartDate) {
-      this.cachedIncomeStartKey = key;
-      this.cachedIncomeStartDate = this.parseTurkishDate(this.startDate, false);
+  private commitIncomeStatementPeriod(start?: Date | null, end?: Date | null): boolean {
+    const parsedStart = start ?? this.tryParseTurkishDate(this.startDate, false);
+    const parsedEnd = end ?? this.tryParseTurkishDate(this.endDate, true);
+    if (!parsedStart || !parsedEnd || parsedStart.getTime() > parsedEnd.getTime()) {
+      return false;
     }
-    return this.cachedIncomeStartDate;
+    this.committedIncomePeriod = this.resolveIncomeStatementApiPeriod(this.selectedDatePreset);
+    this.committedIncomeStartDate = parsedStart;
+    this.committedIncomeEndDate = parsedEnd;
+    return true;
+  }
+
+  get incomeStatementApiPeriod(): string {
+    return this.committedIncomePeriod;
+  }
+
+  get incomeStatementStartDate(): Date {
+    if (!this.committedIncomeStartDate) {
+      this.commitIncomeStatementPeriod();
+    }
+    return this.committedIncomeStartDate ?? this.parseTurkishDate(this.startDate, false);
   }
 
   get incomeStatementEndDate(): Date {
-    const key = `${this.selectedDatePreset}|${this.endDate}`;
-    if (this.cachedIncomeEndKey !== key || !this.cachedIncomeEndDate) {
-      this.cachedIncomeEndKey = key;
-      this.cachedIncomeEndDate = this.parseTurkishDate(this.endDate, true);
+    if (!this.committedIncomeEndDate) {
+      this.commitIncomeStatementPeriod();
     }
-    return this.cachedIncomeEndDate;
+    return this.committedIncomeEndDate ?? this.parseTurkishDate(this.endDate, true);
   }
 
   switchTab(tab: 'charts' | 'forecast' | 'period' | 'orders' | 'ledger' | 'income-statement'): void {
@@ -2394,36 +2405,69 @@ export class AccountingComponent implements OnInit, OnDestroy {
       this.startDate = this.formatDateToTr(start);
       this.endDate = this.formatDateToTr(now);
     }
+    this.commitIncomeStatementPeriod();
   }
 
   onCustomDateChange(): void {
     this.selectedDatePreset = 'custom';
+    const start = this.tryParseTurkishDate(this.startDate, false);
+    const end = this.tryParseTurkishDate(this.endDate, true);
+    if (!start || !end) {
+      this.showToast(this.transloco.translate('finance.accounting.runtime.toastInvalidDateFormat'));
+      return;
+    }
+    if (start.getTime() > end.getTime()) {
+      this.showToast(this.transloco.translate('finance.accounting.runtime.toastInvalidDateOrder'));
+      return;
+    }
+    this.commitIncomeStatementPeriod(start, end);
     this.showToast(this.transloco.translate('finance.accounting.runtime.toastCustomDate', { start: this.startDate, end: this.endDate }));
     this.loadLiveOrders();
     this.loadPaymentReserveSnapshot();
   }
 
-  parseTurkishDate(str: string, endOfDay: boolean = false): Date {
-    const parts = (str || '').split('.');
-    if (parts.length === 3) {
-      const day = parseInt(parts[0].trim(), 10);
-      const month = parseInt(parts[1].trim(), 10) - 1;
-      const year = parseInt(parts[2].trim(), 10);
-      if (endOfDay) {
-        // Gün sonu: 23:59:59 Türkiye saati (UTC 20:59:59) - gün sonu toleransı ile UTC 23:59:59
-        return new Date(Date.UTC(year, month, day, 23, 59, 59));
-      } else {
-        // Gün başlangıcı: 00:00:00 Türkiye saati (UTC+3) = Bir önceki gün UTC 21:00:00
-        // Böylece 1 Ekim gece yarısı saat 01:00'deki (UTC 22:00) siparişler eksiksiz dahil olur!
-        const d = new Date(Date.UTC(year, month, day, 0, 0, 0));
-        d.setUTCHours(d.getUTCHours() - 3);
-        return d;
-      }
+  tryParseTurkishDate(str: string, endOfDay: boolean = false): Date | null {
+    const match = /^\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\s*$/.exec(str || '');
+    if (!match) return null;
+
+    const day = parseInt(match[1], 10);
+    const monthIndex = parseInt(match[2], 10) - 1;
+    const year = parseInt(match[3], 10);
+    if (year < 2000 || year > 2100 || monthIndex < 0 || monthIndex > 11 || day < 1 || day > 31) {
+      return null;
     }
-    return new Date();
+
+    const check = new Date(Date.UTC(year, monthIndex, day));
+    if (check.getUTCFullYear() !== year || check.getUTCMonth() !== monthIndex || check.getUTCDate() !== day) {
+      return null;
+    }
+
+    if (endOfDay) {
+      // Gün sonu: 23:59:59 Türkiye saati (UTC 20:59:59) - gün sonu toleransı ile UTC 23:59:59
+      return new Date(Date.UTC(year, monthIndex, day, 23, 59, 59));
+    }
+    // Gün başlangıcı: 00:00:00 Türkiye saati (UTC+3) = Bir önceki gün UTC 21:00:00
+    const d = new Date(Date.UTC(year, monthIndex, day, 0, 0, 0));
+    d.setUTCHours(d.getUTCHours() - 3);
+    return d;
+  }
+
+  parseTurkishDate(str: string, endOfDay: boolean = false): Date {
+    return this.tryParseTurkishDate(str, endOfDay) ?? new Date();
   }
 
   loadLiveOrders(isManualRefresh: boolean = false, fromVdsSync: boolean = false): void {
+    const start = this.tryParseTurkishDate(this.startDate, false);
+    const end = this.tryParseTurkishDate(this.endDate, true);
+    if (!start || !end) {
+      this.showToast(this.transloco.translate('finance.accounting.runtime.toastInvalidDateFormat'));
+      return;
+    }
+    if (start.getTime() > end.getTime()) {
+      this.showToast(this.transloco.translate('finance.accounting.runtime.toastInvalidDateOrder'));
+      return;
+    }
+    this.commitIncomeStatementPeriod(start, end);
     this.incomeStatementReloadToken++;
     if (isManualRefresh) {
       this.isRefreshing = true;
@@ -2432,8 +2476,6 @@ export class AccountingComponent implements OnInit, OnDestroy {
       this.isSyncingVds = true;
     }
     this.serverMonthlySummaries = [];
-    const start = this.parseTurkishDate(this.startDate, false);
-    const end = this.parseTurkishDate(this.endDate, true);
 
     // 1. Canlı sipariş listesi çekimi
     this.etsyApi.getOrderFinancialsByDateRange(start, end, isManualRefresh).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -2755,9 +2797,11 @@ export class AccountingComponent implements OnInit, OnDestroy {
   }
 
   onPresetChange(): void {
-    if (this.selectedDatePreset !== 'custom') {
-      this.applyDatePreset(this.selectedDatePreset);
+    if (this.selectedDatePreset === 'custom') {
+      // Kullanıcı özel tarihleri yazmadan eski tarihlerle gereksiz istek fırtınası başlatma.
+      return;
     }
+    this.applyDatePreset(this.selectedDatePreset);
     this.showToast(this.transloco.translate('finance.accounting.runtime.toastPeriodUpdated', { start: this.startDate, end: this.endDate }));
     this.loadLiveOrders();
     this.loadPaymentReserveSnapshot();

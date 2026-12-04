@@ -46,6 +46,27 @@
   text-transform: uppercase;
 }
 
+.is-badge-period {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.16);
+  border: 1px solid rgba(129, 140, 248, 0.4);
+  color: #c7d2fe;
+}
+
+.is-loading-card {
+  padding: 28px 20px;
+  text-align: center;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px dashed rgba(99, 102, 241, 0.45);
+  color: #cbd5e1;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
 .is-subtitle {
   margin: 4px 0 0 0;
   font-size: 0.82rem;

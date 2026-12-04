@@ -193,6 +193,34 @@ public sealed class GetIncomeStatementHandlerTests
         Assert.Contains(dto.DataCompletenessNotes, n => n.Contains("Aralıklı Envanter", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Handle_CustomDateRange_DerivesDepositsFromLedgerWithoutRedundantBankPayoutCall()
+    {
+        var start = new DateTimeOffset(2026, 9, 1, 0, 0, 0, TimeSpan.FromHours(3));
+        var end = new DateTimeOffset(2026, 9, 30, 23, 59, 59, TimeSpan.FromHours(3));
+
+        var dataClient = new TestEtsyDataClient();
+        dataClient.Receipts.Add(MakeReceipt(9001, start.AddDays(3), paid: true, canceled: false, grandTotal: 100m, buyer: "US Buyer", country: "US"));
+        dataClient.Entries.Add(MakeEntry("sale", start.AddDays(3), 100m, 48m, 4_800m, 9001, 1));
+        dataClient.Entries.Add(MakeEntry("deposit", start.AddDays(10), -100m, 50m, -5_000m, 9901, 2));
+
+        var integrationRepo = new TestIntegrationRepo();
+        var ledgerService = new EtsyLedgerReportService(dataClient, integrationRepo);
+        var dashboardService = new EtsyDashboardService(new StubReportingService(), ledgerService, dataClient, integrationRepo, new BankDepositService());
+        var accountingRepo = new InMemoryAccountingRepository();
+
+        var handler = new GetIncomeStatementHandler(ledgerService, dashboardService, accountingRepo);
+        var response = await handler.Handle(new GetIncomeStatementQuery("53236321", "custom", start, end), CancellationToken.None);
+
+        Assert.True(response.Success);
+        var dto = Assert.IsType<IncomeStatementResponseDto>(response.Data);
+        Assert.Equal(start, dto.Statement.StartDate);
+        Assert.Equal(end, dto.Statement.EndDate);
+        Assert.Equal(4_800m, dto.Statement.GrossSalesTry);
+        Assert.Equal(200m, dto.Statement.OtherOrdinaryIncomeTry); // 100 USD * (50 - 48) = 200 TL (646 Kambiyo Kârı)
+        Assert.Equal(0, dataClient.BankPayoutCallCount); // Ayni ledger-entries ucu ikinci kez cagrilmamali
+    }
+
     private static EtsyDashboardReceipt MakeReceipt(long id, DateTimeOffset date, bool paid, bool canceled, decimal grandTotal, string buyer, string country) =>
         new(
             ReceiptId: id,
@@ -233,9 +261,13 @@ public sealed class GetIncomeStatementHandlerTests
     {
         public List<EtsyDashboardReceipt> Receipts { get; } = new();
         public List<EtsyLedgerEntryDetail> Entries { get; } = new();
+        public int BankPayoutCallCount { get; private set; }
 
-        public Task<IReadOnlyList<EtsyBankPayout>> GetBankPayoutsAsync(string shopId, DateTimeOffset startDate, DateTimeOffset endDate, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<EtsyBankPayout>>(Array.Empty<EtsyBankPayout>());
+        public Task<IReadOnlyList<EtsyBankPayout>> GetBankPayoutsAsync(string shopId, DateTimeOffset startDate, DateTimeOffset endDate, CancellationToken ct = default)
+        {
+            BankPayoutCallCount++;
+            return Task.FromResult<IReadOnlyList<EtsyBankPayout>>(Array.Empty<EtsyBankPayout>());
+        }
         public Task<IReadOnlyList<EtsyFinancialTransaction>> GetFinancialTransactionsAsync(string shopId, DateTimeOffset startDate, DateTimeOffset endDate, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<EtsyFinancialTransaction>>(Array.Empty<EtsyFinancialTransaction>());
         public Task<IReadOnlyList<EtsyOrderCostAlert>> GetUnfulfilledCostAlertsAsync(string shopId, CancellationToken ct = default) =>

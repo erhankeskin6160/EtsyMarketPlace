@@ -16,6 +16,9 @@
       <h2>
         {{ t('finance.incomeStatement.title') }}
         <span class="is-badge-official">{{ t('finance.incomeStatement.badgeOfficial') }}</span>
+        @if (loadedPeriodLabel()) {
+          <span class="is-badge-period">📅 {{ loadedPeriodLabel() }}</span>
+        }
       </h2>
       <p class="is-subtitle">
         {{ t('finance.incomeStatement.subtitle') }}
@@ -52,7 +55,18 @@
   </div>
 
   @if (errorMessage()) {
-    <div class="error-banner" role="alert">{{ errorMessage() }}</div>
+    <div class="error-banner" role="alert" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+      <span>⚠️ {{ errorMessage() }}</span>
+      <button type="button" class="btn-is" (click)="refreshStatement()" [disabled]="loading()">
+        {{ t('finance.incomeStatement.retryBtn') }}
+      </button>
+    </div>
+  }
+
+  @if (loading() && !doc()) {
+    <div class="is-loading-card" role="status">
+      ⏳ {{ t('finance.incomeStatement.loadingPeriodHint') }}
+    </div>
   }
 
   @if (toast()) {

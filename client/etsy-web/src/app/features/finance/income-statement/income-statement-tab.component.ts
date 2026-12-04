@@ -60,6 +60,16 @@ export class IncomeStatementTabComponent implements OnInit, OnChanges {
   readonly assetSubmitted = signal(false);
 
   readonly doc = computed(() => this.response()?.statement ?? null);
+  readonly loadedPeriodLabel = computed(() => {
+    const d = this.doc();
+    if (!d) return '';
+    const fmt = (iso: string) => {
+      const dt = new Date(iso);
+      if (Number.isNaN(dt.getTime())) return iso.slice(0, 10);
+      return dt.toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' });
+    };
+    return `${fmt(d.startDate)} — ${fmt(d.endDate)}`;
+  });
   readonly notes = computed(() => this.response()?.dataCompletenessNotes ?? []);
   readonly expenses = computed(() => this.response()?.configuredExpenses ?? []);
   readonly assets = computed(() => this.response()?.fixedAssets ?? []);
@@ -113,7 +123,7 @@ export class IncomeStatementTabComponent implements OnInit, OnChanges {
           return this.etsyApi
             .getIncomeStatement(this.period, this.startDate, this.endDate, this.previewYoungOverride(), this.shopId)
             .pipe(
-              timeout(25000),
+              timeout(65000),
               finalize(() => this.loading.set(false)),
               tap(res => {
                 this.errorMessage.set(null);
@@ -144,10 +154,16 @@ export class IncomeStatementTabComponent implements OnInit, OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (!this.initialized) return;
-    if (changes['shopId'] || changes['period'] || changes['startDate'] || changes['endDate'] || changes['reloadToken']) {
+    const rangeChanged = Boolean(changes['shopId'] || changes['period'] || changes['startDate'] || changes['endDate']);
+    if (rangeChanged || changes['reloadToken']) {
       const nextKey = this.buildQueryKey();
       if (nextKey !== this.lastLoadedQueryKey) {
         this.lastLoadedQueryKey = nextKey;
+        if (rangeChanged) {
+          // Yeni tarih aralığı yüklenirken eski dönemin rakamlarının yanlışlıkla görünmesini engelle.
+          this.response.set(null);
+          this.errorMessage.set(null);
+        }
         this.refreshStatement();
       }
     }

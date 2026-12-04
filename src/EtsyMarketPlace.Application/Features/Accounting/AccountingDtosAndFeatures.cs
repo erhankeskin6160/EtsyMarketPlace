@@ -72,13 +72,36 @@ public sealed class GetIncomeStatementHandler(
         }
 
         IReadOnlyList<EtsyBankPayout> payouts = Array.Empty<EtsyBankPayout>();
-        try
+        if (profile.IncludeFxSpreadAndExchangeDifference)
         {
-            payouts = await dashboardService.GetBankPayoutsAsync(request.ShopId, start, end, cancellationToken);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _ = ex;
+            if (ledgerData.LedgerOk && ledgerData.Entries.Count > 0)
+            {
+                // Defter kayitlari zaten canli olarak cekildi; ayni payment-account/ledger-entries ucunu
+                // ikinci kez cagirmadan deposit satirlarindan banka hakedislerini turet.
+                payouts = ledgerData.Entries
+                    .Where(e => string.Equals(e.Type, "deposit", StringComparison.OrdinalIgnoreCase))
+                    .Select(e => new EtsyBankPayout(
+                        request.ShopId,
+                        e.ReferenceId > 0 ? $"DEP-{e.ReferenceId}" : $"DEP-{e.EntryId}",
+                        e.CreatedAt,
+                        Math.Abs(e.Amount),
+                        string.IsNullOrWhiteSpace(e.Currency) ? "USD" : e.Currency,
+                        e.ExchangeRate > 0m ? e.ExchangeRate : null,
+                        "completed",
+                        string.IsNullOrWhiteSpace(e.Description) ? "Etsy Banka Hakedişi" : e.Description))
+                    .ToList();
+            }
+            else
+            {
+                try
+                {
+                    payouts = await dashboardService.GetBankPayoutsAsync(request.ShopId, start, end, cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _ = ex;
+                }
+            }
         }
 
         var notes = new List<string>();
