@@ -1046,6 +1046,7 @@ export class AccountingComponent implements OnInit, OnDestroy {
     switch (preset) {
       case 'thisMonth': return 'this_month';
       case 'lastMonth': return 'last_month';
+      case 'thisYear': return 'this_year';
       case 'all': return 'all_time';
       default: return 'custom';
     }
@@ -2400,6 +2401,10 @@ export class AccountingComponent implements OnInit, OnDestroy {
       const end = new Date(now.getFullYear(), now.getMonth(), 0);
       this.startDate = this.formatDateToTr(start);
       this.endDate = this.formatDateToTr(end);
+    } else if (preset === 'thisYear') {
+      const start = new Date(now.getFullYear(), 0, 1);
+      this.startDate = this.formatDateToTr(start);
+      this.endDate = this.formatDateToTr(now);
     } else if (preset === 'all') {
       const start = new Date(now.getFullYear() - 2, 0, 1);
       this.startDate = this.formatDateToTr(start);

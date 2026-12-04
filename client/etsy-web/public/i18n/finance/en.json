@@ -442,6 +442,7 @@
     "presetLast7": "Last 7 Days",
     "presetThisMonth": "This Month",
     "presetLastMonth": "Last Month",
+    "presetThisYear": "This Year",
     "presetAll": "All Time",
     "presetCustom": "Custom Date Range",
     "startDateAria": "Start Date",
