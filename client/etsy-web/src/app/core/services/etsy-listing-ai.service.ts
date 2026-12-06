@@ -60,6 +60,7 @@ export interface CompleteListingAiResult {
   tags: string[];
   description: string;
   materials?: string;
+  riskWarnings?: string[];
   isLive: boolean;
   provider: string;
   summaryMessage: string;
@@ -89,6 +90,7 @@ export interface CategoryAiSuggestion {
 
 export interface AiFieldResult<T> {
   value: T;
+  riskWarnings?: string[];
   isLive: boolean;
   provider: string;
   message: string;
@@ -395,7 +397,7 @@ export class EtsyListingAiService {
 
     if (hasLiveKey) {
       const activeModel = this.getActiveModel(settings);
-      let callObs: Observable<string>;
+      let callObs: Observable<{ description: string; riskWarnings: string[] }>;
       if (provider === 'DeepSeek' || provider === 'Evren') {
         callObs = this.callDeepSeekForDescription(ctx, activeApiKey, activeModel);
       } else {
@@ -403,8 +405,9 @@ export class EtsyListingAiService {
       }
 
       return callObs.pipe(
-        map(desc => ({
-          value: desc,
+        map(payload => ({
+          value: this.sanitizeEtsyPlainText(payload.description),
+          riskWarnings: payload.riskWarnings,
           isLive: true,
           provider: `${provider} (${activeModel})`,
           message: this.tr('core.listingAi.descLiveSuccess', `✨ ${provider} generated a live description!`, { provider })
@@ -416,11 +419,13 @@ export class EtsyListingAiService {
             return throwError(() => new Error(this.tr('core.listingAi.strictLiveApiError', `❌ Live AI API Error (${provider} - ${activeModel}): ${detail}.`, { provider, model: activeModel, detail })));
           }
           const desc = this.generateRuleBasedDescription(ctx.productTitle || '', ctx.materials, ctx.preliminaryNotes, ctx.shippingInfo);
+          const warnings = this.detectMissingCustomerInfoWarnings(ctx.productTitle || '', ctx.preliminaryNotes, ctx.materials, ctx.variationsSummary, ctx.shippingInfo?.isDigital);
           const msg = isSilentFallback
             ? this.tr('core.listingAi.descOfflineFallback', '⚡ Smart Rule Engine (offline description).')
             : this.tr('core.listingAi.descOfflineSuccess', '⚡ Smart Rule Engine generated description.');
           return of({
             value: desc,
+            riskWarnings: warnings,
             isLive: false,
             provider: this.tr('core.listingAi.offlineProvider', 'Offline Rule Engine'),
             message: msg
@@ -430,8 +435,10 @@ export class EtsyListingAiService {
     }
 
     const desc = this.generateRuleBasedDescription(ctx.productTitle || '', ctx.materials, ctx.preliminaryNotes, ctx.shippingInfo);
+    const offlineWarnings = this.detectMissingCustomerInfoWarnings(ctx.productTitle || '', ctx.preliminaryNotes, ctx.materials, ctx.variationsSummary, ctx.shippingInfo?.isDigital);
     return of({
       value: desc,
+      riskWarnings: offlineWarnings,
       isLive: false,
       provider: provider === 'Offline' ? 'Offline Kural Motoru' : `${provider} (Offline Kural)`,
       message: `⚡ Akıllı Kural Motoru ile ön bilgileriniz korunarak zengin ürün açıklaması hazırlandı.`
@@ -498,8 +505,11 @@ export class EtsyListingAiService {
           title: this.normalizeTitleLength(res.title),
           category: res.category || options?.category || this.detectCategoryFromKeywords(cleanInput),
           tags: this.normalizeTagsList(res.tags),
-          description: res.description,
+          description: this.sanitizeEtsyPlainText(res.description_draft || res.description || ''),
           materials: res.materials || materials || 'Handcrafted, Premium Materials',
+          riskWarnings: Array.isArray(res.risk_warnings)
+            ? res.risk_warnings.map((w: any) => String(w).trim()).filter(Boolean)
+            : [],
           isLive: true,
           provider: `${provider} (${activeModel})`,
           summaryMessage: this.tr('core.listingAi.completeLiveSuccess', `🎉 ${provider} prepared the full Etsy listing!`, { provider, product: cleanInput || this.tr('core.listingAi.defaultProduct', 'Product') })
@@ -810,38 +820,56 @@ ${lines.join('\n')}`
 
   private buildDescriptionPrompts(ctx: AiDescriptionContext): { systemInstruction: string; userPrompt: string } {
     const tone = ctx.toneStyle || 'artisan';
-    const isMinimalEmoji = ctx.emojiStyle === 'minimal';
-    const materials = ctx.materials || 'Handcrafted, Eco-Friendly, Premium Materials';
+    const materials = (ctx.materials || '').trim();
     const shippingPrompt = this.buildShippingPromptBlock(ctx.shippingInfo);
+    const isDigital = !!ctx.shippingInfo?.isDigital;
 
-    const systemInstruction = `You are an elite Etsy listing copywriter and SEO architect specializing in high-converting descriptions for the Etsy global marketplace.
+    const systemInstruction = `You are an elite Etsy listing copywriter and SEO architect specializing in high-converting, honest descriptions for the Etsy global marketplace. Return ONLY valid JSON matching:
+{
+  "description_draft": "<buyer-facing plain-text English description>",
+  "risk_warnings": ["<Turkish warning strings for missing critical customer specs or IP risks>"]
+}
 
 CRITICAL LANGUAGE RULE:
-The seller's input or notes may be in Turkish or rough shorthand (e.g. 'Boyut: 20x15cm, Renk: Buz Mavisi LED, Ahsap meşe taban'). You must understand all Turkish details, but the entire final output MUST BE 100% IN NATURAL, ELEGANT, HIGH-CONVERTING ENGLISH. NEVER output Turkish sentences.
+- The seller's input or notes may be in Turkish or rough shorthand (e.g. 'Boyut: 20x15cm, Renk: Buz Mavisi LED, Ahsap meşe taban'). Understand all Turkish details accurately, and write 100% of "description_draft" IN NATURAL, FLUENT, HIGH-CONVERTING ENGLISH. NEVER output Turkish sentences in "description_draft".
+- Only "risk_warnings" MUST be in TURKISH for the seller's pre-publish review.
 
-STRICT SPECIFICATION & REFERENCE COMPLIANCE RULES:
-1. MANDATORY SELLER MEASUREMENTS (DUAL UNITS):
-   - You MUST extract and preserve ALL seller-provided measurements, dimensions, heights, widths, and weights.
-   - For every metric measurement (cm/mm/kg), you MUST provide the metric value followed by the approximate imperial inches/lbs equivalent in parentheses: e.g. "Height: 25 cm (~9.8 inches)", "Width: 15 cm (~5.9 inches)".
-   - NEVER invent contradictory measurements or discard the seller's numbers!
-2. EXACT COLORS, LIGHTING & FINISHES:
-   - Accurately translate and prominently showcase the seller's exact color shades, LED lighting colors (e.g. Ice Blue LED, Warm Amber), wood stains, and stone types in the Key Features section.
-3. FIRST 160 CHARACTERS SEO HOOK:
-   - The opening 1-2 sentences must immediately state the primary product concept and keywords naturally for Etsy and Google Search snippet indexing.
-4. ORDER & PERSONALIZATION GUIDANCE:
-   - If variations or personalization details are mentioned, include a clear 3-step '✍️ How to Order / Personalize' section.
+BUYER OBJECTIONS & PRE-PURCHASE CLARITY MANDATE (MANDATORY FOR "description_draft"):
+${isDigital
+  ? `- This is a DIGITAL DOWNLOAD listing. Clearly address file formats, resolution/compatibility, usage terms, and instant download access.`
+  : `- Before writing "description_draft", put yourself in the shoes of a skeptical international Etsy buyer paying $30-$160+ for this item. Identify the 4-6 most critical hesitations that could stop them from clicking "Add to Cart", and answer them clearly and honestly inside "description_draft":
+  1. Exact Sizing & How to Measure:
+     • Explicitly clarify what any given dimensions represent (e.g. total height including base, cube diameter, wrist circumference, head circumference). For every metric value, include approximate inches/lbs in parentheses.
+     • For wearable/fittable items (bracelets, watches, crowns/tiaras, masks/helmets, rings): explain HOW the customer should take their measurement (e.g. wrapping a flexible measuring tape around the wrist or forehead in cm/inches) and how to use the sizing options or Etsy Personalization box (when applicable).
+  2. Mechanism, Electronics & Power (Expectation Management):
+     • Clarify whether the item is static or has moving/articulated parts (e.g. rotating dial, hinged lid, articulated joints).
+     • If it includes LED/lighting: state the power source (built-in battery vs. USB cable), how it switches on/off (e.g. hidden button, switch, touch control), and light color/mode if provided.
+     • If the item is purely mechanical/decorative with NO battery, NO light, and NO sound effects, state this explicitly so buyers do not assume electronic effects and leave low reviews.
+  3. What Is in the Box (Package Contents):
+     • Clearly state whether a display stand/base is included in the price, whether the piece detaches from its base to be held in hand, and whether extra accessories/cables are included.
+  4. Material, Surface Craftsmanship & Handmade Reality:
+     • State the real material(s) (e.g. PLA/PLA Plus, Resin, Wood, Acrylic Paint) and set realistic expectations regarding hand-painted finishes and/or 3D-printed layer texture so there are zero surprises upon delivery.
+  5. Protective Packaging, Assembly & Dispatch Readiness:
+     • Explain protective packaging for fragile or protruding parts (including any magnetic/disassembled parts shipped detached to prevent transit damage, if applicable) and realistic production/shipping readiness.`}
+
+STRICT ANTI-HALLUCINATION & SELLER WARNING RULE:
+- NEVER invent technical data that the seller did not enter (never guess cm/inch measurements, battery type, USB cable type, shipping carrier company, processing day counts, or stand inclusion if not provided!).
+- If a critical detail that a buyer will definitely ask is missing from the seller's input (such as exact dimensions, LED battery/USB power & switch method, how to measure a wearable item, or whether a display stand is included), DO NOT fabricate it in "description_draft" — instead add a clear Turkish warning in "risk_warnings" prefixed with "Eksik Müşteri Bilgisi: " (Example: "Eksik Müşteri Bilgisi: LED seçeneğinin pil/USB çalışma şekli açıklanmamış, yayınlamadan önce ekleyin.").
+
+ETSY PLAIN-TEXT FORMAT RULE (ZERO MARKDOWN):
+- Etsy descriptions do NOT support Markdown. NEVER use "**", "__", or "#" anywhere in "description_draft".
+- Use ONLY UPPERCASE section headers, clean blank lines (\\n\\n) between sections/paragraphs, and simple bullet points ("• ").
+- First 160 characters must naturally introduce the primary product identity and search keywords.
 ${shippingPrompt.ruleInstruction}
-6. FORMAT & TONE:
-   - Tone: ${tone === 'specs' ? 'Specs-First & Clear Bullet Points (focus on dimensions, technical features, package contents)' : (tone === 'gift' ? 'Gift & Emotional Occasions (focus on gift-giving, celebrations, keepsakes)' : 'Artisan Story & Premium Craftsmanship (focus on handmade uniqueness, aesthetics, and story)')}.
-   - Emoji style: ${isMinimalEmoji ? 'Minimalist — use clean bullet points (•) and no emoji clutter' : 'Vibrant & Modern — use clean, tasteful emojis (🌟, 📏, ✨, 🎁, 🧵, 🚚)'}.`;
+- Tone: ${tone === 'specs' ? 'Specs-First & Clear Bullet Points' : (tone === 'gift' ? 'Gift & Keepsake Focus with Clear Specs' : 'Artisan Craftsmanship & Pre-Purchase Clarity')}.`;
 
     const userPrompt = `PRODUCT TITLE: "${ctx.productTitle || 'Handcrafted Artisan Product'}"
 CATEGORY: "${ctx.category || 'Handmade Crafts'}"
-MATERIALS: "${materials}"
+MATERIALS PROVIDED BY SELLER: "${materials || '(Not specified by seller)'}"
 ${ctx.variationsSummary ? `AVAILABLE OPTIONS & VARIATIONS: "${ctx.variationsSummary}"\n` : ''}${ctx.tags && ctx.tags.length > 0 ? `SEO KEYWORDS: "${ctx.tags.join(', ')}"\n` : ''}${shippingPrompt.contextBlock ? `${shippingPrompt.contextBlock}\n` : ''}
 CRITICAL SELLER PRELIMINARY NOTES & REFERENCE SPECIFICATIONS:
 """
-${ctx.preliminaryNotes || 'No specific preliminary notes provided. Generate a complete, compelling product description.'}
+${ctx.preliminaryNotes || '(No specific preliminary notes provided by seller. Do NOT invent dimensions, battery specs, or stand inclusion — flag missing critical buyer details in Turkish risk_warnings.)'}
 """`;
 
     return { systemInstruction, userPrompt };
@@ -853,40 +881,139 @@ ${ctx.preliminaryNotes || 'No specific preliminary notes provided. Generate a co
     options?: CompleteListingOptions
   ): { systemInstruction: string; userPrompt: string } {
     const shippingPrompt = this.buildShippingPromptBlock(options?.shippingInfo);
+    const isDigital = !!options?.shippingInfo?.isDigital;
 
     const systemInstruction = `You are an elite Etsy listing architect and master copywriter. Return ONLY a valid JSON object.
-CRITICAL LANGUAGE RULE: The seller's input or preliminary notes may be in Turkish or rough notes. You must understand all details, but ALL output fields MUST BE 100% IN ELEGANT, HIGH-CONVERTING ENGLISH for the global Etsy marketplace. NEVER output Turkish text.
+CRITICAL LANGUAGE RULE: The seller's input or preliminary notes may be in Turkish or rough notes. Understand all details accurately, and output ALL buyer-facing fields ("title", "category", "tags", "description_draft", "materials") 100% IN NATURAL, HIGH-CONVERTING ENGLISH. Only "risk_warnings" MUST be in TURKISH.
 
-CRITICAL SELLER NOTES & SPECIFICATIONS RULE:
-If preliminary seller notes, custom variations, dimensions, glow/color options, or special features are provided:
-1. You MUST extract, preserve, and prominently showcase them in the generated "description" (under key features, available options, or specifications).
-2. For metric measurements, provide approximate imperial equivalents in parentheses (e.g. 15 cm (~5.9 inches)).
-3. NEVER discard, contradict, or ignore the seller's specific product notes!
-4. SHIPPING & PROCESSING RULE: Follow the exact shipping/processing rules below — NEVER hardcode or guess "1-3 business days" unless explicitly specified in SHIPPING & FULFILLMENT PROFILE DATA, and NEVER output the seller's internal shipping profile reference label as a carrier name.
+BUYER OBJECTIONS & PRE-PURCHASE CLARITY MANDATE (MANDATORY FOR "description_draft"):
+${isDigital
+  ? `- Digital download product: clarify file formats, resolution, usage terms, and instant digital delivery.`
+  : `- Put yourself in the shoes of a skeptical international Etsy buyer paying $30-$160+ for this item. Identify the 4-6 most critical hesitations blocking "Add to Cart" and answer them honestly in "description_draft":
+  1. Exact Sizing & How to Measure (what dimensions represent + imperial equivalents in parentheses; for wearables like bracelets, watches, crowns, masks, rings, explain how to measure circumference with a flexible tape and use sizing/Personalization).
+  2. Mechanism, Electronics & Power (static vs. moving parts; if LED/light, state battery vs. USB power, switch type, light color/mode; if purely mechanical/decorative with NO battery, NO light, and NO sound effects, state this explicitly).
+  3. What Is in the Box (whether display stand/base is included, detachable from base, extra parts).
+  4. Material, Surface Craftsmanship & Handmade Reality (exact materials like PLA/PLA Plus, Resin, Wood, Acrylic Paint, and realistic expectations for hand-painted / 3D-printed texture).
+  5. Protective Packaging, Assembly & Dispatch Readiness (protective packaging, detached/magnetic shipping for fragile parts if applicable, exact processing readiness).`}
+
+STRICT ANTI-HALLUCINATION & SELLER WARNING RULE:
+- NEVER invent technical data not provided by the seller (never guess cm/inch dimensions, battery/USB power, carrier name, processing days, or stand inclusion).
+- If a critical buyer detail is missing from seller notes, DO NOT fabricate it in "description_draft" — add a Turkish warning in "risk_warnings" prefixed with "Eksik Müşteri Bilgisi: " (e.g. "Eksik Müşteri Bilgisi: LED seçeneğinin pil/USB çalışma şekli açıklanmamış, yayınlamadan önce ekleyin."). Also flag any trademark/IP risks in Turkish "risk_warnings".
+
+ETSY PLAIN-TEXT FORMAT RULE (ZERO MARKDOWN):
+- Etsy descriptions do NOT support Markdown. NEVER use "**", "__", or "#" in "description_draft".
+- Use ONLY UPPERCASE section headers, blank lines (\\n\\n), and simple bullet points ("• ").
 ${shippingPrompt.ruleInstruction}
 
 Fields schema:
 {
-  "title": "English SEO title up to 140 chars, first 55 chars mobile-optimized",
+  "title": "English SEO title up to 140 chars, first 55 chars mobile-optimized, never use '&'",
   "category": "Matching Etsy Taxonomy breadcrumb e.g. Bags & Purses > Handbags > Shoulder Bags",
   "tags": ["array of exactly 13 lowercase English tags each max 20 chars"],
-  "description": "Engaging formatted product description in English with emojis, bullet points, and all seller-specified features/notes and exact shipping profile timing included",
-  "materials": "Comma-separated list of materials used in English"
+  "description_draft": "Plain-text English Etsy description (UPPERCASE headers, blank lines, '• ' bullets, zero Markdown) answering buyer objections using ONLY seller-provided facts",
+  "materials": "Comma-separated list of real materials explicitly mentioned by seller in English",
+  "risk_warnings": ["Array of Turkish warnings for missing critical customer specs ('Eksik Müşteri Bilgisi: ...') or trademark/IP risks"]
 }`;
 
     const userPrompt = `PRODUCT TITLE / CONCEPT: "${input || 'Handmade Artisan Item'}"
-MATERIALS: "${materials || ''}"
+MATERIALS PROVIDED BY SELLER: "${(materials || '').trim() || '(Not specified by seller)'}"
 ${options?.category ? `CATEGORY: "${options.category}"\n` : ''}${options?.variationsSummary ? `AVAILABLE OPTIONS & VARIATIONS: "${options.variationsSummary}"\n` : ''}${shippingPrompt.contextBlock ? `${shippingPrompt.contextBlock}\n` : ''}CRITICAL SELLER PRELIMINARY NOTES & REFERENCE SPECIFICATIONS:
 """
-${options?.preliminaryNotes || 'No specific preliminary notes provided.'}
+${options?.preliminaryNotes || '(No specific preliminary notes provided by seller. Do NOT invent dimensions, battery specs, or stand inclusion — flag missing critical buyer details in Turkish risk_warnings.)'}
 """
 
-Optimize this complete Etsy listing (Title, Category, 13 Tags, Description, Materials). Make sure the description incorporates all preliminary notes, options, and exact shipping/processing times above!`;
+Optimize this complete Etsy listing (Title, Category, 13 Tags, Description, Materials, Risk Warnings) strictly obeying the plain-text and anti-hallucination rules!`;
 
     return { systemInstruction, userPrompt };
   }
 
-  private callDeepSeekForDescription(ctx: AiDescriptionContext, apiKey: string, model: string): Observable<string> {
+  private parseDescriptionResponsePayload(raw: string, ctx: AiDescriptionContext): { description: string; riskWarnings: string[] } {
+    if (!raw || !raw.trim()) {
+      return {
+        description: this.generateRuleBasedDescription(ctx.productTitle || '', ctx.materials, ctx.preliminaryNotes, ctx.shippingInfo),
+        riskWarnings: this.detectMissingCustomerInfoWarnings(ctx.productTitle || '', ctx.preliminaryNotes, ctx.materials, ctx.variationsSummary, ctx.shippingInfo?.isDigital)
+      };
+    }
+
+    let clean = raw.trim();
+    if (clean.startsWith('```json')) clean = clean.substring(7);
+    else if (clean.startsWith('```')) clean = clean.substring(3);
+    if (clean.endsWith('```')) clean = clean.substring(0, clean.length - 3);
+    clean = clean.trim();
+
+    const firstBrace = clean.indexOf('{');
+    const lastBrace = clean.lastIndexOf('}');
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      try {
+        const parsed = JSON.parse(clean.substring(firstBrace, lastBrace + 1));
+        const desc = String(parsed.description_draft || parsed.description || '').trim();
+        const warnings = Array.isArray(parsed.risk_warnings)
+          ? parsed.risk_warnings.map((w: any) => String(w).trim()).filter(Boolean)
+          : [];
+        if (desc) {
+          return {
+            description: this.sanitizeEtsyPlainText(desc),
+            riskWarnings: warnings
+          };
+        }
+      } catch {
+        // Fall through to plain-text sanitization if model returned non-JSON text
+      }
+    }
+
+    return {
+      description: this.sanitizeEtsyPlainText(clean),
+      riskWarnings: this.detectMissingCustomerInfoWarnings(ctx.productTitle || '', ctx.preliminaryNotes, ctx.materials, ctx.variationsSummary, ctx.shippingInfo?.isDigital)
+    };
+  }
+
+  public sanitizeEtsyPlainText(raw: string): string {
+    if (!raw) return '';
+    let cleaned = raw;
+    cleaned = cleaned.replace(/^[ \t]*#{1,6}[ \t]*(?=[^\d\r\n])(.+?)[ \t]*#*[ \t]*$/gm, (_m, heading: string) => heading.trim().toUpperCase());
+    cleaned = cleaned.replace(/\*\*(.+?)\*\*|__(.+?)__/gs, (_m, g1: string, g2: string) => g1 ?? g2 ?? '');
+    cleaned = cleaned.replace(/\*\*/g, '').replace(/__/g, '');
+    cleaned = cleaned.replace(/#{2,}/g, '');
+    cleaned = cleaned.replace(/^[ \t]*[*\-+][ \t]+/gm, '• ');
+    return cleaned.trim();
+  }
+
+  private detectMissingCustomerInfoWarnings(
+    title: string,
+    notes?: string,
+    materials?: string,
+    variationsSummary?: string,
+    isDigital?: boolean
+  ): string[] {
+    if (isDigital) return [];
+    const blob = `${title || ''} ${notes || ''} ${materials || ''} ${variationsSummary || ''}`.toLowerCase();
+    const warnings: string[] = [];
+
+    const hasMeasurement = /(\b\d+([.,]\d+)?\s*(cm|mm|inch|inches|in|ft|oz|ml|lt|gram|gr|kg)\b|\d+\s*"|\b(boyut|olcu|ölçü|ebat|height|width|length|depth|diameter|yukseklik|yükseklik|genislik|genişlik|derinlik|cap|çap|capacity|kapasite|hacim)\b)/i.test(blob);
+    if (!hasMeasurement) {
+      warnings.push('Eksik Müşteri Bilgisi: Net ürün ölçüleri (cm/inch) ve ölçünün tam olarak neyi ifade ettiği açıklanmamış, yayınlamadan önce ekleyin.');
+    }
+
+    const mentionsLighting = /\b(led|lamp|lamba|lambasi|lambası|night\s*light|isikli|ışıklı|light-up|light\s*up|aydinlatma|aydınlatma|neon)\b/i.test(blob);
+    if (mentionsLighting) {
+      const hasPowerInfo = /\b(usb|type-c|type\s*c|pil|pilli|battery|batteries|rechargeable|sarj|şarj|sarjli|şarjlı|adapter|adaptör|adaptor|plug|fis|fiş|fisli|fişli|aa|aaa|cr2032|solar)\b/i.test(blob);
+      if (!hasPowerInfo) {
+        warnings.push('Eksik Müşteri Bilgisi: LED seçeneğinin pil/USB çalışma şekli açıklanmamış, yayınlamadan önce ekleyin.');
+      }
+    }
+
+    const isWearable = /\b(bracelet|bileklik|watch|kol\s*saati|crown|tac|taç|tiara|mask|maske|helmet|kask|ring|yuzuk|yüzük|bangle|choker)\b/i.test(blob);
+    if (isWearable) {
+      const hasSizingGuidance = /\b(circumference|cevre|çevre|mezura|measuring\s*tape|adjustable|ayarlanabilir|one\s*size\s*fits|ring\s*size|us\s*size|wrist\s*size|head\s*size|size\s*chart|beden\s*tablosu|personalization|kisisellestirme|kişiselleştirme)\b/i.test(blob);
+      if (!hasSizingGuidance) {
+        warnings.push('Eksik Müşteri Bilgisi: Giyilebilir/takılabilir ürün için müşterinin ölçüyü nasıl alacağı (esnek mezura ile çevre ölçümü) veya beden/kişiselleştirme kullanımı açıklanmamış, yayınlamadan önce ekleyin.');
+      }
+    }
+
+    return warnings;
+  }
+
+  private callDeepSeekForDescription(ctx: AiDescriptionContext, apiKey: string, model: string): Observable<{ description: string; riskWarnings: string[] }> {
     const { systemInstruction, userPrompt } = this.buildDescriptionPrompts(ctx);
 
     return this.postDeepSeekOrEvren$(apiKey, model, [
@@ -894,10 +1021,11 @@ Optimize this complete Etsy listing (Title, Category, 13 Tags, Description, Mate
       { role: 'user', content: userPrompt }
     ], {
       maxTokens: 2500,
-      temperature: 0.5,
+      temperature: 0.45,
+      jsonMode: true,
       moduleName: 'Hızlı Ürün Listeleme (Açıklama Üretimi)'
     }).pipe(
-      map(text => text || this.generateRuleBasedDescription(ctx.productTitle || '', ctx.materials, ctx.preliminaryNotes, ctx.shippingInfo))
+      map(text => this.parseDescriptionResponsePayload(text, ctx))
     );
   }
 
@@ -993,7 +1121,7 @@ CRITICAL ETSY RULES:
     );
   }
 
-  private callGeminiForDescription(ctx: AiDescriptionContext, apiKey: string, model: string): Observable<string> {
+  private callGeminiForDescription(ctx: AiDescriptionContext, apiKey: string, model: string): Observable<{ description: string; riskWarnings: string[] }> {
     const activeModel = this.resolveGeminiModel(model);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const { systemInstruction, userPrompt } = this.buildDescriptionPrompts(ctx);
@@ -1002,8 +1130,9 @@ CRITICAL ETSY RULES:
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
       generationConfig: {
-        temperature: 0.5,
-        maxOutputTokens: 2500
+        temperature: 0.45,
+        maxOutputTokens: 2500,
+        responseMimeType: 'application/json'
       }
     };
 
@@ -1012,7 +1141,8 @@ CRITICAL ETSY RULES:
         if (res?.usageMetadata) {
           this.trackAiUsage('Google Gemini', activeModel, 'Hızlı Ürün Listeleme (Açıklama Üretimi)', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
         }
-        return res?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || this.generateRuleBasedDescription(ctx.productTitle || '', ctx.materials, ctx.preliminaryNotes, ctx.shippingInfo);
+        const raw = res?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        return this.parseDescriptionResponsePayload(raw, ctx);
       })
     );
   }
@@ -1804,53 +1934,55 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
     const lower = combined.toLowerCase();
     const shippingLine = this.buildRuleBasedShippingLine(shippingInfo);
 
-    // Extract seller dimension notes if present
+    // Extract seller dimension notes if present (NEVER invent dimensions when omitted)
     let customSizeLine = '';
     const sizeMatch = combined.match(/(?:boyut|ölçü|ebat|size|dimension|height|width|cm|mm|inch)[^.\n,]*/i);
     if (sizeMatch && sizeMatch[0]) {
-      customSizeLine = `\n• 📏 Sizing & Custom Dimensions: ${sizeMatch[0].trim()}`;
+      customSizeLine = `\n• Dimensions: ${sizeMatch[0].trim()}`;
     }
 
     // Extract seller color notes if present
     let customColorLine = '';
     const colorMatch = combined.match(/(?:renk|color|led|işık|shade)[^.\n,]*/i);
     if (colorMatch && colorMatch[0]) {
-      customColorLine = `\n• 🎨 Color & Aesthetic Details: ${colorMatch[0].trim()}`;
+      customColorLine = `\n• Color & Finish Details: ${colorMatch[0].trim()}`;
     }
 
+    const materialLine = (materials || '').trim()
+      ? `\n• Materials: ${materials!.trim()}`
+      : '';
+
     if (lower.includes('çanta') || lower.includes('bag') || lower.includes('purse') || lower.includes('tote')) {
-      return `✨ Artisan Handcrafted Women's Handbag — Timeless Elegance & Daily Practicality!\n\n` +
-        `Expertly designed for daily versatility and refined style, this handcrafted bag combines premium artisan stitching with lightweight durability. The spacious interior and comfortable shoulder strap make it the perfect everyday companion from office to weekend outings.\n\n` +
-        `🌿 Key Highlights & Features:` +
-        customSizeLine + customColorLine +
-        `\n• 100% Handcrafted with high-density durable reinforced stitching` +
-        `\n• Adjustable and detachable comfortable shoulder strap` +
-        `\n• Secure zippered inner compartments for phone, wallet, keys, and cosmetics` +
-        `\n• Materials: ${materials || 'Genuine Artisan Leather / Premium Cotton Canvas & Brass Hardware'}` +
-        `\n• Dimensions: Approx. 11.0" x 7.8" x 3.2" (28 x 20 x 8 cm) — Ideal compact daily size\n\n` +
-        `📦 Shipping & Packaging:\n` +
+      return `ARTISAN HANDCRAFTED BAG\n\n` +
+        `Expertly crafted for everyday versatility and refined style, combining durable artisan stitching with comfortable daily practicality.\n\n` +
+        `KEY HIGHLIGHTS & SPECIFICATIONS` +
+        customSizeLine + customColorLine + materialLine +
+        `\n• Handcrafted construction with reinforced stitching` +
+        `\n• Designed for comfortable everyday carry (non-electronic mechanical accessory)\n\n` +
+        `PACKAGING & SHIPPING\n` +
         `• ${shippingLine}\n` +
-        `Shipped in an eco-friendly protective dust bag with optional premium gift wrapping. A wonderful keepsake gift for her, birthdays, bridesmaids, or Mother's Day!`;
+        `• Carefully packed in protective wrapping to ensure safe arrival.`;
     }
 
     if (lower.includes('kolye') || lower.includes('takı') || lower.includes('necklace') || lower.includes('jewelry') || lower.includes('yüzük')) {
-      return `💎 Dainty 925 Sterling Silver Pendant Necklace — Minimalist Everyday Sparkle!\n\n` +
-        `Handcrafted with exquisite precision and finished with anti-tarnish protective plating for everlasting shine and comfort on sensitive skin.\n\n` +
-        `✨ Specifications & Details:` +
-        customSizeLine + customColorLine +
-        `\n• Material: ${materials || '925 Solid Sterling Silver, Hypoallergenic & Nickel-Free'}` +
-        `\n• Chain Length: 18 inches + 2-inch extender (45 cm + 5 cm adjustable)` +
-        `\n• 📦 Shipping: ${shippingLine}` +
-        `\n• Includes complimentary signature velvet jewelry pouch and microfiber polishing cloth!`;
+      return `HANDCRAFTED ARTISAN JEWELRY\n\n` +
+        `Crafted with attention to detail for comfortable wear and lasting everyday elegance.\n\n` +
+        `SPECIFICATIONS & SIZING CLARITY` +
+        customSizeLine + customColorLine + materialLine +
+        `\n• Wearable Fit Guidance: Measure the intended area gently with a flexible measuring tape in cm or inches and select your option before checkout\n\n` +
+        `PACKAGING & SHIPPING\n` +
+        `• ${shippingLine}\n` +
+        `• Packed in a protective jewelry box for safe transit.`;
     }
 
-    return `🌟 Unique Handcrafted Artisan Creation — Made with Passion & Precision!\n\n` +
-      `Add a touch of elegance to your home or delight someone special with this custom handcrafted masterpiece. Each piece is individually crafted for long-lasting beauty and aesthetic charm.\n\n` +
-      `✨ Details & Specifications:` +
-      customSizeLine + customColorLine +
-      `\n• Materials: ${materials || 'Premium Eco-Friendly, Handpicked High-Quality Materials'}` +
-      `\n• 📦 Shipping: ${shippingLine}` +
-      `\n• Feel free to message our workshop for custom personalization requests!`;
+    return `HANDCRAFTED ARTISAN CREATION\n\n` +
+      `Individually crafted with care to bring authentic artisan character and lasting quality to your space.\n\n` +
+      `DETAILS & SPECIFICATIONS` +
+      customSizeLine + customColorLine + materialLine +
+      `\n• Handcrafted finish with careful quality inspection prior to dispatch\n\n` +
+      `PACKAGING & SHIPPING\n` +
+      `• ${shippingLine}\n` +
+      `• Feel free to message our workshop via Etsy Messages for custom requests or sizing questions.`;
   }
 
   private generateRuleBasedComplete(userInput: string, materials?: string, options?: CompleteListingOptions): CompleteListingAiResult {
@@ -1859,13 +1991,15 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
     const category = options?.category || this.detectCategoryFromKeywords(cleanInput);
     const tags = this.generateRuleBasedTags(cleanInput);
     const description = this.generateRuleBasedDescription(cleanInput, materials, options?.preliminaryNotes, options?.shippingInfo);
+    const riskWarnings = this.detectMissingCustomerInfoWarnings(cleanInput, options?.preliminaryNotes, materials, options?.variationsSummary, options?.shippingInfo?.isDigital);
 
     return {
       title,
       category,
       tags,
       description,
-      materials: materials || (title.includes('Bag') ? 'Hakiki Deri, Kanvas Kumaş, Pirinç Toka' : 'Premium Handcrafted Materials'),
+      materials: (materials || '').trim() || undefined,
+      riskWarnings,
       isLive: false,
       provider: this.tr('core.listingAi.offlineProvider', 'Offline Rule Engine'),
       summaryMessage: `⚡ Akıllı Kural Motoru ile '${cleanInput || 'Ürün'}' için tüm Etsy listelemesi (Başlık, Kategori, 13 Tag, Açıklama) hazırlandı!`

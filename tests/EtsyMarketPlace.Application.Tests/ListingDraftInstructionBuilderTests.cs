@@ -295,4 +295,58 @@ public sealed class ListingDraftInstructionBuilderTests
         Assert.Contains("ZONE 1: FRONT-LOADING", rules);
         Assert.Contains("ZONE 2: MAXIMUM CAPACITY", rules);
     }
+
+    [Fact]
+    public void BuildFieldRules_EnforcesBuyerObjectionsAndFiveClarityPillars()
+    {
+        var rules = ListingDraftInstructionBuilder.BuildFieldRules();
+
+        Assert.Contains("BUYER OBJECTIONS & PRE-PURCHASE CLARITY MANDATE", rules);
+        Assert.Contains("$30-$160+", rules);
+        Assert.Contains("1. Exact Sizing & How to Measure", rules);
+        Assert.Contains("flexible measuring tape", rules, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Personalization", rules);
+        Assert.Contains("2. Mechanism, Electronics & Power", rules);
+        Assert.Contains("NO battery, NO light, and NO sound effects", rules);
+        Assert.Contains("3. What Is in the Box", rules);
+        Assert.Contains("4. Material, Surface Craftsmanship & Handmade Reality", rules);
+        Assert.Contains("5. Protective Packaging, Assembly & Dispatch Readiness", rules);
+    }
+
+    [Fact]
+    public void BuildFieldRules_EnforcesAntiHallucinationAndMissingCustomerInfoWarnings()
+    {
+        var rules = ListingDraftInstructionBuilder.BuildFieldRules();
+
+        Assert.Contains("STRICT ANTI-HALLUCINATION & SELLER WARNING RULE", rules);
+        Assert.Contains("Eksik Müşteri Bilgisi:", rules);
+        Assert.Contains("risk_warnings", rules);
+    }
+
+    [Fact]
+    public void BuildFieldRules_EnforcesEtsyPlainTextFormatAndForbidsMarkdown()
+    {
+        var rules = ListingDraftInstructionBuilder.BuildFieldRules();
+
+        Assert.Contains("ETSY PLAIN-TEXT FORMAT RULE", rules);
+        Assert.Contains("\"**\"", rules);
+        Assert.Contains("\"__\"", rules);
+        Assert.Contains("\"#\"", rules);
+        Assert.Contains("UPPERCASE", rules);
+        Assert.Contains("• ", rules);
+    }
+
+    [Fact]
+    public void BuildCreationPrompt_PhysicalProduct_DoesNotEncourageHallucinatedWeightEstimates()
+    {
+        var prompt = ListingDraftInstructionBuilder.BuildCreationPrompt(
+            "3D printed sci-fi prop",
+            "PLA hand painted prop",
+            ["sci fi prop"],
+            "sci fi prop",
+            productType: "Fiziksel urun");
+
+        Assert.DoesNotContain("weight estimates", prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("risk_warnings", prompt);
+    }
 }

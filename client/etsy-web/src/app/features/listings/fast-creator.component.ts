@@ -255,6 +255,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   // Orijinal satıcı notları yedeği
   originalNotesBackup = '';
   hasBackupNotes = false;
+  descRiskWarnings: string[] = [];
 
   ngOnInit(): void {
     const cloned = this.aiService.clonedListing();
@@ -1482,6 +1483,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       next: res => {
         this.isGeneratingDesc = false;
         this.description = res.value;
+        this.descRiskWarnings = Array.isArray(res.riskWarnings) ? res.riskWarnings : [];
         this.showToast(res.message);
       },
       error: (err) => {
@@ -1611,6 +1613,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.selectedCategory = res.category;
         this.tags = res.tags;
         this.description = res.description;
+        this.descRiskWarnings = Array.isArray(res.riskWarnings) ? res.riskWarnings : [];
         if (res.materials) this.materials = res.materials;
 
         // Üretilen başlık ve açıklamayla resmi Etsy taksonomi eşleştirmesini tetikle

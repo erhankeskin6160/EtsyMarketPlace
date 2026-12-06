@@ -740,7 +740,70 @@ public sealed class ListingOptimizationService
             }
         }
 
-        return warnings.Distinct().Take(10).ToList();
+        AppendMissingCustomerInfoWarnings(input, blob, warnings);
+
+        return warnings.Distinct(StringComparer.OrdinalIgnoreCase).Take(12).ToList();
+    }
+
+    private static void AppendMissingCustomerInfoWarnings(
+        ListingOptimizationInput input,
+        string blob,
+        List<string> warnings)
+    {
+        // Dijital indirme ürünlerinde fiziksel ölçü/LED/stand uyarısı üretme
+        if (Regex.IsMatch(blob, @"\b(digital\s*download|instant\s*download|dijital\s*urun|dijital\s*ürün|printable)\b", RegexOptions.IgnoreCase))
+        {
+            return;
+        }
+
+        // 1. Net Ölçü Kontrolü
+        var hasMeasurement = Regex.IsMatch(
+            blob,
+            @"(\b\d+([.,]\d+)?\s*(cm|mm|inch|inches|in|ft|oz|ml|lt|gram|gr|kg)\b|\d+\s*""|\b(boyut|olcu|ölçü|ebat|height|width|length|depth|diameter|yukseklik|yükseklik|genislik|genişlik|derinlik|cap|çap|capacity|kapasite|hacim)\b)",
+            RegexOptions.IgnoreCase);
+
+        if (!hasMeasurement)
+        {
+            warnings.Add("Eksik Müşteri Bilgisi: Net ürün ölçüleri (cm/inch) ve ölçünün tam olarak neyi ifade ettiği açıklanmamış, yayınlamadan önce ekleyin.");
+        }
+
+        // 2. LED / Aydınlatma Güç ve Çalışma Şekli Kontrolü
+        var mentionsLighting = Regex.IsMatch(
+            blob,
+            @"\b(led|lamp|lamba|lambasi|lambası|night\s*light|isikli|ışıklı|light-up|light\s*up|aydinlatma|aydınlatma|neon)\b",
+            RegexOptions.IgnoreCase);
+
+        if (mentionsLighting)
+        {
+            var hasPowerInfo = Regex.IsMatch(
+                blob,
+                @"\b(usb|type-c|type\s*c|pil|pilli|battery|batteries|rechargeable|sarj|şarj|sarjli|şarjlı|adapter|adaptör|adaptor|plug|fis|fiş|fisli|fişli|aa|aaa|cr2032|solar)\b",
+                RegexOptions.IgnoreCase);
+
+            if (!hasPowerInfo)
+            {
+                warnings.Add("Eksik Müşteri Bilgisi: LED seçeneğinin pil/USB çalışma şekli açıklanmamış, yayınlamadan önce ekleyin.");
+            }
+        }
+
+        // 3. Giyilebilir / Takılabilir Ürünlerde Ölçü Alma ve Beden Kontrolü
+        var isWearable = Regex.IsMatch(
+            blob,
+            @"\b(bracelet|bileklik|watch|kol\s*saati|crown|tac|taç|tiara|mask|maske|helmet|kask|ring|yuzuk|yüzük|bangle|choker)\b",
+            RegexOptions.IgnoreCase);
+
+        if (isWearable)
+        {
+            var hasWearableSizingGuidance = Regex.IsMatch(
+                blob,
+                @"\b(circumference|cevre|çevre|mezura|measuring\s*tape|adjustable|ayarlanabilir|one\s*size\s*fits|ring\s*size|us\s*size|wrist\s*size|head\s*size|size\s*chart|beden\s*tablosu|personalization|kisisellestirme|kişiselleştirme)\b",
+                RegexOptions.IgnoreCase);
+
+            if (!hasWearableSizingGuidance)
+            {
+                warnings.Add("Eksik Müşteri Bilgisi: Giyilebilir/takılabilir ürün için müşterinin ölçüyü nasıl alacağı (esnek mezura ile çevre ölçümü) veya beden/kişiselleştirme kullanımı açıklanmamış, yayınlamadan önce ekleyin.");
+            }
+        }
     }
 
     private static string BuildSeoCritique(

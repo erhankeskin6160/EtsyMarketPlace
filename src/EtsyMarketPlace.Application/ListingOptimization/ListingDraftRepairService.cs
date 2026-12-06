@@ -117,7 +117,10 @@ public sealed class ListingDraftRepairService
             {
                 builder.AppendLine($"  - {issue}");
             }
-            builder.AppendLine($"  Rewrite the description in English fixing these issues. Weave '{targetKeyword}' naturally into the first paragraph.");
+            builder.AppendLine($"  Rewrite the description in plain-text English fixing these issues. Weave '{targetKeyword}' naturally into the first paragraph.");
+            builder.AppendLine("  ETSY PLAIN-TEXT & BUYER CLARITY RULES:");
+            builder.AppendLine("    * NEVER use Markdown ('**', '__', or '#'). Use ONLY UPPERCASE section headers, blank lines, and '• ' bullet points.");
+            builder.AppendLine("    * Answer a $30-$160+ buyer's key pre-purchase questions honestly using ONLY seller-provided facts. NEVER invent dimensions, battery/USB specs, or carrier names; add Turkish 'Eksik Müşteri Bilgisi: ...' notes to risk_warnings if critical details are missing.");
             builder.AppendLine();
         }
 
@@ -139,7 +142,7 @@ public sealed class ListingDraftRepairService
             {
                 builder.AppendLine($"  - {issue}");
             }
-            builder.AppendLine("  Remove or replace risky brand/IP terms with generic descriptive alternatives. Add Turkish risk_warnings for any remaining concerns.");
+            builder.AppendLine("  Remove or replace risky brand/IP terms with generic descriptive alternatives. Add Turkish risk_warnings for any remaining IP concerns or missing critical customer specs ('Eksik Müşteri Bilgisi: ...').");
             builder.AppendLine();
         }
 

@@ -23,7 +23,9 @@ public static class ListingDraftInstructionBuilder
         - You MUST accurately understand the product concept, dimensions, materials, craftsmanship, and use cases from the seller's input language.
         - You MUST output ALL buyer-facing listing fields ("title_suggestions", "tag_suggestions", "material_suggestions", "description_draft") 100% IN NATURAL, HIGH-CONVERTING ENGLISH.
         - NEVER output Turkish words or untranslated Turkish terms in titles, tags, materials, or description.
-        - Only "risk_warnings" should contain Turkish explanations for the seller's internal policy awareness.
+        - Only "risk_warnings" should contain Turkish explanations for the seller's internal policy awareness and missing critical customer-clarity specifications ("Eksik Müşteri Bilgisi: ...").
+        - STRICT ANTI-HALLUCINATION: NEVER invent or guess technical specifications not provided by the seller (never fabricate cm/inch dimensions, weight, battery/USB power type, shipping carrier name, processing days, or stand inclusion).
+        - ETSY PLAIN-TEXT ONLY: Etsy descriptions do NOT support Markdown. NEVER use "**", "__", or "#" in "description_draft"; use ONLY UPPERCASE section headers, blank lines, and "• " bullet points.
         - Always respond with valid JSON only. Do not include explanations, markdown, or commentary outside the JSON object.
         """;
 
@@ -93,7 +95,7 @@ public static class ListingDraftInstructionBuilder
             builder.AppendLine($"Product type: {productType}");
             builder.AppendLine(isDigital
                 ? "This is a digital download product. Focus description on file format, resolution, usage rights, and instant download benefits. Do not reference physical shipping or materials."
-                : "This is a physical product. Include dimensions, weight estimates, material quality, and shipping considerations in the description.");
+                : "This is a physical product. Include seller-provided dimensions, material quality, package contents, and shipping considerations in the description without inventing missing specs (flag any missing critical buyer specs in risk_warnings).");
         }
 
         if (!string.IsNullOrWhiteSpace(category))
@@ -115,8 +117,8 @@ public static class ListingDraftInstructionBuilder
         - "title_suggestions": array of 3 English Etsy titles
         - "tag_suggestions": array of up to 13 English Etsy tags
         - "material_suggestions": array of materials found in the product (in English)
-        - "description_draft": string with buyer-facing English description
-        - "risk_warnings": array of Turkish risk/policy warning strings
+        - "description_draft": string with buyer-facing plain-text English description (NO Markdown "**", "__", or "#"; use UPPERCASE section headers, blank lines, and "• " bullets)
+        - "risk_warnings": array of Turkish strings for trademark/policy warnings AND missing critical customer specification warnings ("Eksik Müşteri Bilgisi: ...")
         - "current_seo_score": integer from 0 to 100 representing your professional SEO rating of the seller's input listing
         - "optimized_seo_score": integer from 0 to 100 representing the projected SEO rating of your new draft (typically 90-98)
         - "seo_critique": Turkish string explaining why points were deducted from the current listing and how your draft improves it
@@ -180,6 +182,27 @@ public static class ListingDraftInstructionBuilder
               • For jewelry, luxury goods, and keepsakes: Highlight emotional gifting sentiment, timeless beauty, and refined elegance.
               • For everyday items, tech gear, and tools: Highlight practical durability, ergonomics, and seamless daily utility.
               • You may use storytelling narrative, sleek minimalist layouts, engaging bullet points ("• "), or specialized custom sections — whichever presents THIS product most convincingly.
+          * BUYER OBJECTIONS & PRE-PURCHASE CLARITY MANDATE (MANDATORY FOR "description_draft"):
+            - Before writing "description_draft", put yourself in the shoes of a skeptical international Etsy buyer paying $30-$160+ for this product. Identify the 4-6 most critical questions and hesitations that could stop the buyer from clicking "Add to Cart", and answer them clearly and honestly inside the description (adapt appropriately if the item is an intangible file):
+              1. Exact Sizing & How to Measure:
+                 • Explicitly state what any given measurements represent (e.g., total height including base, cube diameter, wrist circumference, head circumference).
+                 • For wearable or fittable items (bracelets, watches, crowns/tiaras, masks/helmets, rings): explain HOW the customer should take their measurement (e.g., measuring wrist or forehead circumference in cm/inches using a flexible measuring tape) and explain how to use the standard size options or the Etsy Personalization box (when applicable based on seller input).
+              2. Mechanism, Electronics & Power (Expectation Management):
+                 • Clarify how the product works: is it a static display piece or does it have moving/articulated parts (e.g., rotating dial, hinged lid, articulated joints)?
+                 • If the product features LED/lighting: specify the power source (built-in battery vs. USB cable), how it turns on and off (e.g., hidden button, switch, touch sensor), and light color/mode if provided.
+                 • If the product is purely mechanical/decorative and contains NO battery, NO light, and NO sound effects, state this explicitly and clearly so buyers do not assume electronic features and leave low ratings.
+              3. What Is in the Box (Package Contents):
+                 • Clearly state whether a display stand/base is included in the price, whether the item can be detached from its base and held in hand, and whether any extra parts or cables are included in the package.
+              4. Material, Surface Craftsmanship & Handmade Reality:
+                 • State the real material(s) (e.g., PLA/PLA Plus, Resin, Wood, Acrylic Paint) and set honest, realistic expectations regarding hand-painted brushwork and/or 3D-printed layer texture so the buyer experiences zero surprises upon delivery.
+              5. Protective Packaging, Assembly & Dispatch Readiness:
+                 • Describe protective packaging for fragile or protruding parts (including any magnetic or disassembled parts shipped detached to prevent transit breakage, if applicable) and state realistic production/shipping preparation readiness (strictly from seller-provided details).
+          * STRICT ANTI-HALLUCINATION & SELLER WARNING RULE:
+            - NEVER invent, assume, or fabricate technical specifications that the seller did not enter (if cm/inch dimensions, battery type, USB cable type, shipping carrier company, processing day counts, or stand inclusion were not provided, NEVER guess them!).
+            - If a critical detail that a buyer will definitely ask is missing from the seller's input (such as exact dimensions, LED battery/USB power & switch method, how to measure a wearable item, or whether the display stand is included), DO NOT invent it in "description_draft" — instead add a clear Turkish warning in "risk_warnings" prefixed with "Eksik Müşteri Bilgisi: " (Example: "Eksik Müşteri Bilgisi: LED seçeneğinin pil/USB çalışma şekli açıklanmamış, yayınlamadan önce ekleyin.").
+          * ETSY PLAIN-TEXT FORMAT RULE (ZERO MARKDOWN):
+            - Etsy descriptions do NOT support Markdown. NEVER use "**", "__", or "#" characters anywhere in "description_draft".
+            - For mobile-friendly, easy-to-scan text, use ONLY UPPERCASE section headers, clean blank lines (\n\n) between sections and paragraphs, and simple bullet points ("• ").
           * PRESERVE ALL REAL SPECIFICATIONS & DETAILS:
             - If the seller provided real measurements (cm, mm, inches), scale, materials, colors, package contents, or care instructions (even in Turkish), translate and weave EVERY SINGLE DETAIL seamlessly into the description. Never drop or omit user-provided technical specs!
           * FORMATTING & SCAN-ABILITY:
@@ -187,7 +210,9 @@ public static class ListingDraftInstructionBuilder
             - Write directly to the buyer as a passionate artisan or boutique shop owner.
           * STRICTLY FORBIDDEN: NEVER include debug labels (such as "Selected listing title:", "Competitor description:", "Etsy search keyword:", "Target keyword:"), prompt words, or generic filler like "This item is prepared as an Etsy-ready product listing". Write directly to the customer.
           * ZERO TURKISH IN BUYER FIELDS: Ensure 100% of description_draft is in natural English. No Turkish words allowed in description_draft.
-        - risk_warnings: Turkish language notes. Flag any brand, character, movie, game, or fan-art terms. Include Turkish explanations in parentheses. Example: "Ben 10 ve Omnitrix terimleri telif riski tasiyabilir (Cartoon Network markasi)."
+        - risk_warnings: Turkish language notes for seller review before publishing:
+          * Flag any brand, character, movie, game, or fan-art trademark/IP terms with Turkish explanations in parentheses. Example: "Ben 10 ve Omnitrix terimleri telif riski tasiyabilir (Cartoon Network markasi)."
+          * Flag any missing critical pre-purchase customer details instead of hallucinating them in description_draft, prefixed with "Eksik Müşteri Bilgisi: ". Example: "Eksik Müşteri Bilgisi: LED seçeneğinin pil/USB çalışma şekli açıklanmamış, yayınlamadan önce ekleyin."
         - current_seo_score & optimized_seo_score:
           * current_seo_score: Integer (0-100). Honestly evaluate the input listing's real Etsy SEO strength based on title clarity, front-loading, keyword searchability, tag count/quality, and description depth.
           * optimized_seo_score: Integer (0-100, typically 92-99). The projected SEO rating of your newly generated draft.

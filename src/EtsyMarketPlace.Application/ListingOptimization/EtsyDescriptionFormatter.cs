@@ -12,9 +12,41 @@ using System.Text.RegularExpressions;
 /// </summary>
 public static class EtsyDescriptionFormatter
 {
-    private static readonly Regex MarkdownHeadingRegex = new(@"^#{1,6}\s*(.+)$", RegexOptions.Multiline);
-    private static readonly Regex BoldRegex = new(@"\*\*(.+?)\*\*|__(.+?)__");
-    private static readonly Regex BulletRegex = new(@"^[\*\-\+]\s+", RegexOptions.Multiline);
+    private static readonly Regex MarkdownHeadingRegex = new(@"^\s*#{1,6}\s*(.+)$", RegexOptions.Multiline);
+    private static readonly Regex BoldRegex = new(@"\*\*(.+?)\*\*|__(.+?)__", RegexOptions.Singleline);
+    private static readonly Regex BulletRegex = new(@"^\s*[\*\-\+]\s+", RegexOptions.Multiline);
+
+    /// <summary>
+    /// Etsy'nin desteklemediği Markdown işaretlerini ("**", "__", "#") deterministik olarak temizler;
+    /// Markdown başlıklarını BÜYÜK HARFLİ düz metin başlığa, liste imlerini "• " formatına çevirir.
+    /// Temiz düz metinlerin paragraf ve satır yapısını değiştirmez.
+    /// </summary>
+    public static string SanitizePlainTextDraft(string? rawDraft)
+    {
+        if (string.IsNullOrWhiteSpace(rawDraft)) return string.Empty;
+
+        var cleaned = rawDraft;
+
+        // 1. Markdown başlıklarını (# Başlık, ### Başlık) BÜYÜK HARFLİ düz metin başlığa çevir (#1 gibi rakamları koru)
+        cleaned = Regex.Replace(
+            cleaned,
+            @"^[ \t]*#{1,6}[ \t]*(?=[^\d\r\n])(.+?)[ \t]*#*[ \t]*$",
+            m => m.Groups[1].Value.Trim().ToUpperInvariant(),
+            RegexOptions.Multiline);
+
+        // 2. **kalın** ve __altçizgi__ sarmalayıcılarını düz metne çevir, kalan ** ve __ kalıntılarını sil
+        cleaned = BoldRegex.Replace(cleaned, m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value);
+        cleaned = cleaned.Replace("**", string.Empty, StringComparison.Ordinal)
+                         .Replace("__", string.Empty, StringComparison.Ordinal);
+
+        // 3. Satır içi kalmış olabilecek ### gibi çoklu diyez işaretlerini temizle
+        cleaned = Regex.Replace(cleaned, @"#{2,}", string.Empty);
+
+        // 4. Markdown liste işaretlerini (* , - , + ) sade "• " işaretine dönüştür
+        cleaned = BulletRegex.Replace(cleaned, "• ");
+
+        return cleaned.Trim();
+    }
 
     /// <summary>
     /// Ham veya AI tarafından üretilen metni Etsy standartlarında temiz, çift satır aralıklı paragraflara dönüştürür.
@@ -39,12 +71,14 @@ public static class EtsyDescriptionFormatter
         // 2. Markdown başlıklarını emoji/büyük harfli Etsy başlıklarına çevir
         cleaned = MarkdownHeadingRegex.Replace(cleaned, m =>
         {
-            var text = m.Groups[1].Value.Trim();
+            var text = m.Groups[1].Value.Trim().TrimEnd('#').Trim().ToUpperInvariant();
             return EnsureSectionHeaderEmoji(text);
         });
 
         // 3. Kalın / İtalik markdown işaretlerini kaldır
         cleaned = BoldRegex.Replace(cleaned, m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value);
+        cleaned = cleaned.Replace("**", string.Empty, StringComparison.Ordinal)
+                         .Replace("__", string.Empty, StringComparison.Ordinal);
 
         // 4. Madde işaretlerini standart '• ' ile değiştir
         cleaned = BulletRegex.Replace(cleaned, "• ");

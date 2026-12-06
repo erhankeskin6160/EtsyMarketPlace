@@ -442,6 +442,15 @@
                 [placeholder]="t('listings.fastCreator.colSeo.descPlaceholder')">
               </textarea>
             </div>
+            <div *ngIf="descRiskWarnings.length > 0" class="desc-risk-warnings-box" role="status">
+              <div class="desc-risk-warnings-head">
+                <span>⚠️ Yayın Öncesi Eksik Bilgi / Risk Uyarıları</span>
+                <button type="button" class="desc-risk-dismiss-btn" (click)="descRiskWarnings = []" aria-label="Uyarıları kapat">×</button>
+              </div>
+              <ul class="desc-risk-warnings-list">
+                <li *ngFor="let warn of descRiskWarnings">{{ warn }}</li>
+              </ul>
+            </div>
           </div>
 
           <!-- 6. Kullanılan Malzemeler -->

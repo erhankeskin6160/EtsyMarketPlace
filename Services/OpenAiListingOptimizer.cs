@@ -155,15 +155,16 @@ internal sealed class OpenAiListingOptimizer(
 
             var (currentScore, optimizedScore) = ResolveAiSeoScores(ai, local);
 
+            var sanitizedOpenAiDesc = EtsyDescriptionFormatter.SanitizePlainTextDraft(ai.DescriptionDraft);
             return new ListingOptimizationResult(
                 currentScore,
                 optimizedScore,
                 NormalizeTitles(ai.TitleSuggestions, local.TitleSuggestions),
                 NormalizeTags(ai.TagSuggestions, local.TagSuggestions),
                 NormalizeMaterials(ai.MaterialSuggestions, local.MaterialSuggestions),
-                string.IsNullOrWhiteSpace(ai.DescriptionDraft) ? local.DescriptionDraft : ai.DescriptionDraft.Trim(),
+                string.IsNullOrWhiteSpace(sanitizedOpenAiDesc) ? local.DescriptionDraft : sanitizedOpenAiDesc,
                 local.MissingTerms,
-                NormalizeList(ai.RiskWarnings, local.RiskWarnings),
+                MergeRiskWarnings(ai.RiskWarnings, local.RiskWarnings),
                 local.ActionChecklist.Concat(["AI onerisi yayinlanmadan once marka/telif ve Etsy politika kontrolunden gecir."]).Distinct().ToList(),
                 ExecutedProvider: "OpenAI",
                 ExecutedModel: settings.OpenAiModel,
@@ -216,15 +217,16 @@ internal sealed class OpenAiListingOptimizer(
 
         var (currentScore, optimizedScore) = ResolveAiSeoScores(ai, local);
 
+        var sanitizedGeminiDesc = EtsyDescriptionFormatter.SanitizePlainTextDraft(ai.DescriptionDraft);
         return new ListingOptimizationResult(
             currentScore,
             optimizedScore,
             NormalizeTitles(ai.TitleSuggestions, local.TitleSuggestions),
             NormalizeTags(ai.TagSuggestions, local.TagSuggestions),
             NormalizeMaterials(ai.MaterialSuggestions, local.MaterialSuggestions),
-            string.IsNullOrWhiteSpace(ai.DescriptionDraft) ? local.DescriptionDraft : ai.DescriptionDraft.Trim(),
+            string.IsNullOrWhiteSpace(sanitizedGeminiDesc) ? local.DescriptionDraft : sanitizedGeminiDesc,
             local.MissingTerms,
-            NormalizeList(ai.RiskWarnings, local.RiskWarnings),
+            MergeRiskWarnings(ai.RiskWarnings, local.RiskWarnings),
             local.ActionChecklist.Concat(["Gemini onerisi yayinlanmadan once marka/telif ve Etsy politika kontrolunden gecir."]).Distinct().ToList(),
             ExecutedProvider: "Gemini",
             ExecutedModel: settings.GeminiModel,
@@ -275,15 +277,16 @@ internal sealed class OpenAiListingOptimizer(
 
             var (currentScore, optimizedScore) = ResolveAiSeoScores(ai, local);
 
+            var sanitizedProviderDesc = EtsyDescriptionFormatter.SanitizePlainTextDraft(ai.DescriptionDraft);
             return new ListingOptimizationResult(
                 currentScore,
                 optimizedScore,
                 NormalizeTitles(ai.TitleSuggestions, local.TitleSuggestions),
                 NormalizeTags(ai.TagSuggestions, local.TagSuggestions),
                 NormalizeMaterials(ai.MaterialSuggestions, local.MaterialSuggestions),
-                string.IsNullOrWhiteSpace(ai.DescriptionDraft) ? local.DescriptionDraft : ai.DescriptionDraft.Trim(),
+                string.IsNullOrWhiteSpace(sanitizedProviderDesc) ? local.DescriptionDraft : sanitizedProviderDesc,
                 local.MissingTerms,
-                NormalizeList(ai.RiskWarnings, local.RiskWarnings),
+                MergeRiskWarnings(ai.RiskWarnings, local.RiskWarnings),
                 local.ActionChecklist.Concat([$"{providerName} önerisi yayınlanmadan önce marka/telif ve Etsy politika kontrolünden geçir."]).Distinct().ToList(),
                 ExecutedProvider: providerName,
                 ExecutedModel: modelName,
@@ -637,6 +640,30 @@ internal sealed class OpenAiListingOptimizer(
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         return list is { Count: > 0 } ? list : fallback;
+    }
+
+    private static IReadOnlyList<string> MergeRiskWarnings(
+        IReadOnlyList<string>? aiWarnings,
+        IReadOnlyList<string> localWarnings)
+    {
+        var merged = new List<string>();
+        if (aiWarnings is not null)
+        {
+            merged.AddRange(aiWarnings.Select(w => w.Trim()).Where(w => w.Length > 0));
+        }
+
+        var aiHasMissingInfo = merged.Any(w => w.Contains("Eksik Müşteri Bilgisi", StringComparison.OrdinalIgnoreCase));
+        foreach (var localWarning in localWarnings)
+        {
+            if (string.IsNullOrWhiteSpace(localWarning)) continue;
+            if (aiHasMissingInfo && localWarning.StartsWith("Eksik Müşteri Bilgisi:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            merged.Add(localWarning.Trim());
+        }
+
+        return merged.Distinct(StringComparer.OrdinalIgnoreCase).Take(12).ToList();
     }
 
     private sealed class AiListingOptimizationResponse

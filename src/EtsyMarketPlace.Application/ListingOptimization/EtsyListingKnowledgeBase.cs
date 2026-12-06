@@ -29,11 +29,11 @@ public static class EtsyListingKnowledgeBase
         - Write every buyer-facing field in natural English. Do not write Turkish in title, tags, materials, or description.
         - Title: make it readable, not keyword-stuffed. Put the product identity in the first words. Keep under 140 characters and avoid vague claims such as perfect, best, official, licensed, or authentic unless proven. NEVER use the ampersand '&' character in titles; always write 'and' or use hyphens/commas (Etsy API rejects multiple ampersands).
         - Tags: provide up to 13 Etsy tags. Each tag must be 20 characters or less, buyer-searchable, not repetitive, and preferably multi-word when possible.
-        - Description: write unique buyer-facing copy for the exact product. Use short paragraphs: what it is, who it is for, material/finish/size cues, use cases, and a final review/risk note.
+        - Description: write unique buyer-facing plain-text English copy for the exact product (NEVER use Markdown "**", "__", or "#"; use ONLY UPPERCASE section headers, blank lines, and "• " bullet points). Proactively answer a $30-$160+ skeptical buyer's top 4-6 pre-purchase questions (exact sizing & how to measure wearables, static vs. moving mechanism & LED power/switch or explicit no-electronics note, box contents & stand inclusion, real materials & handmade/3D-print finish reality, protective packaging & readiness) using ONLY seller-provided facts — never invent missing specs.
         - Materials: only list materials explicitly supported by the source listing text. Never invent materials.
         - Category: infer the most relevant Etsy category from the product identity and source category; do not force unrelated categories.
         - Images: prompts must preserve the selected product shape, pose, color, proportions, and visible details. Improve background, lighting, focus, and marketplace presentation only.
-        - Risk: flag brand, character, movie, game, or fan-art terms in Turkish risk_warnings instead of hiding them.
+        - Risk: flag brand, character, movie, game, or fan-art terms AND any missing critical customer-clarity specifications ("Eksik Müşteri Bilgisi: ...") in Turkish risk_warnings instead of hiding or inventing them.
         - Never copy a competitor description verbatim. Create original wording based on observable product facts.
         """;
 

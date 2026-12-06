@@ -11,6 +11,7 @@ using System.Text.RegularExpressions;
 public sealed class ListingDraftValidator
 {
     private static readonly Regex WordRegex = new(@"[\p{L}\p{N}]+", RegexOptions.Compiled);
+    private static readonly Regex MarkdownHeaderValidationRegex = new(@"^[ \t]*#{1,6}[ \t]*(?=[^\d\r\n])", RegexOptions.Multiline | RegexOptions.Compiled);
 
     private static readonly string[] GenericDescriptionPhrases =
     [
@@ -371,6 +372,15 @@ public sealed class ListingDraftValidator
         if (paragraphs >= 3)
         {
             strengths.Add("Aciklama iyi yapilandirilmis paragraflardan olusuyor.");
+        }
+
+        // Etsy plain-text check (Markdown forbidden: **, __, #)
+        if (description.Contains("**", StringComparison.Ordinal) ||
+            description.Contains("__", StringComparison.Ordinal) ||
+            MarkdownHeaderValidationRegex.IsMatch(description))
+        {
+            score -= 15;
+            issues.Add("Aciklama Etsy'nin desteklemedigi Markdown isaretleri (**, __ veya #) iceriyor; sadece BUYUK HARFLI bolum basliklari ve '• ' madde isaretleri kullanilmali.");
         }
 
         return new FieldValidationResult(Math.Clamp(score, 0, 100), issues, strengths);

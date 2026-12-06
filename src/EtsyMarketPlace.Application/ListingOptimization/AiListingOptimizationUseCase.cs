@@ -188,7 +188,7 @@ public sealed class AiListingOptimizationUseCase : IAiListingOptimizerUseCase
 
             if (root.TryGetProperty("description_draft", out var descEl) && descEl.ValueKind == JsonValueKind.String)
             {
-                descriptionDraft = descEl.GetString()?.Trim() ?? string.Empty;
+                descriptionDraft = EtsyDescriptionFormatter.SanitizePlainTextDraft(descEl.GetString());
             }
             else
             {
