@@ -1,5 +1,6 @@
 namespace SimilarProductsWinForms.Services;
 
+using System.IO;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -413,15 +414,64 @@ internal sealed class OpenAiListingOptimizer(
         throw new InvalidOperationException(CreateGeminiErrorMessage(lastStatusCode, lastBody));
     }
 
-    private static object CreateOpenAiPayload(string model, ListingOptimizationInput input) => new
+    private static object CreateOpenAiPayload(string model, ListingOptimizationInput input)
     {
-        model = AiModelNormalizer.NormalizeOpenAiTextModel(model),
-        instructions = ListingDraftInstructionBuilder.BuildSystemInstruction(),
-        input = ListingDraftInstructionBuilder.BuildOptimizationPrompt(input),
-    };
+        var promptText = ListingDraftInstructionBuilder.BuildOptimizationPrompt(input);
+        var validImages = LoadInlineImages(input.ImagePaths);
+        if (validImages.Count == 0)
+        {
+            return new
+            {
+                model = AiModelNormalizer.NormalizeOpenAiTextModel(model),
+                instructions = ListingDraftInstructionBuilder.BuildSystemInstruction(),
+                input = promptText,
+            };
+        }
+
+        var contentItems = new List<object>
+        {
+            new { type = "input_text", text = promptText }
+        };
+        foreach (var (mimeType, base64Data) in validImages)
+        {
+            contentItems.Add(new
+            {
+                type = "input_image",
+                image_url = $"data:{mimeType};base64,{base64Data}"
+            });
+        }
+
+        return new
+        {
+            model = AiModelNormalizer.NormalizeOpenAiTextModel(model),
+            instructions = ListingDraftInstructionBuilder.BuildSystemInstruction(),
+            input = new object[]
+            {
+                new
+                {
+                    role = "user",
+                    content = contentItems
+                }
+            }
+        };
+    }
 
     private static object CreateGeminiPayload(ListingOptimizationInput input, string model)
     {
+        var promptText = ListingDraftInstructionBuilder.BuildOptimizationPrompt(input);
+        var partsList = new List<object> { new { text = promptText } };
+        foreach (var (mimeType, base64Data) in LoadInlineImages(input.ImagePaths))
+        {
+            partsList.Add(new
+            {
+                inline_data = new
+                {
+                    mime_type = mimeType,
+                    data = base64Data
+                }
+            });
+        }
+
         if (model.Contains("3.7") || model.Contains("3-7"))
         {
             return new
@@ -434,7 +484,7 @@ internal sealed class OpenAiListingOptimizer(
                 {
                     new
                     {
-                        parts = new[] { new { text = ListingDraftInstructionBuilder.BuildOptimizationPrompt(input) } }
+                        parts = partsList.ToArray()
                     }
                 },
                 generationConfig = new
@@ -459,7 +509,7 @@ internal sealed class OpenAiListingOptimizer(
             {
                 new
                 {
-                    parts = new[] { new { text = ListingDraftInstructionBuilder.BuildOptimizationPrompt(input) } }
+                    parts = partsList.ToArray()
                 }
             },
             generationConfig = new
@@ -468,6 +518,36 @@ internal sealed class OpenAiListingOptimizer(
                 response_mime_type = "application/json"
             }
         };
+    }
+
+    private static List<(string MimeType, string Base64Data)> LoadInlineImages(IReadOnlyList<string>? imagePaths)
+    {
+        var result = new List<(string, string)>();
+        if (imagePaths is null || imagePaths.Count == 0) return result;
+
+        foreach (var path in imagePaths.Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p)).Take(3))
+        {
+            try
+            {
+                var bytes = File.ReadAllBytes(path);
+                if (bytes.Length == 0 || bytes.Length > 10 * 1024 * 1024) continue;
+                var ext = Path.GetExtension(path).ToLowerInvariant();
+                var mime = ext switch
+                {
+                    ".png" => "image/png",
+                    ".webp" => "image/webp",
+                    ".gif" => "image/gif",
+                    _ => "image/jpeg"
+                };
+                result.Add((mime, Convert.ToBase64String(bytes)));
+            }
+            catch
+            {
+                // Bozuk/erişilemeyen görseli sessizce atla
+            }
+        }
+
+        return result;
     }
 
     private static bool IsTransientGeminiStatus(HttpStatusCode statusCode) =>

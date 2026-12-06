@@ -70,6 +70,7 @@ export interface FastCreatorDraft {
   selectedTemplateId: string;
   isLivePublish: boolean;
   savedAt: string;
+  sellerNotes?: string;
   originalNotesBackup?: string;
   estimatedShippingCostUsd?: number | null;
   includeOffsiteAdsFee?: boolean;
@@ -252,10 +253,12 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   private readonly DRAFT_STORAGE_KEY = 'etsy_fast_creator_draft_v1';
   private autoSaveTimer: any = null;
 
-  // Orijinal satıcı notları yedeği
+  // Orijinal satıcı notları yedeği & etkileşimli AI Soru-Cevap kutusu
+  sellerNotes = '';
   originalNotesBackup = '';
   hasBackupNotes = false;
   descRiskWarnings: string[] = [];
+  aiQuestionItems: { question: string; answer: string }[] = [];
 
   ngOnInit(): void {
     const cloned = this.aiService.clonedListing();
@@ -476,6 +479,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         selectedTemplateId: this.selectedTemplateId,
         isLivePublish: this.isLivePublish,
         savedAt: timeStr,
+        sellerNotes: this.sellerNotes,
         originalNotesBackup: this.originalNotesBackup,
         estimatedShippingCostUsd: this.estimatedShippingCostUsd,
         includeOffsiteAdsFee: this.includeOffsiteAdsFee,
@@ -551,6 +555,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       this.estimatedShippingCostUsd = draft.estimatedShippingCostUsd ?? null;
       this.includeOffsiteAdsFee = !!draft.includeOffsiteAdsFee;
       this.draftSavedAt = draft.savedAt || '';
+      this.sellerNotes = draft.sellerNotes || '';
       if (draft.originalNotesBackup) {
         this.originalNotesBackup = draft.originalNotesBackup;
         this.hasBackupNotes = true;
@@ -1128,8 +1133,11 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.clearDraftFromStorage();
     this.hasRestoredDraft = false;
     this.draftSavedAt = '';
+    this.sellerNotes = '';
     this.originalNotesBackup = '';
     this.hasBackupNotes = false;
+    this.descRiskWarnings = [];
+    this.aiQuestionItems = [];
 
     // 1. Ürün & SEO Bilgileri
     this.title = '';
@@ -1453,28 +1461,35 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   suggestAiDescription(): void {
     const descText = this.description.trim();
     const titleText = this.title.trim();
+    const notesText = this.sellerNotes.trim();
+    const imageUrls = this.galleryImages.map(img => img.url).filter((u): u is string => !!u && u.trim().length > 0);
 
-    if (!descText && !titleText) {
+    if (!descText && !titleText && !notesText && imageUrls.length === 0) {
       this.showToast(this.transloco.translate('listings.fastCreator.messages.enterInfoForDesc'));
       return;
     }
 
-    // Kullanıcının yazdığı orijinal notları yedekle
-    if (descText && !this.originalNotesBackup) {
+    // İlk kez üretiliyorsa ve açıklama kutusunda ham notlar varsa hem yedeğe hem Satıcı Notları alanına koru
+    if (descText && !this.hasBackupNotes) {
       this.originalNotesBackup = descText;
       this.hasBackupNotes = true;
+      if (!notesText) {
+        this.sellerNotes = descText;
+      }
     }
 
+    const effectiveNotes = this.buildEffectiveSellerNotes(descText);
     const variationsSummary = this.getVariationsSummary();
     const shippingInfo = this.buildShippingAiContext();
 
     const context: AiDescriptionContext = {
-      productTitle: titleText || descText,
-      preliminaryNotes: descText,
+      productTitle: titleText || notesText || descText,
+      preliminaryNotes: effectiveNotes,
       materials: this.materials.trim(),
       category: this.selectedCategory,
       tags: this.tags,
       variationsSummary,
+      images: imageUrls,
       shippingInfo
     };
 
@@ -1483,7 +1498,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       next: res => {
         this.isGeneratingDesc = false;
         this.description = res.value;
-        this.descRiskWarnings = Array.isArray(res.riskWarnings) ? res.riskWarnings : [];
+        this.applyAiQuestionsAndWarnings(res.sellerQuestions, res.riskWarnings);
+        this.saveDraftToStorage();
         this.showToast(res.message);
       },
       error: (err) => {
@@ -1491,6 +1507,54 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.showToast(err?.message || this.transloco.translate('listings.fastCreator.messages.aiDescError'));
       }
     });
+  }
+
+  private buildEffectiveSellerNotes(currentDescText: string): string {
+    const parts: string[] = [];
+    const cleanSellerNotes = (this.sellerNotes || '').trim();
+    if (cleanSellerNotes) {
+      parts.push(cleanSellerNotes);
+    } else if (this.originalNotesBackup.trim()) {
+      parts.push(this.originalNotesBackup.trim());
+    } else if (currentDescText) {
+      parts.push(currentDescText);
+    }
+    return parts.join('\n');
+  }
+
+  private applyAiQuestionsAndWarnings(questions?: string[], warnings?: string[]): void {
+    const cleanQuestions = Array.isArray(questions)
+      ? questions.map(q => String(q).trim()).filter(Boolean)
+      : [];
+    const cleanWarnings = Array.isArray(warnings)
+      ? warnings.map(w => String(w).trim()).filter(Boolean)
+      : [];
+
+    this.aiQuestionItems = cleanQuestions.map(q => ({ question: q, answer: '' }));
+    // Eksik müşteri bilgisi soruları etkileşimli soru-cevap kutusunda gösterildiği için uyarı kutusunda sadece telif/politika uyarılarını tut
+    this.descRiskWarnings = cleanQuestions.length > 0
+      ? cleanWarnings.filter(w => !w.toLowerCase().startsWith('eksik müşteri bilgisi:'))
+      : cleanWarnings;
+  }
+
+  hasAnyAnsweredAiQuestion(): boolean {
+    return this.aiQuestionItems.some(item => item.answer && item.answer.trim().length > 0);
+  }
+
+  applyQuestionAnswersAndRegenerate(): void {
+    const answeredLines = this.aiQuestionItems
+      .filter(item => item.answer && item.answer.trim().length > 0)
+      .map(item => `• ${item.question} -> ${item.answer.trim()}`);
+
+    if (answeredLines.length > 0) {
+      const existing = (this.sellerNotes || '').trim();
+      this.sellerNotes = existing
+        ? `${existing}\n${answeredLines.join('\n')}`
+        : answeredLines.join('\n');
+    }
+
+    this.saveDraftToStorage();
+    this.suggestAiDescription();
   }
 
   private buildShippingAiContext(): AiShippingContext {
@@ -1583,28 +1647,34 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   generateWithAi(): void {
     const titleInput = this.title.trim();
     const descInput = this.description.trim();
-    const input = titleInput || descInput;
+    const notesInput = this.sellerNotes.trim();
+    const imageUrls = this.galleryImages.map(img => img.url).filter((u): u is string => !!u && u.trim().length > 0);
+    const input = titleInput || notesInput || descInput;
 
-    if (!input) {
+    if (!input && imageUrls.length === 0) {
       this.showToast(this.transloco.translate('listings.fastCreator.messages.enterTitleForFullAi'));
       return;
     }
 
-    // Kullanıcının açıklamadaki ham notlarını koru ve yedekle
-    if (descInput && !this.originalNotesBackup) {
+    // Kullanıcının açıklamadaki ham notlarını koru ve Satıcı Notlarına aktar
+    if (descInput && !this.hasBackupNotes) {
       this.originalNotesBackup = descInput;
       this.hasBackupNotes = true;
+      if (!notesInput) {
+        this.sellerNotes = descInput;
+      }
     }
 
-    const sellerNotes = descInput || this.originalNotesBackup || '';
+    const effectiveNotes = this.buildEffectiveSellerNotes(descInput);
     const variationsSummary = this.getVariationsSummary();
     const shippingInfo = this.buildShippingAiContext();
 
     this.isGeneratingAll = true;
     this.listingAiService.generateCompleteListing(input, this.materials, {
-      preliminaryNotes: sellerNotes,
+      preliminaryNotes: effectiveNotes,
       variationsSummary,
       category: this.selectedCategory,
+      images: imageUrls,
       shippingInfo
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
@@ -1613,8 +1683,9 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.selectedCategory = res.category;
         this.tags = res.tags;
         this.description = res.description;
-        this.descRiskWarnings = Array.isArray(res.riskWarnings) ? res.riskWarnings : [];
+        this.applyAiQuestionsAndWarnings(res.sellerQuestions, res.riskWarnings);
         if (res.materials) this.materials = res.materials;
+        this.saveDraftToStorage();
 
         // Üretilen başlık ve açıklamayla resmi Etsy taksonomi eşleştirmesini tetikle
         this.suggestAiCategory();

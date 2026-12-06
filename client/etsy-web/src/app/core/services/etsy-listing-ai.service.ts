@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, of, throwError, forkJoin } from 'rxjs';
-import { map, catchError } from 'rxjs/operators';
+import { Observable, of, throwError, forkJoin, from } from 'rxjs';
+import { map, catchError, switchMap } from 'rxjs/operators';
 import { TRANSLOCO_LOADER, TranslocoService } from '@jsverse/transloco';
 import { AiSettingsService } from './ai-settings.service';
 import { EtsyApiService } from './etsy-api.service';
@@ -34,6 +34,7 @@ export interface AiDescriptionContext {
   category?: string;
   tags?: string[];
   variationsSummary?: string;
+  images?: string[];
   toneStyle?: 'artisan' | 'specs' | 'gift';
   emojiStyle?: 'vibrant' | 'minimal';
   shippingInfo?: AiShippingContext;
@@ -51,6 +52,7 @@ export interface CompleteListingOptions {
   preliminaryNotes?: string;
   variationsSummary?: string;
   category?: string;
+  images?: string[];
   shippingInfo?: AiShippingContext;
 }
 
@@ -61,6 +63,7 @@ export interface CompleteListingAiResult {
   description: string;
   materials?: string;
   riskWarnings?: string[];
+  sellerQuestions?: string[];
   isLive: boolean;
   provider: string;
   summaryMessage: string;
@@ -91,6 +94,7 @@ export interface CategoryAiSuggestion {
 export interface AiFieldResult<T> {
   value: T;
   riskWarnings?: string[];
+  sellerQuestions?: string[];
   isLive: boolean;
   provider: string;
   message: string;
@@ -397,20 +401,32 @@ export class EtsyListingAiService {
 
     if (hasLiveKey) {
       const activeModel = this.getActiveModel(settings);
-      let callObs: Observable<{ description: string; riskWarnings: string[] }>;
+      const validImages = (ctx.images || []).filter(img => typeof img === 'string' && img.trim().length > 0).slice(0, 3);
+      const hasImages = validImages.length > 0;
+      let callObs: Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[] }>;
+
       if (provider === 'DeepSeek' || provider === 'Evren') {
         callObs = this.callDeepSeekForDescription(ctx, activeApiKey, activeModel);
+      } else if (provider === 'OpenAI') {
+        callObs = this.callOpenAiForDescriptionMultimodal(ctx, validImages, activeApiKey, activeModel);
+      } else if (provider === 'Claude') {
+        callObs = this.callClaudeForDescriptionMultimodal(ctx, validImages, activeApiKey, activeModel);
+      } else if (provider === 'Grok') {
+        callObs = this.callGrokForDescriptionMultimodal(ctx, validImages, activeApiKey, activeModel);
       } else {
-        callObs = this.callGeminiForDescription(ctx, activeApiKey, activeModel);
+        callObs = this.callGeminiForDescription(ctx, validImages, activeApiKey, activeModel);
       }
 
       return callObs.pipe(
         map(payload => ({
           value: this.sanitizeEtsyPlainText(payload.description),
           riskWarnings: payload.riskWarnings,
+          sellerQuestions: payload.sellerQuestions,
           isLive: true,
-          provider: `${provider} (${activeModel})`,
-          message: this.tr('core.listingAi.descLiveSuccess', `✨ ${provider} generated a live description!`, { provider })
+          provider: `${provider} (${activeModel})${hasImages ? ' • 📷 Vision' : ''}`,
+          message: hasImages
+            ? `✨ ${provider} ürün görsellerini, başlığı ve notlarınızı inceleyerek açıklamayı hazırladı!`
+            : this.tr('core.listingAi.descLiveSuccess', `✨ ${provider} generated a live description!`, { provider })
         })),
         catchError(err => {
           console.warn(`[EtsyListingAiService] Canlı ${provider} açıklama hatası:`, err);
@@ -419,13 +435,14 @@ export class EtsyListingAiService {
             return throwError(() => new Error(this.tr('core.listingAi.strictLiveApiError', `❌ Live AI API Error (${provider} - ${activeModel}): ${detail}.`, { provider, model: activeModel, detail })));
           }
           const desc = this.generateRuleBasedDescription(ctx.productTitle || '', ctx.materials, ctx.preliminaryNotes, ctx.shippingInfo);
-          const warnings = this.detectMissingCustomerInfoWarnings(ctx.productTitle || '', ctx.preliminaryNotes, ctx.materials, ctx.variationsSummary, ctx.shippingInfo?.isDigital);
+          const warnings = this.detectMissingCustomerInfoWarnings(ctx.productTitle || '', ctx.preliminaryNotes, ctx.materials, ctx.variationsSummary, ctx.shippingInfo?.isDigital, hasImages);
           const msg = isSilentFallback
             ? this.tr('core.listingAi.descOfflineFallback', '⚡ Smart Rule Engine (offline description).')
             : this.tr('core.listingAi.descOfflineSuccess', '⚡ Smart Rule Engine generated description.');
           return of({
             value: desc,
             riskWarnings: warnings,
+            sellerQuestions: this.extractQuestionsFromWarnings(warnings),
             isLive: false,
             provider: this.tr('core.listingAi.offlineProvider', 'Offline Rule Engine'),
             message: msg
@@ -434,11 +451,13 @@ export class EtsyListingAiService {
       );
     }
 
+    const hasOfflineImages = Array.isArray(ctx.images) && ctx.images.some(Boolean);
     const desc = this.generateRuleBasedDescription(ctx.productTitle || '', ctx.materials, ctx.preliminaryNotes, ctx.shippingInfo);
-    const offlineWarnings = this.detectMissingCustomerInfoWarnings(ctx.productTitle || '', ctx.preliminaryNotes, ctx.materials, ctx.variationsSummary, ctx.shippingInfo?.isDigital);
+    const offlineWarnings = this.detectMissingCustomerInfoWarnings(ctx.productTitle || '', ctx.preliminaryNotes, ctx.materials, ctx.variationsSummary, ctx.shippingInfo?.isDigital, hasOfflineImages);
     return of({
       value: desc,
       riskWarnings: offlineWarnings,
+      sellerQuestions: this.extractQuestionsFromWarnings(offlineWarnings),
       isLive: false,
       provider: provider === 'Offline' ? 'Offline Kural Motoru' : `${provider} (Offline Kural)`,
       message: `⚡ Akıllı Kural Motoru ile ön bilgileriniz korunarak zengin ürün açıklaması hazırlandı.`
@@ -493,27 +512,47 @@ export class EtsyListingAiService {
 
     if (hasLiveKey) {
       const activeModel = this.getActiveModel(settings);
+      const validImages = (options?.images || []).filter(img => typeof img === 'string' && img.trim().length > 0).slice(0, 3);
+      const hasImages = validImages.length > 0;
       let callObs: Observable<any>;
       if (provider === 'DeepSeek' || provider === 'Evren') {
         callObs = this.callDeepSeekForComplete(cleanInput, activeApiKey, activeModel, materials, options);
+      } else if (provider === 'OpenAI') {
+        callObs = this.callOpenAiForCompleteMultimodal(cleanInput, validImages, activeApiKey, activeModel, materials, options);
+      } else if (provider === 'Claude') {
+        callObs = this.callClaudeForCompleteMultimodal(cleanInput, validImages, activeApiKey, activeModel, materials, options);
+      } else if (provider === 'Grok') {
+        callObs = this.callGrokForCompleteMultimodal(cleanInput, validImages, activeApiKey, activeModel, materials, options);
       } else {
-        callObs = this.callGeminiForComplete(cleanInput, activeApiKey, activeModel, materials, options);
+        callObs = this.callGeminiForComplete(cleanInput, validImages, activeApiKey, activeModel, materials, options);
       }
 
       return callObs.pipe(
-        map(res => ({
-          title: this.normalizeTitleLength(res.title),
-          category: res.category || options?.category || this.detectCategoryFromKeywords(cleanInput),
-          tags: this.normalizeTagsList(res.tags),
-          description: this.sanitizeEtsyPlainText(res.description_draft || res.description || ''),
-          materials: res.materials || materials || 'Handcrafted, Premium Materials',
-          riskWarnings: Array.isArray(res.risk_warnings)
+        map(res => {
+          const rawRisk = Array.isArray(res.risk_warnings)
             ? res.risk_warnings.map((w: any) => String(w).trim()).filter(Boolean)
-            : [],
-          isLive: true,
-          provider: `${provider} (${activeModel})`,
-          summaryMessage: this.tr('core.listingAi.completeLiveSuccess', `🎉 ${provider} prepared the full Etsy listing!`, { provider, product: cleanInput || this.tr('core.listingAi.defaultProduct', 'Product') })
-        })),
+            : [];
+          const rawQuestions = Array.isArray(res.seller_questions)
+            ? res.seller_questions.map((q: any) => String(q).trim()).filter(Boolean)
+            : [];
+          const sellerQuestions = rawQuestions.length > 0
+            ? rawQuestions
+            : this.extractQuestionsFromWarnings(rawRisk);
+          return {
+            title: this.normalizeTitleLength(res.title),
+            category: res.category || options?.category || this.detectCategoryFromKeywords(cleanInput),
+            tags: this.normalizeTagsList(res.tags),
+            description: this.sanitizeEtsyPlainText(res.description_draft || res.description || ''),
+            materials: res.materials || materials || '',
+            riskWarnings: rawRisk,
+            sellerQuestions,
+            isLive: true,
+            provider: `${provider} (${activeModel})${hasImages ? ' • 📷 Vision' : ''}`,
+            summaryMessage: hasImages
+              ? `🎉 ${provider} ürün görsellerini, başlığı ve notları inceleyerek tüm Etsy listelemesini hazırladı!`
+              : this.tr('core.listingAi.completeLiveSuccess', `🎉 ${provider} prepared the full Etsy listing!`, { provider, product: cleanInput || this.tr('core.listingAi.defaultProduct', 'Product') })
+          };
+        }),
         catchError(err => {
           console.warn(`[EtsyListingAiService] Canlı ${provider} tam paket hatası:`, err);
           if (isStrict) {
@@ -824,15 +863,26 @@ ${lines.join('\n')}`
     const shippingPrompt = this.buildShippingPromptBlock(ctx.shippingInfo);
     const isDigital = !!ctx.shippingInfo?.isDigital;
 
-    const systemInstruction = `You are an elite Etsy listing copywriter and SEO architect specializing in high-converting, honest descriptions for the Etsy global marketplace. Return ONLY valid JSON matching:
+    const hasAttachedImages = Array.isArray(ctx.images) && ctx.images.some(img => typeof img === 'string' && img.trim().length > 0);
+
+    const systemInstruction = `You are an elite Multimodal Etsy Listing Copywriter and Buyer-Clarity Specialist for the Etsy global marketplace. Return ONLY valid JSON matching:
 {
   "description_draft": "<buyer-facing plain-text English description>",
-  "risk_warnings": ["<Turkish warning strings for missing critical customer specs or IP risks>"]
+  "seller_questions": ["<Direct Turkish question asking the seller for a missing detail spotted in the photo/title/notes>"],
+  "risk_warnings": ["<Turkish warning strings for missing critical customer specs ('Eksik Müşteri Bilgisi: ...') or trademark/IP risks>"]
 }
 
 CRITICAL LANGUAGE RULE:
 - The seller's input or notes may be in Turkish or rough shorthand (e.g. 'Boyut: 20x15cm, Renk: Buz Mavisi LED, Ahsap meşe taban'). Understand all Turkish details accurately, and write 100% of "description_draft" IN NATURAL, FLUENT, HIGH-CONVERTING ENGLISH. NEVER output Turkish sentences in "description_draft".
-- Only "risk_warnings" MUST be in TURKISH for the seller's pre-publish review.
+- "seller_questions" and "risk_warnings" MUST be in TURKISH for the seller.
+
+MULTIMODAL VISUAL + TEXT INSPECTION MANDATE:
+- When product photo(s) are attached, CAREFULLY INSPECT THE VISUAL DETAILS alongside the title and seller notes:
+  • Check if a display stand, base, cable, box, or extra accessory is visible in the photo.
+  • Check if glowing LEDs, light effects, switches, rotating dials, hinged lids, or articulated joints are visible — or if the item appears to be a static mechanical/decorative sculpture.
+  • Check if the item is wearable/fittable (bracelet, watch/prop device, crown/tiara, mask/helmet, ring).
+  • Observe surface craftsmanship (3D-printed layer texture, smooth resin, hand-painted brushwork, wood grain, metal, leather).
+- Cross-check what is VISIBLE in the photo against what is CONFIRMED in the seller's notes!
 
 BUYER OBJECTIONS & PRE-PURCHASE CLARITY MANDATE (MANDATORY FOR "description_draft"):
 ${isDigital
@@ -852,9 +902,12 @@ ${isDigital
   5. Protective Packaging, Assembly & Dispatch Readiness:
      • Explain protective packaging for fragile or protruding parts (including any magnetic/disassembled parts shipped detached to prevent transit damage, if applicable) and realistic production/shipping readiness.`}
 
-STRICT ANTI-HALLUCINATION & SELLER WARNING RULE:
-- NEVER invent technical data that the seller did not enter (never guess cm/inch measurements, battery type, USB cable type, shipping carrier company, processing day counts, or stand inclusion if not provided!).
-- If a critical detail that a buyer will definitely ask is missing from the seller's input (such as exact dimensions, LED battery/USB power & switch method, how to measure a wearable item, or whether a display stand is included), DO NOT fabricate it in "description_draft" — instead add a clear Turkish warning in "risk_warnings" prefixed with "Eksik Müşteri Bilgisi: " (Example: "Eksik Müşteri Bilgisi: LED seçeneğinin pil/USB çalışma şekli açıklanmamış, yayınlamadan önce ekleyin.").
+STRICT ANTI-HALLUCINATION & INTERACTIVE SELLER QUESTION RULE:
+- NEVER invent technical data that the seller did not enter (never guess cm/inch measurements, battery type, USB cable type, shipping carrier company, processing day counts, or whether a stand shown in the photo is included if the seller did not confirm it!).
+- Whenever you cannot find the answer to a critical buyer question from the seller's notes (especially if you see a stand, LED glow, dial, or wearable prop in the photo without technical explanation in the notes):
+  1. DO NOT guess it in "description_draft".
+  2. Add a direct, specific Turkish question to "seller_questions" asking the seller so they can type the answer in the Notes box (Examples: "Görselde ürünün altında bir stand/taban görünüyor; bu stand fiyata dahil mi ve ürün tabandan ayrılabiliyor mu?", "Görselde ışık/parlama detayı görünüyor; üründe LED var mı (varsa dahili pil mi USB kablo mu, düğmesi nerede) yoksa pilsiz/ışıksız dekoratif mi?", "Ürünün net ölçüleri (cm) nedir ve bu ölçü neyi ifade ediyor (ör. taban dahil yükseklik veya bilek/kafa çevresi)?").
+  3. Also add a summary warning in "risk_warnings" prefixed with "Eksik Müşteri Bilgisi: ".
 
 ETSY PLAIN-TEXT FORMAT RULE (ZERO MARKDOWN):
 - Etsy descriptions do NOT support Markdown. NEVER use "**", "__", or "#" anywhere in "description_draft".
@@ -863,13 +916,14 @@ ETSY PLAIN-TEXT FORMAT RULE (ZERO MARKDOWN):
 ${shippingPrompt.ruleInstruction}
 - Tone: ${tone === 'specs' ? 'Specs-First & Clear Bullet Points' : (tone === 'gift' ? 'Gift & Keepsake Focus with Clear Specs' : 'Artisan Craftsmanship & Pre-Purchase Clarity')}.`;
 
-    const userPrompt = `PRODUCT TITLE: "${ctx.productTitle || 'Handcrafted Artisan Product'}"
+    const userPrompt = `PRODUCT TITLE: "${ctx.productTitle || '(Title not entered yet — infer product identity from attached product photo(s) and seller notes)'}"
 CATEGORY: "${ctx.category || 'Handmade Crafts'}"
+PRODUCT PHOTOS ATTACHED: ${hasAttachedImages ? 'YES — Inspect attached product image(s) carefully for stand/base, LED/light glow, moving parts, wearable structure, and material/surface finish!' : 'NO'}
 MATERIALS PROVIDED BY SELLER: "${materials || '(Not specified by seller)'}"
 ${ctx.variationsSummary ? `AVAILABLE OPTIONS & VARIATIONS: "${ctx.variationsSummary}"\n` : ''}${ctx.tags && ctx.tags.length > 0 ? `SEO KEYWORDS: "${ctx.tags.join(', ')}"\n` : ''}${shippingPrompt.contextBlock ? `${shippingPrompt.contextBlock}\n` : ''}
-CRITICAL SELLER PRELIMINARY NOTES & REFERENCE SPECIFICATIONS:
+SELLER NOTES & ANSWERS TO QUESTIONS:
 """
-${ctx.preliminaryNotes || '(No specific preliminary notes provided by seller. Do NOT invent dimensions, battery specs, or stand inclusion — flag missing critical buyer details in Turkish risk_warnings.)'}
+${ctx.preliminaryNotes || '(No seller notes entered yet. Inspect the attached photo(s) and title, write an honest plain-text description without inventing specs, and ask the seller in seller_questions for every missing buyer detail!)'}
 """`;
 
     return { systemInstruction, userPrompt };
@@ -882,9 +936,13 @@ ${ctx.preliminaryNotes || '(No specific preliminary notes provided by seller. Do
   ): { systemInstruction: string; userPrompt: string } {
     const shippingPrompt = this.buildShippingPromptBlock(options?.shippingInfo);
     const isDigital = !!options?.shippingInfo?.isDigital;
+    const hasAttachedImages = Array.isArray(options?.images) && options!.images!.some(img => typeof img === 'string' && img.trim().length > 0);
 
-    const systemInstruction = `You are an elite Etsy listing architect and master copywriter. Return ONLY a valid JSON object.
-CRITICAL LANGUAGE RULE: The seller's input or preliminary notes may be in Turkish or rough notes. Understand all details accurately, and output ALL buyer-facing fields ("title", "category", "tags", "description_draft", "materials") 100% IN NATURAL, HIGH-CONVERTING ENGLISH. Only "risk_warnings" MUST be in TURKISH.
+    const systemInstruction = `You are an elite Multimodal Etsy Listing Architect and Master Copywriter. Return ONLY a valid JSON object.
+CRITICAL LANGUAGE RULE: The seller's input or preliminary notes may be in Turkish or rough notes. Understand all details accurately, and output ALL buyer-facing fields ("title", "category", "tags", "description_draft", "materials") 100% IN NATURAL, HIGH-CONVERTING ENGLISH. Only "seller_questions" and "risk_warnings" MUST be in TURKISH.
+
+MULTIMODAL VISUAL + TEXT INSPECTION MANDATE:
+- When product photo(s) are attached, inspect them carefully alongside the title and seller notes to identify the exact item, visible stand/base, LED/lighting or non-electronic static build, moving/articulated parts, wearable fit structure, and surface craftsmanship (3D print, resin, hand-painted acrylic, wood, leather, etc.).
 
 BUYER OBJECTIONS & PRE-PURCHASE CLARITY MANDATE (MANDATORY FOR "description_draft"):
 ${isDigital
@@ -896,9 +954,9 @@ ${isDigital
   4. Material, Surface Craftsmanship & Handmade Reality (exact materials like PLA/PLA Plus, Resin, Wood, Acrylic Paint, and realistic expectations for hand-painted / 3D-printed texture).
   5. Protective Packaging, Assembly & Dispatch Readiness (protective packaging, detached/magnetic shipping for fragile parts if applicable, exact processing readiness).`}
 
-STRICT ANTI-HALLUCINATION & SELLER WARNING RULE:
-- NEVER invent technical data not provided by the seller (never guess cm/inch dimensions, battery/USB power, carrier name, processing days, or stand inclusion).
-- If a critical buyer detail is missing from seller notes, DO NOT fabricate it in "description_draft" — add a Turkish warning in "risk_warnings" prefixed with "Eksik Müşteri Bilgisi: " (e.g. "Eksik Müşteri Bilgisi: LED seçeneğinin pil/USB çalışma şekli açıklanmamış, yayınlamadan önce ekleyin."). Also flag any trademark/IP risks in Turkish "risk_warnings".
+STRICT ANTI-HALLUCINATION & INTERACTIVE SELLER QUESTION RULE:
+- NEVER invent technical data not provided by the seller (never guess cm/inch dimensions, battery/USB power, carrier name, processing days, or whether a stand shown in the photo is included).
+- If a critical buyer detail is missing from seller notes (especially regarding features visible in the photo such as a stand, LED glow, wearable fit, or exact size), DO NOT fabricate it in "description_draft" — ask a direct Turkish question in "seller_questions" so the seller can answer in the Notes box, AND add a Turkish warning in "risk_warnings" prefixed with "Eksik Müşteri Bilgisi: ". Also flag any trademark/IP risks in Turkish "risk_warnings".
 
 ETSY PLAIN-TEXT FORMAT RULE (ZERO MARKDOWN):
 - Etsy descriptions do NOT support Markdown. NEVER use "**", "__", or "#" in "description_draft".
@@ -910,28 +968,33 @@ Fields schema:
   "title": "English SEO title up to 140 chars, first 55 chars mobile-optimized, never use '&'",
   "category": "Matching Etsy Taxonomy breadcrumb e.g. Bags & Purses > Handbags > Shoulder Bags",
   "tags": ["array of exactly 13 lowercase English tags each max 20 chars"],
-  "description_draft": "Plain-text English Etsy description (UPPERCASE headers, blank lines, '• ' bullets, zero Markdown) answering buyer objections using ONLY seller-provided facts",
+  "description_draft": "Plain-text English Etsy description (UPPERCASE headers, blank lines, '• ' bullets, zero Markdown) answering buyer objections using ONLY seller-provided and visually confirmed facts",
   "materials": "Comma-separated list of real materials explicitly mentioned by seller in English",
+  "seller_questions": ["Array of direct Turkish questions asking the seller for missing critical specs so they can reply in the Notes box"],
   "risk_warnings": ["Array of Turkish warnings for missing critical customer specs ('Eksik Müşteri Bilgisi: ...') or trademark/IP risks"]
 }`;
 
-    const userPrompt = `PRODUCT TITLE / CONCEPT: "${input || 'Handmade Artisan Item'}"
+    const userPrompt = `PRODUCT TITLE / CONCEPT: "${input || '(Title not entered yet — infer product identity from attached product photo(s) and seller notes)'}"
+PRODUCT PHOTOS ATTACHED: ${hasAttachedImages ? 'YES — Inspect attached product image(s) carefully!' : 'NO'}
 MATERIALS PROVIDED BY SELLER: "${(materials || '').trim() || '(Not specified by seller)'}"
-${options?.category ? `CATEGORY: "${options.category}"\n` : ''}${options?.variationsSummary ? `AVAILABLE OPTIONS & VARIATIONS: "${options.variationsSummary}"\n` : ''}${shippingPrompt.contextBlock ? `${shippingPrompt.contextBlock}\n` : ''}CRITICAL SELLER PRELIMINARY NOTES & REFERENCE SPECIFICATIONS:
+${options?.category ? `CATEGORY: "${options.category}"\n` : ''}${options?.variationsSummary ? `AVAILABLE OPTIONS & VARIATIONS: "${options.variationsSummary}"\n` : ''}${shippingPrompt.contextBlock ? `${shippingPrompt.contextBlock}\n` : ''}SELLER NOTES & ANSWERS TO QUESTIONS:
 """
-${options?.preliminaryNotes || '(No specific preliminary notes provided by seller. Do NOT invent dimensions, battery specs, or stand inclusion — flag missing critical buyer details in Turkish risk_warnings.)'}
+${options?.preliminaryNotes || '(No seller notes entered yet. Do NOT invent dimensions, battery specs, or stand inclusion — ask the seller in seller_questions and flag in risk_warnings.)'}
 """
 
-Optimize this complete Etsy listing (Title, Category, 13 Tags, Description, Materials, Risk Warnings) strictly obeying the plain-text and anti-hallucination rules!`;
+Optimize this complete Etsy listing (Title, Category, 13 Tags, Description, Materials, Seller Questions, Risk Warnings) strictly obeying the plain-text and anti-hallucination rules!`;
 
     return { systemInstruction, userPrompt };
   }
 
-  private parseDescriptionResponsePayload(raw: string, ctx: AiDescriptionContext): { description: string; riskWarnings: string[] } {
+  private parseDescriptionResponsePayload(raw: string, ctx: AiDescriptionContext): { description: string; riskWarnings: string[]; sellerQuestions: string[] } {
+    const hasImages = Array.isArray(ctx.images) && ctx.images.some(Boolean);
     if (!raw || !raw.trim()) {
+      const warnings = this.detectMissingCustomerInfoWarnings(ctx.productTitle || '', ctx.preliminaryNotes, ctx.materials, ctx.variationsSummary, ctx.shippingInfo?.isDigital, hasImages);
       return {
         description: this.generateRuleBasedDescription(ctx.productTitle || '', ctx.materials, ctx.preliminaryNotes, ctx.shippingInfo),
-        riskWarnings: this.detectMissingCustomerInfoWarnings(ctx.productTitle || '', ctx.preliminaryNotes, ctx.materials, ctx.variationsSummary, ctx.shippingInfo?.isDigital)
+        riskWarnings: warnings,
+        sellerQuestions: this.extractQuestionsFromWarnings(warnings)
       };
     }
 
@@ -950,10 +1013,17 @@ Optimize this complete Etsy listing (Title, Category, 13 Tags, Description, Mate
         const warnings = Array.isArray(parsed.risk_warnings)
           ? parsed.risk_warnings.map((w: any) => String(w).trim()).filter(Boolean)
           : [];
+        const rawQuestions = Array.isArray(parsed.seller_questions)
+          ? parsed.seller_questions.map((q: any) => String(q).trim()).filter(Boolean)
+          : [];
+        const sellerQuestions = rawQuestions.length > 0
+          ? rawQuestions
+          : this.extractQuestionsFromWarnings(warnings);
         if (desc) {
           return {
             description: this.sanitizeEtsyPlainText(desc),
-            riskWarnings: warnings
+            riskWarnings: warnings,
+            sellerQuestions
           };
         }
       } catch {
@@ -961,10 +1031,29 @@ Optimize this complete Etsy listing (Title, Category, 13 Tags, Description, Mate
       }
     }
 
+    const fallbackWarnings = this.detectMissingCustomerInfoWarnings(ctx.productTitle || '', ctx.preliminaryNotes, ctx.materials, ctx.variationsSummary, ctx.shippingInfo?.isDigital, hasImages);
     return {
       description: this.sanitizeEtsyPlainText(clean),
-      riskWarnings: this.detectMissingCustomerInfoWarnings(ctx.productTitle || '', ctx.preliminaryNotes, ctx.materials, ctx.variationsSummary, ctx.shippingInfo?.isDigital)
+      riskWarnings: fallbackWarnings,
+      sellerQuestions: this.extractQuestionsFromWarnings(fallbackWarnings)
     };
+  }
+
+  public extractQuestionsFromWarnings(warnings: string[]): string[] {
+    if (!Array.isArray(warnings) || warnings.length === 0) return [];
+    const questions: string[] = [];
+    for (const w of warnings) {
+      if (!w) continue;
+      if (w.toLowerCase().startsWith('eksik müşteri bilgisi:')) {
+        const body = w.slice('eksik müşteri bilgisi:'.length).trim()
+          .replace(/,?\s*yayınlamadan önce ekleyin\.?$/i, '')
+          .trim();
+        if (body) {
+          questions.push(body.endsWith('?') ? body : `${body} (Lütfen kısaca belirtin)`);
+        }
+      }
+    }
+    return questions;
   }
 
   public sanitizeEtsyPlainText(raw: string): string {
@@ -983,7 +1072,8 @@ Optimize this complete Etsy listing (Title, Category, 13 Tags, Description, Mate
     notes?: string,
     materials?: string,
     variationsSummary?: string,
-    isDigital?: boolean
+    isDigital?: boolean,
+    hasImages?: boolean
   ): string[] {
     if (isDigital) return [];
     const blob = `${title || ''} ${notes || ''} ${materials || ''} ${variationsSummary || ''}`.toLowerCase();
@@ -991,29 +1081,75 @@ Optimize this complete Etsy listing (Title, Category, 13 Tags, Description, Mate
 
     const hasMeasurement = /(\b\d+([.,]\d+)?\s*(cm|mm|inch|inches|in|ft|oz|ml|lt|gram|gr|kg)\b|\d+\s*"|\b(boyut|olcu|ölçü|ebat|height|width|length|depth|diameter|yukseklik|yükseklik|genislik|genişlik|derinlik|cap|çap|capacity|kapasite|hacim)\b)/i.test(blob);
     if (!hasMeasurement) {
-      warnings.push('Eksik Müşteri Bilgisi: Net ürün ölçüleri (cm/inch) ve ölçünün tam olarak neyi ifade ettiği açıklanmamış, yayınlamadan önce ekleyin.');
+      warnings.push('Eksik Müşteri Bilgisi: Ürünün net ölçüleri (cm) nedir ve bu ölçü neyi ifade ediyor (ör. taban dahil toplam yükseklik, çap, bilek/kafa çevresi)?');
     }
 
     const mentionsLighting = /\b(led|lamp|lamba|lambasi|lambası|night\s*light|isikli|ışıklı|light-up|light\s*up|aydinlatma|aydınlatma|neon)\b/i.test(blob);
     if (mentionsLighting) {
       const hasPowerInfo = /\b(usb|type-c|type\s*c|pil|pilli|battery|batteries|rechargeable|sarj|şarj|sarjli|şarjlı|adapter|adaptör|adaptor|plug|fis|fiş|fisli|fişli|aa|aaa|cr2032|solar)\b/i.test(blob);
       if (!hasPowerInfo) {
-        warnings.push('Eksik Müşteri Bilgisi: LED seçeneğinin pil/USB çalışma şekli açıklanmamış, yayınlamadan önce ekleyin.');
+        warnings.push('Eksik Müşteri Bilgisi: Üründeki LED/ışık dahili pil ile mi yoksa USB kablo ile mi çalışıyor ve nasıl açılıp kapanıyor?');
       }
+    } else if (!/\b(pilsiz|ışıksız|isiksiz|no\s*battery|no\s*light|static|sabit|mekanik|hareketli|eklemli)\b/i.test(blob)) {
+      warnings.push('Eksik Müşteri Bilgisi: Ürün tamamen sabit/mekanik mi yoksa hareketli parça, LED ışık veya pil içeriyor mu?');
     }
 
     const isWearable = /\b(bracelet|bileklik|watch|kol\s*saati|crown|tac|taç|tiara|mask|maske|helmet|kask|ring|yuzuk|yüzük|bangle|choker)\b/i.test(blob);
     if (isWearable) {
       const hasSizingGuidance = /\b(circumference|cevre|çevre|mezura|measuring\s*tape|adjustable|ayarlanabilir|one\s*size\s*fits|ring\s*size|us\s*size|wrist\s*size|head\s*size|size\s*chart|beden\s*tablosu|personalization|kisisellestirme|kişiselleştirme)\b/i.test(blob);
       if (!hasSizingGuidance) {
-        warnings.push('Eksik Müşteri Bilgisi: Giyilebilir/takılabilir ürün için müşterinin ölçüyü nasıl alacağı (esnek mezura ile çevre ölçümü) veya beden/kişiselleştirme kullanımı açıklanmamış, yayınlamadan önce ekleyin.');
+        warnings.push('Eksik Müşteri Bilgisi: Giyilebilir/takılabilir ürün için müşteri ölçüyü nasıl almalı (mezura ile çevre ölçümü) ve beden/kişiselleştirme nasıl seçilecek?');
       }
+    }
+
+    if (!/\b(stand|taban|kaide|kutu\s*içeriği|kutu\s*icerigi|paket\s*içeriği|paket\s*icerigi|box\s*includes|package\s*includes|dahil)\b/i.test(blob)) {
+      warnings.push(hasImages
+        ? 'Eksik Müşteri Bilgisi: Görseldeki ürünle birlikte kutu içeriğine neler dahil (sergileme standı/tabanı fiyata dahil mi, ürün tabandan ayrılabiliyor mu)?'
+        : 'Eksik Müşteri Bilgisi: Kutu içeriğine neler dahil (sergileme standı/tabanı fiyata dahil mi, ek parça var mı)?');
     }
 
     return warnings;
   }
 
-  private callDeepSeekForDescription(ctx: AiDescriptionContext, apiKey: string, model: string): Observable<{ description: string; riskWarnings: string[] }> {
+  private prepareInlineImageParts$(images: string[]): Observable<{ mimeType: string; data: string }[]> {
+    const selected = (images || []).filter(Boolean).slice(0, 3);
+    if (selected.length === 0) return of([]);
+
+    const convertSingle = async (img: string): Promise<{ mimeType: string; data: string } | null> => {
+      if (img.startsWith('data:')) {
+        const match = img.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+        return match ? { mimeType: match[1], data: match[2] } : null;
+      }
+      if (img.startsWith('http://') || img.startsWith('https://')) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        try {
+          const resp = await fetch(img, { signal: controller.signal });
+          if (!resp.ok) return null;
+          const blob = await resp.blob();
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
+          });
+          const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+          return match ? { mimeType: match[1], data: match[2] } : null;
+        } catch {
+          return null;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      return null;
+    };
+
+    return from(Promise.all(selected.map(convertSingle))).pipe(
+      map(items => items.filter((x): x is { mimeType: string; data: string } => x !== null))
+    );
+  }
+
+  private callDeepSeekForDescription(ctx: AiDescriptionContext, apiKey: string, model: string): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[] }> {
     const { systemInstruction, userPrompt } = this.buildDescriptionPrompts(ctx);
 
     return this.postDeepSeekOrEvren$(apiKey, model, [
@@ -1121,25 +1257,36 @@ CRITICAL ETSY RULES:
     );
   }
 
-  private callGeminiForDescription(ctx: AiDescriptionContext, apiKey: string, model: string): Observable<{ description: string; riskWarnings: string[] }> {
+  private callGeminiForDescription(
+    ctx: AiDescriptionContext,
+    images: string[],
+    apiKey: string,
+    model: string
+  ): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[] }> {
     const activeModel = this.resolveGeminiModel(model);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const { systemInstruction, userPrompt } = this.buildDescriptionPrompts(ctx);
 
-    const body = {
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      generationConfig: {
-        temperature: 0.45,
-        maxOutputTokens: 2500,
-        responseMimeType: 'application/json'
-      }
-    };
-
-    return this.http.post<any>(url, body).pipe(
+    return this.prepareInlineImageParts$(images).pipe(
+      switchMap(imageParts => {
+        const parts: any[] = [{ text: userPrompt }];
+        for (const img of imageParts) {
+          parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
+        }
+        const body = {
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            temperature: 0.45,
+            maxOutputTokens: 2500,
+            responseMimeType: 'application/json'
+          }
+        };
+        return this.http.post<any>(url, body);
+      }),
       map(res => {
         if (res?.usageMetadata) {
-          this.trackAiUsage('Google Gemini', activeModel, 'Hızlı Ürün Listeleme (Açıklama Üretimi)', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
+          this.trackAiUsage('Google Gemini', activeModel, 'Hızlı Ürün Listeleme (Açıklama Vision)', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
         }
         const raw = res?.candidates?.[0]?.content?.parts?.[0]?.text || '';
         return this.parseDescriptionResponsePayload(raw, ctx);
@@ -1147,27 +1294,242 @@ CRITICAL ETSY RULES:
     );
   }
 
-  private callGeminiForComplete(input: string, apiKey: string, model: string, materials?: string, options?: CompleteListingOptions): Observable<any> {
+  private callGeminiForComplete(
+    input: string,
+    images: string[],
+    apiKey: string,
+    model: string,
+    materials?: string,
+    options?: CompleteListingOptions
+  ): Observable<any> {
     const activeModel = this.resolveGeminiModel(model);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const { systemInstruction, userPrompt } = this.buildCompleteListingPrompts(input, materials, options);
 
-    const body = {
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      generationConfig: {
-        temperature: 0.4,
-        maxOutputTokens: 3500,
-        responseMimeType: 'application/json'
-      }
-    };
-
-    return this.http.post<any>(url, body).pipe(
+    return this.prepareInlineImageParts$(images).pipe(
+      switchMap(imageParts => {
+        const parts: any[] = [{ text: userPrompt }];
+        for (const img of imageParts) {
+          parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
+        }
+        const body = {
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            temperature: 0.4,
+            maxOutputTokens: 3500,
+            responseMimeType: 'application/json'
+          }
+        };
+        return this.http.post<any>(url, body);
+      }),
       map(res => {
         if (res?.usageMetadata) {
-          this.trackAiUsage('Google Gemini', activeModel, 'Hızlı Ürün Listeleme (Tam Paket)', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
+          this.trackAiUsage('Google Gemini', activeModel, 'Hızlı Ürün Listeleme (Tam Paket Vision)', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
         }
         const raw = res?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        return this.parseCompleteListingJsonResponse(raw, input, materials, options);
+      })
+    );
+  }
+
+  private callOpenAiForDescriptionMultimodal(
+    ctx: AiDescriptionContext,
+    images: string[],
+    apiKey: string,
+    model: string
+  ): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[] }> {
+    const { systemInstruction, userPrompt } = this.buildDescriptionPrompts(ctx);
+    const userContent: any[] = [{ type: 'text', text: userPrompt }];
+    for (const img of images.slice(0, 3)) {
+      userContent.push({ type: 'image_url', image_url: { url: img, detail: 'auto' } });
+    }
+    const body = {
+      model: model || 'gpt-4o',
+      messages: [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: userContent }
+      ],
+      temperature: 0.45,
+      max_tokens: 2500,
+      response_format: { type: 'json_object' }
+    };
+    const headers = { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
+    return this.http.post<any>('https://api.openai.com/v1/chat/completions', body, { headers }).pipe(
+      map(res => {
+        if (res?.usage) {
+          this.trackAiUsage('OpenAI', model || 'gpt-4o', 'Hızlı Ürün Listeleme (Açıklama Vision)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
+        }
+        const raw = res?.choices?.[0]?.message?.content || '';
+        return this.parseDescriptionResponsePayload(raw, ctx);
+      })
+    );
+  }
+
+  private callOpenAiForCompleteMultimodal(
+    input: string,
+    images: string[],
+    apiKey: string,
+    model: string,
+    materials?: string,
+    options?: CompleteListingOptions
+  ): Observable<any> {
+    const { systemInstruction, userPrompt } = this.buildCompleteListingPrompts(input, materials, options);
+    const userContent: any[] = [{ type: 'text', text: userPrompt }];
+    for (const img of images.slice(0, 3)) {
+      userContent.push({ type: 'image_url', image_url: { url: img, detail: 'auto' } });
+    }
+    const body = {
+      model: model || 'gpt-4o',
+      messages: [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: userContent }
+      ],
+      temperature: 0.4,
+      max_tokens: 3500,
+      response_format: { type: 'json_object' }
+    };
+    const headers = { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
+    return this.http.post<any>('https://api.openai.com/v1/chat/completions', body, { headers }).pipe(
+      map(res => {
+        if (res?.usage) {
+          this.trackAiUsage('OpenAI', model || 'gpt-4o', 'Hızlı Ürün Listeleme (Tam Paket Vision)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
+        }
+        const raw = res?.choices?.[0]?.message?.content || '{}';
+        return this.parseCompleteListingJsonResponse(raw, input, materials, options);
+      })
+    );
+  }
+
+  private callClaudeForDescriptionMultimodal(
+    ctx: AiDescriptionContext,
+    images: string[],
+    apiKey: string,
+    model: string
+  ): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[] }> {
+    const { systemInstruction, userPrompt } = this.buildDescriptionPrompts(ctx);
+    return this.prepareInlineImageParts$(images).pipe(
+      switchMap(imageParts => {
+        const userContent: any[] = imageParts.map(img => ({
+          type: 'image',
+          source: { type: 'base64', media_type: img.mimeType, data: img.data }
+        }));
+        userContent.push({ type: 'text', text: userPrompt });
+        const body = {
+          model: model || 'claude-3-7-sonnet-20250219',
+          max_tokens: 2500,
+          temperature: 0.45,
+          system: systemInstruction,
+          messages: [{ role: 'user', content: userContent }]
+        };
+        const headers = {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'Content-Type': 'application/json',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        };
+        return this.http.post<any>('https://api.anthropic.com/v1/messages', body, { headers });
+      }),
+      map(res => {
+        const raw = res?.content?.[0]?.text || '';
+        return this.parseDescriptionResponsePayload(raw, ctx);
+      })
+    );
+  }
+
+  private callClaudeForCompleteMultimodal(
+    input: string,
+    images: string[],
+    apiKey: string,
+    model: string,
+    materials?: string,
+    options?: CompleteListingOptions
+  ): Observable<any> {
+    const { systemInstruction, userPrompt } = this.buildCompleteListingPrompts(input, materials, options);
+    return this.prepareInlineImageParts$(images).pipe(
+      switchMap(imageParts => {
+        const userContent: any[] = imageParts.map(img => ({
+          type: 'image',
+          source: { type: 'base64', media_type: img.mimeType, data: img.data }
+        }));
+        userContent.push({ type: 'text', text: userPrompt });
+        const body = {
+          model: model || 'claude-3-7-sonnet-20250219',
+          max_tokens: 3500,
+          temperature: 0.4,
+          system: systemInstruction,
+          messages: [{ role: 'user', content: userContent }]
+        };
+        const headers = {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'Content-Type': 'application/json',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        };
+        return this.http.post<any>('https://api.anthropic.com/v1/messages', body, { headers });
+      }),
+      map(res => {
+        const raw = res?.content?.[0]?.text || '{}';
+        return this.parseCompleteListingJsonResponse(raw, input, materials, options);
+      })
+    );
+  }
+
+  private callGrokForDescriptionMultimodal(
+    ctx: AiDescriptionContext,
+    images: string[],
+    apiKey: string,
+    model: string
+  ): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[] }> {
+    const { systemInstruction, userPrompt } = this.buildDescriptionPrompts(ctx);
+    const userContent: any[] = [{ type: 'text', text: userPrompt }];
+    for (const img of images.slice(0, 3)) {
+      userContent.push({ type: 'image_url', image_url: { url: img, detail: 'auto' } });
+    }
+    const body = {
+      model: model || 'grok-3',
+      messages: [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: userContent }
+      ],
+      temperature: 0.45,
+      max_tokens: 2500
+    };
+    const headers = { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
+    return this.http.post<any>('https://api.x.ai/v1/chat/completions', body, { headers }).pipe(
+      map(res => {
+        const raw = res?.choices?.[0]?.message?.content || '';
+        return this.parseDescriptionResponsePayload(raw, ctx);
+      })
+    );
+  }
+
+  private callGrokForCompleteMultimodal(
+    input: string,
+    images: string[],
+    apiKey: string,
+    model: string,
+    materials?: string,
+    options?: CompleteListingOptions
+  ): Observable<any> {
+    const { systemInstruction, userPrompt } = this.buildCompleteListingPrompts(input, materials, options);
+    const userContent: any[] = [{ type: 'text', text: userPrompt }];
+    for (const img of images.slice(0, 3)) {
+      userContent.push({ type: 'image_url', image_url: { url: img, detail: 'auto' } });
+    }
+    const body = {
+      model: model || 'grok-3',
+      messages: [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: userContent }
+      ],
+      temperature: 0.4,
+      max_tokens: 3500
+    };
+    const headers = { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
+    return this.http.post<any>('https://api.x.ai/v1/chat/completions', body, { headers }).pipe(
+      map(res => {
+        const raw = res?.choices?.[0]?.message?.content || '{}';
         return this.parseCompleteListingJsonResponse(raw, input, materials, options);
       })
     );
@@ -1991,7 +2353,8 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
     const category = options?.category || this.detectCategoryFromKeywords(cleanInput);
     const tags = this.generateRuleBasedTags(cleanInput);
     const description = this.generateRuleBasedDescription(cleanInput, materials, options?.preliminaryNotes, options?.shippingInfo);
-    const riskWarnings = this.detectMissingCustomerInfoWarnings(cleanInput, options?.preliminaryNotes, materials, options?.variationsSummary, options?.shippingInfo?.isDigital);
+    const hasOfflineImages = Array.isArray(options?.images) && options!.images!.some(Boolean);
+    const riskWarnings = this.detectMissingCustomerInfoWarnings(cleanInput, options?.preliminaryNotes, materials, options?.variationsSummary, options?.shippingInfo?.isDigital, hasOfflineImages);
 
     return {
       title,
@@ -2000,6 +2363,7 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
       description,
       materials: (materials || '').trim() || undefined,
       riskWarnings,
+      sellerQuestions: this.extractQuestionsFromWarnings(riskWarnings),
       isLive: false,
       provider: this.tr('core.listingAi.offlineProvider', 'Offline Rule Engine'),
       summaryMessage: `⚡ Akıllı Kural Motoru ile '${cleanInput || 'Ürün'}' için tüm Etsy listelemesi (Başlık, Kategori, 13 Tag, Açıklama) hazırlandı!`

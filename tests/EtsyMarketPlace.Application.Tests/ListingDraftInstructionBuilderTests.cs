@@ -349,4 +349,21 @@ public sealed class ListingDraftInstructionBuilderTests
         Assert.DoesNotContain("weight estimates", prompt, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("risk_warnings", prompt);
     }
+
+    [Fact]
+    public void BuildOptimizationPrompt_WhenImagePathsProvided_IncludesMultimodalVisualInspectionMandate()
+    {
+        var input = new ListingOptimizationInput(
+            Title: "3D Printed Dragon Statue",
+            Description: "Hand painted PLA Plus",
+            Tags: ["dragon statue"],
+            TargetKeyword: "dragon statue",
+            ImagePaths: ["photo1.jpg", "photo2.jpg"]);
+
+        var prompt = ListingDraftInstructionBuilder.BuildOptimizationPrompt(input);
+
+        Assert.Contains("MULTIMODAL PRODUCT PHOTOS ATTACHED (2 image(s))", prompt);
+        Assert.Contains("stand/base visible", prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Eksik Müşteri Bilgisi:", prompt);
+    }
 }

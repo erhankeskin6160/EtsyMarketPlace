@@ -41,6 +41,9 @@ internal sealed class FastListingCreatorForm : Form
     private readonly ModernMultilineTextBox _txtTags = new() { Height = 68 };
     private readonly Label _lblTagCounter = new() { AutoSize = false, Size = new Size(80, 20), TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _lblTagStatus = new() { AutoSize = false, Height = 18, AutoEllipsis = true };
+    private readonly ModernMultilineTextBox _txtSellerNotes = new() { Height = 64 };
+    private readonly Panel _pnlAiMissingQuestions = new() { Visible = false, AutoSize = true, Padding = new Padding(8, 6, 8, 6), BackColor = Color.FromArgb(23, 37, 84) };
+    private readonly Label _lblAiMissingQuestions = new() { AutoSize = true, ForeColor = Color.FromArgb(186, 230, 253), Font = new Font("Segoe UI", 8.3F) };
     private readonly ModernMultilineTextBox _txtDescription = new() { Height = 175 };
     private readonly ModernTextBox _txtMaterials = new() { Height = 30 };
 
@@ -812,26 +815,43 @@ internal sealed class FastListingCreatorForm : Form
         _lblTagStatus.Margin = new Padding(1, 0, 0, 6);
         stack.Controls.Add(_lblTagStatus);
 
-        // --- SECTION 5: Ürün Açıklaması ---
+        // --- SECTION 5: Satıcı Ön Notları & Ürün Açıklaması ---
+        var lblNotesSec = CreateSectionHeaderLabel("📝 Satıcı Ön Notları & Eksik Bilgi Cevapları (AI Görsel + Metin Kaynağı)");
+        lblNotesSec.Margin = new Padding(0, 6, 0, 2);
+        stack.Controls.Add(lblNotesSec);
+
+        _txtSellerNotes.Dock = DockStyle.Top;
+        _txtSellerNotes.Height = 64;
+        _txtSellerNotes.Font = new Font("Segoe UI", 8.6F);
+        _txtSellerNotes.Margin = new Padding(0, 0, 0, 4);
+        _galleryToolTip.SetToolTip(_txtSellerNotes, "Ürünün ölçüsü, standın dahil olup olmadığı, LED/pil durumu gibi teknik notları veya AI'nın sorduğu eksik cevapları buraya yazın.");
+        stack.Controls.Add(_txtSellerNotes);
+
+        _pnlAiMissingQuestions.Dock = DockStyle.Top;
+        _pnlAiMissingQuestions.Margin = new Padding(0, 0, 0, 6);
+        _lblAiMissingQuestions.MaximumSize = new Size(440, 0);
+        _pnlAiMissingQuestions.Controls.Add(_lblAiMissingQuestions);
+        stack.Controls.Add(_pnlAiMissingQuestions);
+
         var descHeader = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             ColumnCount = 2,
             RowCount = 1,
             Height = 32,
-            Margin = new Padding(0, 6, 0, 4)
+            Margin = new Padding(0, 4, 0, 4)
         };
         descHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         descHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-        var lblDescSec = CreateSectionHeaderLabel("📄 Ürün Açıklaması");
+        var lblDescSec = CreateSectionHeaderLabel("📄 Ürün Açıklaması (İngilizce Düz Metin)");
         lblDescSec.Margin = new Padding(0, 3, 0, 0);
         descHeader.Controls.Add(lblDescSec, 0, 0);
 
         var btnAiDesc = CreateModernActionButton("✨ AI Açıklama Üret", UiStyle.AiColor, UiStyle.AiHover, Color.White, 26);
         btnAiDesc.Margin = new Padding(8, 2, 2, 2);
         btnAiDesc.Click += async (_, _) => await SuggestAiDescriptionAsync();
-        _galleryToolTip.SetToolTip(btnAiDesc, "Etsy alıcılarını ikna eden profesyonel ürün açıklaması yazar.");
+        _galleryToolTip.SetToolTip(btnAiDesc, "Ürün görsellerini, başlığı ve Satıcı Ön Notlarını inceleyerek İngilizce açıklama üretir; eksik bilgileri sorar.");
         descHeader.Controls.Add(btnAiDesc, 1, 0);
         stack.Controls.Add(descHeader);
 
@@ -860,6 +880,7 @@ internal sealed class FastListingCreatorForm : Form
             {
                 int targetW = Math.Max(200, scrollContainer.ClientSize.Width - 14);
                 if (stack.Width != targetW) stack.Width = targetW;
+                _lblAiMissingQuestions.MaximumSize = new Size(Math.Max(180, targetW - 20), 0);
             }
             if (scrollContainer.ClientSize.Height > 0)
             {
@@ -3324,24 +3345,37 @@ internal sealed class FastListingCreatorForm : Form
         }
     }
 
+    private List<string> GetGalleryAndPreviewImagePaths()
+    {
+        var images = new List<string>(_galleryImagePaths);
+        if (!string.IsNullOrWhiteSpace(_lastGeneratedImagePath) && File.Exists(_lastGeneratedImagePath) && !images.Contains(_lastGeneratedImagePath))
+        {
+            images.Insert(0, _lastGeneratedImagePath);
+        }
+        return images;
+    }
+
     private async Task SuggestAiTitleAsync()
     {
-        if (string.IsNullOrWhiteSpace(_txtTitle.Text) && string.IsNullOrWhiteSpace(_txtDescription.Text))
+        var images = GetGalleryAndPreviewImagePaths();
+        if (string.IsNullOrWhiteSpace(_txtTitle.Text) && string.IsNullOrWhiteSpace(_txtDescription.Text) && string.IsNullOrWhiteSpace(_txtSellerNotes.Text) && images.Count == 0)
         {
-            MessageBox.Show(this, "Lütfen AI için başlık veya açıklama alanına ürünle ilgili temel bilgileri giriniz.", "AI Başlık Öneri", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "Lütfen AI için başlık, satıcı notu veya ürün görseli ekleyiniz.", "AI Başlık Öneri", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
         try
         {
             UseWaitCursor = true;
-            _statusLabel.Text = "AI başlık optimize ediyor (Mobil ilk 55 karakter + 140 karakter hedefi)...";
-            var targetKw = !string.IsNullOrWhiteSpace(_txtTitle.Text) ? _txtTitle.Text.Trim() : _txtDescription.Text.Trim();
+            _statusLabel.Text = "AI görsel ve metni inceleyerek başlık optimize ediyor (Mobil ilk 55 karakter + 140 karakter hedefi)...";
+            var notesOrDesc = !string.IsNullOrWhiteSpace(_txtSellerNotes.Text) ? _txtSellerNotes.Text.Trim() : _txtDescription.Text.Trim();
+            var targetKw = !string.IsNullOrWhiteSpace(_txtTitle.Text) ? _txtTitle.Text.Trim() : notesOrDesc;
             var input = new ListingOptimizationInput(
                 _txtTitle.Text.Trim(),
-                _txtDescription.Text.Trim(),
+                notesOrDesc,
                 SplitTags(_txtTags.Text),
-                targetKw);
+                targetKw,
+                ImagePaths: images);
             var res = await _aiOptimizer.OptimizeAsync(input);
 
             if (res.TitleSuggestions.Count > 0)
@@ -3381,7 +3415,8 @@ internal sealed class FastListingCreatorForm : Form
         {
             UseWaitCursor = true;
             _statusLabel.Text = "AI 13 adet SEO tagi üretiyor...";
-            var input = new ListingOptimizationInput(_txtTitle.Text.Trim(), _txtDescription.Text.Trim(), SplitTags(_txtTags.Text), "");
+            var notesOrDesc = !string.IsNullOrWhiteSpace(_txtSellerNotes.Text) ? _txtSellerNotes.Text.Trim() : _txtDescription.Text.Trim();
+            var input = new ListingOptimizationInput(_txtTitle.Text.Trim(), notesOrDesc, SplitTags(_txtTags.Text), "", ImagePaths: GetGalleryAndPreviewImagePaths());
             var res = await _aiOptimizer.OptimizeAsync(input);
 
             if (res.TagSuggestions.Count > 0)
@@ -3411,15 +3446,33 @@ internal sealed class FastListingCreatorForm : Form
 
     private async Task SuggestAiDescriptionAsync()
     {
+        var images = GetGalleryAndPreviewImagePaths();
+        var title = _txtTitle.Text.Trim();
+        var desc = _txtDescription.Text.Trim();
+        var sellerNotes = _txtSellerNotes.Text.Trim();
+
+        if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(desc) && string.IsNullOrWhiteSpace(sellerNotes) && images.Count == 0)
+        {
+            MessageBox.Show(this, "Lütfen AI açıklama üretimi için ürün görseli, başlık veya satıcı notu ekleyiniz.", "AI Açıklama Üret", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
         try
         {
             UseWaitCursor = true;
-            _statusLabel.Text = "AI ürün açıklaması yazıyor...";
-            var title = _txtTitle.Text.Trim();
-            var desc = _txtDescription.Text.Trim();
-            var mats = _txtMaterials.Text.Trim();
+            _statusLabel.Text = images.Count > 0
+                ? $"AI {Math.Min(3, images.Count)} ürün görseli, başlık ve satıcı notlarını inceleyerek açıklama yazıyor..."
+                : "AI ürün açıklaması yazıyor...";
 
-            var combinedDesc = desc;
+            // İlk kez açıklama üretiliyorsa ve satıcı ham notlarını açıklama kutusuna yazdıysa Satıcı Notları alanına koru
+            if (string.IsNullOrWhiteSpace(sellerNotes) && !string.IsNullOrWhiteSpace(desc) && !EtsyDescriptionFormatter.IsAlreadyStructuredEtsyDescription(desc))
+            {
+                _txtSellerNotes.Text = desc;
+                sellerNotes = desc;
+            }
+
+            var mats = _txtMaterials.Text.Trim();
+            var combinedDesc = !string.IsNullOrWhiteSpace(sellerNotes) ? sellerNotes : desc;
             if (!string.IsNullOrWhiteSpace(mats) && !combinedDesc.Contains(mats, StringComparison.OrdinalIgnoreCase))
             {
                 combinedDesc = string.IsNullOrWhiteSpace(combinedDesc)
@@ -3429,13 +3482,27 @@ internal sealed class FastListingCreatorForm : Form
 
             var tags = SplitTags(_txtTags.Text);
             var keyword = tags.Count > 0 ? tags[0] : title;
-            var input = new ListingOptimizationInput(title, combinedDesc, tags, keyword);
+            var input = new ListingOptimizationInput(title, combinedDesc, tags, keyword, ImagePaths: images);
             var res = await _aiOptimizer.OptimizeAsync(input);
 
             if (!string.IsNullOrWhiteSpace(res.DescriptionDraft))
             {
                 var finalDesc = EtsyDescriptionFormatter.NormalizeForEtsy(res.DescriptionDraft);
                 _txtDescription.Text = finalDesc;
+
+                if (res.RiskWarnings.Count > 0)
+                {
+                    var formattedWarnings = string.Join(Environment.NewLine, res.RiskWarnings.Select((w, i) => $"{i + 1}. {w}"));
+                    _lblAiMissingQuestions.Text =
+                        "🤖 AI Görsel ve Başlığı İnceledi — Eksik Detayları Yukarıdaki 'Satıcı Ön Notları' Kutusuna Yazıp Tekrar 'AI Açıklama Üret'e Basın:" +
+                        Environment.NewLine + formattedWarnings;
+                    _pnlAiMissingQuestions.Visible = true;
+                }
+                else
+                {
+                    _lblAiMissingQuestions.Text = string.Empty;
+                    _pnlAiMissingQuestions.Visible = false;
+                }
 
                 if (res.IsFallback)
                 {
@@ -3450,7 +3517,8 @@ internal sealed class FastListingCreatorForm : Form
                 }
                 else
                 {
-                    _statusLabel.Text = $"✅ Açıklama {res.ExecutedProvider} ({res.ExecutedModel}) ile üretildi.";
+                    var visionNote = images.Count > 0 ? $" + {Math.Min(3, images.Count)} görsel incelendi" : string.Empty;
+                    _statusLabel.Text = $"✅ Açıklama {res.ExecutedProvider} ({res.ExecutedModel}{visionNote}) ile üretildi.";
                     _statusLabel.ForeColor = UiStyle.SuccessColor;
                 }
 
@@ -3771,6 +3839,9 @@ internal sealed class FastListingCreatorForm : Form
     private void ResetForm()
     {
         _txtTitle.Clear();
+        _txtSellerNotes.Clear();
+        _lblAiMissingQuestions.Text = string.Empty;
+        _pnlAiMissingQuestions.Visible = false;
         _txtDescription.Clear();
         _txtTags.Clear();
         _txtMaterials.Clear();

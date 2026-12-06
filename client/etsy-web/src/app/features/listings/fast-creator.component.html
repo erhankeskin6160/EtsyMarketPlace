@@ -411,7 +411,50 @@
             </div>
           </div>
 
-          <!-- 5. Ürün Açıklaması -->
+          <!-- 5. Satıcı Ön Notları & Ürün Açıklaması -->
+          <div class="form-block seller-notes-block">
+            <div class="block-header-flex">
+              <label class="block-label" for="fcSellerNotes">📝 Satıcı Ön Notları & Teknik Detaylar (AI Görsel + Metin Kaynağı)</label>
+              <span class="seller-notes-vision-pill">📷 {{ galleryImages.length }} Görsel + Notlar İncelenir</span>
+            </div>
+            <textarea
+              id="fcSellerNotes"
+              class="std-textarea seller-notes-area"
+              rows="2"
+              [(ngModel)]="sellerNotes"
+              placeholder="Örn: Taban dahil boy 22 cm, stand fiyata dahil ve tak-çıkar, pilsiz/ışıksız sabit dekoratif model, PLA+ el boyaması...">
+            </textarea>
+
+            <!-- AI'nın Görsel ve Başlığa Bakarak Satıcıdan İstediği Eksik Bilgiler -->
+            <div *ngIf="aiQuestionItems.length > 0" class="ai-seller-qa-box" role="region" aria-label="AI Eksik Müşteri Bilgisi Soruları">
+              <div class="ai-seller-qa-head">
+                <span>🤖 AI Görsel ve Başlığı İnceledi — Müşterilerin Soracağı Eksik Detayları Tamamlayın:</span>
+                <button type="button" class="desc-risk-dismiss-btn" (click)="aiQuestionItems = []" aria-label="Soruları kapat">×</button>
+              </div>
+              <div class="ai-seller-qa-items">
+                <div *ngFor="let item of aiQuestionItems; let qi = index" class="ai-seller-qa-row">
+                  <label class="ai-seller-qa-question" [attr.for]="'aiQaInput_' + qi">{{ qi + 1 }}. {{ item.question }}</label>
+                  <input
+                    [id]="'aiQaInput_' + qi"
+                    type="text"
+                    class="std-input ai-seller-qa-input"
+                    [(ngModel)]="item.answer"
+                    (keyup.enter)="applyQuestionAnswersAndRegenerate()"
+                    placeholder="Kısa cevabınızı yazın (örn: 18 cm taban dahil / USB kablolu / pilsiz dekoratif)..." />
+                </div>
+              </div>
+              <div class="ai-seller-qa-actions">
+                <button
+                  type="button"
+                  class="btn-ai-apply-answers"
+                  [disabled]="isGeneratingDesc || isGeneratingAll || (!hasAnyAnsweredAiQuestion() && !sellerNotes.trim())"
+                  (click)="applyQuestionAnswersAndRegenerate()">
+                  ✨ Cevapları Notlara İşle ve İngilizce Açıklamayı Güncelle
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div class="form-block" [class.ai-field-pulse]="isGeneratingDesc || isGeneratingAll">
             <div class="block-header-flex">
               <span class="block-label">{{ t('listings.fastCreator.colSeo.descLabel') }}</span>
@@ -444,7 +487,7 @@
             </div>
             <div *ngIf="descRiskWarnings.length > 0" class="desc-risk-warnings-box" role="status">
               <div class="desc-risk-warnings-head">
-                <span>⚠️ Yayın Öncesi Eksik Bilgi / Risk Uyarıları</span>
+                <span>⚠️ Yayın Öncesi Telif / Politika Uyarıları</span>
                 <button type="button" class="desc-risk-dismiss-btn" (click)="descRiskWarnings = []" aria-label="Uyarıları kapat">×</button>
               </div>
               <ul class="desc-risk-warnings-list">

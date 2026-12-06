@@ -63,6 +63,15 @@ public static class ListingDraftInstructionBuilder
                 builder.AppendLine($"- Description style: {input.DescriptionStyle.Trim()}");
         }
 
+        if (input.ImagePaths is { Count: > 0 })
+        {
+            builder.AppendLine();
+            builder.AppendLine($"MULTIMODAL PRODUCT PHOTOS ATTACHED ({input.ImagePaths.Count} image(s)):");
+            builder.AppendLine("- Carefully inspect all attached product photo(s) alongside the title and seller notes!");
+            builder.AppendLine("- Check visual details: Is a display stand/base visible? Is there LED/light glow, a switch, rotating dial, hinged lid, or articulated joints — or is it a static decorative piece? Is it wearable (bracelet, watch, crown, mask, helmet, ring)? What surface texture (3D-printed layers, resin smoothness, hand-painted brushwork, wood, leather) is visible?");
+            builder.AppendLine("- Cross-check visual cues against seller notes: write confirmed/observable truths into description_draft, and for ANY unconfirmed technical detail (e.g. whether the stand visible in the photo is included, whether visible light is battery or USB powered, exact cm dimensions, or how to measure a wearable item), DO NOT GUESS — ask the seller a direct Turkish question in risk_warnings prefixed with 'Eksik Müşteri Bilgisi: '!");
+        }
+
         builder.AppendLine();
         builder.AppendLine(BuildListingContext(input.TargetKeyword, input.Title, input.Tags, input.Description));
         return builder.ToString();

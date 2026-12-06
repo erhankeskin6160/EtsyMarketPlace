@@ -3884,6 +3884,88 @@ input:checked + .slider:before {
   color: #fde68a;
 }
 
+.seller-notes-vision-pill {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.seller-notes-area {
+  min-height: 54px;
+  font-size: 0.78rem;
+}
+
+.ai-seller-qa-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(14, 165, 233, 0.09);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-seller-qa-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+
+.ai-seller-qa-items {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ai-seller-qa-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ai-seller-qa-question {
+  font-size: 0.74rem;
+  line-height: 1.38;
+  color: #e0f2fe;
+  font-weight: 500;
+}
+
+.ai-seller-qa-input {
+  height: 30px;
+  font-size: 0.76rem;
+  padding: 4px 9px;
+}
+
+.ai-seller-qa-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.btn-ai-apply-answers {
+  background: linear-gradient(135deg, #0284c7, #4f46e5);
+  color: #ffffff;
+  border: 1px solid rgba(125, 211, 252, 0.4);
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-ai-apply-answers:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .var-ai-analysis-head {
   display: flex;
   align-items: center;

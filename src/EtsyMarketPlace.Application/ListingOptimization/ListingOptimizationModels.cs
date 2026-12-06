@@ -5,7 +5,8 @@ public sealed record ListingOptimizationInput(
     string Description,
     IReadOnlyList<string> Tags,
     string TargetKeyword,
-    string DescriptionStyle = "Storytelling");
+    string DescriptionStyle = "Storytelling",
+    IReadOnlyList<string>? ImagePaths = null);
 
 public sealed record ListingOptimizationResult(
     int CurrentSeoScore,
