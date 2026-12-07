@@ -102,6 +102,7 @@ public sealed class CarrierQuotesQuery
     public int Quantity { get; set; } = 1;
     public decimalUsdValueOrDefault? DeclaredValueUsd { get; set; }
     public decimal UsdTryRate { get; set; } = 36.25m;
+    public bool IsDdp { get; set; } = true;
 }
 
 [JsonConverter(typeof(DecimalUsdValueOrDefaultJsonConverter))]

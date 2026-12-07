@@ -244,12 +244,15 @@ public sealed class ShipmentOrchestratorServiceTests
         public bool HasCredentials => true;
         public List<ShiptomorePriceOption> PriceOptionsToReturn { get; set; } = new();
         public List<ShiptomoreHsCode> HsCodesToReturn { get; set; } = new();
+        public Exception? PriceCalculationException { get; set; }
         public Task<IReadOnlyList<string>> GetProvidersAsync(CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<string>>(new List<string> { "ups", "fedex", "dhl" });
         public Task<IReadOnlyList<ShiptomoreHsCode>> SearchHsCodesAsync(string query, int limit = 50, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ShiptomoreHsCode>>(HsCodesToReturn);
         public Task<IReadOnlyList<ShiptomorePriceOption>> CalculatePricesAsync(ShiptomorePriceRequest request, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<ShiptomorePriceOption>>(PriceOptionsToReturn);
+            PriceCalculationException != null
+                ? Task.FromException<IReadOnlyList<ShiptomorePriceOption>>(PriceCalculationException)
+                : Task.FromResult<IReadOnlyList<ShiptomorePriceOption>>(PriceOptionsToReturn);
         public Task<ShiptomoreShipmentResponse> CreateShipmentAsync(ShiptomoreShipmentRequest request, CancellationToken ct = default) =>
             Task.FromResult(new ShiptomoreShipmentResponse { Id = "STM-123", TrackingNumbers = new List<string> { "STM-TRACK-999" } });
         public Task<ShiptomoreShipmentDetail> GetShipmentAsync(string slug, bool includeLabels = false, CancellationToken ct = default) =>
@@ -796,5 +799,45 @@ public sealed class ShipmentOrchestratorServiceTests
 
         public Task<string?> RefreshShiptomoreTokenAsync(string? email = null, string? password = null, bool showBrowser = false, Action<string>? statusCallback = null, CancellationToken ct = default)
             => Task.FromResult<string?>(null);
+    }
+
+    [Fact]
+    public async Task GetCarrierQuotesAsync_WhenShiptomoreThrows422_IsolatesErrorAndReturnsOtherCarriersWithWarning()
+    {
+        var manager = new ShipmentCreationManager();
+        var fakeLogisticsApi = new FakeEtsyLogisticsApiClient();
+        var throwingShiptomore = new FakeShiptomoreOfficialApi
+        {
+            PriceCalculationException = new ShiptomoreApiException(
+                "Ship to More API hatası (422): incoterm_code is required for goods shipments (DAP or DDP).",
+                422,
+                new[] { "incoterm_code is required for goods shipments (DAP or DDP)." })
+        };
+
+        var orchestrator = new ShipmentOrchestratorService(
+            manager,
+            fakeLogisticsApi,
+            shiptomoreApi: throwingShiptomore);
+
+        var res = await orchestrator.GetCarrierQuotesAsync(new CarrierQuotesQuery
+        {
+            CountryCode = "US",
+            WeightKg = 1.2,
+            WidthCm = 24,
+            LengthCm = 30,
+            HeightCm = 25
+        });
+
+        Assert.NotEmpty(res.Quotes);
+        var stmFallbackQuotes = res.Quotes.Where(q => q.CarrierKey == "shiptomore").ToList();
+        Assert.NotEmpty(stmFallbackQuotes);
+        Assert.All(stmFallbackQuotes, q =>
+        {
+            Assert.False(q.IsLive);
+            Assert.Equal("Tahmini tarife", q.QuoteSourceBadge);
+        });
+        Assert.NotNull(res.WarningMessage);
+        Assert.Contains("Shiptomore", res.WarningMessage);
+        Assert.Contains("422", res.WarningMessage);
     }
 }

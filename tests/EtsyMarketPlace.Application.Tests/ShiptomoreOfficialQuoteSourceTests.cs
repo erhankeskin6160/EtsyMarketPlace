@@ -62,6 +62,7 @@ public sealed class ShiptomoreOfficialQuoteSourceTests
 
         Assert.Equal("DE", built.CountryCode);
         Assert.Equal("custom", built.PackageType);
+        Assert.Equal("DDP", built.IncotermCode);
         var parcel = Assert.Single(built.Parcels!);
         Assert.Equal(0.4, parcel.Weight, 3);
         Assert.Equal(20, parcel.Length, 3);
@@ -134,5 +135,24 @@ public sealed class ShiptomoreOfficialQuoteSourceTests
 
         var offer = Assert.Single(offers);
         Assert.Equal("ups", offer.Carrier);
+    }
+
+    [Theory]
+    [InlineData(true, "custom", "DDP")]
+    [InlineData(false, "custom", "DAP")]
+    [InlineData(true, "document", null)]
+    public void BuildPriceRequest_SetsIncotermCodeByIsDdpAndPackageType(
+        bool isDdp,
+        string packageType,
+        string? expectedIncoterm)
+    {
+        var req = Request();
+        req.IsDdp = isDdp;
+        req.PackageType = packageType;
+
+        var built = ShiptomoreOfficialQuoteSource.BuildPriceRequest(req);
+
+        Assert.Equal(packageType, built.PackageType);
+        Assert.Equal(expectedIncoterm, built.IncotermCode);
     }
 }

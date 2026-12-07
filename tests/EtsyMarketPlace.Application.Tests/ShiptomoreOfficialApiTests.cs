@@ -104,6 +104,7 @@ public sealed class ShiptomoreOfficialApiTests
         string body = handler.RequestBodies[0];
         Assert.Contains("\"country_code\":\"DE\"", body);
         Assert.Contains("\"package_type\":\"custom\"", body);
+        Assert.Contains("\"incoterm_code\":\"DDP\"", body);
         Assert.Contains("\"parcels\":[", body);
         Assert.Contains("\"weight\":0.4", body);
         Assert.Contains("\"qty\":1", body);

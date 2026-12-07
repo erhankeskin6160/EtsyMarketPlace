@@ -12,6 +12,7 @@ public sealed class ShiptomorePriceRequest
 {
     [JsonPropertyName("country_code")] public string CountryCode { get; set; } = "US";
     [JsonPropertyName("package_type")] public string PackageType { get; set; } = "custom";
+    [JsonPropertyName("incoterm_code")] public string? IncotermCode { get; set; } = "DDP";
     [JsonPropertyName("billing_weight")] public double? BillingWeight { get; set; }
     [JsonPropertyName("provider_slug")] public string? ProviderSlug { get; set; }
     [JsonPropertyName("parcels")] public List<ShiptomoreParcelDimensions>? Parcels { get; set; }

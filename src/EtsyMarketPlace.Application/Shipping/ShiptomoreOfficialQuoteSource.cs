@@ -48,22 +48,32 @@ public sealed class ShiptomoreOfficialQuoteSource
     }
 
     /// <summary>Paket bağlamını resmî fiyat isteğine çevirir (saf, test edilebilir).</summary>
-    public static ShiptomorePriceRequest BuildPriceRequest(ShiptomoreQuoteRequest request) => new()
+    public static ShiptomorePriceRequest BuildPriceRequest(ShiptomoreQuoteRequest request)
     {
-        CountryCode = (request.ToCountry ?? string.Empty).Trim().ToUpperInvariant(),
-        PackageType = "custom",
-        Parcels = new List<ShiptomoreParcelDimensions>
+        string packageType = string.IsNullOrWhiteSpace(request.PackageType)
+            ? "custom"
+            : request.PackageType.Trim().ToLowerInvariant();
+
+        return new()
         {
-            new()
+            CountryCode = (request.ToCountry ?? string.Empty).Trim().ToUpperInvariant(),
+            PackageType = packageType,
+            IncotermCode = string.Equals(packageType, "document", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : (request.IsDdp ? "DDP" : "DAP"),
+            Parcels = new List<ShiptomoreParcelDimensions>
             {
-                Weight = request.WeightKg > 0 ? request.WeightKg : 0.4,
-                Height = request.HeightCm > 0 ? request.HeightCm : 10,
-                Width = request.WidthCm > 0 ? request.WidthCm : 15,
-                Length = request.LengthCm > 0 ? request.LengthCm : 20,
-                Qty = request.Quantity > 0 ? request.Quantity : 1
+                new()
+                {
+                    Weight = request.WeightKg > 0 ? request.WeightKg : 0.4,
+                    Height = request.HeightCm > 0 ? request.HeightCm : 10,
+                    Width = request.WidthCm > 0 ? request.WidthCm : 15,
+                    Length = request.LengthCm > 0 ? request.LengthCm : 20,
+                    Qty = request.Quantity > 0 ? request.Quantity : 1
+                }
             }
-        }
-    };
+        };
+    }
 
     /// <summary>Fiyat seçeneğini kokpitin beklediği teklif biçimine çevirir.</summary>
     public static ShiptomoreQuoteOffer MapToOffer(ShiptomorePriceOption option) => new()

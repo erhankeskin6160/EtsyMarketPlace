@@ -753,7 +753,7 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         var sePricing = new ShipEntegraPricingService(_shipEntegraApiClient);
         var arasPricing = new ArasGlobalPricingService(_arasGlobalApiClient);
 
-        var seTask = sePricing.GetQuotesAsync(new ShipEntegraQuoteRequest
+        var seTask = SafeFetchShipEntegraQuotesAsync(sePricing, new ShipEntegraQuoteRequest
         {
             ReceiverCountry = country,
             ReceiverPostalCode = string.IsNullOrWhiteSpace(query.PostalCode) ? "10001" : query.PostalCode,
@@ -766,7 +766,7 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             Quantity = quantity
         }, cancellationToken);
 
-        var arasTask = arasPricing.GetQuotesAsync(new ArasGlobalQuoteRequest
+        var arasTask = SafeFetchArasQuotesAsync(arasPricing, new ArasGlobalQuoteRequest
         {
             ReceiverCountry = country,
             ReceiverPostalCode = string.IsNullOrWhiteSpace(query.PostalCode) ? "10001" : query.PostalCode,
@@ -778,8 +778,8 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             HeightCm = height
         }, cancellationToken);
 
-        Task<List<ShiptomoreQuoteOffer>> stmTask = _shiptomoreApi != null
-            ? new ShiptomoreOfficialQuoteSource(_shiptomoreApi).GetQuotesAsync(new ShiptomoreQuoteRequest
+        var stmTask = _shiptomoreApi != null
+            ? SafeFetchShiptomoreQuotesAsync(_shiptomoreApi, new ShiptomoreQuoteRequest
             {
                 ToCountry = country,
                 WeightKg = weight,
@@ -787,10 +787,10 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                 LengthCm = length,
                 HeightCm = height,
                 Quantity = 1,
-                IsDdp = true,
+                IsDdp = query.IsDdp,
                 DeclaredValueUsd = Math.Round(declaredValue * quantity, 2)
             }, cancellationToken)
-            : Task.FromResult(new List<ShiptomoreQuoteOffer>());
+            : Task.FromResult<(List<ShiptomoreQuoteOffer> Offers, string? Warning)>((new List<ShiptomoreQuoteOffer>(), null));
 
         Task<IReadOnlyList<ShiptomoreHsCode>> stmHsTask = (_shiptomoreApi != null && country == "US" && hsCode.Length >= 6)
             ? SafeSearchShiptomoreHsAsync(_shiptomoreApi, hsCode[..Math.Min(8, hsCode.Length)], cancellationToken)
@@ -815,17 +815,9 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
 
         await Task.WhenAll(seTask, arasTask, stmTask, stmHsTask, navTask);
 
-        var seResult = await seTask;
-        var arasResult = await arasTask;
-        List<ShiptomoreQuoteOffer> stmOffers;
-        try
-        {
-            stmOffers = await stmTask;
-        }
-        catch
-        {
-            stmOffers = new List<ShiptomoreQuoteOffer>();
-        }
+        var (seResult, seWarning) = await seTask;
+        var (arasResult, arasWarning) = await arasTask;
+        var (stmOffers, stmWarning) = await stmTask;
 
         IReadOnlyList<ShiptomoreHsCode> stmHsCodes = await stmHsTask;
         var (defaultGenRate, defaultAddRate, defaultAddHts) = ShipEntegraTariffCalculator.GetDefaultDutyRates(hsCode, country);
@@ -968,7 +960,6 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             double mult = country == "US" ? 1.0 : country == "CA" ? 1.08 : 0.94;
             decimal stmEco = Math.Round((decimal)((10.90 + extraUnits * 2.15) * mult), 2);
             decimal stmExp = Math.Round((decimal)((13.45 + extraUnits * 2.55) * mult), 2);
-            bool stmConnected = ShiptomoreSettingsStore.HasCredentials();
 
             var (ecoFee, ecoListFee, ecoLabel) = ResolveCarrierDdpProcessingFee("shiptomore", "FedEx", "economy");
             var stmEcoQuote = new UnifiedCarrierQuoteDto
@@ -981,8 +972,8 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                 EstimatedDays = "3-6 İş Günü",
                 PriceUsd = stmEco,
                 PriceTry = Math.Round(stmEco * usdTry, 2),
-                IsLive = stmConnected,
-                QuoteSourceBadge = stmConnected ? "Canlı teklif" : "Tahmini tarife",
+                IsLive = false,
+                QuoteSourceBadge = "Tahmini tarife",
                 HasDetailedBreakdown = false,
                 BillableWeightKg = billable
             };
@@ -1002,8 +993,8 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                 EstimatedDays = "2-4 İş Günü",
                 PriceUsd = stmExp,
                 PriceTry = Math.Round(stmExp * usdTry, 2),
-                IsLive = stmConnected,
-                QuoteSourceBadge = stmConnected ? "Canlı teklif" : "Tahmini tarife",
+                IsLive = false,
+                QuoteSourceBadge = "Tahmini tarife",
                 HasDetailedBreakdown = false,
                 BillableWeightKg = billable
             };
@@ -1119,13 +1110,23 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             bestLive.IsRecommended = true;
         }
 
+        var carrierWarnings = new List<string>();
+        if (arasResult.TokenExpired && !string.IsNullOrWhiteSpace(arasResult.StatusMessage))
+            carrierWarnings.Add(arasResult.StatusMessage);
+        if (!string.IsNullOrWhiteSpace(arasWarning))
+            carrierWarnings.Add(arasWarning);
+        if (!string.IsNullOrWhiteSpace(seWarning))
+            carrierWarnings.Add(seWarning);
+        if (!string.IsNullOrWhiteSpace(stmWarning))
+            carrierWarnings.Add(stmWarning);
+
         return new CarrierQuotesResponseDto
         {
             CalculatedDesi = desi,
             BillableWeightKg = billable,
             LiveCount = quotes.Count(q => q.IsLive),
             EstimatedCount = quotes.Count(q => !q.IsLive),
-            WarningMessage = arasResult.TokenExpired ? arasResult.StatusMessage : null,
+            WarningMessage = carrierWarnings.Count > 0 ? string.Join(" | ", carrierWarnings) : null,
             Quotes = quotes
         };
     }
@@ -1248,6 +1249,54 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         catch
         {
             return Array.Empty<ShiptomoreHsCode>();
+        }
+    }
+
+    private static async Task<(List<ShiptomoreQuoteOffer> Offers, string? Warning)> SafeFetchShiptomoreQuotesAsync(
+        IShiptomoreOfficialApi api,
+        ShiptomoreQuoteRequest request,
+        CancellationToken ct)
+    {
+        try
+        {
+            var offers = await new ShiptomoreOfficialQuoteSource(api).GetQuotesAsync(request, ct).ConfigureAwait(false);
+            return (offers, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return (new List<ShiptomoreQuoteOffer>(), $"Shiptomore canlı teklifi alınamadı: {ex.Message}");
+        }
+    }
+
+    private static async Task<(ShipEntegraPricingResult Result, string? Warning)> SafeFetchShipEntegraQuotesAsync(
+        ShipEntegraPricingService service,
+        ShipEntegraQuoteRequest request,
+        CancellationToken ct)
+    {
+        try
+        {
+            var res = await service.GetQuotesAsync(request, ct).ConfigureAwait(false);
+            return (res, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return (new ShipEntegraPricingResult { Offers = new List<ShipEntegraQuoteOffer>() }, $"ShipEntegra canlı teklifi alınamadı: {ex.Message}");
+        }
+    }
+
+    private static async Task<(ArasGlobalPricingResult Result, string? Warning)> SafeFetchArasQuotesAsync(
+        ArasGlobalPricingService service,
+        ArasGlobalQuoteRequest request,
+        CancellationToken ct)
+    {
+        try
+        {
+            var res = await service.GetQuotesAsync(request, ct).ConfigureAwait(false);
+            return (res, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return (new ArasGlobalPricingResult { Offers = new List<ArasGlobalQuoteOffer>() }, $"Aras Global canlı teklifi alınamadı: {ex.Message}");
         }
     }
 
