@@ -4255,6 +4255,190 @@ input:checked + .slider:before {
   color: #a7f3d0;
 }
 
+/* Top Bar Compact Conversion Score Badge */
+.btn-live-score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.85);
+  color: #f8fafc;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.btn-live-score-pill:hover { transform: translateY(-1px); }
+.btn-live-score-pill.tone-emerald { border-color: rgba(16, 185, 129, 0.6); color: #6ee7b7; }
+.btn-live-score-pill.tone-sky { border-color: rgba(56, 189, 248, 0.6); color: #7dd3fc; }
+.btn-live-score-pill.tone-amber { border-color: rgba(245, 158, 11, 0.6); color: #fcd34d; }
+.btn-live-score-pill.tone-rose { border-color: rgba(244, 63, 94, 0.6); color: #fda4af; }
+.score-pill-dot { font-size: 0.65rem; }
+.score-pill-grade {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 0.68rem;
+}
+
+/* Pre-Publish Conversion Scorecard Card */
+.conversion-scorecard-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.scorecard-header-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.scorecard-ring {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 3px solid #38bdf8;
+  background: rgba(15, 23, 42, 0.9);
+}
+.scorecard-ring.tone-emerald { border-color: #10b981; color: #6ee7b7; }
+.scorecard-ring.tone-sky { border-color: #38bdf8; color: #7dd3fc; }
+.scorecard-ring.tone-amber { border-color: #f59e0b; color: #fcd34d; }
+.scorecard-ring.tone-rose { border-color: #f43f5e; color: #fda4af; }
+.ring-num { font-size: 1.05rem; font-weight: 800; line-height: 1; }
+.ring-sub { font-size: 0.6rem; color: #94a3b8; }
+
+.scorecard-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.scorecard-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.scorecard-title { font-size: 0.82rem; font-weight: 700; color: #f8fafc; }
+.scorecard-tier-label { font-size: 0.72rem; color: #94a3b8; }
+.scorecard-ip-pill { font-size: 0.68rem; color: #fcd34d; }
+
+.scorecard-grade-badge {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+}
+.scorecard-grade-badge.tone-emerald { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
+.scorecard-grade-badge.tone-amber { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+.scorecard-grade-badge.tone-rose { background: rgba(244, 63, 94, 0.18); color: #fda4af; }
+
+.scorecard-pillars-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 10px;
+}
+
+.scorecard-pillar-row { display: flex; flex-direction: column; gap: 3px; }
+.pillar-label-line {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.69rem;
+  color: #cbd5e1;
+}
+.pillar-pts { color: #94a3b8; font-variant-numeric: tabular-nums; }
+
+.pillar-bar-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(51, 65, 85, 0.8);
+  overflow: hidden;
+}
+.pillar-bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
+.pillar-bar-fill.status-strong { background: #10b981; }
+.pillar-bar-fill.status-moderate { background: #f59e0b; }
+.pillar-bar-fill.status-weak { background: #f43f5e; }
+
+.scorecard-gaps-box {
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  border-radius: 7px;
+  padding: 7px 9px;
+}
+.scorecard-gaps-head { font-size: 0.71rem; font-weight: 700; color: #fcd34d; margin-bottom: 4px; }
+.scorecard-gaps-list { margin: 0; padding-left: 16px; font-size: 0.7rem; color: #e2e8f0; display: flex; flex-direction: column; gap: 2px; }
+
+.scorecard-actions-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.btn-scorecard-audit,
+.btn-scorecard-autofix {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.btn-scorecard-audit {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #bae6fd;
+}
+.btn-scorecard-autofix {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(56, 189, 248, 0.24));
+  border-color: rgba(16, 185, 129, 0.5);
+  color: #a7f3d0;
+}
+.btn-scorecard-audit:disabled,
+.btn-scorecard-autofix:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.deep-audit-report-box {
+  background: rgba(30, 41, 59, 0.82);
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  border-radius: 8px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.72rem;
+  color: #e2e8f0;
+}
+.deep-audit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 700;
+  color: #c4b5fd;
+}
+.deep-audit-line { margin: 0; line-height: 1.4; }
+.deep-audit-sublist ul { margin: 3px 0 0 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; }
+
 @media (max-width: 767.98px) {
   .creator-container {
     height: auto;

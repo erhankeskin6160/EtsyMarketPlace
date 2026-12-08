@@ -46,6 +46,16 @@
 
     <!-- Right: Primary Actions Cluster -->
     <div class="bar-right">
+      <button
+        type="button"
+        class="btn-live-score-pill"
+        [ngClass]="'tone-' + prePublishScore.tierTone"
+        (click)="scrollToScorecard()"
+        title="Yayın Öncesi Canlı SEO + GEO + Dönüşüm Skoru (Detay için tıkla)">
+        <span class="score-pill-dot">●</span>
+        <span class="score-pill-val">{{ prePublishScore.totalScore }}/100</span>
+        <span class="score-pill-grade">{{ prePublishScore.grade }}</span>
+      </button>
       <button type="button" class="btn-action-tool clean" (click)="resetForm()" [title]="t('listings.fastCreator.topBar.resetTooltip')">
         {{ t('listings.fastCreator.topBar.resetBtn') }}
       </button>
@@ -1159,6 +1169,87 @@
               <div class="check-item" [class.done]="isTagsReady">
                 <span class="icon">{{ isTagsReady ? '✅' : '⚪' }}</span>
                 <span>{{ t('listings.fastCreator.checklist.tagsCount', { count: tags.length }) }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2.5 Yayın Öncesi Canlı SEO + GEO + Dönüşüm Skoru (Hibrit + Soft Gate) -->
+          <div id="prePublishScorecard" class="form-block conversion-scorecard-block" *ngIf="prePublishScore as score">
+            <div class="scorecard-header-row">
+              <div class="scorecard-ring" [ngClass]="'tone-' + score.tierTone">
+                <span class="ring-num">{{ score.totalScore }}</span>
+                <span class="ring-sub">/100</span>
+              </div>
+              <div class="scorecard-meta">
+                <div class="scorecard-title-row">
+                  <span class="scorecard-title">Yayın Öncesi Dönüşüm Skoru</span>
+                  <span class="scorecard-grade-badge" [ngClass]="'tone-' + score.tierTone">{{ score.grade }}</span>
+                </div>
+                <span class="scorecard-tier-label">{{ score.tierLabel }}</span>
+                <span *ngIf="score.hasTrademarkWarning" class="scorecard-ip-pill">⚠️ Telif uyarısı mevcut (%1 etki)</span>
+              </div>
+            </div>
+
+            <!-- 6 Ölçülebilir Sütun (25 + 25 + 20 + 15 + 14 + 1 = 100) -->
+            <div class="scorecard-pillars-grid">
+              <div *ngFor="let pillar of score.pillars" class="scorecard-pillar-row" [title]="pillar.hint || pillar.label">
+                <div class="pillar-label-line">
+                  <span class="pillar-name">{{ pillar.label }}</span>
+                  <span class="pillar-pts">{{ pillar.score }}/{{ pillar.maxScore }}</span>
+                </div>
+                <div class="pillar-bar-track">
+                  <div class="pillar-bar-fill" [ngClass]="'status-' + pillar.status" [style.width.%]="pillar.pct"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Yumuşak Uyarı (Soft Gate — Yayınlamayı Kilitlemez) -->
+            <div *ngIf="score.topGaps.length > 0" class="scorecard-gaps-box">
+              <div class="scorecard-gaps-head">⚡ Dönüşümü Artıracak Öncelikli Eksikler:</div>
+              <ul class="scorecard-gaps-list">
+                <li *ngFor="let gap of score.topGaps">{{ gap }}</li>
+              </ul>
+            </div>
+
+            <!-- Hibrit Aksiyonlar: Derin AI Denetimi & Tek Tıkla İyileştir -->
+            <div class="scorecard-actions-row">
+              <button
+                type="button"
+                class="btn-scorecard-audit"
+                [disabled]="isAuditingConversion || isGeneratingAll"
+                (click)="runDeepConversionAudit()">
+                <span *ngIf="isAuditingConversion" class="spin-disc-inline">⏳</span>
+                <span *ngIf="!isAuditingConversion">🔍</span>
+                <span>{{ isAuditingConversion ? 'AI Denetliyor...' : 'Derin AI Denetimi' }}</span>
+              </button>
+              <button
+                type="button"
+                class="btn-scorecard-autofix"
+                [disabled]="isGeneratingAll || isGeneratingTitle || isGeneratingTags || isGeneratingDesc || (!score.lowScoringTargets.needsTitle && !score.lowScoringTargets.needsTags && !score.lowScoringTargets.needsDescription)"
+                (click)="autoImproveWeakFieldsWithAi()">
+                <span>✨ Eksikleri AI ile İyileştir</span>
+              </button>
+            </div>
+
+            <!-- Derin AI / Vision Denetim Raporu -->
+            <div *ngIf="deepConversionAudit as audit" class="deep-audit-report-box">
+              <div class="deep-audit-head">
+                <span>🤖 Derin AI Raporu • {{ audit.aiConversionScore }}/100 ({{ audit.provider }})</span>
+                <button type="button" class="desc-risk-dismiss-btn" (click)="deepConversionAudit = null" aria-label="Raporu kapat">×</button>
+              </div>
+              <p class="deep-audit-line"><strong>📷 Kapak &amp; Görsel CTR:</strong> {{ audit.coverPhotoVerdict }}</p>
+              <p class="deep-audit-line"><strong>🌐 GEO &amp; Gift Mode:</strong> {{ audit.geoReadinessSummary }}</p>
+              <div *ngIf="audit.missingPhotoAngles.length > 0" class="deep-audit-sublist">
+                <strong>📸 Önerilen Eksik Fotoğraf Açıları:</strong>
+                <ul>
+                  <li *ngFor="let angle of audit.missingPhotoAngles">{{ angle }}</li>
+                </ul>
+              </div>
+              <div *ngIf="audit.topActions.length > 0" class="deep-audit-sublist">
+                <strong>🎯 En Yüksek Etkili 3 Aksiyon:</strong>
+                <ul>
+                  <li *ngFor="let act of audit.topActions">{{ act }}</li>
+                </ul>
               </div>
             </div>
           </div>

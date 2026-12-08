@@ -185,4 +185,50 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
       }]
     });
   });
+
+  it('auditPrePublishConversion runs Deep AI CRO audit via OpenAI and parses structured Turkish report', (done) => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'OpenAI',
+      openAiApiKey: 'sk-test-openai-key-123456',
+      openAiModel: 'gpt-4o',
+      strictNeverOffline: true
+    });
+
+    service.auditPrePublishConversion({
+      title: 'Astronaut LED Night Light 20cm',
+      tags: ['astronaut lamp'],
+      description: 'Warm ambient night light.',
+      listingType: 'physical',
+      deterministicScore: 62,
+      topGaps: ['Sadece 2 fotoğraf var']
+    }).subscribe(res => {
+      expect(res.isLive).toBeTrue();
+      expect(res.aiConversionScore).toBe(78);
+      expect(res.coverPhotoVerdict).toContain('Kapak');
+      expect(res.missingPhotoAngles.length).toBe(2);
+      expect(res.topActions.length).toBe(3);
+      done();
+    });
+
+    const req = httpMock.expectOne('https://api.openai.com/v1/chat/completions');
+    expect(req.request.body.messages[0].content).toContain('Baymard Institute');
+    req.flush({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            ai_conversion_score: 78,
+            cover_photo_verdict: 'Kapak fotoğrafı temiz ancak karanlıkta yanık hali daha yüksek CTR getirir.',
+            missing_photo_angles: ['Elde tutuş ölçek fotoğrafı', 'USB kablo ve düğme yakın çekimi'],
+            geo_readiness_summary: 'Hediye ve oda bağlamı eklenirse Etsy Gift Mode görünürlüğü artar.',
+            top_actions: [
+              'Başlığı 130+ karaktere tamamlayın.',
+              '13 uzun kuyruk etiketin tamamını doldurun.',
+              'Karanlık ortamda ışık yayan kapak görseli ekleyin.'
+            ]
+          })
+        }
+      }]
+    });
+  });
 });

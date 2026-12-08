@@ -128,6 +128,31 @@ export interface AiFieldResult<T> {
   message: string;
 }
 
+export interface PrePublishAiAuditContext {
+  title: string;
+  tags: string[];
+  description: string;
+  sellerNotes?: string;
+  materials?: string;
+  category?: string;
+  priceUsd?: number | null;
+  listingType: 'physical' | 'digital';
+  images?: string[];
+  deterministicScore: number;
+  topGaps?: string[];
+}
+
+export interface PrePublishAiAuditResult {
+  aiConversionScore: number;
+  coverPhotoVerdict: string;
+  missingPhotoAngles: string[];
+  geoReadinessSummary: string;
+  topActions: string[];
+  isLive: boolean;
+  provider: string;
+  message: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -646,6 +671,244 @@ export class EtsyListingAiService {
     }
 
     return of(this.generateRuleBasedComplete(cleanInput, materials, options));
+  }
+
+  /**
+   * Runs an on-demand Deep AI / Vision Conversion Audit (CTR, missing photo angles, GEO readiness, top 3 actions).
+   */
+  public auditPrePublishConversion(ctx: PrePublishAiAuditContext): Observable<PrePublishAiAuditResult> {
+    const settings = this.aiSettings.settings();
+    const provider = settings.provider;
+    const isStrict = settings.strictNeverOffline;
+    const activeApiKey = this.getActiveApiKey(settings);
+    const hasLiveKey = provider !== 'Offline' && !!activeApiKey && activeApiKey.length > 10;
+
+    if (isStrict && !hasLiveKey) {
+      return throwError(() => new Error(this.tr('core.listingAi.strictKeyMissingComplete', `⚠️ Strict Live AI is enabled, but no ${provider} API key is configured.`, { provider })));
+    }
+
+    if (!hasLiveKey) {
+      return of(this.buildOfflinePrePublishAudit(ctx, provider));
+    }
+
+    const activeModel = this.getActiveModel(settings);
+    const validImages = (ctx.images || []).filter(img => typeof img === 'string' && img.trim().length > 0).slice(0, 3);
+    const hasImages = validImages.length > 0;
+    const { systemInstruction, userPrompt } = this.buildPrePublishAuditPrompts(ctx, hasImages);
+
+    let rawObs: Observable<string>;
+    if (provider === 'DeepSeek' || provider === 'Evren') {
+      rawObs = this.postDeepSeekOrEvren$(activeApiKey, activeModel, [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: userPrompt }
+      ], {
+        maxTokens: 1200,
+        temperature: 0.3,
+        jsonMode: true,
+        moduleName: 'Hızlı Ürün Listeleme (Derin Dönüşüm Denetimi)'
+      });
+    } else if (provider === 'OpenAI') {
+      const userContent: any[] = [{ type: 'text', text: userPrompt }];
+      for (const img of validImages) {
+        userContent.push({ type: 'image_url', image_url: { url: img, detail: 'auto' } });
+      }
+      const body = {
+        model: activeModel || 'gpt-4o',
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: hasImages ? userContent : userPrompt }
+        ],
+        temperature: 0.3,
+        max_tokens: 1200,
+        response_format: { type: 'json_object' }
+      };
+      const headers = { 'Authorization': `Bearer ${activeApiKey}`, 'Content-Type': 'application/json' };
+      rawObs = this.http.post<any>('https://api.openai.com/v1/chat/completions', body, { headers }).pipe(
+        map(res => {
+          if (res?.usage) {
+            this.trackAiUsage('OpenAI', activeModel || 'gpt-4o', 'Hızlı Ürün Listeleme (Derin Dönüşüm Denetimi)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
+          }
+          return res?.choices?.[0]?.message?.content || '{}';
+        })
+      );
+    } else if (provider === 'Claude') {
+      rawObs = this.prepareInlineImageParts$(validImages).pipe(
+        switchMap(imageParts => {
+          const userContent: any[] = imageParts.map(img => ({
+            type: 'image',
+            source: { type: 'base64', media_type: img.mimeType, data: img.data }
+          }));
+          userContent.push({ type: 'text', text: userPrompt });
+          const body = {
+            model: activeModel || 'claude-3-7-sonnet-20250219',
+            max_tokens: 1200,
+            temperature: 0.3,
+            system: systemInstruction,
+            messages: [{ role: 'user', content: userContent }]
+          };
+          const headers = {
+            'x-api-key': activeApiKey,
+            'anthropic-version': '2023-06-01',
+            'Content-Type': 'application/json',
+            'anthropic-dangerous-direct-browser-access': 'true'
+          };
+          return this.http.post<any>('https://api.anthropic.com/v1/messages', body, { headers });
+        }),
+        map(res => res?.content?.[0]?.text || '{}')
+      );
+    } else if (provider === 'Grok') {
+      const userContent: any[] = [{ type: 'text', text: userPrompt }];
+      for (const img of validImages) {
+        userContent.push({ type: 'image_url', image_url: { url: img, detail: 'auto' } });
+      }
+      const body = {
+        model: activeModel || 'grok-3',
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: hasImages ? userContent : userPrompt }
+        ],
+        temperature: 0.3,
+        max_tokens: 1200
+      };
+      const headers = { 'Authorization': `Bearer ${activeApiKey}`, 'Content-Type': 'application/json' };
+      rawObs = this.http.post<any>('https://api.x.ai/v1/chat/completions', body, { headers }).pipe(
+        map(res => res?.choices?.[0]?.message?.content || '{}')
+      );
+    } else {
+      const geminiModel = this.resolveGeminiModel(activeModel);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
+      rawObs = this.prepareInlineImageParts$(validImages).pipe(
+        switchMap(imageParts => {
+          const parts: any[] = [{ text: userPrompt }];
+          for (const img of imageParts) {
+            parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
+          }
+          const body = {
+            systemInstruction: { parts: [{ text: systemInstruction }] },
+            contents: [{ role: 'user', parts }],
+            generationConfig: {
+              temperature: 0.3,
+              maxOutputTokens: 1200,
+              responseMimeType: 'application/json'
+            }
+          };
+          return this.http.post<any>(url, body);
+        }),
+        map(res => {
+          if (res?.usageMetadata) {
+            this.trackAiUsage('Google Gemini', geminiModel, 'Hızlı Ürün Listeleme (Derin Dönüşüm Denetimi)', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
+          }
+          return res?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        })
+      );
+    }
+
+    return rawObs.pipe(
+      map(raw => this.parsePrePublishAuditPayload(raw, ctx, `${provider} (${activeModel})${hasImages && provider !== 'DeepSeek' && provider !== 'Evren' ? ' • 📷 Vision' : ''}`)),
+      catchError(err => {
+        console.warn(`[EtsyListingAiService] Derin Dönüşüm Denetimi hatası (${provider}):`, err);
+        if (isStrict) {
+          const detail = this.formatAiErrorMessage(provider, activeModel, err);
+          return throwError(() => new Error(this.tr('core.listingAi.strictLiveApiError', `❌ Live AI API Error (${provider} - ${activeModel}): ${detail}.`, { provider, model: activeModel, detail })));
+        }
+        return of(this.buildOfflinePrePublishAudit(ctx, provider));
+      })
+    );
+  }
+
+  private buildPrePublishAuditPrompts(ctx: PrePublishAiAuditContext, hasImages: boolean): { systemInstruction: string; userPrompt: string } {
+    const systemInstruction = `You are a Senior Etsy Conversion Rate Optimization (CRO) Auditor trained on Etsy Seller Handbook and Baymard Institute product page UX research.
+Evaluate this draft listing BEFORE publishing and output ONLY valid JSON in TURKISH for the seller:
+{
+  "ai_conversion_score": <integer 0-100>,
+  "cover_photo_verdict": "<1-2 concise Turkish sentences evaluating cover photo CTR, lighting, background clarity, and visual trust>",
+  "missing_photo_angles": ["<2-3 specific Turkish photo shot recommendations that increase conversion, e.g. elde tutuş/ölçek fotoğrafı, yakın doku detayı, paketleme>"],
+  "geo_readiness_summary": "<1-2 concise Turkish sentences evaluating how well Etsy Gift Mode, ChatGPT Search, and Perplexity can recommend this listing>",
+  "top_actions": ["<Exactly 3 highest-impact, concrete Turkish action items to raise conversion before publishing>"]
+}
+RULES:
+- Be brutally honest, specific, and actionable (no generic praise).
+- Respect the seller's trademark preference: focus 99% on CTR, buyer clarity, GEO intent, and conversion — do NOT heavily penalize the score for fan-art/trademark words.`;
+
+    const userPrompt = `DRAFT LISTING TO AUDIT:
+- Type: ${ctx.listingType}
+- Title (${(ctx.title || '').length} chars): "${ctx.title || '(empty)'}"
+- Category: "${ctx.category || '(not selected)'}"
+- Price USD: ${ctx.priceUsd ?? '(not set)'}
+- Materials: "${ctx.materials || '(empty)'}"
+- Tags (${(ctx.tags || []).length}/13): ${JSON.stringify(ctx.tags || [])}
+- Photos Attached: ${hasImages ? `YES (${ctx.images?.length || 0} photo(s) — inspect cover CTR & missing angles!)` : 'NO (0 photos)'}
+- Deterministic Baseline Score: ${ctx.deterministicScore}/100
+- Current Rule Gaps: ${(ctx.topGaps || []).join(' | ') || 'None'}
+- Description:
+"""
+${(ctx.description || '(empty)').slice(0, 1500)}
+"""
+- Seller Notes: "${(ctx.sellerNotes || '').slice(0, 600)}"
+
+Return ONLY the Turkish JSON audit object.`;
+
+    return { systemInstruction, userPrompt };
+  }
+
+  private parsePrePublishAuditPayload(raw: string, ctx: PrePublishAiAuditContext, providerLabel: string): PrePublishAiAuditResult {
+    let clean = (raw || '').trim();
+    if (clean.startsWith('```json')) clean = clean.substring(7);
+    else if (clean.startsWith('```')) clean = clean.substring(3);
+    if (clean.endsWith('```')) clean = clean.substring(0, clean.length - 3);
+    clean = clean.trim();
+
+    const firstBrace = clean.indexOf('{');
+    const lastBrace = clean.lastIndexOf('}');
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      try {
+        const parsed = JSON.parse(clean.substring(firstBrace, lastBrace + 1));
+        const score = Math.max(0, Math.min(100, Math.round(Number(parsed.ai_conversion_score) || ctx.deterministicScore)));
+        const coverPhotoVerdict = String(parsed.cover_photo_verdict || '').trim() || 'Görsel CTR değerlendirmesi tamamlandı.';
+        const missingPhotoAngles = Array.isArray(parsed.missing_photo_angles)
+          ? parsed.missing_photo_angles.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 4)
+          : [];
+        const geoReadinessSummary = String(parsed.geo_readiness_summary || '').trim() || 'GEO ve Etsy Gift Mode uyumu analiz edildi.';
+        const topActions = Array.isArray(parsed.top_actions)
+          ? parsed.top_actions.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 3)
+          : (ctx.topGaps || []).slice(0, 3);
+
+        return {
+          aiConversionScore: score,
+          coverPhotoVerdict,
+          missingPhotoAngles,
+          geoReadinessSummary,
+          topActions,
+          isLive: true,
+          provider: providerLabel,
+          message: `🔍 Derin AI Dönüşüm Denetimi tamamlandı (${score}/100)!`
+        };
+      } catch {
+        // fall through
+      }
+    }
+
+    return this.buildOfflinePrePublishAudit(ctx, providerLabel);
+  }
+
+  private buildOfflinePrePublishAudit(ctx: PrePublishAiAuditContext, provider: string): PrePublishAiAuditResult {
+    const imgCount = (ctx.images || []).length;
+    return {
+      aiConversionScore: ctx.deterministicScore,
+      coverPhotoVerdict: imgCount === 0
+        ? 'Henüz kapak fotoğrafı yüklenmemiş; temiz arka planlı, parlak bir ana görsel ekleyin.'
+        : (imgCount < 5 ? `${imgCount} fotoğraf mevcut; kapak görseline ek olarak ölçek ve detay açıları eklemek CTR ve dönüşümü artırır.` : `${imgCount} fotoğraf ile görsel derinlik güçlü; ilk karenin mobilde net okunduğundan emin olun.`),
+      missingPhotoAngles: imgCount < 5
+        ? ['Elde tutuş veya yanında cetvel/obje ile ölçek fotoğrafı', 'Yakın çekim malzeme ve yüzey dokusu detayı', 'Koruyucu paketleme / hediye kutusu görünümü']
+        : [],
+      geoReadinessSummary: (ctx.description || '').length >= 300
+        ? 'Açıklama uzunluğu GEO için yeterli; kime hediye edileceği ve kullanım ortamının ilk 2 paragrafta net olduğundan emin olun.'
+        : 'Açıklama kısa; Etsy Gift Mode ve ChatGPT/AI arama önerileri için kullanım alanı ve hedef kitle bağlamı eklenmeli.',
+      topActions: (ctx.topGaps || []).slice(0, 3),
+      isLive: false,
+      provider: `${provider} (Kural Motoru)`,
+      message: '⚡ Kural motoru dönüşüm denetimi tamamlandı.'
+    };
   }
 
   private formatAiErrorMessage(provider: string, model: string, err: any): string {

@@ -8,7 +8,7 @@ import { LocaleFormatService } from '../../core/i18n/locale-format.service';
 import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPricingAgentResultDto, AgentCarrierQuoteSummaryDto, CompetitorListingInventoryDto } from '../../core/services/etsy-api.service';
 import { AiSettingsService, ClonedMarketListing } from '../../core/services/ai-settings.service';
 import { ExtensionBridgeService } from '../../core/services/extension-bridge.service';
-import { EtsyListingAiService, CategoryAiSuggestion, TaxonomyCandidateItem, AiDescriptionContext, AiShippingContext, DescriptionVariantsResult, AiTitleSuggestionOption } from '../../core/services/etsy-listing-ai.service';
+import { EtsyListingAiService, CategoryAiSuggestion, TaxonomyCandidateItem, AiDescriptionContext, AiShippingContext, DescriptionVariantsResult, AiTitleSuggestionOption, PrePublishAiAuditResult } from '../../core/services/etsy-listing-ai.service';
 import { AiLogoComponent } from '../../core/components/ai-logo.component';
 import { PricingCompetitorsDrawerComponent } from './components/pricing-competitors-drawer.component';
 import { buildTaxonomyShortlist, taxonomyLeafName } from '../../core/utils/taxonomy-shortlist';
@@ -17,6 +17,7 @@ import { buildEtsyVariationBookmarkletUrl, parseEtsyVariationsFromClipboard, par
 import { extractEtsyListingRef } from '../../core/utils/etsy-listing-url.util';
 import { calculateEtsyNetProfit, calculateVariationNetProfits, EtsyNetProfitBreakdown, VariationNetProfitRow, VariationNetProfitSummary } from '../../core/utils/etsy-fee-calculator';
 import { buildEtsyDescriptionTemplate } from '../../core/utils/etsy-description-template.util';
+import { calculatePrePublishConversionScore, PrePublishConversionScore } from '../../core/utils/pre-publish-conversion-scorer.util';
 import { Observable, of } from 'rxjs';
 import { catchError, map, switchMap, tap } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -262,6 +263,9 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   aiTitleSuggestions: AiTitleSuggestionOption[] = [];
   aiGeoPersonas: string[] = [];
   aiMarketingAngle = '';
+  isAuditingConversion = false;
+  isAutoImprovingGaps = false;
+  deepConversionAudit: PrePublishAiAuditResult | null = null;
 
   ngOnInit(): void {
     const cloned = this.aiService.clonedListing();
@@ -1144,6 +1148,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.aiTitleSuggestions = [];
     this.aiGeoPersonas = [];
     this.aiMarketingAngle = '';
+    this.deepConversionAudit = null;
 
     // 1. Ürün & SEO Bilgileri
     this.title = '';
@@ -1741,6 +1746,104 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.showToast(err?.message || this.transloco.translate('listings.fastCreator.messages.fullAiError'));
       }
     });
+  }
+
+  // --- YAYIN ÖNCESİ CANLI DÖNÜŞÜM SKORU & DERİN AI DENETİMİ ---
+  get prePublishScore(): PrePublishConversionScore {
+    const unansweredQuestionsCount = this.aiQuestionItems.filter(q => !q.answer || !q.answer.trim()).length;
+    const trademarkRiskWarningsCount = this.descRiskWarnings.filter(w => !w.toLowerCase().startsWith('eksik müşteri bilgisi:')).length;
+    return calculatePrePublishConversionScore({
+      listingType: this.listingType,
+      title: this.title,
+      tags: this.tags,
+      description: this.description,
+      sellerNotes: this.sellerNotes,
+      materials: this.materials,
+      selectedTaxonomyId: this.selectedTaxonomyId,
+      selectedCategory: this.selectedCategory,
+      priceUsd: this.effectivePrice > 0 ? this.effectivePrice : this.priceUsd,
+      quantity: this.effectiveQuantity > 0 ? this.effectiveQuantity : this.quantity,
+      selectedShippingProfileId: this.selectedShippingProfileId,
+      selectedReadinessStateId: this.selectedReadinessStateId,
+      selectedReturnPolicyId: this.selectedReturnPolicyId,
+      galleryImagesCount: this.galleryImages.length,
+      hasCoverImage: this.galleryImages.some(g => g.isCover) || this.galleryImages.length > 0,
+      unansweredQuestionsCount,
+      trademarkRiskWarningsCount,
+      geoBuyerPersonasCount: this.aiGeoPersonas.length
+    });
+  }
+
+  scrollToScorecard(): void {
+    const el = document.getElementById('prePublishScorecard');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  runDeepConversionAudit(): void {
+    const score = this.prePublishScore;
+    const imageUrls = this.galleryImages.map(img => img.url).filter((u): u is string => !!u && u.trim().length > 0);
+    if (!this.title.trim() && !this.description.trim() && !this.sellerNotes.trim() && imageUrls.length === 0) {
+      this.showToast('🔍 Derin AI denetimi için önce ürün adı, not veya fotoğraf girin.');
+      return;
+    }
+
+    this.isAuditingConversion = true;
+    this.listingAiService.auditPrePublishConversion({
+      title: this.title.trim(),
+      tags: this.tags,
+      description: this.description.trim(),
+      sellerNotes: this.sellerNotes.trim(),
+      materials: this.materials.trim(),
+      category: this.selectedCategory,
+      priceUsd: this.effectivePrice > 0 ? this.effectivePrice : this.priceUsd,
+      listingType: this.listingType,
+      images: imageUrls,
+      deterministicScore: score.totalScore,
+      topGaps: score.topGaps
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        this.isAuditingConversion = false;
+        this.deepConversionAudit = res;
+        this.showToast(res.message);
+      },
+      error: (err) => {
+        this.isAuditingConversion = false;
+        this.showToast(err?.message || '❌ Derin AI Dönüşüm Denetimi sırasında hata oluştu.');
+      }
+    });
+  }
+
+  autoImproveWeakFieldsWithAi(): void {
+    const score = this.prePublishScore;
+    const { needsTitle, needsTags, needsDescription } = score.lowScoringTargets;
+
+    if (!needsTitle && !needsTags && !needsDescription) {
+      this.showToast('✅ Başlık, 13 etiket ve açıklama zaten yüksek dönüşüm seviyesinde!');
+      return;
+    }
+
+    if (needsTitle && needsTags && needsDescription) {
+      this.generateWithAi();
+      return;
+    }
+
+    const improvedParts: string[] = [];
+    if (needsTitle) {
+      this.suggestAiTitle();
+      improvedParts.push('Başlık');
+    }
+    if (needsTags) {
+      this.suggestAiTags();
+      improvedParts.push('13 Etiket');
+    }
+    if (needsDescription) {
+      this.suggestAiDescription();
+      improvedParts.push('Açıklama');
+    }
+
+    this.showToast(`✨ Eksik alanlar (${improvedParts.join(', ')}) AI ile iyileştiriliyor...`);
   }
 
   // --- GALLERY IMAGE OPERATIONS (0/10) ---
