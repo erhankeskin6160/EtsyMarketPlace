@@ -241,6 +241,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   // --- Canlı Rakip Verisiyle AI Besleme ---
   useCompetitorAiGrounding = true;
   isLoadingCompetitorIntel = false;
+  isCompetitorAiDrawerOpen = false;
   competitorSearchKeyword = '';
   competitorSnapshot: CompetitorMarketSnapshot | null = null;
   pricingAgentError = '';
@@ -451,6 +452,10 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
+    if (this.isCompetitorAiDrawerOpen) {
+      this.isCompetitorAiDrawerOpen = false;
+      return;
+    }
     if (this.isCompetitorPanelOpen) {
       this.closeCompetitorPanel();
       return;
@@ -1230,6 +1235,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.pricingAgentResult = null;
     this.competitorSnapshot = null;
     this.competitorSearchKeyword = '';
+    this.isCompetitorAiDrawerOpen = false;
     this.pricingAgentError = '';
     this.isCompetitorPanelOpen = false;
     this.agentCustomSearchKeyword = '';
@@ -1773,6 +1779,21 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         return of(null);
       })
     );
+  }
+
+  onCompetitorAiDrawerToggle(open: boolean): void {
+    this.isCompetitorAiDrawerOpen = open;
+    if (open) {
+      this.closeShippingDrawer();
+      if (!this.competitorSearchKeyword.trim()) {
+        const inferred = this.competitorIntelSvc.buildEnglishMarketQuery(
+          this.title, this.sellerNotes || this.description, this.selectedCategory
+        );
+        if (inferred) {
+          this.competitorSearchKeyword = inferred;
+        }
+      }
+    }
   }
 
   scanLiveCompetitorsForAi(keyword?: string): void {
@@ -2971,6 +2992,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
   // --- RIGHT-SIDE SHIPPING & PRICING DRAWER ---
   openShippingDrawer(): void {
+    this.isCompetitorAiDrawerOpen = false;
     this.isShippingDrawerOpen = true;
     if (this.drawerCarrierQuotes.length === 0 && !this.isLoadingCarrierQuotes) {
       this.fetchDrawerCarrierQuotes();

@@ -419,4 +419,84 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
       }) } }]
     });
   });
+
+  const providerCases: Array<{
+    provider: 'OpenAI' | 'DeepSeek' | 'Evren' | 'Gemini' | 'Claude' | 'Grok';
+    settingsPatch: Record<string, any>;
+    urlMatcher: (url: string) => boolean;
+    flushBody: any;
+  }> = [
+    {
+      provider: 'OpenAI',
+      settingsPatch: { openAiApiKey: 'sk-test-openai-key-123456', openAiModel: 'gpt-4o' },
+      urlMatcher: url => url === 'https://api.openai.com/v1/chat/completions',
+      flushBody: { choices: [{ message: { content: JSON.stringify({ title: 'SpaceShopOne Astronaut Night Light Desk Lamp for Kids Room Decor and Astronomy Gift', title_suggestions: [] }) } }] }
+    },
+    {
+      provider: 'DeepSeek',
+      settingsPatch: { deepSeekApiKey: 'sk-test-deepseek-key-123456', deepSeekModel: 'deepseek-chat' },
+      urlMatcher: url => url === 'https://api.deepseek.com/chat/completions',
+      flushBody: { choices: [{ message: { content: JSON.stringify({ title: 'SpaceShopOne Astronaut Night Light Desk Lamp for Kids Room Decor and Astronomy Gift', title_suggestions: [] }) } }] }
+    },
+    {
+      provider: 'Evren',
+      settingsPatch: { evrenApiKey: 'evren_llm_test_key_123456', evrenModel: 'deepseek-v4.1-flash' },
+      urlMatcher: url => url.includes('/api/ai/evren/chat-completions'),
+      flushBody: { choices: [{ message: { content: JSON.stringify({ title: 'SpaceShopOne Astronaut Night Light Desk Lamp for Kids Room Decor and Astronomy Gift', title_suggestions: [] }) } }] }
+    },
+    {
+      provider: 'Gemini',
+      settingsPatch: { geminiApiKey: 'AIzaSyTestGeminiKey123456789', geminiModel: 'gemini-2.5-flash' },
+      urlMatcher: url => url.includes('generativelanguage.googleapis.com'),
+      flushBody: { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'SpaceShopOne Astronaut Night Light Desk Lamp for Kids Room Decor and Astronomy Gift', title_suggestions: [] }) }] } }] }
+    },
+    {
+      provider: 'Claude',
+      settingsPatch: { claudeApiKey: 'sk-ant-test-claude-key-123456', claudeModel: 'claude-3-5-sonnet-20241022' },
+      urlMatcher: url => url === 'https://api.anthropic.com/v1/messages',
+      flushBody: { content: [{ type: 'text', text: JSON.stringify({ title: 'SpaceShopOne Astronaut Night Light Desk Lamp for Kids Room Decor and Astronomy Gift', title_suggestions: [] }) }] }
+    },
+    {
+      provider: 'Grok',
+      settingsPatch: { grokApiKey: 'xai-test-grok-key-123456789', grokModel: 'grok-2-latest' },
+      urlMatcher: url => url === 'https://api.x.ai/v1/chat/completions',
+      flushBody: { choices: [{ message: { content: JSON.stringify({ title: 'SpaceShopOne Astronaut Night Light Desk Lamp for Kids Room Decor and Astronomy Gift', title_suggestions: [] }) } }] }
+    }
+  ];
+
+  providerCases.forEach(tc => {
+    it(`injects competitor prompt block and enforces Anti-Copy Guard for ${tc.provider}`, (done) => {
+      aiSettings.settings.set({
+        ...aiSettings.settings(),
+        provider: tc.provider,
+        strictNeverOffline: true,
+        ...tc.settingsPatch
+      });
+
+      const intel: any = {
+        searchKeyword: 'astronaut lamp',
+        activeCompetitorCount: 5,
+        pinnedCount: 1,
+        medianPriceUsd: 35,
+        freeShippingRatioPct: 60,
+        winningFrontHooks: [],
+        provenLeaderTags: [],
+        opportunityGapHints: [],
+        commonMaterials: [],
+        forbiddenShopNames: ['SpaceShopOne'],
+        promptBlock: `COMPETITOR-GROUNDING-SIGNAL-${tc.provider}`
+      };
+
+      service.suggestTitle({ input: 'Astronot gece lambası', competitorIntel: intel }).subscribe(res => {
+        expect(res.isLive).toBeTrue();
+        expect(res.value).not.toContain('SpaceShopOne');
+        expect(res.provider).toContain('5 Rakip');
+        done();
+      });
+
+      const req = httpMock.expectOne(r => tc.urlMatcher(r.url));
+      expect(JSON.stringify(req.request.body)).toContain(`COMPETITOR-GROUNDING-SIGNAL-${tc.provider}`);
+      req.flush(tc.flushBody);
+    });
+  });
 });
