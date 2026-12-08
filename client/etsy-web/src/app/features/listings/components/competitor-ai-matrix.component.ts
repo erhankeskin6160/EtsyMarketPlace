@@ -25,6 +25,7 @@ import { CompetitorMarketSnapshot } from '../../../core/services/competitor-seo-
 
       <div class="cam-kpis" *ngIf="snapshot">
         <span class="pill">Aktif Rakip: <b>{{ activeCount }}</b></span>
+        <span class="pill">Ort. Aylık Satış: <b>{{ avgMonthlySales | number:'1.0-0' }}</b></span>
         <span class="pill">Medyan: <b>\${{ snapshot.medianPriceUsd | number:'1.2-2' }}</b></span>
         <span class="pill">Ücretsiz Kargo: <b>%{{ snapshot.freeShippingRatioPct | number:'1.0-0' }}</b></span>
         <span class="pill">Fırsat Skoru: <b>{{ snapshot.opportunityScore | number:'1.0-0' }}</b></span>
@@ -54,6 +55,7 @@ import { CompetitorMarketSnapshot } from '../../../core/services/competitor-seo-
           <table class="cam-table">
             <thead>
               <tr>
+                <th>#</th>
                 <th>📌 / 🚫</th>
                 <th>Görsel &amp; Rakip Başlığı</th>
                 <th>Fiyat &amp; Kargo</th>
@@ -62,7 +64,8 @@ import { CompetitorMarketSnapshot } from '../../../core/services/competitor-seo-
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let r of snapshot!.rows; trackBy: trackRow" [class.excluded]="r.excluded" [class.pinned]="r.pinned">
+              <tr *ngFor="let r of snapshot!.rows; let i = index; trackBy: trackRow" [class.excluded]="r.excluded" [class.pinned]="r.pinned">
+                <td class="idx">{{ i + 1 }}</td>
                 <td class="actions">
                   <button type="button" class="icon" [class.on]="r.pinned" (click)="togglePin.emit(r.listingId)" title="Öncelikli rakip">📌</button>
                   <button type="button" class="icon" [class.on]="r.excluded" (click)="toggleExclude.emit(r.listingId)" title="AI'dan hariç tut">🚫</button>
@@ -122,6 +125,7 @@ import { CompetitorMarketSnapshot } from '../../../core/services/competitor-seo-
     .t mark { background: #fff3b0; padding: 0; }
     .sub { color: #666; font-size: 11px; }
     .badge { background: #fde68a; border-radius: 6px; padding: 0 5px; margin-right: 4px; }
+    .idx { color: #888; }
     .actions { white-space: nowrap; }
     .icon { border: 0; background: transparent; cursor: pointer; opacity: .45; font-size: 15px; }
     .icon.on { opacity: 1; }
@@ -146,6 +150,11 @@ export class CompetitorAiMatrixComponent {
 
   get activeCount(): number {
     return (this.snapshot?.rows || []).filter(r => !r.excluded).length;
+  }
+
+  get avgMonthlySales(): number {
+    const active = (this.snapshot?.rows || []).filter(r => !r.excluded);
+    return active.length ? active.reduce((a, r) => a + (r.estimatedMonthlySales || 0), 0) / active.length : 0;
   }
 
   isUsed(tag: string): boolean {

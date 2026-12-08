@@ -383,4 +383,40 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
       choices: [{ message: { content: JSON.stringify(['spaceshopone lamp', 'astronaut night light', 'space lover gift', 'kids room decor', 'nursery night light', 'desk lamp gift', 'gamer room decor', 'cosmic lamp decor', 'galaxy night light', 'moon lamp alternative', 'bedroom mood light', 'birthday gift idea', 'planetarium lamp']) } }]
     });
   });
+
+  it('appends the competitor prompt block to all 4 shared prompt builders (used by all 6 providers) and omits it when absent', () => {
+    const intel: any = { promptBlock: 'COMPETITOR-BLOCK-XYZ' };
+    const svc = service as any;
+    const withBlock = [
+      svc.buildTitlePrompts({ input: 'lamp', competitorIntel: intel }),
+      svc.buildTagsPrompts({ input: 'lamp', competitorIntel: intel }),
+      svc.buildDescriptionPrompts({ productTitle: 'lamp', competitorIntel: intel }),
+      svc.buildCompleteListingPrompts('lamp', '', { competitorIntel: intel })
+    ];
+    withBlock.forEach(p => expect(p.userPrompt).toContain('COMPETITOR-BLOCK-XYZ'));
+    const without = [
+      svc.buildTitlePrompts({ input: 'lamp' }),
+      svc.buildTagsPrompts({ input: 'lamp' }),
+      svc.buildDescriptionPrompts({ productTitle: 'lamp' }),
+      svc.buildCompleteListingPrompts('lamp', '', {})
+    ];
+    without.forEach(p => expect(p.userPrompt).not.toContain('COMPETITOR-BLOCK-XYZ'));
+  });
+
+  it('strips forbidden competitor shop names from title and description in the complete listing flow', (done) => {
+    aiSettings.settings.set({ ...aiSettings.settings(), provider: 'OpenAI', openAiApiKey: 'sk-test-openai-key-123456', openAiModel: 'gpt-4o', strictNeverOffline: true });
+    const intel: any = { activeCompetitorCount: 3, forbiddenShopNames: ['SpaceShopOne'], promptBlock: 'B' };
+    service.generateCompleteListing('lamp', '', { competitorIntel: intel }).subscribe(res => {
+      expect(res.title).not.toContain('SpaceShopOne');
+      expect(res.description).not.toContain('SpaceShopOne');
+      expect(res.provider).toContain('3 Rakip');
+      done();
+    });
+    httpMock.expectOne('https://api.openai.com/v1/chat/completions').flush({
+      choices: [{ message: { content: JSON.stringify({
+        title: 'SpaceShopOne Astronaut Night Light Handcrafted Desk Lamp for Kids Room and Space Lovers Gift',
+        tags: ['astronaut lamp'], description_draft: 'Great lamp by SpaceShopOne for your room.', materials: 'PLA'
+      }) } }]
+    });
+  });
 });

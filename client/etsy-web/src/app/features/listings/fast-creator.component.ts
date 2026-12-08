@@ -1762,10 +1762,14 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       tap(snap => {
         this.competitorSnapshot = snap;
         this.isLoadingCompetitorIntel = false;
+        if (!snap.rows.some(r => !r.excluded)) {
+          this.showToast('ℹ️ Canlı rakip verisi bulunamadı; üretim standart SEO + GEO modunda devam ediyor.');
+        }
       }),
       map(snap => this.competitorIntelSvc.distillForPrompt(snap)),
       catchError(() => {
         this.isLoadingCompetitorIntel = false;
+        this.showToast('ℹ️ Canlı rakip verisi alınamadı; üretim standart SEO + GEO modunda devam ediyor.');
         return of(null);
       })
     );
