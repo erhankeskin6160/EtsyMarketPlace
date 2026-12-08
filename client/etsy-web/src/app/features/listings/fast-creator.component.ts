@@ -8,7 +8,7 @@ import { LocaleFormatService } from '../../core/i18n/locale-format.service';
 import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPricingAgentResultDto, AgentCarrierQuoteSummaryDto, CompetitorListingInventoryDto } from '../../core/services/etsy-api.service';
 import { AiSettingsService, ClonedMarketListing } from '../../core/services/ai-settings.service';
 import { ExtensionBridgeService } from '../../core/services/extension-bridge.service';
-import { EtsyListingAiService, CategoryAiSuggestion, TaxonomyCandidateItem, AiDescriptionContext, AiShippingContext, DescriptionVariantsResult } from '../../core/services/etsy-listing-ai.service';
+import { EtsyListingAiService, CategoryAiSuggestion, TaxonomyCandidateItem, AiDescriptionContext, AiShippingContext, DescriptionVariantsResult, AiTitleSuggestionOption } from '../../core/services/etsy-listing-ai.service';
 import { AiLogoComponent } from '../../core/components/ai-logo.component';
 import { PricingCompetitorsDrawerComponent } from './components/pricing-competitors-drawer.component';
 import { buildTaxonomyShortlist, taxonomyLeafName } from '../../core/utils/taxonomy-shortlist';
@@ -259,6 +259,9 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   hasBackupNotes = false;
   descRiskWarnings: string[] = [];
   aiQuestionItems: { question: string; answer: string }[] = [];
+  aiTitleSuggestions: AiTitleSuggestionOption[] = [];
+  aiGeoPersonas: string[] = [];
+  aiMarketingAngle = '';
 
   ngOnInit(): void {
     const cloned = this.aiService.clonedListing();
@@ -1138,6 +1141,9 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.hasBackupNotes = false;
     this.descRiskWarnings = [];
     this.aiQuestionItems = [];
+    this.aiTitleSuggestions = [];
+    this.aiGeoPersonas = [];
+    this.aiMarketingAngle = '';
 
     // 1. Ürün & SEO Bilgileri
     this.title = '';
@@ -1205,16 +1211,31 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
   // --- AI SUGGESTIONS ---
   suggestAiTitle(): void {
-    const input = this.title.trim() || this.description.trim();
-    if (!input) {
+    const titleInput = this.title.trim();
+    const notesInput = this.sellerNotes.trim();
+    const descInput = this.description.trim();
+    const imageUrls = this.galleryImages.map(img => img.url).filter((u): u is string => !!u && u.trim().length > 0);
+    const input = titleInput || notesInput || descInput;
+
+    if (!input && imageUrls.length === 0) {
       this.showToast(this.transloco.translate('listings.fastCreator.messages.enterBasicInfoForAi'));
       return;
     }
+
     this.isGeneratingTitle = true;
-    this.listingAiService.suggestTitle(input, this.selectedCategory).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.listingAiService.suggestTitle({
+      input,
+      category: this.selectedCategory,
+      preliminaryNotes: this.buildEffectiveSellerNotes(descInput),
+      materials: this.materials.trim(),
+      variationsSummary: this.getVariationsSummary(),
+      images: imageUrls
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
         this.isGeneratingTitle = false;
         this.title = res.value;
+        this.aiTitleSuggestions = res.titleSuggestions || [];
+        this.saveDraftToStorage();
         this.showToast(res.message);
       },
       error: (err) => {
@@ -1222,6 +1243,13 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.showToast(err?.message || this.transloco.translate('listings.fastCreator.messages.aiTitleError'));
       }
     });
+  }
+
+  selectAiTitleSuggestion(option: AiTitleSuggestionOption): void {
+    if (!option?.title) return;
+    this.title = option.title;
+    this.saveDraftToStorage();
+    this.showToast(`✨ "${option.angle}" stratejili başlık uygulandı!`);
   }
 
   /**
@@ -1412,16 +1440,23 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   suggestAiTags(): void {
-    const input = this.title.trim() || this.description.trim();
+    const input = this.title.trim() || this.sellerNotes.trim() || this.description.trim();
     if (!input) {
       this.showToast(this.transloco.translate('listings.fastCreator.messages.enterBasicInfoForAi'));
       return;
     }
     this.isGeneratingTags = true;
-    this.listingAiService.suggestTags(input, this.selectedCategory).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.listingAiService.suggestTags({
+      input,
+      category: this.selectedCategory,
+      preliminaryNotes: this.buildEffectiveSellerNotes(this.description.trim()),
+      materials: this.materials.trim(),
+      description: this.description.trim()
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
         this.isGeneratingTags = false;
         this.tags = res.value;
+        this.saveDraftToStorage();
         this.showToast(res.message);
       },
       error: (err) => {
@@ -1498,6 +1533,12 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       next: res => {
         this.isGeneratingDesc = false;
         this.description = res.value;
+        if (res.geoBuyerPersonas && res.geoBuyerPersonas.length > 0) {
+          this.aiGeoPersonas = res.geoBuyerPersonas;
+        }
+        if (res.marketingAngle) {
+          this.aiMarketingAngle = res.marketingAngle;
+        }
         this.applyAiQuestionsAndWarnings(res.sellerQuestions, res.riskWarnings);
         this.saveDraftToStorage();
         this.showToast(res.message);
@@ -1680,9 +1721,12 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       next: res => {
         this.isGeneratingAll = false;
         this.title = res.title;
+        this.aiTitleSuggestions = res.titleSuggestions || [];
         this.selectedCategory = res.category;
         this.tags = res.tags;
         this.description = res.description;
+        this.aiGeoPersonas = res.geoBuyerPersonas || [];
+        this.aiMarketingAngle = res.marketingAngle || '';
         this.applyAiQuestionsAndWarnings(res.sellerQuestions, res.riskWarnings);
         if (res.materials) this.materials = res.materials;
         this.saveDraftToStorage();

@@ -181,6 +181,24 @@
               <span class="snippet-tag">{{ t('listings.fastCreator.colSeo.mobileSnippetLabel') }}</span>
               <p class="snippet-val">"{{ title.slice(0, 55) || t('listings.fastCreator.colSeo.mobileSnippetEmpty') }}{{ title.length > 55 ? '...' : '' }}"</p>
             </div>
+            <div *ngIf="aiTitleSuggestions.length > 1" class="ai-title-angles-box" role="region" aria-label="AI Stratejik Başlık Önerileri">
+              <div class="ai-title-angles-head">
+                <span>🎯 AI 3 Stratejik Başlık Açısı (Tek tıkla seç):</span>
+                <button type="button" class="desc-risk-dismiss-btn" (click)="aiTitleSuggestions = []" aria-label="Başlık önerilerini kapat">×</button>
+              </div>
+              <div class="ai-title-angles-list">
+                <button
+                  *ngFor="let opt of aiTitleSuggestions"
+                  type="button"
+                  class="ai-title-angle-btn"
+                  [class.is-active]="title === opt.title"
+                  (click)="selectAiTitleSuggestion(opt)">
+                  <span class="angle-badge">{{ opt.angle }}</span>
+                  <span class="angle-title-text">{{ opt.title }}</span>
+                  <span class="angle-char-count">{{ opt.title.length }}/140</span>
+                </button>
+              </div>
+            </div>
           </div>
 
           <!-- 3. Kategori & Lojistik -->
@@ -493,6 +511,16 @@
               <ul class="desc-risk-warnings-list">
                 <li *ngFor="let warn of descRiskWarnings">{{ warn }}</li>
               </ul>
+            </div>
+            <div *ngIf="aiGeoPersonas.length > 0 || aiMarketingAngle" class="ai-geo-strategy-box" role="region" aria-label="AI GEO ve Pazarlama Stratejisi">
+              <div class="ai-geo-strategy-head">
+                <span>🌐 GEO &amp; Pazarlama Stratejisi (Etsy Gift Mode / AI Arama)</span>
+                <button type="button" class="desc-risk-dismiss-btn" (click)="aiGeoPersonas = []; aiMarketingAngle = ''" aria-label="Strateji kutusunu kapat">×</button>
+              </div>
+              <p *ngIf="aiMarketingAngle" class="ai-geo-marketing-note">{{ aiMarketingAngle }}</p>
+              <div *ngIf="aiGeoPersonas.length > 0" class="ai-geo-persona-pills">
+                <span *ngFor="let persona of aiGeoPersonas" class="ai-geo-persona-pill">🎯 {{ persona }}</span>
+              </div>
             </div>
           </div>
 

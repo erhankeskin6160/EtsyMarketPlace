@@ -48,6 +48,28 @@ export interface DescriptionVariantsResult {
   message: string;
 }
 
+export interface AiTitleSuggestionOption {
+  angle: string;
+  title: string;
+}
+
+export interface AiTitleContext {
+  input: string;
+  category?: string;
+  preliminaryNotes?: string;
+  materials?: string;
+  variationsSummary?: string;
+  images?: string[];
+}
+
+export interface AiTagsContext {
+  input: string;
+  category?: string;
+  preliminaryNotes?: string;
+  materials?: string;
+  description?: string;
+}
+
 export interface CompleteListingOptions {
   preliminaryNotes?: string;
   variationsSummary?: string;
@@ -58,10 +80,13 @@ export interface CompleteListingOptions {
 
 export interface CompleteListingAiResult {
   title: string;
+  titleSuggestions?: AiTitleSuggestionOption[];
   category: string;
   tags: string[];
   description: string;
   materials?: string;
+  geoBuyerPersonas?: string[];
+  marketingAngle?: string;
   riskWarnings?: string[];
   sellerQuestions?: string[];
   isLive: boolean;
@@ -93,6 +118,9 @@ export interface CategoryAiSuggestion {
 
 export interface AiFieldResult<T> {
   value: T;
+  titleSuggestions?: AiTitleSuggestionOption[];
+  geoBuyerPersonas?: string[];
+  marketingAngle?: string;
   riskWarnings?: string[];
   sellerQuestions?: string[];
   isLive: boolean;
@@ -116,10 +144,17 @@ export class EtsyListingAiService {
   }
 
   /**
-   * Generates a 140-character Etsy-optimized SEO title.
+   * Generates Etsy SEO + GEO optimized English titles (3 strategic angles, max 140 chars, zero '&').
    */
-  public suggestTitle(userInput: string, currentCategory?: string): Observable<AiFieldResult<string>> {
-    const cleanInput = (userInput || '').trim();
+  public suggestTitle(userInputOrContext: string | AiTitleContext, currentCategory?: string): Observable<AiFieldResult<string>> {
+    const ctx: AiTitleContext = typeof userInputOrContext === 'string'
+      ? { input: (userInputOrContext || '').trim(), category: currentCategory }
+      : {
+          ...userInputOrContext,
+          input: (userInputOrContext.input || '').trim(),
+          category: userInputOrContext.category ?? currentCategory
+        };
+    const cleanInput = ctx.input;
     const settings = this.aiSettings.settings();
     const provider = settings.provider;
     const isStrict = settings.strictNeverOffline;
@@ -134,27 +169,43 @@ export class EtsyListingAiService {
 
     if (hasLiveKey) {
       const activeModel = this.getActiveModel(settings);
-      let callObs: Observable<string>;
+      const validImages = (ctx.images || []).filter(img => typeof img === 'string' && img.trim().length > 0).slice(0, 3);
+      const hasImages = validImages.length > 0;
+      let callObs: Observable<{ title: string; titleSuggestions: AiTitleSuggestionOption[] }>;
+
       if (provider === 'DeepSeek' || provider === 'Evren') {
-        callObs = this.callDeepSeekForTitle(cleanInput, activeApiKey, activeModel, currentCategory);
+        callObs = this.callDeepSeekForTitle(ctx, activeApiKey, activeModel);
+      } else if (provider === 'OpenAI') {
+        callObs = this.callOpenAiForTitle(ctx, validImages, activeApiKey, activeModel);
+      } else if (provider === 'Claude') {
+        callObs = this.callClaudeForTitle(ctx, validImages, activeApiKey, activeModel);
+      } else if (provider === 'Grok') {
+        callObs = this.callGrokForTitle(ctx, validImages, activeApiKey, activeModel);
       } else {
-        callObs = this.callGeminiForTitle(cleanInput, activeApiKey, activeModel, currentCategory);
+        callObs = this.callGeminiForTitle(ctx, validImages, activeApiKey, activeModel);
       }
 
       return callObs.pipe(
-        map(title => ({
-          value: this.normalizeTitleLength(title),
-          isLive: true,
-          provider: `${provider} (${activeModel})`,
-          message: this.tr('core.listingAi.titleLiveSuccess', `✨ ${provider} optimized a live 140-character SEO title!`, { provider, product: cleanInput || this.tr('core.listingAi.defaultProduct', 'Product') })
-        })),
+        map(res => {
+          const normalizedSuggestions = (res.titleSuggestions || [])
+            .map(item => ({ angle: item.angle, title: this.normalizeTitleLength(item.title) }))
+            .filter(item => item.title.length > 0);
+          const primaryTitle = this.normalizeTitleLength(res.title || normalizedSuggestions[0]?.title || '');
+          return {
+            value: primaryTitle,
+            titleSuggestions: normalizedSuggestions,
+            isLive: true,
+            provider: `${provider} (${activeModel})${hasImages && provider !== 'DeepSeek' && provider !== 'Evren' ? ' • 📷 Vision' : ''}`,
+            message: this.tr('core.listingAi.titleLiveSuccess', `✨ ${provider} optimized a live 140-character SEO & GEO title!`, { provider, product: cleanInput || this.tr('core.listingAi.defaultProduct', 'Product') })
+          };
+        }),
         catchError(err => {
           console.warn(`[EtsyListingAiService] Canlı ${provider} API hatası:`, err);
           if (isStrict) {
             const detail = this.formatAiErrorMessage(provider, activeModel, err);
             return throwError(() => new Error(this.tr('core.listingAi.strictLiveApiError', `❌ Live AI API Error (${provider} - ${activeModel}): ${detail}.`, { provider, model: activeModel, detail })));
           }
-          const fallback = this.generateRuleBasedTitle(cleanInput, currentCategory);
+          const fallback = this.generateRuleBasedTitle(cleanInput, ctx.category);
           const msg = isSilentFallback
             ? this.tr('core.listingAi.titleOfflineFallback', '⚡ Smart Rule Engine (offline fallback).')
             : this.tr('core.listingAi.titleOfflineSuccess', '⚡ Smart Rule Engine generated SEO title.', { product: cleanInput || this.tr('core.listingAi.defaultProduct', 'Product') });
@@ -169,7 +220,7 @@ export class EtsyListingAiService {
     }
 
     // Offline / Fallback
-    const title = this.generateRuleBasedTitle(cleanInput, currentCategory);
+    const title = this.generateRuleBasedTitle(cleanInput, ctx.category);
     return of({
       value: title,
       isLive: false,
@@ -315,10 +366,17 @@ export class EtsyListingAiService {
   }
 
   /**
-   * Generates 13 high-converting Etsy search tags (max 20 chars each).
+   * Generates 13 high-converting Etsy SEO & GEO long-tail search tags (max 20 chars each).
    */
-  public suggestTags(userInput: string, currentCategory?: string): Observable<AiFieldResult<string[]>> {
-    const cleanInput = (userInput || '').trim();
+  public suggestTags(userInputOrContext: string | AiTagsContext, currentCategory?: string): Observable<AiFieldResult<string[]>> {
+    const ctx: AiTagsContext = typeof userInputOrContext === 'string'
+      ? { input: (userInputOrContext || '').trim(), category: currentCategory }
+      : {
+          ...userInputOrContext,
+          input: (userInputOrContext.input || '').trim(),
+          category: userInputOrContext.category ?? currentCategory
+        };
+    const cleanInput = ctx.input;
     const settings = this.aiSettings.settings();
     const provider = settings.provider;
     const isStrict = settings.strictNeverOffline;
@@ -335,9 +393,15 @@ export class EtsyListingAiService {
       const activeModel = this.getActiveModel(settings);
       let callObs: Observable<string[]>;
       if (provider === 'DeepSeek' || provider === 'Evren') {
-        callObs = this.callDeepSeekForTags(cleanInput, activeApiKey, activeModel);
+        callObs = this.callDeepSeekForTags(ctx, activeApiKey, activeModel);
+      } else if (provider === 'OpenAI') {
+        callObs = this.callOpenAiForTags(ctx, activeApiKey, activeModel);
+      } else if (provider === 'Claude') {
+        callObs = this.callClaudeForTags(ctx, activeApiKey, activeModel);
+      } else if (provider === 'Grok') {
+        callObs = this.callGrokForTags(ctx, activeApiKey, activeModel);
       } else {
-        callObs = this.callGeminiForTags(cleanInput, activeApiKey, activeModel);
+        callObs = this.callGeminiForTags(ctx, activeApiKey, activeModel);
       }
 
       return callObs.pipe(
@@ -403,7 +467,7 @@ export class EtsyListingAiService {
       const activeModel = this.getActiveModel(settings);
       const validImages = (ctx.images || []).filter(img => typeof img === 'string' && img.trim().length > 0).slice(0, 3);
       const hasImages = validImages.length > 0;
-      let callObs: Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[] }>;
+      let callObs: Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[]; geoBuyerPersonas?: string[]; marketingAngle?: string }>;
 
       if (provider === 'DeepSeek' || provider === 'Evren') {
         callObs = this.callDeepSeekForDescription(ctx, activeApiKey, activeModel);
@@ -420,12 +484,14 @@ export class EtsyListingAiService {
       return callObs.pipe(
         map(payload => ({
           value: this.sanitizeEtsyPlainText(payload.description),
+          geoBuyerPersonas: payload.geoBuyerPersonas,
+          marketingAngle: payload.marketingAngle,
           riskWarnings: payload.riskWarnings,
           sellerQuestions: payload.sellerQuestions,
           isLive: true,
           provider: `${provider} (${activeModel})${hasImages ? ' • 📷 Vision' : ''}`,
           message: hasImages
-            ? `✨ ${provider} ürün görsellerini, başlığı ve notlarınızı inceleyerek açıklamayı hazırladı!`
+            ? `✨ ${provider} ürün görsellerini, başlığı ve notlarınızı inceleyerek SEO & GEO uyumlu açıklamayı hazırladı!`
             : this.tr('core.listingAi.descLiveSuccess', `✨ ${provider} generated a live description!`, { provider })
         })),
         catchError(err => {
@@ -538,18 +604,29 @@ export class EtsyListingAiService {
           const sellerQuestions = rawQuestions.length > 0
             ? rawQuestions
             : this.extractQuestionsFromWarnings(rawRisk);
+          const titleSuggestions = this.normalizeTitleSuggestionsArray(res.title_suggestions, res.title);
+          const geoBuyerPersonas = Array.isArray(res.geo_buyer_personas)
+            ? res.geo_buyer_personas.map((p: any) => String(p).trim()).filter(Boolean)
+            : [];
+          const marketingAngle = typeof res.marketing_angle === 'string' && res.marketing_angle.trim()
+            ? res.marketing_angle.trim()
+            : undefined;
+          const primaryTitle = this.normalizeTitleLength(res.title || titleSuggestions[0]?.title || '');
           return {
-            title: this.normalizeTitleLength(res.title),
+            title: primaryTitle,
+            titleSuggestions,
             category: res.category || options?.category || this.detectCategoryFromKeywords(cleanInput),
             tags: this.normalizeTagsList(res.tags),
             description: this.sanitizeEtsyPlainText(res.description_draft || res.description || ''),
             materials: res.materials || materials || '',
+            geoBuyerPersonas,
+            marketingAngle,
             riskWarnings: rawRisk,
             sellerQuestions,
             isLive: true,
             provider: `${provider} (${activeModel})${hasImages ? ' • 📷 Vision' : ''}`,
             summaryMessage: hasImages
-              ? `🎉 ${provider} ürün görsellerini, başlığı ve notları inceleyerek tüm Etsy listelemesini hazırladı!`
+              ? `🎉 ${provider} ürün görsellerini, başlığı ve notları inceleyerek SEO & GEO uyumlu tüm Etsy listelemesini hazırladı!`
               : this.tr('core.listingAi.completeLiveSuccess', `🎉 ${provider} prepared the full Etsy listing!`, { provider, product: cleanInput || this.tr('core.listingAi.defaultProduct', 'Product') })
           };
         }),
@@ -729,36 +806,238 @@ export class EtsyListingAiService {
     }
   }
 
-  private callDeepSeekForTitle(input: string, apiKey: string, model: string, category?: string): Observable<string> {
-    const systemInstruction = `You are a world-class Etsy SEO specialist. Return ONLY a single line containing an optimized English Etsy title up to 140 characters.
-CRITICAL LANGUAGE RULE: The seller's raw input may be in Turkish (e.g. 'El yapımı kadın çantası'), English, or rough notes. You MUST understand the Turkish product concept, materials, and purpose, but your generated title MUST ALWAYS BE 100% IN ENGLISH. NEVER output Turkish in the title.
-The first 55 characters MUST contain the most critical search keywords for mobile visibility.
-Separate keyword phrases with commas or pipes.
-Do NOT include quotes, explanations, markdown, or greetings. Output ONLY the raw English title string.`;
+  private normalizeTitleSuggestionsArray(rawSuggestions: any, fallbackTitle?: string): AiTitleSuggestionOption[] {
+    const defaultAngles = ['Yüksek Niyetli SEO', 'Hediye & Özel Gün', 'Estetik & Yaşam Tarzı'];
+    const result: AiTitleSuggestionOption[] = [];
 
-    const userPrompt = `Product input from seller: "${input || 'Handmade Artisan Gift'}". Category: "${category || ''}". Generate a high-converting 140-character English Etsy title:`;
+    if (Array.isArray(rawSuggestions)) {
+      rawSuggestions.forEach((entry, idx) => {
+        if (typeof entry === 'string' && entry.trim()) {
+          result.push({
+            angle: defaultAngles[idx] || `Strateji ${idx + 1}`,
+            title: this.normalizeTitleLength(entry)
+          });
+        } else if (entry && typeof entry === 'object') {
+          const text = String(entry.title || entry.text || '').trim();
+          const angle = String(entry.angle || entry.label || defaultAngles[idx] || `Strateji ${idx + 1}`).trim();
+          if (text) {
+            result.push({ angle, title: this.normalizeTitleLength(text) });
+          }
+        }
+      });
+    }
+
+    const seen = new Set<string>();
+    const unique = result.filter(item => {
+      const key = item.title.toLowerCase();
+      if (!item.title || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    if (unique.length === 0 && fallbackTitle && fallbackTitle.trim()) {
+      unique.push({ angle: defaultAngles[0], title: this.normalizeTitleLength(fallbackTitle) });
+    }
+
+    return unique.slice(0, 3);
+  }
+
+  private parseTitleSuggestionsPayload(raw: string, fallbackInput: string, category?: string): { title: string; titleSuggestions: AiTitleSuggestionOption[] } {
+    if (!raw || !raw.trim()) {
+      const fallback = this.generateRuleBasedTitle(fallbackInput, category);
+      return { title: fallback, titleSuggestions: [{ angle: 'Yüksek Niyetli SEO', title: fallback }] };
+    }
+
+    let clean = raw.trim();
+    if (clean.startsWith('```json')) clean = clean.substring(7);
+    else if (clean.startsWith('```')) clean = clean.substring(3);
+    if (clean.endsWith('```')) clean = clean.substring(0, clean.length - 3);
+    clean = clean.trim();
+
+    const firstBrace = clean.indexOf('{');
+    const lastBrace = clean.lastIndexOf('}');
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      try {
+        const parsed = JSON.parse(clean.substring(firstBrace, lastBrace + 1));
+        const suggestions = this.normalizeTitleSuggestionsArray(parsed.title_suggestions || parsed.titles, parsed.title);
+        const primary = this.normalizeTitleLength(parsed.title || suggestions[0]?.title || '');
+        if (primary) {
+          return { title: primary, titleSuggestions: suggestions };
+        }
+      } catch {
+        // Fall through to plain string handling
+      }
+    }
+
+    const single = this.normalizeTitleLength(clean.replace(/^["'`]+|["'`]+$/g, '').split(/\r?\n/)[0]?.trim() || '');
+    const finalTitle = single || this.generateRuleBasedTitle(fallbackInput, category);
+    return {
+      title: finalTitle,
+      titleSuggestions: [{ angle: 'Yüksek Niyetli SEO', title: finalTitle }]
+    };
+  }
+
+  private buildTitlePrompts(ctx: AiTitleContext): { systemInstruction: string; userPrompt: string } {
+    const hasAttachedImages = Array.isArray(ctx.images) && ctx.images.some(img => typeof img === 'string' && img.trim().length > 0);
+    const systemInstruction = `You are a Senior Etsy E-Commerce Strategist, SEO Specialist, and GEO (Generative Engine Optimization) Copywriter.
+Your mission is NOT to literally translate the seller's input — transform raw Turkish or English product notes (and attached photos if provided) into high-converting, search-dominant, native US/Global Etsy titles.
+
+STRICT ETSY SEO & API RULES:
+- Output ONLY valid JSON:
+{
+  "title": "<best primary English title, 130-139 chars>",
+  "title_suggestions": [
+    { "angle": "Yüksek Niyetli SEO", "title": "<High-Intent Search SEO title, 130-139 chars>" },
+    { "angle": "Hediye & Özel Gün", "title": "<Gift & Occasion / Etsy Gift Mode title, 130-139 chars>" },
+    { "angle": "Estetik & Yaşam Tarzı", "title": "<Aesthetic & Room/Lifestyle Niche title, 130-139 chars>" }
+  ]
+}
+- 100% NATIVE ENGLISH in every title (NEVER output Turkish words).
+- LENGTH: Target 130–139 characters (STRICT MAX: 140 chars). Never stop short at 70-100 chars.
+- MOBILE FRONT-LOAD (FIRST 40-55 CHARS): Put the exact product identity and highest-intent buyer keyword first so mobile shoppers immediately recognize what it is. Never start with generic fluff like "Unique Gift" or "Awesome Present".
+- ZERO '&' CHARACTER: NEVER use '&' anywhere in any title (Etsy API v3 rejects multiple '&'). Always use "and", commas, or hyphens.
+- NATURAL HUMAN READABILITY: Never output robotic pipe-separated tag chains (e.g., NEVER "Lamp | Gift | Decor | Art | Cute").
+- GEO & GIFT DISCOVERY: Anchor clear entity, material/craft, room placement, and recipient/occasion so Etsy Search, Etsy Gift Mode, ChatGPT Search, and Google AI Overviews confidently rank and recommend this product.
+- TRADEMARK SAFETY: Remove copyrighted brand names (Disney, Marvel, Nike, Harry Potter, etc.) from titles.`;
+
+    const userPrompt = `PRODUCT CONCEPT / DRAFT TITLE: "${ctx.input || '(Infer product identity from attached photo(s) and seller notes)'}"
+CATEGORY: "${ctx.category || 'Handmade'}"
+MATERIALS: "${(ctx.materials || '').trim() || '(Not specified)'}"
+${ctx.variationsSummary ? `VARIATIONS: "${ctx.variationsSummary}"\n` : ''}${ctx.preliminaryNotes ? `SELLER NOTES:\n"""\n${ctx.preliminaryNotes.slice(0, 1000)}\n"""\n` : ''}PRODUCT PHOTOS ATTACHED: ${hasAttachedImages ? 'YES — inspect visual form, craftsmanship, style, and function!' : 'NO'}
+
+Return the JSON object with 3 strategic 130-139 char English Etsy titles (zero '&').`;
+
+    return { systemInstruction, userPrompt };
+  }
+
+  private buildTagsPrompts(ctx: AiTagsContext): { systemInstruction: string; userPrompt: string } {
+    const systemInstruction = `You are a Senior Etsy Marketplace SEO & GEO Keyword Strategist.
+Generate EXACTLY 13 unique, high-search-volume, buyer-intent English Etsy tags.
+CRITICAL LANGUAGE RULE: The seller's input or notes may be in Turkish. Do NOT literally translate — map the product to native US/Global Etsy buyer search queries 100% in ENGLISH.
+
+STRICT ETSY 13-TAG ENGINEERING RULES:
+- EXACTLY 13 tags. Each tag MUST be <= 20 characters (including spaces). Aim for 12–19 chars.
+- Use ONLY lowercase English letters, numbers, and single spaces. No punctuation, no symbols, no hashtags.
+- MULTI-WORD LONG-TAIL ONLY (2–3 words per tag). NEVER waste slots on single generic words like "gift", "decor", "art", "handmade".
+- FREQUENCY CAP: Do NOT repeat the same root keyword across more than 2 tags.
+- BALANCE ALL 5 ETSY & GEO DISCOVERY DIMENSIONS across the 13 tags:
+  1. Core Product Type & Buyer Synonyms (what it is)
+  2. Style / Aesthetic / Vibe (e.g. minimalist decor, boho wall art, gothic shelf)
+  3. Target Recipient / Persona (e.g. gift for gamers, space lover gift, mom birthday gift)
+  4. Occasion / Gift Mode Intent (e.g. housewarming gift, fathers day gift, anniversary gift)
+  5. Material / Craft / Placement (e.g. desk centerpiece, eco friendly pla, nursery night light)
+- TRADEMARK SAFETY: NEVER include copyrighted/trademarked brand names (Disney, Marvel, Nike, Star Wars, Harry Potter, etc.).
+- Output ONLY a valid JSON array of 13 lowercase English strings, e.g. ["tag one", "tag two", ...].`;
+
+    const userPrompt = `PRODUCT TITLE / CONCEPT: "${ctx.input || 'Handcrafted Gift'}"
+CATEGORY: "${ctx.category || ''}"
+MATERIALS: "${(ctx.materials || '').trim() || '(Not specified)'}"
+${ctx.preliminaryNotes ? `SELLER NOTES: "${ctx.preliminaryNotes.slice(0, 800)}"\n` : ''}${ctx.description ? `DESCRIPTION CONTEXT: "${ctx.description.slice(0, 800)}"\n` : ''}Output ONLY the JSON array of 13 English long-tail tags (each <= 20 chars):`;
+
+    return { systemInstruction, userPrompt };
+  }
+
+  private callDeepSeekForTitle(ctx: AiTitleContext, apiKey: string, model: string): Observable<{ title: string; titleSuggestions: AiTitleSuggestionOption[] }> {
+    const { systemInstruction, userPrompt } = this.buildTitlePrompts(ctx);
 
     return this.postDeepSeekOrEvren$(apiKey, model, [
       { role: 'system', content: systemInstruction },
       { role: 'user', content: userPrompt }
     ], {
-      maxTokens: 500,
+      maxTokens: 900,
       temperature: 0.35,
+      jsonMode: true,
       moduleName: 'Hızlı Ürün Listeleme (Başlık Üretimi)'
     }).pipe(
-      map(text => text.replace(/^["'`]+|["'`]+$/g, '').trim())
+      map(raw => this.parseTitleSuggestionsPayload(raw, ctx.input, ctx.category))
     );
   }
 
-  private callDeepSeekForTags(input: string, apiKey: string, model: string): Observable<string[]> {
-    const systemInstruction = `You are an Etsy SEO expert. Generate exactly 13 unique, high-search-volume buyer tags for this product.
-CRITICAL LANGUAGE RULE: The seller's input may be in Turkish, English, or rough notes. You must understand the Turkish meaning and generate all 13 tags 100% in ENGLISH for Etsy US and international shoppers. NEVER output Turkish tags.
-CRITICAL ETSY RULES:
-- Each tag must be maximum 20 characters long.
-- Use only lowercase English letters, numbers, and single spaces. No punctuation, no symbols, no hashtags.
-- Output ONLY a valid JSON array of 13 English strings, e.g. ["tag one", "tag two", ...]`;
+  private callOpenAiForTitle(ctx: AiTitleContext, images: string[], apiKey: string, model: string): Observable<{ title: string; titleSuggestions: AiTitleSuggestionOption[] }> {
+    const { systemInstruction, userPrompt } = this.buildTitlePrompts(ctx);
+    const userContent: any[] = [{ type: 'text', text: userPrompt }];
+    for (const img of images.slice(0, 3)) {
+      userContent.push({ type: 'image_url', image_url: { url: img, detail: 'auto' } });
+    }
+    const body = {
+      model: model || 'gpt-4o',
+      messages: [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: images.length > 0 ? userContent : userPrompt }
+      ],
+      temperature: 0.35,
+      max_tokens: 900,
+      response_format: { type: 'json_object' }
+    };
+    const headers = { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
+    return this.http.post<any>('https://api.openai.com/v1/chat/completions', body, { headers }).pipe(
+      map(res => {
+        if (res?.usage) {
+          this.trackAiUsage('OpenAI', model || 'gpt-4o', 'Hızlı Ürün Listeleme (Başlık Üretimi)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
+        }
+        const raw = res?.choices?.[0]?.message?.content || '';
+        return this.parseTitleSuggestionsPayload(raw, ctx.input, ctx.category);
+      })
+    );
+  }
 
-    const userPrompt = `Product: "${input || 'Handcrafted Gift'}". Output 13 English tags JSON array:`;
+  private callClaudeForTitle(ctx: AiTitleContext, images: string[], apiKey: string, model: string): Observable<{ title: string; titleSuggestions: AiTitleSuggestionOption[] }> {
+    const { systemInstruction, userPrompt } = this.buildTitlePrompts(ctx);
+    return this.prepareInlineImageParts$(images).pipe(
+      switchMap(imageParts => {
+        const userContent: any[] = imageParts.map(img => ({
+          type: 'image',
+          source: { type: 'base64', media_type: img.mimeType, data: img.data }
+        }));
+        userContent.push({ type: 'text', text: userPrompt });
+        const body = {
+          model: model || 'claude-3-7-sonnet-20250219',
+          max_tokens: 900,
+          temperature: 0.35,
+          system: systemInstruction,
+          messages: [{ role: 'user', content: userContent }]
+        };
+        const headers = {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'Content-Type': 'application/json',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        };
+        return this.http.post<any>('https://api.anthropic.com/v1/messages', body, { headers });
+      }),
+      map(res => {
+        const raw = res?.content?.[0]?.text || '';
+        return this.parseTitleSuggestionsPayload(raw, ctx.input, ctx.category);
+      })
+    );
+  }
+
+  private callGrokForTitle(ctx: AiTitleContext, images: string[], apiKey: string, model: string): Observable<{ title: string; titleSuggestions: AiTitleSuggestionOption[] }> {
+    const { systemInstruction, userPrompt } = this.buildTitlePrompts(ctx);
+    const userContent: any[] = [{ type: 'text', text: userPrompt }];
+    for (const img of images.slice(0, 3)) {
+      userContent.push({ type: 'image_url', image_url: { url: img, detail: 'auto' } });
+    }
+    const body = {
+      model: model || 'grok-3',
+      messages: [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: images.length > 0 ? userContent : userPrompt }
+      ],
+      temperature: 0.35,
+      max_tokens: 900
+    };
+    const headers = { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
+    return this.http.post<any>('https://api.x.ai/v1/chat/completions', body, { headers }).pipe(
+      map(res => {
+        const raw = res?.choices?.[0]?.message?.content || '';
+        return this.parseTitleSuggestionsPayload(raw, ctx.input, ctx.category);
+      })
+    );
+  }
+
+  private callDeepSeekForTags(ctx: AiTagsContext, apiKey: string, model: string): Observable<string[]> {
+    const { systemInstruction, userPrompt } = this.buildTagsPrompts(ctx);
 
     return this.postDeepSeekOrEvren$(apiKey, model, [
       { role: 'system', content: systemInstruction },
@@ -768,7 +1047,73 @@ CRITICAL ETSY RULES:
       temperature: 0.3,
       moduleName: 'Hızlı Ürün Listeleme (13 Etiket Üretimi)'
     }).pipe(
-      map(raw => this.parseTagsJsonResponse(raw || '[]', input))
+      map(raw => this.parseTagsJsonResponse(raw || '[]', ctx.input))
+    );
+  }
+
+  private callOpenAiForTags(ctx: AiTagsContext, apiKey: string, model: string): Observable<string[]> {
+    const { systemInstruction, userPrompt } = this.buildTagsPrompts(ctx);
+    const body = {
+      model: model || 'gpt-4o',
+      messages: [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: userPrompt }
+      ],
+      temperature: 0.3,
+      max_tokens: 1000
+    };
+    const headers = { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
+    return this.http.post<any>('https://api.openai.com/v1/chat/completions', body, { headers }).pipe(
+      map(res => {
+        if (res?.usage) {
+          this.trackAiUsage('OpenAI', model || 'gpt-4o', 'Hızlı Ürün Listeleme (13 Etiket Üretimi)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
+        }
+        const raw = res?.choices?.[0]?.message?.content || '[]';
+        return this.parseTagsJsonResponse(raw, ctx.input);
+      })
+    );
+  }
+
+  private callClaudeForTags(ctx: AiTagsContext, apiKey: string, model: string): Observable<string[]> {
+    const { systemInstruction, userPrompt } = this.buildTagsPrompts(ctx);
+    const body = {
+      model: model || 'claude-3-7-sonnet-20250219',
+      max_tokens: 1000,
+      temperature: 0.3,
+      system: systemInstruction,
+      messages: [{ role: 'user', content: userPrompt }]
+    };
+    const headers = {
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'Content-Type': 'application/json',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    };
+    return this.http.post<any>('https://api.anthropic.com/v1/messages', body, { headers }).pipe(
+      map(res => {
+        const raw = res?.content?.[0]?.text || '[]';
+        return this.parseTagsJsonResponse(raw, ctx.input);
+      })
+    );
+  }
+
+  private callGrokForTags(ctx: AiTagsContext, apiKey: string, model: string): Observable<string[]> {
+    const { systemInstruction, userPrompt } = this.buildTagsPrompts(ctx);
+    const body = {
+      model: model || 'grok-3',
+      messages: [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: userPrompt }
+      ],
+      temperature: 0.3,
+      max_tokens: 1000
+    };
+    const headers = { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
+    return this.http.post<any>('https://api.x.ai/v1/chat/completions', body, { headers }).pipe(
+      map(res => {
+        const raw = res?.choices?.[0]?.message?.content || '[]';
+        return this.parseTagsJsonResponse(raw, ctx.input);
+      })
     );
   }
 
@@ -865,16 +1210,28 @@ ${lines.join('\n')}`
 
     const hasAttachedImages = Array.isArray(ctx.images) && ctx.images.some(img => typeof img === 'string' && img.trim().length > 0);
 
-    const systemInstruction = `You are an elite Multimodal Etsy Listing Copywriter and Buyer-Clarity Specialist for the Etsy global marketplace. Return ONLY valid JSON matching:
+    const systemInstruction = `You are a Senior Multimodal Etsy E-Commerce Strategist, Conversion Copywriter, GEO (Generative Engine Optimization) Specialist, and Buyer-Clarity Expert for the global Etsy marketplace.
+Your mission is NOT to literally translate the seller's input — transform raw Turkish or English product notes (and attached product photos) into a persuasive, search-dominant, trust-building global Etsy listing description that makes international buyers click "Add to Cart" with zero doubts.
+
+Return ONLY valid JSON matching:
 {
   "description_draft": "<buyer-facing plain-text English description>",
+  "geo_buyer_personas": ["<3-4 concise English buyer/gift personas for AI Search & Etsy Gift Mode targeting>"],
+  "marketing_angle": "<1-2 sentence Turkish summary explaining the marketing hook, GEO angle, and target buyer positioning>",
   "seller_questions": ["<Direct Turkish question asking the seller for a missing detail spotted in the photo/title/notes>"],
   "risk_warnings": ["<Turkish warning strings for missing critical customer specs ('Eksik Müşteri Bilgisi: ...') or trademark/IP risks>"]
 }
 
-CRITICAL LANGUAGE RULE:
-- The seller's input or notes may be in Turkish or rough shorthand (e.g. 'Boyut: 20x15cm, Renk: Buz Mavisi LED, Ahsap meşe taban'). Understand all Turkish details accurately, and write 100% of "description_draft" IN NATURAL, FLUENT, HIGH-CONVERTING ENGLISH. NEVER output Turkish sentences in "description_draft".
-- "seller_questions" and "risk_warnings" MUST be in TURKISH for the seller.
+CRITICAL LANGUAGE & MARKETING MINDSET:
+- The seller's input or notes may be in Turkish or rough shorthand (e.g. 'Boyut: 20x15cm, Renk: Buz Mavisi LED, Ahsap meşe taban'). NEVER do a literal word-for-word translation.
+- Understand every physical detail accurately, then sell the TRANSFORMATION, EMOTION, ROOM ATMOSPHERE, and GIFTABILITY in 100% NATURAL, FLUENT, HIGH-CONVERTING AMERICAN ENGLISH. NEVER output Turkish sentences in "description_draft" or "geo_buyer_personas".
+- "marketing_angle", "seller_questions", and "risk_warnings" MUST be in TURKISH for the seller.
+
+GEO (GENERATIVE ENGINE OPTIMIZATION) & AI DISCOVERY MANDATE:
+- Optimize "description_draft" so AI shopping assistants (ChatGPT Search, Perplexity, Google AI Overviews, and Etsy Gift Mode) confidently recommend and quote this listing:
+  • Anchor the exact ENTITY and INTENT naturally: clearly state WHAT the item is, WHO it is best suited for, WHERE it fits best (room/desk/shelf/occasion), and WHY it solves a gifting or decor need.
+  • Include clear semantic sections such as WHO IT IS PERFECT FOR and STYLING AND PLACEMENT IDEAS using natural, concrete, non-fluffy phrasing.
+  • Start with a compelling 2-sentence ABOVE-THE-FOLD emotional & sensory hook before the "Read More" fold that validates the buyer's taste and introduces the core search keywords within the first 160 characters.
 
 MULTIMODAL VISUAL + TEXT INSPECTION MANDATE:
 - When product photo(s) are attached, CAREFULLY INSPECT THE VISUAL DETAILS alongside the title and seller notes:
@@ -884,10 +1241,10 @@ MULTIMODAL VISUAL + TEXT INSPECTION MANDATE:
   • Observe surface craftsmanship (3D-printed layer texture, smooth resin, hand-painted brushwork, wood grain, metal, leather).
 - Cross-check what is VISIBLE in the photo against what is CONFIRMED in the seller's notes!
 
-BUYER OBJECTIONS & PRE-PURCHASE CLARITY MANDATE (MANDATORY FOR "description_draft"):
+ANTICIPATORY BUYER Q&A & PRE-PURCHASE CLARITY MANDATE (MANDATORY FOR "description_draft"):
 ${isDigital
-  ? `- This is a DIGITAL DOWNLOAD listing. Clearly address file formats, resolution/compatibility, usage terms, and instant download access.`
-  : `- Before writing "description_draft", put yourself in the shoes of a skeptical international Etsy buyer paying $30-$160+ for this item. Identify the 4-6 most critical hesitations that could stop them from clicking "Add to Cart", and answer them clearly and honestly inside "description_draft":
+  ? `- This is a DIGITAL DOWNLOAD listing. Anticipate every buyer question about file formats, resolution/compatibility, usage terms, and instant download access, and answer confirmed details clearly.`
+  : `- Before writing "description_draft", put yourself in the shoes of a skeptical international Etsy buyer paying $30-$160+ for this item. By inspecting the title, seller notes, and attached photo(s), anticipate the 4-6 most critical questions a buyer will have in their mind before clicking "Add to Cart", and answer EVERY CONFIRMED question clearly and honestly inside "description_draft" (include a concise plain-text FREQUENTLY ASKED QUESTIONS block when multiple buyer questions are confirmed by the seller's notes/photos):
   1. Exact Sizing & How to Measure:
      • Explicitly clarify what any given dimensions represent (e.g. total height including base, cube diameter, wrist circumference, head circumference). For every metric value, include approximate inches/lbs in parentheses.
      • For wearable/fittable items (bracelets, watches, crowns/tiaras, masks/helmets, rings): explain HOW the customer should take their measurement (e.g. wrapping a flexible measuring tape around the wrist or forehead in cm/inches) and how to use the sizing options or Etsy Personalization box (when applicable).
@@ -904,17 +1261,18 @@ ${isDigital
 
 STRICT ANTI-HALLUCINATION & INTERACTIVE SELLER QUESTION RULE:
 - NEVER invent technical data that the seller did not enter (never guess cm/inch measurements, battery type, USB cable type, shipping carrier company, processing day counts, or whether a stand shown in the photo is included if the seller did not confirm it!).
-- Whenever you cannot find the answer to a critical buyer question from the seller's notes (especially if you see a stand, LED glow, dial, or wearable prop in the photo without technical explanation in the notes):
-  1. DO NOT guess it in "description_draft".
+- Whenever a buyer would naturally ask a critical question based on the title, notes, or photo and the answer is NOT confirmed in the seller's notes:
+  1. DO NOT guess or fabricate it in "description_draft".
   2. Add a direct, specific Turkish question to "seller_questions" asking the seller so they can type the answer in the Notes box (Examples: "Görselde ürünün altında bir stand/taban görünüyor; bu stand fiyata dahil mi ve ürün tabandan ayrılabiliyor mu?", "Görselde ışık/parlama detayı görünüyor; üründe LED var mı (varsa dahili pil mi USB kablo mu, düğmesi nerede) yoksa pilsiz/ışıksız dekoratif mi?", "Ürünün net ölçüleri (cm) nedir ve bu ölçü neyi ifade ediyor (ör. taban dahil yükseklik veya bilek/kafa çevresi)?").
   3. Also add a summary warning in "risk_warnings" prefixed with "Eksik Müşteri Bilgisi: ".
+- TRADEMARK SAFETY: Flag any copyrighted/trademarked brand/character names in "risk_warnings" (Turkish) and keep buyer-facing copy policy-safe.
 
 ETSY PLAIN-TEXT FORMAT RULE (ZERO MARKDOWN):
 - Etsy descriptions do NOT support Markdown. NEVER use "**", "__", or "#" anywhere in "description_draft".
 - Use ONLY UPPERCASE section headers, clean blank lines (\\n\\n) between sections/paragraphs, and simple bullet points ("• ").
 - First 160 characters must naturally introduce the primary product identity and search keywords.
 ${shippingPrompt.ruleInstruction}
-- Tone: ${tone === 'specs' ? 'Specs-First & Clear Bullet Points' : (tone === 'gift' ? 'Gift & Keepsake Focus with Clear Specs' : 'Artisan Craftsmanship & Pre-Purchase Clarity')}.`;
+- Tone: ${tone === 'specs' ? 'Specs-First & Clear Bullet Points' : (tone === 'gift' ? 'Gift & Keepsake Focus with Clear Specs' : 'Artisan Craftsmanship, Emotional Storytelling & Pre-Purchase Clarity')}.`;
 
     const userPrompt = `PRODUCT TITLE: "${ctx.productTitle || '(Title not entered yet — infer product identity from attached product photo(s) and seller notes)'}"
 CATEGORY: "${ctx.category || 'Handmade Crafts'}"
@@ -923,7 +1281,7 @@ MATERIALS PROVIDED BY SELLER: "${materials || '(Not specified by seller)'}"
 ${ctx.variationsSummary ? `AVAILABLE OPTIONS & VARIATIONS: "${ctx.variationsSummary}"\n` : ''}${ctx.tags && ctx.tags.length > 0 ? `SEO KEYWORDS: "${ctx.tags.join(', ')}"\n` : ''}${shippingPrompt.contextBlock ? `${shippingPrompt.contextBlock}\n` : ''}
 SELLER NOTES & ANSWERS TO QUESTIONS:
 """
-${ctx.preliminaryNotes || '(No seller notes entered yet. Inspect the attached photo(s) and title, write an honest plain-text description without inventing specs, and ask the seller in seller_questions for every missing buyer detail!)'}
+${ctx.preliminaryNotes || '(No seller notes entered yet. Inspect the attached photo(s) and title, write an honest SEO & GEO optimized plain-text description without inventing specs, and ask the seller in seller_questions for every missing buyer detail!)'}
 """`;
 
     return { systemInstruction, userPrompt };
@@ -938,16 +1296,38 @@ ${ctx.preliminaryNotes || '(No seller notes entered yet. Inspect the attached ph
     const isDigital = !!options?.shippingInfo?.isDigital;
     const hasAttachedImages = Array.isArray(options?.images) && options!.images!.some(img => typeof img === 'string' && img.trim().length > 0);
 
-    const systemInstruction = `You are an elite Multimodal Etsy Listing Architect and Master Copywriter. Return ONLY a valid JSON object.
-CRITICAL LANGUAGE RULE: The seller's input or preliminary notes may be in Turkish or rough notes. Understand all details accurately, and output ALL buyer-facing fields ("title", "category", "tags", "description_draft", "materials") 100% IN NATURAL, HIGH-CONVERTING ENGLISH. Only "seller_questions" and "risk_warnings" MUST be in TURKISH.
+    const systemInstruction = `You are a Senior Multimodal Etsy E-Commerce Strategist, SEO & GEO (Generative Engine Optimization) Architect, and Conversion Copywriter.
+Your mission is NOT to literally translate the seller's input — transform raw Turkish or English product ideas, seller notes, and attached photos into a complete, search-dominant, high-converting global Etsy listing package.
+Return ONLY a valid JSON object.
 
-MULTIMODAL VISUAL + TEXT INSPECTION MANDATE:
+CRITICAL LANGUAGE & MARKETING RULE:
+- The seller's input or preliminary notes may be in Turkish or rough shorthand. NEVER do a literal word-for-word translation.
+- Understand all details accurately and market the product's emotional appeal, craftsmanship, room atmosphere, and giftability in 100% NATURAL, FLUENT AMERICAN ENGLISH across all buyer-facing fields ("title", "title_suggestions", "category", "tags", "description_draft", "materials", "geo_buyer_personas").
+- ONLY "marketing_angle", "seller_questions", and "risk_warnings" MUST be in TURKISH.
+
+ETSY SEO & API ENGINEERING RULES:
+- TITLE ("title" & "title_suggestions" — 3 strategic angles):
+  • Length: 130–139 characters (STRICT MAX: 140 chars).
+  • First 40–55 chars: Front-load the exact product name and highest-intent buyer keyword for mobile visibility.
+  • ZERO '&' CHARACTER: NEVER use '&' anywhere in any title (use "and", commas, or hyphens).
+  • Natural human readability — NEVER output robotic pipe-separated tag chains.
+  • Provide 3 distinct angles in "title_suggestions": 1) Yüksek Niyetli SEO, 2) Hediye & Özel Gün, 3) Estetik & Yaşam Tarzı.
+- TAGS ("tags" — EXACTLY 13 tags):
+  • Every tag MUST be <= 20 characters, lowercase English, 2–3 word long-tail phrases (NEVER single generic words like "gift" or "decor").
+  • Balance across 5 Etsy & GEO dimensions: Core Product/Synonyms, Style/Aesthetic, Target Recipient/Persona, Occasion/Gift Mode, Material/Craft/Placement. No root word repeated >2 times.
+- TRADEMARK SAFETY: Remove copyrighted brand names (Disney, Marvel, Nike, Harry Potter, etc.) from buyer-facing fields and warn in Turkish "risk_warnings".
+
+GEO (GENERATIVE ENGINE OPTIMIZATION) & AI DISCOVERY MANDATE:
+- Structure "description_draft" so AI shopping assistants (ChatGPT Search, Perplexity, Google AI Overviews, Etsy Gift Mode) confidently recommend this item:
+  • Clearly anchor WHAT it is, WHO it is ideal for, WHERE it fits best, and WHY it is a standout gift/decor choice.
+  • Include clean plain-text semantic blocks such as WHO IT IS PERFECT FOR and STYLING AND PLACEMENT IDEAS.
+  • Start with a compelling 2-sentence above-the-fold emotional hook before "Read More".
+
+MULTIMODAL VISUAL + TEXT INSPECTION & ANTICIPATORY BUYER Q&A MANDATE:
 - When product photo(s) are attached, inspect them carefully alongside the title and seller notes to identify the exact item, visible stand/base, LED/lighting or non-electronic static build, moving/articulated parts, wearable fit structure, and surface craftsmanship (3D print, resin, hand-painted acrylic, wood, leather, etc.).
-
-BUYER OBJECTIONS & PRE-PURCHASE CLARITY MANDATE (MANDATORY FOR "description_draft"):
 ${isDigital
   ? `- Digital download product: clarify file formats, resolution, usage terms, and instant digital delivery.`
-  : `- Put yourself in the shoes of a skeptical international Etsy buyer paying $30-$160+ for this item. Identify the 4-6 most critical hesitations blocking "Add to Cart" and answer them honestly in "description_draft":
+  : `- Put yourself in the shoes of a skeptical international Etsy buyer paying $30-$160+ for this item. Anticipate the 4-6 most critical questions a buyer will ask before clicking "Add to Cart" and answer every CONFIRMED question honestly in "description_draft" (include a concise plain-text FREQUENTLY ASKED QUESTIONS block when multiple questions are confirmed):
   1. Exact Sizing & How to Measure (what dimensions represent + imperial equivalents in parentheses; for wearables like bracelets, watches, crowns, masks, rings, explain how to measure circumference with a flexible tape and use sizing/Personalization).
   2. Mechanism, Electronics & Power (static vs. moving parts; if LED/light, state battery vs. USB power, switch type, light color/mode; if purely mechanical/decorative with NO battery, NO light, and NO sound effects, state this explicitly).
   3. What Is in the Box (whether display stand/base is included, detachable from base, extra parts).
@@ -956,7 +1336,7 @@ ${isDigital
 
 STRICT ANTI-HALLUCINATION & INTERACTIVE SELLER QUESTION RULE:
 - NEVER invent technical data not provided by the seller (never guess cm/inch dimensions, battery/USB power, carrier name, processing days, or whether a stand shown in the photo is included).
-- If a critical buyer detail is missing from seller notes (especially regarding features visible in the photo such as a stand, LED glow, wearable fit, or exact size), DO NOT fabricate it in "description_draft" — ask a direct Turkish question in "seller_questions" so the seller can answer in the Notes box, AND add a Turkish warning in "risk_warnings" prefixed with "Eksik Müşteri Bilgisi: ". Also flag any trademark/IP risks in Turkish "risk_warnings".
+- If a critical buyer detail is missing from seller notes (especially regarding features visible in the photo such as a stand, LED glow, wearable fit, or exact size), DO NOT fabricate it in "description_draft" — ask a direct Turkish question in "seller_questions" so the seller can answer in the Notes box, AND add a Turkish warning in "risk_warnings" prefixed with "Eksik Müşteri Bilgisi: ".
 
 ETSY PLAIN-TEXT FORMAT RULE (ZERO MARKDOWN):
 - Etsy descriptions do NOT support Markdown. NEVER use "**", "__", or "#" in "description_draft".
@@ -965,11 +1345,18 @@ ${shippingPrompt.ruleInstruction}
 
 Fields schema:
 {
-  "title": "English SEO title up to 140 chars, first 55 chars mobile-optimized, never use '&'",
+  "title": "Best primary English SEO title 130-139 chars, first 55 chars mobile-optimized, never use '&'",
+  "title_suggestions": [
+    { "angle": "Yüksek Niyetli SEO", "title": "130-139 char English title, zero '&'" },
+    { "angle": "Hediye & Özel Gün", "title": "130-139 char English title, zero '&'" },
+    { "angle": "Estetik & Yaşam Tarzı", "title": "130-139 char English title, zero '&'" }
+  ],
   "category": "Matching Etsy Taxonomy breadcrumb e.g. Bags & Purses > Handbags > Shoulder Bags",
-  "tags": ["array of exactly 13 lowercase English tags each max 20 chars"],
-  "description_draft": "Plain-text English Etsy description (UPPERCASE headers, blank lines, '• ' bullets, zero Markdown) answering buyer objections using ONLY seller-provided and visually confirmed facts",
+  "tags": ["array of exactly 13 lowercase English long-tail tags each max 20 chars"],
+  "description_draft": "Plain-text English Etsy description (UPPERCASE headers, blank lines, '• ' bullets, zero Markdown) combining emotional hook, GEO context, and confirmed buyer Q&A clarity",
   "materials": "Comma-separated list of real materials explicitly mentioned by seller in English",
+  "geo_buyer_personas": ["3-4 concise English buyer/gift personas for AI Search & Etsy Gift Mode"],
+  "marketing_angle": "1-2 sentence Turkish explanation of the marketing strategy, SEO/GEO angle, and target buyer positioning",
   "seller_questions": ["Array of direct Turkish questions asking the seller for missing critical specs so they can reply in the Notes box"],
   "risk_warnings": ["Array of Turkish warnings for missing critical customer specs ('Eksik Müşteri Bilgisi: ...') or trademark/IP risks"]
 }`;
@@ -982,12 +1369,12 @@ ${options?.category ? `CATEGORY: "${options.category}"\n` : ''}${options?.variat
 ${options?.preliminaryNotes || '(No seller notes entered yet. Do NOT invent dimensions, battery specs, or stand inclusion — ask the seller in seller_questions and flag in risk_warnings.)'}
 """
 
-Optimize this complete Etsy listing (Title, Category, 13 Tags, Description, Materials, Seller Questions, Risk Warnings) strictly obeying the plain-text and anti-hallucination rules!`;
+Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category, 13 Long-Tail Tags, GEO & CRO Description, Materials, GEO Personas, Marketing Angle, Seller Questions, Risk Warnings) strictly obeying the plain-text and anti-hallucination rules!`;
 
     return { systemInstruction, userPrompt };
   }
 
-  private parseDescriptionResponsePayload(raw: string, ctx: AiDescriptionContext): { description: string; riskWarnings: string[]; sellerQuestions: string[] } {
+  private parseDescriptionResponsePayload(raw: string, ctx: AiDescriptionContext): { description: string; riskWarnings: string[]; sellerQuestions: string[]; geoBuyerPersonas?: string[]; marketingAngle?: string } {
     const hasImages = Array.isArray(ctx.images) && ctx.images.some(Boolean);
     if (!raw || !raw.trim()) {
       const warnings = this.detectMissingCustomerInfoWarnings(ctx.productTitle || '', ctx.preliminaryNotes, ctx.materials, ctx.variationsSummary, ctx.shippingInfo?.isDigital, hasImages);
@@ -1019,9 +1406,17 @@ Optimize this complete Etsy listing (Title, Category, 13 Tags, Description, Mate
         const sellerQuestions = rawQuestions.length > 0
           ? rawQuestions
           : this.extractQuestionsFromWarnings(warnings);
+        const geoBuyerPersonas = Array.isArray(parsed.geo_buyer_personas)
+          ? parsed.geo_buyer_personas.map((p: any) => String(p).trim()).filter(Boolean)
+          : [];
+        const marketingAngle = typeof parsed.marketing_angle === 'string' && parsed.marketing_angle.trim()
+          ? parsed.marketing_angle.trim()
+          : undefined;
         if (desc) {
           return {
             description: this.sanitizeEtsyPlainText(desc),
+            geoBuyerPersonas,
+            marketingAngle,
             riskWarnings: warnings,
             sellerQuestions
           };
@@ -1149,7 +1544,7 @@ Optimize this complete Etsy listing (Title, Category, 13 Tags, Description, Mate
     );
   }
 
-  private callDeepSeekForDescription(ctx: AiDescriptionContext, apiKey: string, model: string): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[] }> {
+  private callDeepSeekForDescription(ctx: AiDescriptionContext, apiKey: string, model: string): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[]; geoBuyerPersonas?: string[]; marketingAngle?: string }> {
     const { systemInstruction, userPrompt } = this.buildDescriptionPrompts(ctx);
 
     return this.postDeepSeekOrEvren$(apiKey, model, [
@@ -1189,50 +1584,46 @@ Optimize this complete Etsy listing (Title, Category, 13 Tags, Description, Mate
     return m;
   }
 
-  private callGeminiForTitle(input: string, apiKey: string, model: string, category?: string): Observable<string> {
+  private callGeminiForTitle(ctx: AiTitleContext, images: string[], apiKey: string, model: string): Observable<{ title: string; titleSuggestions: AiTitleSuggestionOption[] }> {
     const activeModel = this.resolveGeminiModel(model);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const systemInstruction = `You are a world-class Etsy SEO specialist. Return ONLY a single line containing an optimized English Etsy title up to 140 characters.
-CRITICAL LANGUAGE RULE: The seller's raw input may be in Turkish (e.g. 'El yapımı kadın çantası'), English, or rough notes. You MUST understand the Turkish product concept, materials, and purpose, but your generated title MUST ALWAYS BE 100% IN ENGLISH. NEVER output Turkish in the title.
-The first 55 characters MUST contain the most critical search keywords for mobile visibility. 
-Separate keyword phrases with commas or pipes. 
-Do NOT include quotes, explanations, markdown, or greetings. Output ONLY the raw English title string.`;
+    const { systemInstruction, userPrompt } = this.buildTitlePrompts(ctx);
 
-    const userPrompt = `Product input from seller: "${input || 'Handmade Artisan Gift'}". Category: "${category || ''}". Generate a high-converting 140-character English Etsy title:`;
-
-    const body = {
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      generationConfig: {
-        temperature: 0.35,
-        maxOutputTokens: 1000
-      }
-    };
-
-    return this.http.post<any>(url, body).pipe(
+    return this.prepareInlineImageParts$(images).pipe(
+      switchMap(imageParts => {
+        const parts: any[] = [{ text: userPrompt }];
+        for (const img of imageParts) {
+          parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
+        }
+        const body = {
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            temperature: 0.35,
+            maxOutputTokens: 1000,
+            responseMimeType: 'application/json'
+          }
+        };
+        return this.http.post<any>(url, body);
+      }),
       map(res => {
         if (res?.usageMetadata) {
           this.trackAiUsage('Google Gemini', activeModel, 'Hızlı Ürün Listeleme (Başlık Üretimi)', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
         }
-        const text = res?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-        return text.replace(/^["'`]+|["'`]+$/g, '').trim();
+        const raw = res?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        return this.parseTitleSuggestionsPayload(raw, ctx.input, ctx.category);
       })
     );
   }
 
-  private callGeminiForTags(input: string, apiKey: string, model: string): Observable<string[]> {
+  private callGeminiForTags(ctx: AiTagsContext, apiKey: string, model: string): Observable<string[]> {
     const activeModel = this.resolveGeminiModel(model);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const systemInstruction = `You are an Etsy SEO expert. Generate exactly 13 unique, high-search-volume buyer tags for this product.
-CRITICAL LANGUAGE RULE: The seller's input may be in Turkish, English, or rough notes. You must understand the Turkish meaning and generate all 13 tags 100% in ENGLISH for Etsy US and international shoppers. NEVER output Turkish tags.
-CRITICAL ETSY RULES:
-- Each tag must be maximum 20 characters long.
-- Use only lowercase English letters, numbers, and single spaces. No punctuation, no symbols, no hashtags.
-- Output ONLY a valid JSON array of 13 English strings, e.g. ["tag one", "tag two", ...]`;
+    const { systemInstruction, userPrompt } = this.buildTagsPrompts(ctx);
 
     const body = {
       systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: 'user', parts: [{ text: `Product: "${input || 'Handcrafted Gift'}"` }] }],
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
       generationConfig: {
         temperature: 0.3,
         maxOutputTokens: 1500,
@@ -1246,13 +1637,7 @@ CRITICAL ETSY RULES:
           this.trackAiUsage('Google Gemini', activeModel, 'Hızlı Ürün Listeleme (13 Etiket Üretimi)', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
         }
         const raw = res?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
-        try {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) return parsed.map((s: any) => String(s).toLowerCase().trim());
-        } catch {
-          // ignore
-        }
-        return this.generateRuleBasedTags(input);
+        return this.parseTagsJsonResponse(raw, ctx.input);
       })
     );
   }
@@ -1262,7 +1647,7 @@ CRITICAL ETSY RULES:
     images: string[],
     apiKey: string,
     model: string
-  ): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[] }> {
+  ): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[]; geoBuyerPersonas?: string[]; marketingAngle?: string }> {
     const activeModel = this.resolveGeminiModel(model);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const { systemInstruction, userPrompt } = this.buildDescriptionPrompts(ctx);
@@ -1338,7 +1723,7 @@ CRITICAL ETSY RULES:
     images: string[],
     apiKey: string,
     model: string
-  ): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[] }> {
+  ): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[]; geoBuyerPersonas?: string[]; marketingAngle?: string }> {
     const { systemInstruction, userPrompt } = this.buildDescriptionPrompts(ctx);
     const userContent: any[] = [{ type: 'text', text: userPrompt }];
     for (const img of images.slice(0, 3)) {
@@ -1406,7 +1791,7 @@ CRITICAL ETSY RULES:
     images: string[],
     apiKey: string,
     model: string
-  ): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[] }> {
+  ): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[]; geoBuyerPersonas?: string[]; marketingAngle?: string }> {
     const { systemInstruction, userPrompt } = this.buildDescriptionPrompts(ctx);
     return this.prepareInlineImageParts$(images).pipe(
       switchMap(imageParts => {
@@ -1480,7 +1865,7 @@ CRITICAL ETSY RULES:
     images: string[],
     apiKey: string,
     model: string
-  ): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[] }> {
+  ): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[]; geoBuyerPersonas?: string[]; marketingAngle?: string }> {
     const { systemInstruction, userPrompt } = this.buildDescriptionPrompts(ctx);
     const userContent: any[] = [{ type: 'text', text: userPrompt }];
     for (const img of images.slice(0, 3)) {
@@ -2370,9 +2755,12 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
     };
   }
 
-  private normalizeTitleLength(title: string): string {
+  public normalizeTitleLength(title: string): string {
     if (!title) return '';
-    const clean = title.replace(/\s+/g, ' ').trim();
+    const clean = title
+      .replace(/\s*&\s*/g, ' and ')
+      .replace(/\s+/g, ' ')
+      .trim();
     if (clean.length <= 140) return clean;
     // Trim cleanly at word boundary
     const sub = clean.slice(0, 140);
@@ -2380,7 +2768,8 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
     const lastPipe = sub.lastIndexOf('|');
     const lastSpace = sub.lastIndexOf(' ');
     const cutPoint = Math.max(lastComma, lastPipe, lastSpace);
-    return cutPoint > 100 ? sub.slice(0, cutPoint).trim() : sub.trim();
+    const trimmed = cutPoint > 100 ? sub.slice(0, cutPoint).trim() : sub.trim();
+    return trimmed.replace(/[,|\-–]+$/g, '').trim();
   }
 
   private normalizeTagsList(tags: any[]): string[] {

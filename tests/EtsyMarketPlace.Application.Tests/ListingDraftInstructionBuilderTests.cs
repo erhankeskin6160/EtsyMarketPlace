@@ -366,4 +366,27 @@ public sealed class ListingDraftInstructionBuilderTests
         Assert.Contains("stand/base visible", prompt, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Eksik Müşteri Bilgisi:", prompt);
     }
+
+    [Fact]
+    public void BuildSystemInstruction_IncludesGeoAndConversionMarketingPositioning()
+    {
+        var instruction = ListingDraftInstructionBuilder.BuildSystemInstruction();
+
+        Assert.Contains("GEO (Generative Engine Optimization", instruction, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Etsy Gift Mode", instruction, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("NOT to literally translate", instruction, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ANTICIPATORY BUYER Q&A", instruction, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void BuildFieldRules_EnforcesGeoDiscoveryAndAnticipatoryBuyerFaq()
+    {
+        var rules = ListingDraftInstructionBuilder.BuildFieldRules();
+
+        Assert.Contains("GEO (GENERATIVE ENGINE OPTIMIZATION) & AI DISCOVERY MANDATE", rules);
+        Assert.Contains("ChatGPT Search", rules, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("WHO IT IS PERFECT FOR", rules);
+        Assert.Contains("STYLING AND PLACEMENT IDEAS", rules);
+        Assert.Contains("FREQUENTLY ASKED QUESTIONS", rules);
+    }
 }

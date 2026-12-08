@@ -1,0 +1,188 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { EtsyListingAiService } from './etsy-listing-ai.service';
+import { AiSettingsService } from './ai-settings.service';
+import { EtsyApiService } from './etsy-api.service';
+import { of } from 'rxjs';
+
+describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
+  let service: EtsyListingAiService;
+  let httpMock: HttpTestingController;
+  let aiSettings: AiSettingsService;
+
+  beforeEach(() => {
+    const etsyApiStub = {
+      recordAiUsage: () => of({ ok: true })
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        EtsyListingAiService,
+        AiSettingsService,
+        { provide: EtsyApiService, useValue: etsyApiStub }
+      ]
+    });
+
+    service = TestBed.inject(EtsyListingAiService);
+    httpMock = TestBed.inject(HttpTestingController);
+    aiSettings = TestBed.inject(AiSettingsService);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+  });
+
+  it('normalizeTitleLength replaces ampersands with "and" and enforces 140 char limit', () => {
+    const raw = 'Astronaut Night Light & Desk Lamp, Handcrafted 3D Printed Space Decor & Kids Room Gift for Astronomy Lovers, Cozy Warm Ambient Lighting Extra Long Overflow Words';
+    const normalized = service.normalizeTitleLength(raw);
+
+    expect(normalized).not.toContain('&');
+    expect(normalized).toContain('and');
+    expect(normalized.length).toBeLessThanOrEqual(140);
+  });
+
+  it('routes suggestTitle to OpenAI (ChatGPT) with SEO + GEO prompts and returns 3 strategic angles', (done) => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'OpenAI',
+      openAiApiKey: 'sk-test-openai-key-123456',
+      openAiModel: 'gpt-4o',
+      strictNeverOffline: true
+    });
+
+    service.suggestTitle({
+      input: 'Astronot LED gece lambası',
+      category: 'Home & Living > Lighting',
+      preliminaryNotes: '20 cm boy, USB kablolu, sıcak sarı ışık'
+    }).subscribe(res => {
+      expect(res.isLive).toBeTrue();
+      expect(res.provider).toContain('OpenAI');
+      expect(res.value).not.toContain('&');
+      expect(res.titleSuggestions?.length).toBe(3);
+      expect(res.titleSuggestions?.[1].angle).toBe('Hediye & Özel Gün');
+      done();
+    });
+
+    const req = httpMock.expectOne('https://api.openai.com/v1/chat/completions');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.messages[0].content).toContain('GEO (Generative Engine Optimization)');
+    expect(req.request.body.messages[1].content).toContain('20 cm boy, USB kablolu');
+
+    req.flush({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            title: 'Astronaut LED Night Light 20cm, Handcrafted Cosmic Desk Lamp and Space Room Decor for Astronomy Lovers',
+            title_suggestions: [
+              { angle: 'Yüksek Niyetli SEO', title: 'Astronaut LED Night Light 20cm, Handcrafted Cosmic Desk Lamp and Space Room Decor for Astronomy Lovers' },
+              { angle: 'Hediye & Özel Gün', title: 'Astronaut Space Lamp 20cm, Unique Birthday Gift for Space Lovers, Kids Nursery and Gamer Desk Decor' },
+              { angle: 'Estetik & Yaşam Tarzı', title: 'Warm Ambient Astronaut Night Light, Cozy Minimalist Space Sculpture Lamp for Bedroom and Office Shelf' }
+            ]
+          })
+        }
+      }]
+    });
+  });
+
+  it('routes suggestTags to OpenAI with 5-dimension long-tail prompt', (done) => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'OpenAI',
+      openAiApiKey: 'sk-test-openai-key-123456',
+      openAiModel: 'gpt-4o',
+      strictNeverOffline: true
+    });
+
+    service.suggestTags({
+      input: 'Astronot gece lambası',
+      preliminaryNotes: 'PLA+ malzeme, USB kablolu'
+    }).subscribe(res => {
+      expect(res.isLive).toBeTrue();
+      expect(res.value.length).toBe(13);
+      expect(res.value.every(t => t.length <= 20)).toBeTrue();
+      done();
+    });
+
+    const req = httpMock.expectOne('https://api.openai.com/v1/chat/completions');
+    expect(req.request.body.messages[0].content).toContain('5 ETSY & GEO DISCOVERY DIMENSIONS');
+    req.flush({
+      choices: [{
+        message: {
+          content: JSON.stringify([
+            'astronaut lamp',
+            'space night light',
+            'cosmic desk decor',
+            'astronomy lover gift',
+            'nursery night light',
+            'usb desk lamp',
+            '3d printed lamp',
+            'gamer room lighting',
+            'housewarming gift',
+            'kids bedroom decor',
+            'warm ambient light',
+            'space shelf decor',
+            'eco friendly pla'
+          ])
+        }
+      }]
+    });
+  });
+
+  it('generateCompleteListing parses titleSuggestions, geoBuyerPersonas, marketingAngle, sellerQuestions, and strips Markdown', (done) => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'DeepSeek',
+      deepSeekApiKey: 'sk-test-deepseek-key-123456',
+      deepSeekModel: 'deepseek-chat',
+      strictNeverOffline: true
+    });
+
+    service.generateCompleteListing('Ejderha kitap desteği', 'PLA Plus', {
+      preliminaryNotes: 'Siyah mat kaplama'
+    }).subscribe(res => {
+      expect(res.isLive).toBeTrue();
+      expect(res.title).not.toContain('&');
+      expect(res.titleSuggestions?.length).toBe(2);
+      expect(res.geoBuyerPersonas).toEqual(['Fantasy book lovers', 'Dark academia desk owners']);
+      expect(res.marketingAngle).toContain('Dark Academia');
+      expect(res.sellerQuestions?.length).toBe(1);
+      expect(res.description).not.toContain('**');
+      expect(res.description).toContain('WHO IT IS PERFECT FOR');
+      done();
+    });
+
+    const req = httpMock.expectOne('https://api.deepseek.com/chat/completions');
+    expect(req.request.body.messages[0].content).toContain('GEO (GENERATIVE ENGINE OPTIMIZATION)');
+    expect(req.request.body.messages[0].content).toContain('ANTICIPATORY BUYER Q&A');
+
+    req.flush({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            title: 'Dragon Bookend Set & Fantasy Bookshelf Decor, Matte Black Gothic Library Sculpture for Book Lovers',
+            title_suggestions: [
+              { angle: 'Yüksek Niyetli SEO', title: 'Dragon Bookend Set and Fantasy Bookshelf Decor, Matte Black Gothic Library Sculpture for Book Lovers' },
+              { angle: 'Hediye & Özel Gün', title: 'Fantasy Dragon Bookends Gift for Readers, Dark Academia Bookshelf Decor and Bookworm Birthday Present' }
+            ],
+            category: 'Home & Living > Home Decor > Bookends',
+            tags: [
+              'dragon bookends', 'fantasy bookshelf', 'gothic book decor', 'gift for readers',
+              'dark academia gift', 'matte black dragon', '3d printed bookend', 'bookworm birthday',
+              'library shelf art', 'fantasy home decor', 'desk book holder', 'housewarming gift',
+              'eco friendly pla'
+            ],
+            description_draft: '**WHO IT IS PERFECT FOR**\n• Fantasy readers who want dramatic shelf presence.',
+            materials: 'PLA Plus',
+            geo_buyer_personas: ['Fantasy book lovers', 'Dark academia desk owners'],
+            marketing_angle: 'Dark Academia ve fantastik kitap okurlarına yönelik hediye konumlandırması.',
+            seller_questions: ['Ürünün tam ölçüleri (yükseklik x genişlik cm) nedir ve tekli mi çiftli set olarak mı satılıyor?'],
+            risk_warnings: ['Eksik Müşteri Bilgisi: Ürünün net ölçüleri ve tek/çift adet bilgisi notlarda yer almıyor.']
+          })
+        }
+      }]
+    });
+  });
+});
