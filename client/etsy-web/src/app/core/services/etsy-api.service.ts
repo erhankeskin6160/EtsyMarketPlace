@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { HttpClient, HttpResponse } from '@angular/common/http';
+import { HttpClient, HttpEvent, HttpRequest, HttpResponse } from '@angular/common/http';
 import { TRANSLOCO_LOADER, TranslocoService } from '@jsverse/transloco';
 import { Observable } from 'rxjs';
 import { DailyBrief, FinancialSummary, BankDeposit, EtsyConnectedShopDto } from '../models/etsy.models';
@@ -213,7 +213,11 @@ export interface CreatedListingResponseDto {
   state: string;
   uploadedImages: number;
   message: string;
+  variationsCount?: number;
+  variationError?: string | null;
   variationImagesCount?: number;
+  attributesUpdatedCount?: number;
+  attributesWarning?: string | null;
 }
 
 export interface GetAiSettingsResponseDto {
@@ -1426,6 +1430,25 @@ export class EtsyApiService {
       `${this.API_BASE}/api/etsy/conversion/listings/${listingId}/videos?shopId=${encodeURIComponent(sId)}`,
       form
     );
+  }
+
+  uploadListingVideoWithProgress(
+    listingId: number,
+    file: File | Blob,
+    fileName: string,
+    shopId?: string
+  ): Observable<HttpEvent<EtsyListingVideoDto>> {
+    const sId = shopId || this.activeShopId();
+    const form = new FormData();
+    form.append('video', file, fileName);
+    form.append('name', fileName);
+    const req = new HttpRequest(
+      'POST',
+      `${this.API_BASE}/api/etsy/conversion/listings/${listingId}/videos?shopId=${encodeURIComponent(sId)}`,
+      form,
+      { reportProgress: true }
+    );
+    return this.http.request<EtsyListingVideoDto>(req);
   }
 
   deleteListingVideo(listingId: number, videoId: number, shopId?: string): Observable<boolean> {

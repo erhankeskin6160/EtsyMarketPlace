@@ -5,6 +5,8 @@ const GUARDED_FILES = [
   'src/app/features/listings/fast-creator.component.html',
   'src/app/features/listings/fast-creator.component.ts',
   'src/app/features/listings/components/competitor-ai-matrix.component.ts',
+  'src/app/features/listings/components/listing-video-uploader.component.ts',
+  'src/app/core/utils/listing-video-media.util.ts',
   'src/app/core/utils/pre-publish-conversion-scorer.util.ts',
   'src/app/core/services/etsy-listing-ai.service.ts'
 ];

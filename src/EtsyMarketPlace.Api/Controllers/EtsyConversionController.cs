@@ -112,6 +112,7 @@ public sealed class EtsyConversionController(
 
     [HttpPost("listings/{listingId:long}/videos")]
     [RequestSizeLimit(105_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 105_000_000)]
     [EndpointSummary("İlana Canlı Etsy Videosu Yükle (MP4/MOV/WEBM, Max 100 MB)")]
     public async Task<IActionResult> UploadListingVideo(
         long listingId,

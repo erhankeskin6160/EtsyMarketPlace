@@ -113,4 +113,20 @@ describe('calculatePrePublishConversionScore', () => {
     expect(result.pillars.find(p => p.key === 'visuals')?.label).toBe('Görsel & CTR');
     expect(result.topGaps).toContain('Fotoğraf yüklenmemiş');
   });
+
+  it('shows video readiness hint when 5+ images are present without changing 25+25+20+15+14+1 weights', () => {
+    const withVideo = calculatePrePublishConversionScore({
+      ...fullListing,
+      hasListingVideo: true
+    });
+    const withoutVideo = calculatePrePublishConversionScore({
+      ...fullListing,
+      hasListingVideo: false
+    });
+
+    expect(withVideo.totalScore).toBe(100);
+    expect(withoutVideo.totalScore).toBe(100);
+    expect(withVideo.pillars.find(p => p.key === 'visuals')?.hint).toContain('Product video ready');
+    expect(withoutVideo.pillars.find(p => p.key === 'visuals')?.hint).toContain('3–15s product video');
+  });
 });

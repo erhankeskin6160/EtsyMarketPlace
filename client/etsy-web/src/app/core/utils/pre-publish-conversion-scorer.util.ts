@@ -17,6 +17,7 @@ export interface PrePublishScoreInput {
   unansweredQuestionsCount: number;
   trademarkRiskWarningsCount: number;
   geoBuyerPersonasCount?: number;
+  hasListingVideo?: boolean;
 }
 
 export type ScorePillarKey = 'visuals' | 'seo' | 'clarity' | 'geoCopy' | 'offerLogistics' | 'ipSafety';
@@ -73,6 +74,8 @@ const DEFAULT_SCORE_EN: Record<string, string> = {
   'listings.fastCreator.scorecard.pillars.ipSafety': 'IP Compliance',
   'listings.fastCreator.scorecard.hints.noPhotos': 'Upload at least 5–7 product photos (56% of buyers look at images first).',
   'listings.fastCreator.scorecard.hints.fewPhotos': '{{count}}/10 photos uploaded; add scale and detail shots to reach 5+.',
+  'listings.fastCreator.scorecard.hints.videoReady': 'Product video ready — strong boost for Etsy CTR & conversion.',
+  'listings.fastCreator.scorecard.hints.addVideoBoost': 'Optional tip: Adding a 3–15s product video boosts Etsy search click-through and checkout conversion.',
   'listings.fastCreator.scorecard.hints.titleShort': 'Expand title to 120–139 chars and strengthen the first 55-char mobile hook.',
   'listings.fastCreator.scorecard.hints.titleAmpersand': 'Replace "&" with "and" in the title for Etsy API compliance.',
   'listings.fastCreator.scorecard.hints.missingTags': '{{missing}} long-tail tag(s) (≤20 chars) missing.',
@@ -157,6 +160,10 @@ export function calculatePrePublishConversionScore(
   } else if (imgCount < 5) {
     visualsHint = t('listings.fastCreator.scorecard.hints.fewPhotos', { count: imgCount });
     gaps.push(t('listings.fastCreator.scorecard.gaps.fewPhotos', { count: imgCount }));
+  } else if (typeof input.hasListingVideo === 'boolean') {
+    visualsHint = input.hasListingVideo
+      ? t('listings.fastCreator.scorecard.hints.videoReady')
+      : t('listings.fastCreator.scorecard.hints.addVideoBoost');
   }
 
   // 2. SEO SEARCH MATCH (Max 25)

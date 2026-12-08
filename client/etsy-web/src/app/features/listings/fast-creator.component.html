@@ -636,8 +636,8 @@
           <div class="col-title">
             <span class="sec-num">2.</span> {{ t('listings.fastCreator.colGallery.title') }}
           </div>
-          <div class="gallery-count-badge" [class.has-images]="galleryImages.length > 0">
-            {{ galleryImages.length }}/10
+          <div class="gallery-count-badge notranslate" [class.has-images]="galleryImages.length > 0 || !!stagedVideo" translate="no">
+            📷 {{ galleryImages.length }}/10 · 🎬 {{ stagedVideo ? '1/1' : '0/1' }}
           </div>
         </div>
 
@@ -674,8 +674,8 @@
               <p class="empty-sub">{{ t('listings.fastCreator.colGallery.emptySub') }}</p>
             </div>
 
-            <!-- Image Cards -->
-            <div *ngIf="galleryImages.length > 0" class="gallery-cards-grid">
+            <!-- Image Cards + Square Product Video Tile (Single mounted instance preserves stagedVideo across 0->1 photo) -->
+            <div class="gallery-cards-grid" [style.margin-top.px]="galleryImages.length === 0 ? 10 : 0">
               <div *ngFor="let img of galleryImages; let i = index" class="img-card" [class.is-cover]="i === 0">
                 <!-- Cover Badge -->
                 <div class="img-badge" [class.cover-badge]="i === 0">
@@ -735,6 +735,14 @@
                   <span class="img-alttext-count" [class.filled]="(img.altText?.length || 0) >= 60">{{ img.altText?.length || 0 }}/500</span>
                 </div>
               </div>
+
+              <!-- Etsy Product Video Square Slot (right next to last photo) -->
+              <app-listing-video-uploader
+                [video]="stagedVideo"
+                [disabled]="isSavingDraft || isUploadingVideo"
+                (videoChange)="onVideoChanged($event)"
+                (validationError)="onVideoValidationError($event)">
+              </app-listing-video-uploader>
             </div>
           </div>
 
@@ -1256,6 +1264,10 @@
                 <span class="icon">{{ isImagesReady ? '✅' : '⚪' }}</span>
                 <span>{{ t('listings.fastCreator.checklist.imagesCount', { count: galleryImages.length }) }}</span>
               </div>
+              <div class="check-item" [class.done]="!!stagedVideo">
+                <span class="icon">{{ stagedVideo ? '🎬' : '⚪' }}</span>
+                <span>{{ stagedVideo ? t('listings.fastCreator.checklist.videoReady', { duration: formatStagedVideoDuration() }) : t('listings.fastCreator.checklist.videoOptional') }}</span>
+              </div>
               <div class="check-item" [class.done]="isShippingReady">
                 <span class="icon">{{ isShippingReady ? '✅' : '⚪' }}</span>
                 <span>{{ listingType === 'digital' ? t('listings.fastCreator.checklist.shippingDigital') : t('listings.fastCreator.checklist.shippingPhysical') }}</span>
@@ -1485,7 +1497,7 @@
         <span class="head-celebrate-emoji">🎉</span>
         <h3>{{ t('listings.fastCreator.modals.successTitle') }}</h3>
       </div>
-      <button type="button" class="btn-close-dlg" (click)="closeSuccessModal()">✕</button>
+      <button type="button" class="btn-close-dlg" [disabled]="isUploadingVideo" (click)="closeSuccessModal()">✕</button>
     </div>
     <div class="modal-body-preview success-body">
       <div class="success-status-banner" [class.is-live-banner]="createdListingResult?.state === 'active'">
@@ -1512,13 +1524,62 @@
           </div>
           <div class="info-card">
             <span class="info-card-label">{{ t('listings.fastCreator.modals.infoUploadedImages') }}</span>
-            <span class="info-card-val">{{ t('listings.fastCreator.modals.pcsUnit', { count: createdListingResult?.uploadedImages || galleryImages.length }) }}</span>
+            <span class="info-card-val">{{ t('listings.fastCreator.modals.pcsUnit', { count: createdListingResult?.uploadedImages ?? 0 }) }}</span>
           </div>
           <div class="info-card" *ngIf="createdListingResult?.variationImagesCount">
             <span class="info-card-label">{{ t('listings.fastCreator.modals.infoVariationImages') }}</span>
             <span class="info-card-val highlight-purple">{{ t('listings.fastCreator.modals.linkedCount', { count: createdListingResult?.variationImagesCount }) }}</span>
           </div>
+          <div class="info-card" *ngIf="createdListingResult?.attributesUpdatedCount">
+            <span class="info-card-label">{{ t('listings.fastCreator.modals.infoAttributes') }}</span>
+            <span class="info-card-val highlight-green">{{ t('listings.fastCreator.modals.attributesUpdatedCount', { count: createdListingResult?.attributesUpdatedCount }) }}</span>
+          </div>
         </div>
+      </div>
+
+      <!-- 2nd Step: Live Product Video Upload & Retry Status -->
+      <div
+        *ngIf="createdListingResult?.videoStatus && createdListingResult?.videoStatus !== 'none'"
+        style="margin-top: 10px; padding: 11px 13px; border-radius: 9px; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(99, 102, 241, 0.4); display: flex; flex-direction: column; gap: 7px;">
+        <ng-container *ngIf="createdListingResult?.videoStatus === 'uploading'">
+          <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.82rem; font-weight: 700; color: #e2e8f0;">
+            <span>{{ t('listings.fastCreator.modals.videoUploadingTitle') }}</span>
+            <span style="font-family: monospace; color: #38bdf8;">{{ t('listings.fastCreator.modals.videoUploadingPct', { pct: createdListingResult?.videoProgress || 0 }) }}</span>
+          </div>
+          <div style="width: 100%; height: 7px; border-radius: 9999px; background: #1e293b; overflow: hidden;">
+            <div style="height: 100%; background: linear-gradient(90deg, #6366f1, #38bdf8); transition: width 0.2s;" [style.width.%]="createdListingResult?.videoProgress || 0"></div>
+          </div>
+          <span style="font-size: 0.72rem; color: #94a3b8;">{{ t('listings.fastCreator.modals.videoUploadingWaitHint') }}</span>
+        </ng-container>
+
+        <ng-container *ngIf="createdListingResult?.videoStatus === 'uploaded'">
+          <div style="font-size: 0.82rem; font-weight: 700; color: #6ee7b7;">
+            {{ t('listings.fastCreator.modals.videoUploadedTitle', { videoId: createdListingResult?.uploadedVideo?.videoId || 0 }) }}
+          </div>
+        </ng-container>
+
+        <ng-container *ngIf="createdListingResult?.videoStatus === 'error'">
+          <div style="font-size: 0.82rem; font-weight: 700; color: #fca5a5;">
+            {{ t('listings.fastCreator.modals.videoErrorTitle') }}
+          </div>
+          <div style="font-size: 0.74rem; color: #fecaca;">{{ createdListingResult?.videoError }}</div>
+          <div>
+            <button
+              type="button"
+              (click)="retryPendingVideoUpload()"
+              style="background: linear-gradient(135deg, #6366f1, #4f46e5); color: #ffffff; border: none; padding: 6px 12px; border-radius: 7px; font-size: 0.78rem; font-weight: 600; cursor: pointer;">
+              {{ t('listings.fastCreator.modals.retryVideoBtn') }}
+            </button>
+          </div>
+        </ng-container>
+      </div>
+
+      <!-- Partial Attributes Warning -->
+      <div
+        *ngIf="createdListingResult?.attributesWarning"
+        style="margin-top: 8px; padding: 9px 12px; border-radius: 8px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; font-size: 0.76rem;">
+        <strong>⚠️ {{ t('listings.fastCreator.modals.attributesWarningTitle') }}:</strong>
+        <span>{{ createdListingResult?.attributesWarning }}</span>
       </div>
 
       <div class="success-actions-bar">
@@ -1535,7 +1596,7 @@
         <a [href]="createdListingResult?.url" target="_blank" rel="noopener noreferrer" class="btn-etsy-direct-link">
           {{ t('listings.fastCreator.modals.openEtsyEditorBtn') }}
         </a>
-        <button type="button" class="btn-modal-dismiss" (click)="closeSuccessModal()">
+        <button type="button" class="btn-modal-dismiss" [disabled]="isUploadingVideo" (click)="closeSuccessModal()">
           {{ t('listings.fastCreator.modals.addNewCloseBtn') }}
         </button>
       </div>

@@ -220,7 +220,10 @@ builder.Services.AddScoped<IEtsySynchronizationService, EtsySynchronizationServi
 builder.Services.AddScoped<IEtsyLedgerReportService, EtsyLedgerReportService>();
 builder.Services.AddScoped<IEtsyDashboardService, EtsyDashboardService>();
 builder.Services.AddSingleton<IEtsyRateLimitStatusProvider, EtsyRateLimitStatusProvider>();
-builder.Services.AddHttpClient<EtsyMarketPlace.Application.ListingOptimization.IEtsyListingApiClient, EtsyMarketPlace.Infrastructure.EtsyIntegration.EtsyListingApiClient>();
+builder.Services.AddHttpClient<EtsyMarketPlace.Application.ListingOptimization.IEtsyListingApiClient, EtsyMarketPlace.Infrastructure.EtsyIntegration.EtsyListingApiClient>(client =>
+{
+    client.Timeout = TimeSpan.FromMinutes(3);
+});
 builder.Services.AddSingleton<EtsyMarketPlace.Domain.ShopVault.Interfaces.IExifStripper, EtsyMarketPlace.Infrastructure.ShopVault.ImageSanitization.ExifStripperImageProcessor>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.ListingOptimization.IGeminiListingApiClient, EtsyMarketPlace.Infrastructure.ListingOptimization.GeminiListingApiClient>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.AiGateway.IEvrenLlmApiClient, EtsyMarketPlace.Infrastructure.AiGateway.EvrenLlmApiClient>(client =>

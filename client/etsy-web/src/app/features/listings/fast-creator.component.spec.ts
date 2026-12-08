@@ -1,9 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HttpEvent, HttpEventType, HttpResponse } from '@angular/common/http';
 import { Injectable, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
-import { Observable, of } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { FastCreatorComponent } from './fast-creator.component';
+import { StagedListingVideo } from '../../core/utils/listing-video-media.util';
 
 @Injectable()
 class StubTranslocoLoader implements TranslocoLoader {
@@ -54,6 +56,7 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
   let runVariationPricingAgentSpy: jasmine.Spy;
   let suggestListingVariationsSpy: jasmine.Spy;
   let createListingSpy: jasmine.Spy;
+  let uploadListingVideoWithProgressSpy: jasmine.Spy;
 
   function buildSingleProductPricingResult(priceUsd = 29.9): VariationPricingAgentResultDto {
     return {
@@ -136,8 +139,11 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
       success: true,
       listingId: 999111,
       url: 'https://www.etsy.com/listing/999111',
-      state: 'draft'
+      state: 'draft',
+      uploadedImages: 0,
+      message: 'ok'
     }));
+    uploadListingVideoWithProgressSpy = jasmine.createSpy('uploadListingVideoWithProgress').and.returnValue(of());
 
     const etsyApiStub = {
       activeShopId: signal('53236321'),
@@ -151,6 +157,7 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
       runVariationPricingAgent: runVariationPricingAgentSpy,
       suggestListingVariations: suggestListingVariationsSpy,
       createListing: createListingSpy,
+      uploadListingVideoWithProgress: uploadListingVideoWithProgressSpy,
       updateListingState: jasmine.createSpy('updateListingState').and.returnValue(of({}))
     };
 
@@ -534,5 +541,118 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
     const reqArg = runVariationPricingAgentSpy.calls.mostRecent().args[0] as VariationPricingAgentRequestDto;
     expect(reqArg.customSearchKeyword).toBe('thinking alien figurine');
     expect(component.agentCustomSearchKeyword).toBe('thinking alien figurine');
+  });
+
+  it('publishes listing then streams stagedVideo in step 2 with live progress and clears pendingRetryVideo on success', () => {
+    const progress$ = new Subject<HttpEvent<any>>();
+    uploadListingVideoWithProgressSpy.and.returnValue(progress$.asObservable());
+    createListingSpy.and.returnValue(of({
+      success: true,
+      listingId: 777001,
+      url: 'https://www.etsy.com/listing/777001',
+      state: 'active',
+      uploadedImages: 2,
+      message: 'ok',
+      attributesUpdatedCount: 4
+    }));
+
+    const staged: StagedListingVideo = {
+      file: new Blob(['1234567890'], { type: 'video/mp4' }),
+      fileName: 'showcase.mp4',
+      sizeBytes: 1000,
+      durationSec: 9.5,
+      width: 1080,
+      height: 1080,
+      mimeType: 'video/mp4',
+      isTrimmed: false
+    };
+
+    component.title = 'Custom Cosmic Astronaut Night Light';
+    component.isLivePublish = true;
+    component.stagedVideo = staged;
+    component.galleryImages = [
+      { id: '1', url: 'https://i.etsystatic.com/a.jpg', isCover: true, name: 'a.jpg' },
+      { id: '2', url: 'https://i.etsystatic.com/b.jpg', isCover: false, name: 'b.jpg' },
+      { id: '3', url: 'https://i.etsystatic.com/c.jpg', isCover: false, name: 'c.jpg' }
+    ];
+
+    component.publishListingToEtsy();
+
+    expect(createListingSpy).toHaveBeenCalledTimes(1);
+    expect(uploadListingVideoWithProgressSpy).toHaveBeenCalledWith(777001, staged.file, 'showcase.mp4');
+    // resetForm cleared form video while modal retains retry reference until completed
+    expect(component.stagedVideo).toBeNull();
+    expect(component.isUploadingVideo).toBeTrue();
+    expect(component.createdListingResult?.uploadedImages).toBe(2);
+    expect(component.createdListingResult?.attributesUpdatedCount).toBe(4);
+    expect(component.createdListingResult?.videoStatus).toBe('uploading');
+
+    progress$.next({ type: HttpEventType.UploadProgress, loaded: 500, total: 1000 } as HttpEvent<any>);
+    expect(component.createdListingResult?.videoProgress).toBe(50);
+
+    progress$.next(new HttpResponse({
+      body: { videoId: 888999, listingId: 777001, width: 1080, height: 1080, thumbnailUrl: '', videoUrl: '', videoState: 'active' }
+    }));
+    progress$.complete();
+
+    expect(component.isUploadingVideo).toBeFalse();
+    expect(component.pendingRetryVideo).toBeNull();
+    expect(component.createdListingResult?.videoStatus).toBe('uploaded');
+    expect(component.createdListingResult?.videoProgress).toBe(100);
+    expect(component.createdListingResult?.uploadedVideo?.videoId).toBe(888999);
+  });
+
+  it('preserves pendingRetryVideo on upload failure and recovers cleanly via retryPendingVideoUpload', () => {
+    uploadListingVideoWithProgressSpy.and.returnValue(
+      throwError(() => ({ error: { message: 'Temporary 502 Gateway Error' } }))
+    );
+    createListingSpy.and.returnValue(of({
+      success: true,
+      listingId: 777002,
+      url: 'https://www.etsy.com/listing/777002',
+      state: 'draft',
+      uploadedImages: 1,
+      message: 'ok',
+      attributesWarning: 'Property #513 rejected by Etsy'
+    }));
+
+    const staged: StagedListingVideo = {
+      file: new Blob(['video-bytes'], { type: 'video/mp4' }),
+      fileName: 'retry-clip.mp4',
+      sizeBytes: 1024,
+      durationSec: 12.0,
+      width: 1080,
+      height: 1080,
+      mimeType: 'video/mp4',
+      isTrimmed: true,
+      trimRange: { startSec: 2, endSec: 14 }
+    };
+
+    component.title = 'Artisan Lamp With Video';
+    component.stagedVideo = staged;
+    component.publishListingToEtsy();
+
+    expect(component.isUploadingVideo).toBeFalse();
+    expect(component.createdListingResult?.videoStatus).toBe('error');
+    expect(component.createdListingResult?.videoError).toContain('Temporary 502 Gateway Error');
+    expect(component.createdListingResult?.attributesWarning).toBe('Property #513 rejected by Etsy');
+    expect(component.pendingRetryVideo).toBe(staged);
+
+    // Retry succeeds on second attempt
+    const retry$ = new Subject<HttpEvent<any>>();
+    uploadListingVideoWithProgressSpy.and.returnValue(retry$.asObservable());
+    component.retryPendingVideoUpload();
+    expect(component.isUploadingVideo).toBeTrue();
+    expect(component.createdListingResult?.videoStatus).toBe('uploading');
+
+    retry$.next(new HttpResponse({
+      body: { videoId: 334455, listingId: 777002, width: 1080, height: 1080, thumbnailUrl: '', videoUrl: '', videoState: 'active' }
+    }));
+    retry$.complete();
+
+    expect(component.isUploadingVideo).toBeFalse();
+    expect(component.createdListingResult?.videoStatus).toBe('uploaded');
+    expect(component.createdListingResult?.uploadedVideo?.videoId).toBe(334455);
+    expect(component.pendingRetryVideo).toBeNull();
   });
 });

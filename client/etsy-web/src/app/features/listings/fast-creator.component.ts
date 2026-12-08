@@ -1,16 +1,18 @@
 import { Component, OnInit, OnDestroy, HostListener, inject, ViewChild, ElementRef, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpEventType } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { Router, ActivatedRoute } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { LocaleFormatService } from '../../core/i18n/locale-format.service';
-import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPricingAgentResultDto, AgentCarrierQuoteSummaryDto, CompetitorListingInventoryDto, EtsyTaxonomyPropertyDto, CreateListingAttributePayload } from '../../core/services/etsy-api.service';
+import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPricingAgentResultDto, AgentCarrierQuoteSummaryDto, CompetitorListingInventoryDto, EtsyTaxonomyPropertyDto, CreateListingAttributePayload, EtsyListingVideoDto } from '../../core/services/etsy-api.service';
 import { AiSettingsService, ClonedMarketListing } from '../../core/services/ai-settings.service';
 import { ExtensionBridgeService } from '../../core/services/extension-bridge.service';
 import { EtsyListingAiService, CategoryAiSuggestion, TaxonomyCandidateItem, AiDescriptionContext, AiShippingContext, DescriptionVariantsResult, AiTitleSuggestionOption, PrePublishAiAuditResult } from '../../core/services/etsy-listing-ai.service';
 import { CompetitorSeoIntelligenceService, CompetitorMarketSnapshot, DistilledCompetitorPromptContext } from '../../core/services/competitor-seo-intelligence.service';
 import { CompetitorAiMatrixComponent } from './components/competitor-ai-matrix.component';
+import { ListingVideoUploaderComponent } from './components/listing-video-uploader.component';
 import { AiLogoComponent } from '../../core/components/ai-logo.component';
 import { PricingCompetitorsDrawerComponent } from './components/pricing-competitors-drawer.component';
 import { buildTaxonomyShortlist, taxonomyLeafName } from '../../core/utils/taxonomy-shortlist';
@@ -20,6 +22,7 @@ import { extractEtsyListingRef } from '../../core/utils/etsy-listing-url.util';
 import { calculateEtsyNetProfit, calculateVariationNetProfits, EtsyNetProfitBreakdown, VariationNetProfitRow, VariationNetProfitSummary } from '../../core/utils/etsy-fee-calculator';
 import { buildEtsyDescriptionTemplate } from '../../core/utils/etsy-description-template.util';
 import { calculatePrePublishConversionScore, PrePublishConversionScore } from '../../core/utils/pre-publish-conversion-scorer.util';
+import { StagedListingVideo, formatVideoDuration } from '../../core/utils/listing-video-media.util';
 import { Observable, of } from 'rxjs';
 import { catchError, map, switchMap, tap } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -100,7 +103,7 @@ export interface VariationRow {
 @Component({
   selector: 'app-fast-creator',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoDirective, AiLogoComponent, PricingCompetitorsDrawerComponent, CompetitorAiMatrixComponent],
+  imports: [CommonModule, FormsModule, TranslocoDirective, AiLogoComponent, PricingCompetitorsDrawerComponent, CompetitorAiMatrixComponent, ListingVideoUploaderComponent],
   providers: [provideTranslocoScope('listings')],
   templateUrl: './fast-creator.component.html',
   styleUrls: ['./fast-creator.component.css']
@@ -188,6 +191,9 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
   // --- COLUMN 2: GÖRSELLER & AI MOTORU (0/10) ---
   galleryImages: GalleryImage[] = [];
+  stagedVideo: StagedListingVideo | null = null;
+  pendingRetryVideo: StagedListingVideo | null = null;
+  isUploadingVideo = false;
 
   // AI Image Studio
   aiPrompt = '';
@@ -1217,6 +1223,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
     // 2. Görseller & AI Motoru
     this.galleryImages = [];
+    this.stagedVideo = null;
     this.lastGeneratedImage = null;
     this.aiPrompt = '';
     this.isGeneratingAiImage = false;
@@ -1946,7 +1953,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         hasCoverImage: this.galleryImages.some(g => g.isCover) || this.galleryImages.length > 0,
         unansweredQuestionsCount,
         trademarkRiskWarningsCount,
-        geoBuyerPersonasCount: this.aiGeoPersonas.length
+        geoBuyerPersonasCount: this.aiGeoPersonas.length,
+        hasListingVideo: !!this.stagedVideo
       },
       (key, params) => this.transloco.translate(key, params)
     );
@@ -3305,6 +3313,18 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     return this.tags.length > 0;
   }
 
+  onVideoChanged(video: StagedListingVideo | null): void {
+    this.stagedVideo = video;
+  }
+
+  onVideoValidationError(message: string): void {
+    this.showToast(message);
+  }
+
+  formatStagedVideoDuration(): string {
+    return formatVideoDuration(this.stagedVideo?.durationSec ?? null);
+  }
+
   // --- PUBLISH & PREVIEW ---
   createdListingResult: {
     listingId: number;
@@ -3316,6 +3336,12 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     price?: number;
     quantity?: number;
     variationImagesCount?: number;
+    attributesUpdatedCount?: number;
+    attributesWarning?: string | null;
+    videoStatus?: 'none' | 'uploading' | 'uploaded' | 'error';
+    videoProgress?: number;
+    videoError?: string | null;
+    uploadedVideo?: EtsyListingVideoDto | null;
   } | null = null;
   isPublishSuccessModalOpen = false;
   isActivatingListing = false;
@@ -3329,7 +3355,11 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   closeSuccessModal(): void {
+    if (this.isUploadingVideo) {
+      return;
+    }
     this.isPublishSuccessModalOpen = false;
+    this.pendingRetryVideo = null;
     this.resetForm();
   }
 
@@ -3370,6 +3400,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     }
 
     this.isSavingDraft = true;
+    const videoSnapshot = this.stagedVideo;
+    const fallbackImageCount = this.galleryImages.length;
 
     // Prepare gallery images (with SEO Alt-Text)
     const imagesPayload = this.galleryImages.map((img, idx) => ({
@@ -3486,21 +3518,32 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
             title: this.title,
             price: effectivePrice,
             quantity: effectiveQuantity,
-            uploadedImages: this.galleryImages.length
+            uploadedImages: typeof res.uploadedImages === 'number' ? res.uploadedImages : fallbackImageCount,
+            attributesUpdatedCount: res.attributesUpdatedCount || 0,
+            attributesWarning: res.attributesWarning || null,
+            videoStatus: videoSnapshot ? 'uploading' : 'none',
+            videoProgress: 0,
+            videoError: null,
+            uploadedVideo: null
           };
+          this.pendingRetryVideo = videoSnapshot;
           this.isPublishSuccessModalOpen = true;
           this.resetForm();
-          const varCount = (res as any).variationsCount || 0;
+          const varCount = res.variationsCount || 0;
           const varText = varCount > 0 ? this.transloco.translate('listings.fastCreator.messages.publishVarPart', { count: varCount }) : '';
 
-          if ((res as any).variationError) {
-            alert(this.transloco.translate('listings.fastCreator.messages.publishVarErrorAlert', { id: res.listingId, error: (res as any).variationError }));
+          if (res.variationError) {
+            alert(this.transloco.translate('listings.fastCreator.messages.publishVarErrorAlert', { id: res.listingId, error: res.variationError }));
           }
 
           const stateLabel = res.state === 'active'
             ? this.transloco.translate('listings.fastCreator.messages.publishStateLive')
             : this.transloco.translate('listings.fastCreator.messages.publishStateDraft');
           this.showToast(this.transloco.translate('listings.fastCreator.messages.publishSuccess', { state: stateLabel, id: res.listingId, varText }));
+
+          if (videoSnapshot) {
+            this.startListingVideoUpload(res.listingId, videoSnapshot);
+          }
         } else {
           this.showToast(this.transloco.translate('listings.fastCreator.messages.publishUnverified'));
         }
@@ -3510,6 +3553,57 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.applyClientValidationError(err, this.transloco.translate('listings.fastCreator.messages.publishError'));
       }
     });
+  }
+
+  startListingVideoUpload(listingId: number, video: StagedListingVideo): void {
+    this.isUploadingVideo = true;
+    this.pendingRetryVideo = video;
+    if (this.createdListingResult) {
+      this.createdListingResult.videoStatus = 'uploading';
+      this.createdListingResult.videoProgress = 0;
+      this.createdListingResult.videoError = null;
+    }
+
+    this.etsyApi
+      .uploadListingVideoWithProgress(listingId, video.file, video.fileName)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (event) => {
+          if (event.type === HttpEventType.UploadProgress) {
+            const total = event.total || video.sizeBytes || 1;
+            const pct = Math.min(99, Math.round((100 * event.loaded) / total));
+            if (this.createdListingResult) {
+              this.createdListingResult.videoProgress = pct;
+            }
+          } else if (event.type === HttpEventType.Response) {
+            this.isUploadingVideo = false;
+            this.pendingRetryVideo = null;
+            if (this.createdListingResult) {
+              this.createdListingResult.videoStatus = 'uploaded';
+              this.createdListingResult.videoProgress = 100;
+              this.createdListingResult.uploadedVideo = event.body || null;
+              this.createdListingResult.videoError = null;
+            }
+            this.showToast(this.transloco.translate('listings.fastCreator.messages.videoUploadSuccess', { id: listingId }));
+          }
+        },
+        error: (err) => {
+          this.isUploadingVideo = false;
+          this.pendingRetryVideo = video;
+          if (this.createdListingResult) {
+            this.createdListingResult.videoStatus = 'error';
+            this.createdListingResult.videoError =
+              err?.error?.message || err?.message || this.transloco.translate('listings.fastCreator.messages.videoUploadError');
+          }
+        }
+      });
+  }
+
+  retryPendingVideoUpload(): void {
+    if (this.isUploadingVideo || !this.createdListingResult?.listingId || !this.pendingRetryVideo) {
+      return;
+    }
+    this.startListingVideoUpload(this.createdListingResult.listingId, this.pendingRetryVideo);
   }
 
   clearValidationErrors(): void {
