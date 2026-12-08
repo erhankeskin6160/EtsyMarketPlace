@@ -4439,6 +4439,129 @@ input:checked + .slider:before {
 .deep-audit-line { margin: 0; line-height: 1.4; }
 .deep-audit-sublist ul { margin: 3px 0 0 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; }
 
+/* Etsy Attributes, Personalization & Gallery Alt-Text SEO */
+.attributes-personalization-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.attr-status-note {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px dashed rgba(148, 163, 184, 0.25);
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+.attributes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.attr-field-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.attr-field-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+.attr-req-star { color: #f87171; }
+.attr-select { font-size: 0.74rem; padding: 5px 8px; }
+.attr-ai-reasoning {
+  margin: 0;
+  font-size: 0.71rem;
+  color: #7dd3fc;
+  line-height: 1.35;
+}
+.personalization-subbox {
+  margin-top: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid rgba(139, 92, 246, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.personalization-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.personalization-toggle-label,
+.personalization-req-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+.personalization-fields-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pers-char-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.71rem;
+  color: #94a3b8;
+}
+.pers-max-input { width: 88px; padding: 4px 7px; font-size: 0.74rem; }
+.pers-instructions-area { font-size: 0.74rem; min-height: 48px; }
+.pers-counter-row { font-size: 0.67rem; color: #94a3b8; text-align: right; }
+
+.gallery-alttext-toolbar {
+  margin-top: 6px;
+}
+.btn-gallery-alttext-ai {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(14, 165, 233, 0.14);
+  color: #bae6fd;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-gallery-alttext-ai:disabled { opacity: 0.5; cursor: not-allowed; }
+.img-alttext-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+.img-alttext-input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.8);
+  color: #e2e8f0;
+  font-size: 0.66rem;
+}
+.img-alttext-count {
+  font-size: 0.6rem;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.img-alttext-count.filled { color: #34d399; }
+
 @media (max-width: 767.98px) {
   .creator-container {
     height: auto;

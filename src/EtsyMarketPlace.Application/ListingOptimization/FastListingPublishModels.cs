@@ -5,7 +5,32 @@ using System.Collections.Generic;
 public sealed record ListingImageInput(
     string? DataUrl,
     string? Url,
-    int Rank
+    int Rank,
+    string? AltText = null
+);
+
+public sealed record ListingAttributeInput(
+    long PropertyId,
+    IReadOnlyList<long> ValueIds,
+    IReadOnlyList<string> Values,
+    long? ScaleId = null
+);
+
+public sealed record EtsyTaxonomyPropertyOptionDto(
+    long ValueId,
+    string Name,
+    long? ScaleId = null
+);
+
+public sealed record EtsyTaxonomyPropertyDto(
+    long PropertyId,
+    string Name,
+    string DisplayName,
+    bool IsRequired,
+    bool SupportsAttributes,
+    bool IsMultivalued,
+    int? MaxValuesAllowed,
+    IReadOnlyList<EtsyTaxonomyPropertyOptionDto> PossibleValues
 );
 
 public sealed record ListingVariationInput(
@@ -51,7 +76,12 @@ public sealed record FastListingPublishCommand(
     IReadOnlyList<ListingImageInput>? Images = null,
     IReadOnlyList<ListingVariationInput>? Variations = null,
     IReadOnlyList<ListingVariationGroupInput>? VariationGroups = null,
-    long? ReturnPolicyId = null
+    long? ReturnPolicyId = null,
+    bool IsPersonalizable = false,
+    bool PersonalizationIsRequired = false,
+    int? PersonalizationCharCountMax = null,
+    string? PersonalizationInstructions = null,
+    IReadOnlyList<ListingAttributeInput>? Attributes = null
 );
 
 public sealed record FastListingPublishResult(
@@ -63,7 +93,9 @@ public sealed record FastListingPublishResult(
     int VariationsCount,
     string? VariationError,
     string Message,
-    int VariationImagesCount = 0
+    int VariationImagesCount = 0,
+    int AttributesUpdatedCount = 0,
+    string? AttributesWarning = null
 );
 
 public sealed record CreateDraftListingRawRequest(
@@ -80,7 +112,11 @@ public sealed record CreateDraftListingRawRequest(
     long? ReadinessStateId,
     IReadOnlyList<string> Tags,
     IReadOnlyList<string> Materials,
-    long? ReturnPolicyId = null
+    long? ReturnPolicyId = null,
+    bool IsPersonalizable = false,
+    bool PersonalizationIsRequired = false,
+    int? PersonalizationCharCountMax = null,
+    string? PersonalizationInstructions = null
 );
 
 public sealed class EtsyInventoryPayload

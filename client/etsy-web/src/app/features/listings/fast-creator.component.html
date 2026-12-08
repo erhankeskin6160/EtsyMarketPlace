@@ -386,6 +386,81 @@
             </div>
           </div>
 
+          <!-- 3.5 Etsy Attributes (Kategori Özellikleri) & Personalization -->
+          <div class="form-block attributes-personalization-block" [class.ai-field-pulse]="isGeneratingAttributes">
+            <div class="block-header-flex">
+              <span class="block-label">🏷️ Etsy Özellikleri (Attributes) &amp; Kişiselleştirme</span>
+              <button
+                type="button"
+                class="btn-ai-field-action"
+                [class.btn-loading]="isGeneratingAttributes"
+                [disabled]="isGeneratingAttributes || isLoadingTaxonomyProperties"
+                (click)="suggestAiAttributesAndPersonalization()"
+                title="Seçili kategori özelliklerini resmi Etsy ID'leriyle agresif eşleştir ve kişiselleştirmeyi ayarla">
+                <span *ngIf="isGeneratingAttributes" class="spin-disc-inline">⏳</span>
+                <app-ai-logo *ngIf="!isGeneratingAttributes" [provider]="aiService.activeProvider()" [size]="13"></app-ai-logo>
+                <span>{{ isGeneratingAttributes ? 'AI Eşleştiriyor...' : 'AI Özellik & Kişiselleştirme' }}</span>
+              </button>
+            </div>
+
+            <div *ngIf="isLoadingTaxonomyProperties" class="attr-status-note">⏳ Seçili kategori için resmi Etsy özellikleri yükleniyor...</div>
+            <div *ngIf="!isLoadingTaxonomyProperties && selectedTaxonomyId <= 0" class="attr-status-note">ℹ️ Resmi Etsy özelliklerini (Renk, Oda, Özel Gün vb.) görmek için önce yukarıdan bir yaprak kategori seçin.</div>
+            <div *ngIf="!isLoadingTaxonomyProperties && selectedTaxonomyId > 0 && taxonomyPropertiesList.length === 0" class="attr-status-note">ℹ️ Bu kategori için ek Etsy filtresi bulunmuyor; aşağıdan Kişiselleştirme ayarlayabilirsiniz.</div>
+
+            <div *ngIf="taxonomyPropertiesList.length > 0" class="attributes-grid">
+              <div *ngFor="let prop of taxonomyPropertiesList" class="attr-field-item">
+                <label class="attr-field-label" [attr.for]="'etsyAttr_' + prop.propertyId">
+                  {{ prop.displayName }} <span *ngIf="prop.isRequired" class="attr-req-star">*</span>
+                </label>
+                <select
+                  [id]="'etsyAttr_' + prop.propertyId"
+                  class="std-select attr-select"
+                  [(ngModel)]="selectedAttributeValues[prop.propertyId]"
+                  (ngModelChange)="saveDraftToStorage()">
+                  <option [ngValue]="null">— Seçilmedi —</option>
+                  <option *ngFor="let opt of prop.possibleValues" [ngValue]="opt.valueId">{{ opt.name }}</option>
+                </select>
+              </div>
+            </div>
+
+            <p *ngIf="aiAttributesReasoning" class="attr-ai-reasoning">✨ {{ aiAttributesReasoning }}</p>
+
+            <!-- Personalization (Kişiselleştirme) Alt Paneli -->
+            <div class="personalization-subbox">
+              <div class="personalization-top-row">
+                <label class="personalization-toggle-label">
+                  <input type="checkbox" [(ngModel)]="isPersonalizable" (ngModelChange)="saveDraftToStorage()" />
+                  <span>✍️ Alıcı Kişiselleştirmesi (Personalization) Açık</span>
+                </label>
+                <label *ngIf="isPersonalizable" class="personalization-req-label">
+                  <input type="checkbox" [(ngModel)]="personalizationIsRequired" (ngModelChange)="saveDraftToStorage()" />
+                  <span>Zorunlu</span>
+                </label>
+              </div>
+              <div *ngIf="isPersonalizable" class="personalization-fields-wrap">
+                <div class="pers-char-row">
+                  <label for="persMaxChars">Maksimum Alıcı Karakteri (1–1024):</label>
+                  <input
+                    id="persMaxChars"
+                    type="number"
+                    min="1"
+                    max="1024"
+                    class="std-input pers-max-input"
+                    [(ngModel)]="personalizationCharCountMax"
+                    (ngModelChange)="saveDraftToStorage()" />
+                </div>
+                <textarea
+                  class="std-textarea pers-instructions-area"
+                  rows="2"
+                  maxlength="256"
+                  [(ngModel)]="personalizationInstructions"
+                  (ngModelChange)="saveDraftToStorage()"
+                  placeholder="İngilizce alıcı talimatı (ör: Please enter your wrist circumference in cm/inches or custom name...)"></textarea>
+                <div class="pers-counter-row">{{ personalizationInstructions.length }}/256 karakter</div>
+              </div>
+            </div>
+          </div>
+
           <!-- 4. Etiketler (Tags - Maksimum 13) -->
           <div class="form-block" [class.ai-field-pulse]="isGeneratingTags || isGeneratingAll">
             <div class="block-header-flex">
@@ -577,6 +652,18 @@
               {{ t('listings.fastCreator.colGallery.studioBtn') }}
             </button>
           </div>
+          <div *ngIf="galleryImages.length > 0" class="gallery-alttext-toolbar">
+            <button
+              type="button"
+              class="btn-gallery-alttext-ai"
+              [disabled]="isGeneratingAltTexts || isGeneratingAll"
+              (click)="generateAiAltTexts()"
+              title="Tüm fotoğraflar için tek çağrıda Etsy & Google Görsel SEO uyumlu İngilizce Alt-Text üret">
+              <span *ngIf="isGeneratingAltTexts" class="spin-disc-inline">⏳</span>
+              <span *ngIf="!isGeneratingAltTexts">✨</span>
+              <span>{{ isGeneratingAltTexts ? 'Alt-Text Üretiliyor...' : ('Tüm Fotoğraflara SEO Alt-Text Üret (' + galleryImages.length + ')') }}</span>
+            </button>
+          </div>
 
           <!-- Gallery Cards Grid / Sortable Shelf -->
           <div class="gallery-shelf-box">
@@ -597,7 +684,7 @@
 
                 <!-- Image Frame -->
                 <div class="img-thumb-frame">
-                  <img [src]="img.url" [alt]="img.name" class="img-thumb" (error)="onImgError($event)" />
+                  <img [src]="img.url" [alt]="img.altText || img.name" class="img-thumb" (error)="onImgError($event)" />
                 </div>
 
                 <!-- 4-Button Reordering Toolbar: [ ◀ ] [ ⭐ ] [ ▶ ] [ 🗑️ ] -->
@@ -633,6 +720,19 @@
                     [title]="t('listings.fastCreator.colGallery.deleteTooltip')">
                     🗑️
                   </button>
+                </div>
+
+                <!-- Per-Image SEO Alt-Text Input (Etsy max 500 chars) -->
+                <div class="img-alttext-wrap">
+                  <input
+                    type="text"
+                    class="img-alttext-input"
+                    maxlength="500"
+                    [(ngModel)]="img.altText"
+                    (ngModelChange)="saveDraftToStorage()"
+                    [placeholder]="'SEO Alt-Text (EN) #' + (i + 1)"
+                    [title]="img.altText || 'Etsy & Google Görsel SEO Alt-Text (max 500 karakter)'" />
+                  <span class="img-alttext-count" [class.filled]="(img.altText?.length || 0) >= 60">{{ img.altText?.length || 0 }}/500</span>
                 </div>
               </div>
             </div>

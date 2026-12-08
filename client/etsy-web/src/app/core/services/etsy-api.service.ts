@@ -119,6 +119,31 @@ export interface CreateListingImagePayload {
   dataUrl?: string;
   url?: string;
   rank?: number;
+  altText?: string;
+}
+
+export interface EtsyTaxonomyPropertyOptionDto {
+  valueId: number;
+  name: string;
+  scaleId?: number | null;
+}
+
+export interface EtsyTaxonomyPropertyDto {
+  propertyId: number;
+  name: string;
+  displayName: string;
+  isRequired: boolean;
+  supportsAttributes: boolean;
+  isMultivalued: boolean;
+  maxValuesAllowed?: number | null;
+  possibleValues: EtsyTaxonomyPropertyOptionDto[];
+}
+
+export interface CreateListingAttributePayload {
+  propertyId: number;
+  valueIds: number[];
+  values: string[];
+  scaleId?: number | null;
 }
 
 export interface CreateListingVariationPayload {
@@ -174,6 +199,11 @@ export interface CreateListingPayload {
   images?: CreateListingImagePayload[];
   variations?: CreateListingVariationPayload[];
   variationGroups?: CreateListingVariationGroupPayload[];
+  isPersonalizable?: boolean;
+  personalizationIsRequired?: boolean;
+  personalizationCharCountMax?: number | null;
+  personalizationInstructions?: string | null;
+  attributes?: CreateListingAttributePayload[];
 }
 
 export interface CreatedListingResponseDto {
@@ -528,6 +558,13 @@ export class EtsyApiService {
       ...payload,
       shopId
     });
+  }
+
+  getTaxonomyProperties(taxonomyId: number, shopId?: string): Observable<EtsyTaxonomyPropertyDto[]> {
+    const sId = shopId || this.activeShopId();
+    return this.http.get<EtsyTaxonomyPropertyDto[]>(
+      `${this.API_BASE}/api/etsy/taxonomy/${taxonomyId}/properties?shopId=${encodeURIComponent(sId)}`
+    );
   }
 
   updateListingState(listingId: number | string, state: 'active' | 'draft' | 'inactive', shopId?: string): Observable<{ success: boolean; listingId: number; state: string; message: string }> {

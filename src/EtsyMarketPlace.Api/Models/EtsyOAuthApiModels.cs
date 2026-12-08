@@ -52,12 +52,24 @@ public sealed record CreateListingApiRequest(
     IReadOnlyList<ListingImageDto>? Images = null,
     IReadOnlyList<ListingVariationDto>? Variations = null,
     IReadOnlyList<ListingVariationGroupDto>? VariationGroups = null,
-    long? ReturnPolicyId = null);
+    long? ReturnPolicyId = null,
+    bool IsPersonalizable = false,
+    bool PersonalizationIsRequired = false,
+    int? PersonalizationCharCountMax = null,
+    string? PersonalizationInstructions = null,
+    IReadOnlyList<ListingAttributeDto>? Attributes = null);
 
 public sealed record ListingImageDto(
     string? DataUrl,
     string? Url,
-    int Rank = 1);
+    int Rank = 1,
+    string? AltText = null);
+
+public sealed record ListingAttributeDto(
+    long PropertyId,
+    IReadOnlyList<long>? ValueIds = null,
+    IReadOnlyList<string>? Values = null,
+    long? ScaleId = null);
 
 public sealed record ListingVariationDto(
     string Key,

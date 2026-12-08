@@ -98,6 +98,15 @@ public sealed class FastListingPublishService : IFastListingPublishService
             }
         }
 
+        var normalizedPersMax = command.IsPersonalizable
+            ? Math.Clamp(command.PersonalizationCharCountMax ?? 256, 1, 1024)
+            : (int?)null;
+        var normalizedPersInstructions = command.IsPersonalizable && !string.IsNullOrWhiteSpace(command.PersonalizationInstructions)
+            ? (command.PersonalizationInstructions.Trim().Length > 256
+                ? command.PersonalizationInstructions.Trim()[..256]
+                : command.PersonalizationInstructions.Trim())
+            : null;
+
         var rawDraftRequest = new CreateDraftListingRawRequest(
             Title: command.Title.Trim(),
             Description: string.IsNullOrWhiteSpace(command.Description) ? "Handmade artisan item." : command.Description.Trim(),
@@ -112,7 +121,11 @@ public sealed class FastListingPublishService : IFastListingPublishService
             ReadinessStateId: effectiveReadinessStateId,
             Tags: sanitizedTags,
             Materials: sanitizedMaterials,
-            ReturnPolicyId: effectiveReturnPolicyId
+            ReturnPolicyId: effectiveReturnPolicyId,
+            IsPersonalizable: command.IsPersonalizable,
+            PersonalizationIsRequired: command.IsPersonalizable && command.PersonalizationIsRequired,
+            PersonalizationCharCountMax: normalizedPersMax,
+            PersonalizationInstructions: normalizedPersInstructions
         );
 
         long createdListingId;
@@ -162,8 +175,11 @@ public sealed class FastListingPublishService : IFastListingPublishService
 
                     if (imageBytes != null && imageBytes.Length > 0)
                     {
-                        var (uploadSuccess, imageId) = await _apiClient.UploadListingImageAsync(
-                            shopId, createdListingId, imageBytes, fileName, rank, cancellationToken);
+                        var cleanAlt = string.IsNullOrWhiteSpace(img.AltText)
+                            ? null
+                            : (img.AltText.Trim().Length > 500 ? img.AltText.Trim()[..500] : img.AltText.Trim());
+                        var (uploadSuccess, imageId) = await _apiClient.UploadListingImageWithAltTextAsync(
+                            shopId, createdListingId, imageBytes, fileName, rank, cleanAlt, cancellationToken);
                         if (uploadSuccess)
                         {
                             uploadedImageCount++;
@@ -273,6 +289,39 @@ public sealed class FastListingPublishService : IFastListingPublishService
             }
         }
 
+        // 5.5 Etsy Attributes (Kategori Özellikleri) Güncelleme
+        int attributesUpdatedCount = 0;
+        var attributeErrors = new List<string>();
+        if (command.Attributes != null && command.Attributes.Count > 0)
+        {
+            foreach (var attr in command.Attributes)
+            {
+                if (attr.PropertyId <= 0 || ((attr.ValueIds == null || attr.ValueIds.Count == 0) && (attr.Values == null || attr.Values.Count == 0)))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var (attrSuccess, attrErr) = await _apiClient.UpdateListingPropertyAsync(
+                        shopId, createdListingId, attr, cancellationToken);
+                    if (attrSuccess)
+                    {
+                        attributesUpdatedCount++;
+                    }
+                    else if (!string.IsNullOrWhiteSpace(attrErr))
+                    {
+                        attributeErrors.Add($"Property #{attr.PropertyId}: {attrErr}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    attributeErrors.Add($"Property #{attr.PropertyId}: {ex.Message}");
+                }
+            }
+        }
+        string? attributesWarning = attributeErrors.Count > 0 ? string.Join(" | ", attributeErrors) : null;
+
         // 6. Canlı Yayın Aktivasyonu (State PATCH)
         string finalState = "draft";
         if (command.State.Equals("active", StringComparison.OrdinalIgnoreCase))
@@ -308,7 +357,9 @@ public sealed class FastListingPublishService : IFastListingPublishService
             VariationsCount: uploadedVariationCount,
             VariationError: variationErrorMessage,
             Message: message,
-            VariationImagesCount: variationImagesCount
+            VariationImagesCount: variationImagesCount,
+            AttributesUpdatedCount: attributesUpdatedCount,
+            AttributesWarning: attributesWarning
         );
     }
 

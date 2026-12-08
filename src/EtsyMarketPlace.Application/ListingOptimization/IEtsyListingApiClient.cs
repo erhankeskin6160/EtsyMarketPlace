@@ -124,4 +124,27 @@ public interface IEtsyListingApiClient
         string shopId,
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<EtsyReadinessStateSummaryDto>>(Array.Empty<EtsyReadinessStateSummaryDto>());
+
+    Task<(bool Success, long ImageId)> UploadListingImageWithAltTextAsync(
+        string shopId,
+        long listingId,
+        byte[] imageBytes,
+        string fileName,
+        int rank,
+        string? altText,
+        CancellationToken cancellationToken = default) =>
+        UploadListingImageAsync(shopId, listingId, imageBytes, fileName, rank, cancellationToken);
+
+    Task<IReadOnlyList<EtsyTaxonomyPropertyDto>> GetTaxonomyPropertiesAsync(
+        long taxonomyId,
+        string? shopId = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<EtsyTaxonomyPropertyDto>>(Array.Empty<EtsyTaxonomyPropertyDto>());
+
+    Task<(bool Success, string? ErrorMessage)> UpdateListingPropertyAsync(
+        string shopId,
+        long listingId,
+        ListingAttributeInput attribute,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<(bool, string?)>((true, null));
 }

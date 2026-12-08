@@ -146,14 +146,36 @@ public class EtsyListingsController : BaseApiController
             State: request.State,
             WhoMade: request.WhoMade,
             WhenMade: request.WhenMade,
-            Images: request.Images?.Select(i => new ListingImageInput(i.DataUrl, i.Url, i.Rank)).ToList(),
+            Images: request.Images?.Select(i => new ListingImageInput(i.DataUrl, i.Url, i.Rank, i.AltText)).ToList(),
             Variations: request.Variations?.Select(v => new ListingVariationInput(v.Key, v.Price, v.Quantity, v.Active, v.ImageRank)).ToList(),
             VariationGroups: request.VariationGroups?.Select(g => new ListingVariationGroupInput(g.Name, g.Values)).ToList(),
-            ReturnPolicyId: request.ReturnPolicyId
+            ReturnPolicyId: request.ReturnPolicyId,
+            IsPersonalizable: request.IsPersonalizable,
+            PersonalizationIsRequired: request.PersonalizationIsRequired,
+            PersonalizationCharCountMax: request.PersonalizationCharCountMax,
+            PersonalizationInstructions: request.PersonalizationInstructions,
+            Attributes: request.Attributes?.Select(a => new ListingAttributeInput(
+                a.PropertyId,
+                a.ValueIds ?? Array.Empty<long>(),
+                a.Values ?? Array.Empty<string>(),
+                a.ScaleId)).ToList()
         );
 
         var req = new CreateListingCommandRequest { Command = command };
         var response = await _mediator.Send(req, cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
+    [HttpGet("taxonomy/{taxonomyId:long}/properties")]
+    [EndpointSummary("Seçili Etsy Yaprak Kategorisinin Resmi Özellik (Attributes) Listesini Getir")]
+    public async Task<IActionResult> GetTaxonomyProperties(
+        long taxonomyId,
+        [FromQuery] string? shopId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var resolvedShopId = ResolveShopId(shopId, _config);
+        var query = new EtsyMarketPlace.Application.Features.Listings.Queries.GetTaxonomyProperties.GetTaxonomyPropertiesQuery(taxonomyId, resolvedShopId);
+        var response = await _mediator.Send(query, cancellationToken);
         return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
     }
 

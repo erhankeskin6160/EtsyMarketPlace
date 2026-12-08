@@ -153,6 +153,59 @@ export interface PrePublishAiAuditResult {
   message: string;
 }
 
+export interface AiSuggestedAttributeSelection {
+  propertyId: number;
+  valueIds: number[];
+  values: string[];
+  scaleId?: number | null;
+}
+
+export interface AiAttributesPersonalizationContext {
+  title: string;
+  description?: string;
+  sellerNotes?: string;
+  materials?: string;
+  category?: string;
+  images?: string[];
+  properties: {
+    propertyId: number;
+    name: string;
+    displayName: string;
+    isMultivalued: boolean;
+    maxValuesAllowed?: number | null;
+    possibleValues: { valueId: number; name: string; scaleId?: number | null }[];
+  }[];
+}
+
+export interface AiAttributesPersonalizationResult {
+  attributes: AiSuggestedAttributeSelection[];
+  isPersonalizable: boolean;
+  personalizationIsRequired: boolean;
+  personalizationCharCountMax: number;
+  personalizationInstructions: string;
+  reasoning?: string;
+  isLive: boolean;
+  provider: string;
+  message: string;
+}
+
+export interface AiGalleryAltTextContext {
+  title: string;
+  description?: string;
+  sellerNotes?: string;
+  materials?: string;
+  tags?: string[];
+  category?: string;
+  images: { id: string; url: string; name?: string; isCover?: boolean }[];
+}
+
+export interface AiGalleryAltTextResult {
+  altTexts: string[];
+  isLive: boolean;
+  provider: string;
+  message: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -918,6 +971,475 @@ Return ONLY the Turkish JSON audit object.`;
       isLive: false,
       provider: `${provider} (Kural Motoru)`,
       message: '⚡ Kural motoru dönüşüm denetimi tamamlandı.'
+    };
+  }
+
+  /**
+   * Shared 6-provider JSON/Multimodal dispatcher (DeepSeek, Evren, Gemini, OpenAI, Claude, Grok) with full usage tracking.
+   */
+  private dispatchJsonPrompt$(
+    provider: string,
+    activeApiKey: string,
+    activeModel: string,
+    systemInstruction: string,
+    userPrompt: string,
+    validImages: string[],
+    opts: { maxTokens: number; temperature: number; moduleName: string }
+  ): Observable<string> {
+    const hasImages = validImages.length > 0;
+
+    if (provider === 'DeepSeek' || provider === 'Evren') {
+      return this.postDeepSeekOrEvren$(activeApiKey, activeModel, [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: userPrompt }
+      ], {
+        maxTokens: opts.maxTokens,
+        temperature: opts.temperature,
+        jsonMode: true,
+        moduleName: opts.moduleName
+      });
+    }
+
+    if (provider === 'OpenAI') {
+      const userContent: any[] = [{ type: 'text', text: userPrompt }];
+      for (const img of validImages) {
+        userContent.push({ type: 'image_url', image_url: { url: img, detail: 'auto' } });
+      }
+      const body = {
+        model: activeModel || 'gpt-4o',
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: hasImages ? userContent : userPrompt }
+        ],
+        temperature: opts.temperature,
+        max_tokens: opts.maxTokens,
+        response_format: { type: 'json_object' }
+      };
+      const headers = { 'Authorization': `Bearer ${activeApiKey}`, 'Content-Type': 'application/json' };
+      return this.http.post<any>('https://api.openai.com/v1/chat/completions', body, { headers }).pipe(
+        map(res => {
+          if (res?.usage) {
+            this.trackAiUsage('OpenAI', activeModel || 'gpt-4o', opts.moduleName, res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
+          }
+          return res?.choices?.[0]?.message?.content || '{}';
+        })
+      );
+    }
+
+    if (provider === 'Claude') {
+      return this.prepareInlineImageParts$(validImages).pipe(
+        switchMap(imageParts => {
+          const userContent: any[] = imageParts.map(img => ({
+            type: 'image',
+            source: { type: 'base64', media_type: img.mimeType, data: img.data }
+          }));
+          userContent.push({ type: 'text', text: userPrompt });
+          const body = {
+            model: activeModel || 'claude-3-7-sonnet-20250219',
+            max_tokens: opts.maxTokens,
+            temperature: opts.temperature,
+            system: systemInstruction,
+            messages: [{ role: 'user', content: userContent }]
+          };
+          const headers = {
+            'x-api-key': activeApiKey,
+            'anthropic-version': '2023-06-01',
+            'Content-Type': 'application/json',
+            'anthropic-dangerous-direct-browser-access': 'true'
+          };
+          return this.http.post<any>('https://api.anthropic.com/v1/messages', body, { headers });
+        }),
+        map(res => {
+          if (res?.usage) {
+            this.trackAiUsage('Claude', activeModel || 'claude-3-7-sonnet-20250219', opts.moduleName, res.usage.input_tokens, res.usage.output_tokens);
+          }
+          return res?.content?.[0]?.text || '{}';
+        })
+      );
+    }
+
+    if (provider === 'Grok') {
+      const userContent: any[] = [{ type: 'text', text: userPrompt }];
+      for (const img of validImages) {
+        userContent.push({ type: 'image_url', image_url: { url: img, detail: 'auto' } });
+      }
+      const body = {
+        model: activeModel || 'grok-3',
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: hasImages ? userContent : userPrompt }
+        ],
+        temperature: opts.temperature,
+        max_tokens: opts.maxTokens
+      };
+      const headers = { 'Authorization': `Bearer ${activeApiKey}`, 'Content-Type': 'application/json' };
+      return this.http.post<any>('https://api.x.ai/v1/chat/completions', body, { headers }).pipe(
+        map(res => {
+          if (res?.usage) {
+            this.trackAiUsage('Grok', activeModel || 'grok-3', opts.moduleName, res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
+          }
+          return res?.choices?.[0]?.message?.content || '{}';
+        })
+      );
+    }
+
+    const geminiModel = this.resolveGeminiModel(activeModel);
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
+    return this.prepareInlineImageParts$(validImages).pipe(
+      switchMap(imageParts => {
+        const parts: any[] = [{ text: userPrompt }];
+        for (const img of imageParts) {
+          parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
+        }
+        const body = {
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            temperature: opts.temperature,
+            maxOutputTokens: opts.maxTokens,
+            responseMimeType: 'application/json'
+          }
+        };
+        return this.http.post<any>(url, body);
+      }),
+      map(res => {
+        if (res?.usageMetadata) {
+          this.trackAiUsage('Google Gemini', geminiModel, opts.moduleName, res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
+        }
+        return res?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+      })
+    );
+  }
+
+  /**
+   * Aggressively matches official Etsy Taxonomy Attributes (grounded strictly to possibleValues)
+   * AND smartly detects Etsy Personalization settings & English buyer instructions.
+   */
+  public suggestAttributesAndPersonalization(ctx: AiAttributesPersonalizationContext): Observable<AiAttributesPersonalizationResult> {
+    const settings = this.aiSettings.settings();
+    const provider = settings.provider;
+    const isStrict = settings.strictNeverOffline;
+    const activeApiKey = this.getActiveApiKey(settings);
+    const hasLiveKey = provider !== 'Offline' && !!activeApiKey && activeApiKey.length > 10;
+
+    if (isStrict && !hasLiveKey) {
+      return throwError(() => new Error(this.tr('core.listingAi.strictKeyMissingComplete', `⚠️ Strict Live AI is enabled, but no ${provider} API key is configured.`, { provider })));
+    }
+
+    if (!hasLiveKey) {
+      return of(this.buildOfflineAttributesAndPersonalization(ctx, provider));
+    }
+
+    const activeModel = this.getActiveModel(settings);
+    const validImages = (ctx.images || []).filter(img => typeof img === 'string' && img.trim().length > 0).slice(0, 3);
+    const hasImages = validImages.length > 0;
+
+    const propertiesSpec = (ctx.properties || []).slice(0, 20).map(p => ({
+      property_id: p.propertyId,
+      name: p.displayName || p.name,
+      max_values: p.isMultivalued ? Math.min(p.maxValuesAllowed || 3, 5) : 1,
+      options: p.possibleValues.slice(0, 60).map(o => `${o.valueId}:${o.name}`)
+    }));
+
+    const systemInstruction = `You are a Senior Etsy Taxonomy Attributes & Personalization Specialist.
+Return ONLY valid JSON matching:
+{
+  "attributes": [
+    { "property_id": <number>, "value_ids": [<number>, ...] }
+  ],
+  "is_personalizable": <boolean>,
+  "personalization_is_required": <boolean>,
+  "personalization_char_count_max": <integer 50-500>,
+  "personalization_instructions": "<Natural English buyer instructions, max 256 chars, or empty string if is_personalizable is false>",
+  "reasoning": "<1 concise Turkish sentence explaining the attribute & personalization choices>"
+}
+
+STRICT RULES:
+1. AGGRESSIVE OFFICIAL ATTRIBUTE MATCHING:
+   - For EVERY property listed in "OFFICIAL ETSY TAXONOMY PROPERTIES", select the closest matching official value_id(s) from its "options" array ("valueId:Name") so the listing appears in maximum Etsy search filters!
+   - NEVER invent a property_id or value_id that is NOT present in the provided options list.
+   - Respect max_values for each property (1 for single-select, up to max_values for multi-select).
+2. SMART PERSONALIZATION DETECTION:
+   - Set "is_personalizable": true ONLY if the product is wearable/fittable (bracelet, ring, watch, crown, mask, helmet needing circumference/size) OR supports custom text/name/color/gift message customization based on the title, notes, or photos.
+   - When true, write crystal-clear, friendly, native English "personalization_instructions" (STRICT MAX: 256 chars) telling the buyer exactly what to enter (e.g. wrist circumference in cm/inches or custom name/color preference).
+   - Set "personalization_is_required": true only when the order cannot be fulfilled without the buyer's measurement/text; otherwise false.`;
+
+    const userPrompt = `PRODUCT TITLE: "${ctx.title || '(Untitled)'}"
+CATEGORY: "${ctx.category || ''}"
+MATERIALS: "${ctx.materials || ''}"
+SELLER NOTES: "${(ctx.sellerNotes || '').slice(0, 800)}"
+DESCRIPTION EXCERPT: "${(ctx.description || '').slice(0, 800)}"
+PHOTOS ATTACHED: ${hasImages ? 'YES — inspect colors, style, aesthetic, and wearable/customizable cues!' : 'NO'}
+
+OFFICIAL ETSY TAXONOMY PROPERTIES (use ONLY these property_id and value_id numbers):
+${JSON.stringify(propertiesSpec)}
+
+Return ONLY the JSON object.`;
+
+    const providerLabel = `${provider} (${activeModel})${hasImages && provider !== 'DeepSeek' && provider !== 'Evren' ? ' • 📷 Vision' : ''}`;
+    return this.dispatchJsonPrompt$(provider, activeApiKey, activeModel, systemInstruction, userPrompt, validImages, {
+      maxTokens: 1500,
+      temperature: 0.25,
+      moduleName: 'Hızlı Ürün Listeleme (Attributes & Personalization)'
+    }).pipe(
+      map(raw => this.parseAttributesPersonalizationPayload(raw, ctx, providerLabel)),
+      catchError(err => {
+        console.warn(`[EtsyListingAiService] Attributes & Personalization hatası (${provider}):`, err);
+        if (isStrict) {
+          const detail = this.formatAiErrorMessage(provider, activeModel, err);
+          return throwError(() => new Error(this.tr('core.listingAi.strictLiveApiError', `❌ Live AI API Error (${provider} - ${activeModel}): ${detail}.`, { provider, model: activeModel, detail })));
+        }
+        return of(this.buildOfflineAttributesAndPersonalization(ctx, provider));
+      })
+    );
+  }
+
+  private parseAttributesPersonalizationPayload(
+    raw: string,
+    ctx: AiAttributesPersonalizationContext,
+    providerLabel: string
+  ): AiAttributesPersonalizationResult {
+    let clean = (raw || '').trim();
+    if (clean.startsWith('```json')) clean = clean.substring(7);
+    else if (clean.startsWith('```')) clean = clean.substring(3);
+    if (clean.endsWith('```')) clean = clean.substring(0, clean.length - 3);
+    clean = clean.trim();
+
+    const firstBrace = clean.indexOf('{');
+    const lastBrace = clean.lastIndexOf('}');
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      try {
+        const parsed = JSON.parse(clean.substring(firstBrace, lastBrace + 1));
+        const propMap = new Map(ctx.properties.map(p => [p.propertyId, p]));
+        const grounded: AiSuggestedAttributeSelection[] = [];
+
+        if (Array.isArray(parsed.attributes)) {
+          for (const item of parsed.attributes) {
+            const propId = Number(item?.property_id ?? item?.propertyId);
+            const propDef = propMap.get(propId);
+            if (!propDef) continue;
+
+            const rawIds: number[] = Array.isArray(item?.value_ids)
+              ? item.value_ids.map((v: any) => Number(v)).filter((v: number) => Number.isFinite(v) && v > 0)
+              : (Number(item?.value_id) > 0 ? [Number(item.value_id)] : []);
+
+            const maxAllowed = propDef.isMultivalued ? Math.max(1, propDef.maxValuesAllowed || 3) : 1;
+            const validOptions = rawIds
+              .map(id => propDef.possibleValues.find(o => o.valueId === id))
+              .filter((o): o is { valueId: number; name: string; scaleId?: number | null } => !!o)
+              .slice(0, maxAllowed);
+
+            if (validOptions.length > 0) {
+              grounded.push({
+                propertyId: propId,
+                valueIds: validOptions.map(o => o.valueId),
+                values: validOptions.map(o => o.name),
+                scaleId: validOptions[0].scaleId ?? null
+              });
+            }
+          }
+        }
+
+        const isPersonalizable = !!parsed.is_personalizable;
+        const personalizationIsRequired = isPersonalizable && !!parsed.personalization_is_required;
+        const charMaxRaw = Number(parsed.personalization_char_count_max);
+        const personalizationCharCountMax = Number.isFinite(charMaxRaw) && charMaxRaw >= 1
+          ? Math.min(1024, Math.max(1, Math.round(charMaxRaw)))
+          : 256;
+        const rawInst = isPersonalizable ? String(parsed.personalization_instructions || '').trim() : '';
+        const personalizationInstructions = rawInst.length > 256 ? rawInst.slice(0, 256).trim() : rawInst;
+
+        return {
+          attributes: grounded,
+          isPersonalizable,
+          personalizationIsRequired,
+          personalizationCharCountMax,
+          personalizationInstructions,
+          reasoning: typeof parsed.reasoning === 'string' ? parsed.reasoning.trim() : undefined,
+          isLive: true,
+          provider: providerLabel,
+          message: `✨ ${grounded.length} Etsy özelliği eşleştirildi${isPersonalizable ? ' ve Kişiselleştirme aktif edildi' : ''}!`
+        };
+      } catch {
+        // fall through
+      }
+    }
+
+    return this.buildOfflineAttributesAndPersonalization(ctx, providerLabel);
+  }
+
+  private buildOfflineAttributesAndPersonalization(
+    ctx: AiAttributesPersonalizationContext,
+    provider: string
+  ): AiAttributesPersonalizationResult {
+    const blob = `${ctx.title || ''} ${ctx.sellerNotes || ''} ${ctx.description || ''} ${ctx.materials || ''}`.toLowerCase();
+    const grounded: AiSuggestedAttributeSelection[] = [];
+
+    for (const prop of (ctx.properties || [])) {
+      const matched = prop.possibleValues.find(opt => blob.includes(opt.name.toLowerCase()));
+      if (matched) {
+        grounded.push({
+          propertyId: prop.propertyId,
+          valueIds: [matched.valueId],
+          values: [matched.name],
+          scaleId: matched.scaleId ?? null
+        });
+      }
+    }
+
+    const isWearableOrCustom = /\b(bracelet|bileklik|ring|yuzuk|yüzük|crown|taç|mask|helmet|custom|personalized|kişiselleştir|isimli|özel\s*isim)\b/i.test(blob);
+    return {
+      attributes: grounded,
+      isPersonalizable: isWearableOrCustom,
+      personalizationIsRequired: false,
+      personalizationCharCountMax: 256,
+      personalizationInstructions: isWearableOrCustom
+        ? 'Please enter your exact measurement (in cm or inches) or custom name/color preference here.'
+        : '',
+      isLive: false,
+      provider: `${provider} (Kural Motoru)`,
+      message: `⚡ Kural motoru ile ${grounded.length} Etsy özelliği eşleştirildi.`
+    };
+  }
+
+  /**
+   * Generates unique, SEO-rich English Etsy Image Alt-Texts (125-240 chars, max 500 chars) for all gallery images in ONE batch call.
+   */
+  public generateGalleryAltTexts(ctx: AiGalleryAltTextContext): Observable<AiGalleryAltTextResult> {
+    const images = Array.isArray(ctx.images) ? ctx.images : [];
+    if (images.length === 0) {
+      return of({
+        altTexts: [],
+        isLive: false,
+        provider: 'Offline',
+        message: 'Alt-Text üretmek için en az 1 ürün fotoğrafı yükleyin.'
+      });
+    }
+
+    const settings = this.aiSettings.settings();
+    const provider = settings.provider;
+    const isStrict = settings.strictNeverOffline;
+    const activeApiKey = this.getActiveApiKey(settings);
+    const hasLiveKey = provider !== 'Offline' && !!activeApiKey && activeApiKey.length > 10;
+
+    if (isStrict && !hasLiveKey) {
+      return throwError(() => new Error(this.tr('core.listingAi.strictKeyMissingComplete', `⚠️ Strict Live AI is enabled, but no ${provider} API key is configured.`, { provider })));
+    }
+
+    if (!hasLiveKey) {
+      return of(this.buildOfflineGalleryAltTexts(ctx, provider));
+    }
+
+    const activeModel = this.getActiveModel(settings);
+    const validImages = images.map(i => i.url).filter(u => typeof u === 'string' && u.trim().length > 0).slice(0, 3);
+    const hasImages = validImages.length > 0;
+
+    const systemInstruction = `You are an Etsy SEO & Visual Accessibility Specialist.
+Generate unique, natural, descriptive English Image Alt-Texts for EVERY photo slot in this Etsy listing (both Etsy Search and Google Images index alt_text).
+Return ONLY valid JSON:
+{
+  "alt_texts": ["<Photo 1 Alt-Text>", "<Photo 2 Alt-Text>", ...]
+}
+
+STRICT RULES:
+- Return EXACTLY ${images.length} strings in "alt_texts" matching the exact order of the photos.
+- 100% NATIVE ENGLISH (zero Turkish words).
+- Length per alt-text: target 125–240 characters (STRICT MAX: 500 characters).
+- Photo 1 (Cover): Describe the primary hero product clearly with core SEO keyword, material/finish, and setting.
+- Subsequent photos: Vary the visual focus naturally (close-up craftsmanship detail, side/back angle, scale/room placement, gift presentation) — NEVER repeat identical alt-text across photos!
+- NEVER start with "Image of" or "Photo of" — describe the product and scene directly.
+- NEVER invent unconfirmed dimensions or electronic features.`;
+
+    const slotList = images.map((img, i) => `Slot ${i + 1}${img.isCover ? ' (COVER)' : ''}: ${img.name || `image_${i + 1}.jpg`}`).join('\n');
+    const userPrompt = `PRODUCT TITLE: "${ctx.title || '(Infer from attached photos)'}"
+CATEGORY: "${ctx.category || ''}"
+MATERIALS: "${ctx.materials || ''}"
+SEO TAGS: "${(ctx.tags || []).slice(0, 10).join(', ')}"
+SELLER NOTES: "${(ctx.sellerNotes || '').slice(0, 600)}"
+TOTAL PHOTO SLOTS (${images.length}):
+${slotList}
+
+Return ONLY the JSON object with exactly ${images.length} unique English SEO alt_texts.`;
+
+    const providerLabel = `${provider} (${activeModel})${hasImages && provider !== 'DeepSeek' && provider !== 'Evren' ? ' • 📷 Vision' : ''}`;
+    return this.dispatchJsonPrompt$(provider, activeApiKey, activeModel, systemInstruction, userPrompt, validImages, {
+      maxTokens: 1500,
+      temperature: 0.4,
+      moduleName: 'Hızlı Ürün Listeleme (Görsel Alt-Text SEO)'
+    }).pipe(
+      map(raw => this.parseGalleryAltTextsPayload(raw, ctx, providerLabel)),
+      catchError(err => {
+        console.warn(`[EtsyListingAiService] Alt-Text üretim hatası (${provider}):`, err);
+        if (isStrict) {
+          const detail = this.formatAiErrorMessage(provider, activeModel, err);
+          return throwError(() => new Error(this.tr('core.listingAi.strictLiveApiError', `❌ Live AI API Error (${provider} - ${activeModel}): ${detail}.`, { provider, model: activeModel, detail })));
+        }
+        return of(this.buildOfflineGalleryAltTexts(ctx, provider));
+      })
+    );
+  }
+
+  private parseGalleryAltTextsPayload(raw: string, ctx: AiGalleryAltTextContext, providerLabel: string): AiGalleryAltTextResult {
+    let clean = (raw || '').trim();
+    if (clean.startsWith('```json')) clean = clean.substring(7);
+    else if (clean.startsWith('```')) clean = clean.substring(3);
+    if (clean.endsWith('```')) clean = clean.substring(0, clean.length - 3);
+    clean = clean.trim();
+
+    const firstBrace = clean.indexOf('{');
+    const lastBrace = clean.lastIndexOf('}');
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      try {
+        const parsed = JSON.parse(clean.substring(firstBrace, lastBrace + 1));
+        const list = Array.isArray(parsed.alt_texts) ? parsed.alt_texts : (Array.isArray(parsed.altTexts) ? parsed.altTexts : []);
+        const fallback = this.buildOfflineGalleryAltTexts(ctx, providerLabel).altTexts;
+        const normalized = ctx.images.map((_, idx) => {
+          const candidate = String(list[idx] || '').replace(/\s+/g, ' ').trim();
+          const chosen = candidate || fallback[idx] || '';
+          return chosen.length > 500 ? chosen.slice(0, 500).trim() : chosen;
+        });
+
+        if (normalized.some(Boolean)) {
+          return {
+            altTexts: normalized,
+            isLive: true,
+            provider: providerLabel,
+            message: `🖼️ ${normalized.length} fotoğraf için SEO uyumlu İngilizce Alt-Text üretildi!`
+          };
+        }
+      } catch {
+        // fall through
+      }
+    }
+
+    return this.buildOfflineGalleryAltTexts(ctx, providerLabel);
+  }
+
+  private buildOfflineGalleryAltTexts(ctx: AiGalleryAltTextContext, provider: string): AiGalleryAltTextResult {
+    const baseName = (ctx.title || 'Handcrafted Artisan Item').replace(/\s+/g, ' ').trim().slice(0, 90);
+    const mat = (ctx.materials || '').trim();
+    const angles = [
+      'Front hero view showcasing full design and finish',
+      'Close-up craftsmanship detail highlighting surface texture',
+      'Side angle view showing sculptural depth and proportions',
+      'Lifestyle room placement and desk display perspective',
+      'Alternate angle highlighting fine handmade details',
+      'Detail shot showing clean build quality and finish',
+      'Display presentation ideal for gifting and decor',
+      'Full studio view highlighting balanced silhouette',
+      'Artisan workshop detail view',
+      'Final showcase view ready for gift giving'
+    ];
+    const altTexts = ctx.images.map((_, idx) => {
+      const angle = angles[idx % angles.length];
+      const text = mat ? `${baseName} crafted from ${mat} — ${angle}.` : `${baseName} — ${angle}.`;
+      return text.slice(0, 500);
+    });
+    return {
+      altTexts,
+      isLive: false,
+      provider: `${provider} (Kural Motoru)`,
+      message: `⚡ ${altTexts.length} fotoğraf için temel SEO Alt-Text oluşturuldu.`
     };
   }
 

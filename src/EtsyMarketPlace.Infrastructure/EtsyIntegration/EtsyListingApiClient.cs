@@ -104,6 +104,21 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
             formDict.Add(new("materials[]", mat));
         }
 
+        if (raw.IsPersonalizable)
+        {
+            formDict.Add(new("is_personalizable", "true"));
+            formDict.Add(new("personalization_is_required", raw.PersonalizationIsRequired ? "true" : "false"));
+            if (raw.PersonalizationCharCountMax.HasValue && raw.PersonalizationCharCountMax.Value > 0)
+            {
+                formDict.Add(new("personalization_char_count_max", Math.Clamp(raw.PersonalizationCharCountMax.Value, 1, 1024).ToString(CultureInfo.InvariantCulture)));
+            }
+            if (!string.IsNullOrWhiteSpace(raw.PersonalizationInstructions))
+            {
+                var inst = raw.PersonalizationInstructions.Trim();
+                formDict.Add(new("personalization_instructions", inst.Length > 256 ? inst[..256] : inst));
+            }
+        }
+
         using var req = new HttpRequestMessage(HttpMethod.Post, postUrl)
         {
             Content = new FormUrlEncodedContent(formDict)
@@ -154,12 +169,22 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         return (createdListingId, listingUrl);
     }
 
-    public async Task<(bool Success, long ImageId)> UploadListingImageAsync(
+    public Task<(bool Success, long ImageId)> UploadListingImageAsync(
         string shopId,
         long listingId,
         byte[] imageBytes,
         string fileName,
         int rank,
+        CancellationToken ct) =>
+        UploadListingImageWithAltTextAsync(shopId, listingId, imageBytes, fileName, rank, null, ct);
+
+    public async Task<(bool Success, long ImageId)> UploadListingImageWithAltTextAsync(
+        string shopId,
+        long listingId,
+        byte[] imageBytes,
+        string fileName,
+        int rank,
+        string? altText,
         CancellationToken ct)
     {
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
@@ -171,6 +196,11 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
         imgContent.Add(fileContent, "image", fileName);
         imgContent.Add(new StringContent(rank.ToString(CultureInfo.InvariantCulture)), "rank");
+        if (!string.IsNullOrWhiteSpace(altText))
+        {
+            var trimmedAlt = altText.Trim();
+            imgContent.Add(new StringContent(trimmedAlt.Length > 500 ? trimmedAlt[..500] : trimmedAlt), "alt_text");
+        }
 
         using var req = new HttpRequestMessage(HttpMethod.Post, imgUploadUrl)
         {
@@ -787,6 +817,132 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         }
 
         return list;
+    }
+
+    public async Task<IReadOnlyList<EtsyTaxonomyPropertyDto>> GetTaxonomyPropertiesAsync(
+        long taxonomyId,
+        string? shopId = null,
+        CancellationToken ct = default)
+    {
+        var effectiveShopId = string.IsNullOrWhiteSpace(shopId) ? "53236321" : shopId.Trim();
+        var (accessToken, apiKeyHeader) = await PrepareAuthAsync(effectiveShopId, ct);
+        var url = $"https://api.etsy.com/v3/application/seller-taxonomy/nodes/{taxonomyId}/properties";
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.Add("x-api-key", apiKeyHeader);
+        if (!string.IsNullOrWhiteSpace(accessToken))
+        {
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        }
+
+        using var res = await _httpClient.SendAsync(req, ct);
+        var body = await res.Content.ReadAsStringAsync(ct);
+        if (!res.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"Etsy taxonomy properties alınamadı (HTTP {(int)res.StatusCode}): {body}");
+        }
+
+        var list = new List<EtsyTaxonomyPropertyDto>();
+        using var doc = JsonDocument.Parse(body);
+        if (!doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+        {
+            return list;
+        }
+
+        foreach (var el in results.EnumerateArray())
+        {
+            long propId = TryGetLong(el, "property_id");
+            if (propId <= 0) continue;
+
+            string name = el.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? "" : "";
+            string displayName = el.TryGetProperty("display_name", out var dEl) ? dEl.GetString() ?? name : name;
+            bool isRequired = el.TryGetProperty("is_required", out var rEl) && rEl.ValueKind == JsonValueKind.True;
+            bool supportsAttributes = el.TryGetProperty("supports_attributes", out var saEl) && saEl.ValueKind == JsonValueKind.True;
+            bool isMultivalued = el.TryGetProperty("is_multivalued", out var mvEl) && mvEl.ValueKind == JsonValueKind.True;
+            int? maxValues = el.TryGetProperty("max_values_allowed", out var maxEl) && maxEl.ValueKind == JsonValueKind.Number
+                ? maxEl.GetInt32()
+                : null;
+
+            var options = new List<EtsyTaxonomyPropertyOptionDto>();
+            if (el.TryGetProperty("possible_values", out var pvEl) && pvEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var opt in pvEl.EnumerateArray())
+                {
+                    long valId = TryGetLong(opt, "value_id");
+                    string optName = opt.TryGetProperty("name", out var onEl) ? onEl.GetString() ?? "" : "";
+                    long? scaleId = opt.TryGetProperty("scale_id", out var scEl) && scEl.ValueKind == JsonValueKind.Number
+                        ? scEl.GetInt64()
+                        : null;
+                    if (valId > 0 && !string.IsNullOrWhiteSpace(optName))
+                    {
+                        options.Add(new EtsyTaxonomyPropertyOptionDto(valId, optName, scaleId));
+                    }
+                }
+            }
+
+            list.Add(new EtsyTaxonomyPropertyDto(
+                PropertyId: propId,
+                Name: name,
+                DisplayName: string.IsNullOrWhiteSpace(displayName) ? name : displayName,
+                IsRequired: isRequired,
+                SupportsAttributes: supportsAttributes,
+                IsMultivalued: isMultivalued,
+                MaxValuesAllowed: maxValues,
+                PossibleValues: options));
+        }
+
+        return list;
+    }
+
+    public async Task<(bool Success, string? ErrorMessage)> UpdateListingPropertyAsync(
+        string shopId,
+        long listingId,
+        ListingAttributeInput attribute,
+        CancellationToken ct = default)
+    {
+        var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
+        var url = $"https://api.etsy.com/v3/application/shops/{shopId}/listings/{listingId}/properties/{attribute.PropertyId}";
+
+        var formDict = new List<KeyValuePair<string, string>>();
+        if (attribute.ValueIds != null)
+        {
+            foreach (var vid in attribute.ValueIds.Where(v => v > 0))
+            {
+                formDict.Add(new("value_ids[]", vid.ToString(CultureInfo.InvariantCulture)));
+            }
+        }
+        if (attribute.Values != null)
+        {
+            foreach (var val in attribute.Values.Where(v => !string.IsNullOrWhiteSpace(v)))
+            {
+                formDict.Add(new("values[]", val.Trim()));
+            }
+        }
+        if (attribute.ScaleId.HasValue && attribute.ScaleId.Value > 0)
+        {
+            formDict.Add(new("scale_id", attribute.ScaleId.Value.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (formDict.Count == 0)
+        {
+            return (true, null);
+        }
+
+        using var req = new HttpRequestMessage(HttpMethod.Put, url)
+        {
+            Content = new FormUrlEncodedContent(formDict)
+        };
+        req.Headers.Add("x-api-key", apiKeyHeader);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var res = await _httpClient.SendAsync(req, ct);
+        if (res.IsSuccessStatusCode)
+        {
+            return (true, null);
+        }
+
+        var body = await res.Content.ReadAsStringAsync(ct);
+        return (false, $"HTTP {(int)res.StatusCode}: {body}");
     }
 
     private static EtsyListingVideoDto ParseVideoElement(JsonElement el, long listingId)

@@ -5,7 +5,7 @@ import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { Router, ActivatedRoute } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { LocaleFormatService } from '../../core/i18n/locale-format.service';
-import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPricingAgentResultDto, AgentCarrierQuoteSummaryDto, CompetitorListingInventoryDto } from '../../core/services/etsy-api.service';
+import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPricingAgentResultDto, AgentCarrierQuoteSummaryDto, CompetitorListingInventoryDto, EtsyTaxonomyPropertyDto, CreateListingAttributePayload } from '../../core/services/etsy-api.service';
 import { AiSettingsService, ClonedMarketListing } from '../../core/services/ai-settings.service';
 import { ExtensionBridgeService } from '../../core/services/extension-bridge.service';
 import { EtsyListingAiService, CategoryAiSuggestion, TaxonomyCandidateItem, AiDescriptionContext, AiShippingContext, DescriptionVariantsResult, AiTitleSuggestionOption, PrePublishAiAuditResult } from '../../core/services/etsy-listing-ai.service';
@@ -27,6 +27,7 @@ export interface GalleryImage {
   url: string;
   isCover: boolean;
   name: string;
+  altText?: string;
 }
 
 export interface CreatorTemplate {
@@ -75,6 +76,11 @@ export interface FastCreatorDraft {
   originalNotesBackup?: string;
   estimatedShippingCostUsd?: number | null;
   includeOffsiteAdsFee?: boolean;
+  isPersonalizable?: boolean;
+  personalizationIsRequired?: boolean;
+  personalizationCharCountMax?: number;
+  personalizationInstructions?: string;
+  selectedAttributeValues?: Record<number, number>;
 }
 
 export interface VariationRow {
@@ -266,6 +272,18 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   isAuditingConversion = false;
   isAutoImprovingGaps = false;
   deepConversionAudit: PrePublishAiAuditResult | null = null;
+
+  // --- ETSY ATTRIBUTES, PERSONALIZATION & ALT-TEXT SEO ---
+  taxonomyPropertiesList: EtsyTaxonomyPropertyDto[] = [];
+  selectedAttributeValues: Record<number, number | null> = {};
+  isLoadingTaxonomyProperties = false;
+  isGeneratingAttributes = false;
+  isGeneratingAltTexts = false;
+  aiAttributesReasoning = '';
+  isPersonalizable = false;
+  personalizationIsRequired = false;
+  personalizationCharCountMax = 256;
+  personalizationInstructions = '';
 
   ngOnInit(): void {
     const cloned = this.aiService.clonedListing();
@@ -825,6 +843,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.selectedTaxonomyId = cat.id;
     this.selectedCategory = cat.path;
     this.selectedCategoryCombo = `${cat.id}|${cat.path}`;
+    this.loadTaxonomyProperties(cat.id);
     this.showToast(this.transloco.translate('listings.fastCreator.messages.categorySelected', { id: cat.id, path: cat.path }));
   }
 
@@ -1149,6 +1168,13 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.aiGeoPersonas = [];
     this.aiMarketingAngle = '';
     this.deepConversionAudit = null;
+    this.taxonomyPropertiesList = [];
+    this.selectedAttributeValues = {};
+    this.aiAttributesReasoning = '';
+    this.isPersonalizable = false;
+    this.personalizationIsRequired = false;
+    this.personalizationCharCountMax = 256;
+    this.personalizationInstructions = '';
 
     // 1. Ürün & SEO Bilgileri
     this.title = '';
@@ -1402,6 +1428,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         }
 
         this.filterCategories();
+        this.loadTaxonomyProperties(grounded.taxonomyId);
         this.showToast(grounded.message || this.transloco.translate('listings.fastCreator.messages.aiCategoryDetected', { id: grounded.taxonomyId, path: grounded.categoryPath }));
       },
       error: (err) => {
@@ -1417,7 +1444,10 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       const parts = val.split('|');
       const id = parseInt(parts[0], 10);
       const path = parts.slice(1).join('|');
-      if (id > 0) this.selectedTaxonomyId = id;
+      if (id > 0) {
+        this.selectedTaxonomyId = id;
+        this.loadTaxonomyProperties(id);
+      }
       if (path) {
         this.selectedCategory = path;
         const dept = path.split(' > ')[0]?.trim();
@@ -1434,6 +1464,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.selectedTaxonomyId = alt.taxonomyId;
     this.selectedCategory = alt.categoryPath;
     this.selectedCategoryCombo = `${alt.taxonomyId}|${alt.categoryPath}`;
+    this.loadTaxonomyProperties(alt.taxonomyId);
 
     const dept = alt.categoryPath.split(' > ')[0]?.trim();
     if (dept && this.departmentsList.some(d => d.name === dept)) {
@@ -1738,6 +1769,9 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
         // Üretilen başlık ve açıklamayla resmi Etsy taksonomi eşleştirmesini tetikle
         this.suggestAiCategory();
+        if (this.galleryImages.length > 0) {
+          this.generateAiAltTexts();
+        }
 
         this.showToast(res.summaryMessage);
       },
@@ -1844,6 +1878,135 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     }
 
     this.showToast(`✨ Eksik alanlar (${improvedParts.join(', ')}) AI ile iyileştiriliyor...`);
+  }
+
+  // --- ETSY ATTRIBUTES, PERSONALIZATION & GÖRSEL ALT-TEXT SEO ---
+  loadTaxonomyProperties(taxonomyId: number, autoRunAi = false): void {
+    if (!taxonomyId || taxonomyId <= 0) {
+      this.taxonomyPropertiesList = [];
+      this.selectedAttributeValues = {};
+      return;
+    }
+
+    this.isLoadingTaxonomyProperties = true;
+    this.etsyApi.getTaxonomyProperties(taxonomyId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (props) => {
+        this.isLoadingTaxonomyProperties = false;
+        this.taxonomyPropertiesList = Array.isArray(props) ? props : [];
+        // Keep only attribute selections still valid for this taxonomy
+        const validPropIds = new Set(this.taxonomyPropertiesList.map(p => p.propertyId));
+        const nextSelections: Record<number, number | null> = {};
+        for (const [k, v] of Object.entries(this.selectedAttributeValues)) {
+          const id = Number(k);
+          if (validPropIds.has(id)) nextSelections[id] = v;
+        }
+        this.selectedAttributeValues = nextSelections;
+
+        if (autoRunAi && this.taxonomyPropertiesList.length > 0) {
+          this.suggestAiAttributesAndPersonalization();
+        }
+      },
+      error: () => {
+        this.isLoadingTaxonomyProperties = false;
+        this.taxonomyPropertiesList = [];
+      }
+    });
+  }
+
+  suggestAiAttributesAndPersonalization(): void {
+    const titleInput = this.title.trim() || this.sellerNotes.trim() || this.description.trim();
+    const imageUrls = this.galleryImages.map(img => img.url).filter((u): u is string => !!u && u.trim().length > 0);
+    if (!titleInput && imageUrls.length === 0) {
+      this.showToast('✨ Özellik & Kişiselleştirme önerisi için önce ürün adı, not veya fotoğraf girin.');
+      return;
+    }
+
+    this.isGeneratingAttributes = true;
+    this.listingAiService.suggestAttributesAndPersonalization({
+      title: titleInput,
+      description: this.description.trim(),
+      sellerNotes: this.buildEffectiveSellerNotes(this.description.trim()),
+      materials: this.materials.trim(),
+      category: this.selectedCategory,
+      images: imageUrls,
+      properties: this.taxonomyPropertiesList
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        this.isGeneratingAttributes = false;
+        const updated: Record<number, number | null> = { ...this.selectedAttributeValues };
+        for (const attr of res.attributes) {
+          if (attr.valueIds && attr.valueIds.length > 0) {
+            updated[attr.propertyId] = attr.valueIds[0];
+          }
+        }
+        this.selectedAttributeValues = updated;
+        this.isPersonalizable = res.isPersonalizable;
+        this.personalizationIsRequired = res.personalizationIsRequired;
+        this.personalizationCharCountMax = res.personalizationCharCountMax || 256;
+        this.personalizationInstructions = res.personalizationInstructions || '';
+        this.aiAttributesReasoning = res.reasoning || '';
+        this.saveDraftToStorage();
+        this.showToast(res.message);
+      },
+      error: (err) => {
+        this.isGeneratingAttributes = false;
+        this.showToast(err?.message || '❌ Özellik & Kişiselleştirme AI önerisi alınamadı.');
+      }
+    });
+  }
+
+  generateAiAltTexts(): void {
+    if (this.galleryImages.length === 0) {
+      this.showToast('🖼️ Alt-Text üretmek için önce en az 1 ürün fotoğrafı yükleyin.');
+      return;
+    }
+
+    this.isGeneratingAltTexts = true;
+    this.listingAiService.generateGalleryAltTexts({
+      title: this.title.trim() || this.sellerNotes.trim(),
+      description: this.description.trim(),
+      sellerNotes: this.buildEffectiveSellerNotes(this.description.trim()),
+      materials: this.materials.trim(),
+      tags: this.tags,
+      category: this.selectedCategory,
+      images: this.galleryImages.map((img, i) => ({
+        id: img.id,
+        url: img.url,
+        name: img.name,
+        isCover: i === 0 || img.isCover
+      }))
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        this.isGeneratingAltTexts = false;
+        this.galleryImages = this.galleryImages.map((img, idx) => ({
+          ...img,
+          altText: res.altTexts[idx] || img.altText || ''
+        }));
+        this.saveDraftToStorage();
+        this.showToast(res.message);
+      },
+      error: (err) => {
+        this.isGeneratingAltTexts = false;
+        this.showToast(err?.message || '❌ Fotoğraf Alt-Text üretimi sırasında hata oluştu.');
+      }
+    });
+  }
+
+  private buildAttributesPayload(): CreateListingAttributePayload[] {
+    const result: CreateListingAttributePayload[] = [];
+    for (const prop of this.taxonomyPropertiesList) {
+      const selectedId = Number(this.selectedAttributeValues[prop.propertyId]);
+      if (!selectedId || selectedId <= 0) continue;
+      const opt = prop.possibleValues.find(v => v.valueId === selectedId);
+      if (!opt) continue;
+      result.push({
+        propertyId: prop.propertyId,
+        valueIds: [opt.valueId],
+        values: [opt.name],
+        scaleId: opt.scaleId ?? null
+      });
+    }
+    return result;
   }
 
   // --- GALLERY IMAGE OPERATIONS (0/10) ---
@@ -3054,11 +3217,12 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
     this.isSavingDraft = true;
 
-    // Prepare gallery images
+    // Prepare gallery images (with SEO Alt-Text)
     const imagesPayload = this.galleryImages.map((img, idx) => ({
       dataUrl: img.url.startsWith('data:') ? img.url : undefined,
       url: !img.url.startsWith('data:') ? img.url : undefined,
-      rank: idx + 1
+      rank: idx + 1,
+      altText: img.altText?.trim() ? img.altText.trim().slice(0, 500) : undefined
     }));
 
     const effectivePrice = this.effectivePrice > 0 ? this.effectivePrice : 39.90;
@@ -3149,7 +3313,12 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       state: (this.isLivePublish ? 'active' : 'draft') as 'draft' | 'active',
       images: imagesPayload,
       variations: variationsPayload,
-      variationGroups: variationGroupsPayload
+      variationGroups: variationGroupsPayload,
+      isPersonalizable: this.isPersonalizable,
+      personalizationIsRequired: this.isPersonalizable && this.personalizationIsRequired,
+      personalizationCharCountMax: this.isPersonalizable ? Math.min(1024, Math.max(1, Number(this.personalizationCharCountMax) || 256)) : null,
+      personalizationInstructions: this.isPersonalizable ? (this.personalizationInstructions || '').trim().slice(0, 256) : null,
+      attributes: this.buildAttributesPayload()
     };
 
     this.etsyApi.createListing(payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({

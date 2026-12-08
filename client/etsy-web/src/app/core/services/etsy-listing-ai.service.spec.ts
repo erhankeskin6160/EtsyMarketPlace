@@ -263,4 +263,95 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
       }]
     });
   });
+
+  it('suggestAttributesAndPersonalization grounds only official value_ids and configures personalization', (done) => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'OpenAI',
+      openAiApiKey: 'sk-test-openai-key-123456',
+      openAiModel: 'gpt-4o',
+      strictNeverOffline: true
+    });
+
+    service.suggestAttributesAndPersonalization({
+      title: 'Custom Engraved Silver Bracelet',
+      category: 'Jewelry > Bracelets',
+      properties: [
+        {
+          propertyId: 200,
+          name: 'primary_color',
+          displayName: 'Primary color',
+          isMultivalued: false,
+          possibleValues: [{ valueId: 10, name: 'Silver' }, { valueId: 11, name: 'Gold' }]
+        }
+      ]
+    }).subscribe(res => {
+      expect(res.isLive).toBeTrue();
+      expect(res.attributes.length).toBe(1);
+      expect(res.attributes[0].propertyId).toBe(200);
+      expect(res.attributes[0].valueIds).toEqual([10]);
+      expect(res.isPersonalizable).toBeTrue();
+      expect(res.personalizationIsRequired).toBeTrue();
+      expect(res.personalizationInstructions).toContain('wrist');
+      done();
+    });
+
+    const req = httpMock.expectOne('https://api.openai.com/v1/chat/completions');
+    req.flush({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            attributes: [
+              { property_id: 200, value_ids: [10, 999999] },
+              { property_id: 88888, value_ids: [1] }
+            ],
+            is_personalizable: true,
+            personalization_is_required: true,
+            personalization_char_count_max: 150,
+            personalization_instructions: 'Please enter your wrist circumference in cm or inches and custom engraving text.',
+            reasoning: 'Gümüş renk eşleştirildi ve bileklik olduğu için kişiselleştirme açıldı.'
+          })
+        }
+      }]
+    });
+  });
+
+  it('generateGalleryAltTexts generates unique English SEO alt-texts in a single batch call and clamps at 500 chars', (done) => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'DeepSeek',
+      deepSeekApiKey: 'sk-test-deepseek-key-123456',
+      deepSeekModel: 'deepseek-chat',
+      strictNeverOffline: true
+    });
+
+    service.generateGalleryAltTexts({
+      title: 'Astronaut LED Night Light 20cm',
+      materials: 'PLA Plus',
+      images: [
+        { id: '1', url: 'https://example.com/1.jpg', name: 'hero.jpg', isCover: true },
+        { id: '2', url: 'https://example.com/2.jpg', name: 'detail.jpg', isCover: false }
+      ]
+    }).subscribe(res => {
+      expect(res.isLive).toBeTrue();
+      expect(res.altTexts.length).toBe(2);
+      expect(res.altTexts[0]).toContain('Astronaut LED night light');
+      expect(res.altTexts[1].length).toBeLessThanOrEqual(500);
+      done();
+    });
+
+    const req = httpMock.expectOne('https://api.deepseek.com/chat/completions');
+    req.flush({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            alt_texts: [
+              'Astronaut LED night light handcrafted in PLA Plus glowing warmly on a modern desk for space lovers',
+              'X'.repeat(550)
+            ]
+          })
+        }
+      }]
+    });
+  });
 });
