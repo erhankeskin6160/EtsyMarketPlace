@@ -7,6 +7,7 @@ import { AiSettingsService } from './ai-settings.service';
 import { EtsyApiService } from './etsy-api.service';
 import { TaxonomyNodeLike } from '../utils/taxonomy-shortlist';
 import { environment } from '../../../environments/environment';
+import { CompetitorSeoIntelligenceService, DistilledCompetitorPromptContext } from './competitor-seo-intelligence.service';
 
 export interface AiShippingContext {
   isDigital?: boolean;
@@ -38,6 +39,7 @@ export interface AiDescriptionContext {
   toneStyle?: 'artisan' | 'specs' | 'gift';
   emojiStyle?: 'vibrant' | 'minimal';
   shippingInfo?: AiShippingContext;
+  competitorIntel?: DistilledCompetitorPromptContext | null;
 }
 
 export interface DescriptionVariantsResult {
@@ -60,6 +62,7 @@ export interface AiTitleContext {
   materials?: string;
   variationsSummary?: string;
   images?: string[];
+  competitorIntel?: DistilledCompetitorPromptContext | null;
 }
 
 export interface AiTagsContext {
@@ -68,6 +71,7 @@ export interface AiTagsContext {
   preliminaryNotes?: string;
   materials?: string;
   description?: string;
+  competitorIntel?: DistilledCompetitorPromptContext | null;
 }
 
 export interface CompleteListingOptions {
@@ -76,6 +80,7 @@ export interface CompleteListingOptions {
   category?: string;
   images?: string[];
   shippingInfo?: AiShippingContext;
+  competitorIntel?: DistilledCompetitorPromptContext | null;
 }
 
 export interface CompleteListingAiResult {
@@ -213,6 +218,7 @@ export class EtsyListingAiService {
   private http = inject(HttpClient);
   private aiSettings = inject(AiSettingsService);
   private etsyApi = inject(EtsyApiService);
+  private competitorIntelSvc = inject(CompetitorSeoIntelligenceService);
   private transloco = inject(TRANSLOCO_LOADER, { optional: true }) ? inject(TranslocoService) : null;
 
   private tr(key: string, fallback: string, params?: Record<string, unknown>): string {
@@ -266,14 +272,14 @@ export class EtsyListingAiService {
       return callObs.pipe(
         map(res => {
           const normalizedSuggestions = (res.titleSuggestions || [])
-            .map(item => ({ angle: item.angle, title: this.normalizeTitleLength(item.title) }))
+            .map(item => ({ angle: item.angle, title: this.normalizeTitleLength(this.competitorIntelSvc.stripForbiddenShopNames(item.title, ctx.competitorIntel?.forbiddenShopNames)) }))
             .filter(item => item.title.length > 0);
-          const primaryTitle = this.normalizeTitleLength(res.title || normalizedSuggestions[0]?.title || '');
+          const primaryTitle = this.normalizeTitleLength(this.competitorIntelSvc.stripForbiddenShopNames(res.title || normalizedSuggestions[0]?.title || '', ctx.competitorIntel?.forbiddenShopNames));
           return {
             value: primaryTitle,
             titleSuggestions: normalizedSuggestions,
             isLive: true,
-            provider: `${provider} (${activeModel})${hasImages && provider !== 'DeepSeek' && provider !== 'Evren' ? ' • 📷 Vision' : ''}`,
+            provider: `${provider} (${activeModel})${hasImages && provider !== 'DeepSeek' && provider !== 'Evren' ? ' • 📷 Vision' : ''}${this.competitorBadge(ctx.competitorIntel)}`,
             message: this.tr('core.listingAi.titleLiveSuccess', `✨ ${provider} optimized a live 140-character SEO & GEO title!`, { provider, product: cleanInput || this.tr('core.listingAi.defaultProduct', 'Product') })
           };
         }),
@@ -484,9 +490,9 @@ export class EtsyListingAiService {
 
       return callObs.pipe(
         map(tags => ({
-          value: this.normalizeTagsList(tags, cleanInput),
+          value: this.normalizeTagsList(this.filterForbiddenTags(tags, ctx.competitorIntel), cleanInput),
           isLive: true,
-          provider: `${provider} (${activeModel})`,
+          provider: `${provider} (${activeModel})${this.competitorBadge(ctx.competitorIntel)}`,
           message: this.tr('core.listingAi.tagsLiveSuccess', `✨ ${provider} populated 13 search tags live!`, { provider })
         })),
         catchError(err => {
@@ -561,13 +567,13 @@ export class EtsyListingAiService {
 
       return callObs.pipe(
         map(payload => ({
-          value: this.sanitizeEtsyPlainText(payload.description),
+          value: this.competitorIntelSvc.stripForbiddenShopNames(this.sanitizeEtsyPlainText(payload.description), ctx.competitorIntel?.forbiddenShopNames),
           geoBuyerPersonas: payload.geoBuyerPersonas,
           marketingAngle: payload.marketingAngle,
           riskWarnings: payload.riskWarnings,
           sellerQuestions: payload.sellerQuestions,
           isLive: true,
-          provider: `${provider} (${activeModel})${hasImages ? ' • 📷 Vision' : ''}`,
+          provider: `${provider} (${activeModel})${hasImages ? ' • 📷 Vision' : ''}${this.competitorBadge(ctx.competitorIntel)}`,
           message: hasImages
             ? `✨ ${provider} ürün görsellerini, başlığı ve notlarınızı inceleyerek SEO & GEO uyumlu açıklamayı hazırladı!`
             : this.tr('core.listingAi.descLiveSuccess', `✨ ${provider} generated a live description!`, { provider })
@@ -689,20 +695,25 @@ export class EtsyListingAiService {
           const marketingAngle = typeof res.marketing_angle === 'string' && res.marketing_angle.trim()
             ? res.marketing_angle.trim()
             : undefined;
-          const primaryTitle = this.normalizeTitleLength(res.title || titleSuggestions[0]?.title || '');
+          const forbidden = options?.competitorIntel?.forbiddenShopNames;
+          const strip = (t: string) => this.competitorIntelSvc.stripForbiddenShopNames(t, forbidden);
+          const primaryTitle = this.normalizeTitleLength(strip(res.title || titleSuggestions[0]?.title || ''));
+          const safeSuggestions = titleSuggestions
+            .map(t => ({ ...t, title: this.normalizeTitleLength(strip(t.title)) }))
+            .filter(t => t.title.length > 0);
           return {
             title: primaryTitle,
-            titleSuggestions,
+            titleSuggestions: safeSuggestions,
             category: res.category || options?.category || this.detectCategoryFromKeywords(cleanInput),
-            tags: this.normalizeTagsList(res.tags, primaryTitle || cleanInput),
-            description: this.sanitizeEtsyPlainText(res.description_draft || res.description || ''),
+            tags: this.normalizeTagsList(this.filterForbiddenTags(res.tags, options?.competitorIntel), primaryTitle || cleanInput),
+            description: strip(this.sanitizeEtsyPlainText(res.description_draft || res.description || '')),
             materials: res.materials || materials || '',
             geoBuyerPersonas,
             marketingAngle,
             riskWarnings: rawRisk,
             sellerQuestions,
             isLive: true,
-            provider: `${provider} (${activeModel})${hasImages ? ' • 📷 Vision' : ''}`,
+            provider: `${provider} (${activeModel})${hasImages ? ' • 📷 Vision' : ''}${this.competitorBadge(options?.competitorIntel)}`,
             summaryMessage: hasImages
               ? `🎉 ${provider} ürün görsellerini, başlığı ve notları inceleyerek SEO & GEO uyumlu tüm Etsy listelemesini hazırladı!`
               : this.tr('core.listingAi.completeLiveSuccess', `🎉 ${provider} prepared the full Etsy listing!`, { provider, product: cleanInput || this.tr('core.listingAi.defaultProduct', 'Product') })
@@ -1675,6 +1686,22 @@ Return ONLY the JSON object with exactly ${images.length} unique English SEO alt
     };
   }
 
+  private competitorBadge(intel?: DistilledCompetitorPromptContext | null): string {
+    return intel && intel.activeCompetitorCount > 0 ? ` • 📊 ${intel.activeCompetitorCount} Rakip` : '';
+  }
+
+  private filterForbiddenTags(tags: any, intel?: DistilledCompetitorPromptContext | null): any[] {
+    const list = Array.isArray(tags) ? tags : [];
+    const forbidden = intel?.forbiddenShopNames;
+    if (!forbidden?.length) return list;
+    return list.filter(t => !this.competitorIntelSvc.containsForbiddenShopName(String(t ?? ''), forbidden));
+  }
+
+  private appendCompetitorBlock(userPrompt: string, intel?: DistilledCompetitorPromptContext | null): string {
+    const block = intel?.promptBlock?.trim();
+    return block ? `${userPrompt}\n\n${block}` : userPrompt;
+  }
+
   private buildTitlePrompts(ctx: AiTitleContext): { systemInstruction: string; userPrompt: string } {
     const hasAttachedImages = Array.isArray(ctx.images) && ctx.images.some(img => typeof img === 'string' && img.trim().length > 0);
     const systemInstruction = `You are a Senior Etsy E-Commerce Strategist, SEO Specialist, and GEO (Generative Engine Optimization) Copywriter.
@@ -1705,7 +1732,7 @@ ${ctx.variationsSummary ? `VARIATIONS: "${ctx.variationsSummary}"\n` : ''}${ctx.
 
 Return the JSON object with 3 strategic 130-139 char English Etsy titles (zero '&').`;
 
-    return { systemInstruction, userPrompt };
+    return { systemInstruction, userPrompt: this.appendCompetitorBlock(userPrompt, ctx.competitorIntel) };
   }
 
   private buildTagsPrompts(ctx: AiTagsContext): { systemInstruction: string; userPrompt: string } {
@@ -1732,7 +1759,7 @@ CATEGORY: "${ctx.category || ''}"
 MATERIALS: "${(ctx.materials || '').trim() || '(Not specified)'}"
 ${ctx.preliminaryNotes ? `SELLER NOTES: "${ctx.preliminaryNotes.slice(0, 800)}"\n` : ''}${ctx.description ? `DESCRIPTION CONTEXT: "${ctx.description.slice(0, 800)}"\n` : ''}Output ONLY the JSON array of 13 English long-tail tags (each <= 20 chars):`;
 
-    return { systemInstruction, userPrompt };
+    return { systemInstruction, userPrompt: this.appendCompetitorBlock(userPrompt, ctx.competitorIntel) };
   }
 
   private callDeepSeekForTitle(ctx: AiTitleContext, apiKey: string, model: string): Observable<{ title: string; titleSuggestions: AiTitleSuggestionOption[] }> {
@@ -2094,7 +2121,7 @@ SELLER NOTES & ANSWERS TO QUESTIONS:
 ${ctx.preliminaryNotes || '(No seller notes entered yet. Inspect the attached photo(s) and title, write an honest SEO & GEO optimized plain-text description without inventing specs, and ask the seller in seller_questions for every missing buyer detail!)'}
 """`;
 
-    return { systemInstruction, userPrompt };
+    return { systemInstruction, userPrompt: this.appendCompetitorBlock(userPrompt, ctx.competitorIntel) };
   }
 
   private buildCompleteListingPrompts(
@@ -2181,7 +2208,7 @@ ${options?.preliminaryNotes || '(No seller notes entered yet. Do NOT invent dime
 
 Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category, 13 Long-Tail Tags, GEO & CRO Description, Materials, GEO Personas, Marketing Angle, Seller Questions, Risk Warnings) strictly obeying the plain-text and anti-hallucination rules!`;
 
-    return { systemInstruction, userPrompt };
+    return { systemInstruction, userPrompt: this.appendCompetitorBlock(userPrompt, options?.competitorIntel) };
   }
 
   private parseDescriptionResponsePayload(raw: string, ctx: AiDescriptionContext): { description: string; riskWarnings: string[]; sellerQuestions: string[]; geoBuyerPersonas?: string[]; marketingAngle?: string } {

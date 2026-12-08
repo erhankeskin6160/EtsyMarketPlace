@@ -163,6 +163,20 @@
             </div>
           </div>
 
+          <app-competitor-ai-matrix
+            [enabled]="useCompetitorAiGrounding"
+            (enabledChange)="useCompetitorAiGrounding = $event"
+            [isLoading]="isLoadingCompetitorIntel"
+            [searchKeyword]="competitorSearchKeyword"
+            (searchKeywordChange)="competitorSearchKeyword = $event"
+            [snapshot]="competitorSnapshot"
+            [currentTags]="tags"
+            (scanRequested)="scanLiveCompetitorsForAi($event)"
+            (tagClicked)="onAddCompetitorTag($event)"
+            (togglePin)="onTogglePinCompetitor($event)"
+            (toggleExclude)="onToggleExcludeCompetitor($event)">
+          </app-competitor-ai-matrix>
+
           <!-- 2. Ürün Başlığı (SEO 140 Karakter) -->
           <div class="form-block" [class.ai-field-pulse]="isGeneratingTitle || isGeneratingAll">
             <div class="block-header-flex">

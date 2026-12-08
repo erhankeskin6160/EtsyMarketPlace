@@ -9,6 +9,8 @@ import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPric
 import { AiSettingsService, ClonedMarketListing } from '../../core/services/ai-settings.service';
 import { ExtensionBridgeService } from '../../core/services/extension-bridge.service';
 import { EtsyListingAiService, CategoryAiSuggestion, TaxonomyCandidateItem, AiDescriptionContext, AiShippingContext, DescriptionVariantsResult, AiTitleSuggestionOption, PrePublishAiAuditResult } from '../../core/services/etsy-listing-ai.service';
+import { CompetitorSeoIntelligenceService, CompetitorMarketSnapshot, DistilledCompetitorPromptContext } from '../../core/services/competitor-seo-intelligence.service';
+import { CompetitorAiMatrixComponent } from './components/competitor-ai-matrix.component';
 import { AiLogoComponent } from '../../core/components/ai-logo.component';
 import { PricingCompetitorsDrawerComponent } from './components/pricing-competitors-drawer.component';
 import { buildTaxonomyShortlist, taxonomyLeafName } from '../../core/utils/taxonomy-shortlist';
@@ -98,7 +100,7 @@ export interface VariationRow {
 @Component({
   selector: 'app-fast-creator',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoDirective, AiLogoComponent, PricingCompetitorsDrawerComponent],
+  imports: [CommonModule, FormsModule, TranslocoDirective, AiLogoComponent, PricingCompetitorsDrawerComponent, CompetitorAiMatrixComponent],
   providers: [provideTranslocoScope('listings')],
   templateUrl: './fast-creator.component.html',
   styleUrls: ['./fast-creator.component.css']
@@ -111,6 +113,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   aiService = inject(AiSettingsService);
   extensionBridge = inject(ExtensionBridgeService);
   listingAiService = inject(EtsyListingAiService);
+  private competitorIntelSvc = inject(CompetitorSeoIntelligenceService);
   router = inject(Router);
   route = inject(ActivatedRoute);
 
@@ -234,6 +237,12 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   showAgentSettings = false;
   isRunningPricingAgent = false;
   pricingAgentResult: VariationPricingAgentResultDto | null = null;
+
+  // --- Canlı Rakip Verisiyle AI Besleme ---
+  useCompetitorAiGrounding = true;
+  isLoadingCompetitorIntel = false;
+  competitorSearchKeyword = '';
+  competitorSnapshot: CompetitorMarketSnapshot | null = null;
   pricingAgentError = '';
 
   // --- RIGHT-SIDE SHIPPING & PRICING DRAWER ---
@@ -1219,6 +1228,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.variationAiAnalysis = null;
     this.selectedProfitVariationKey = '__base__';
     this.pricingAgentResult = null;
+    this.competitorSnapshot = null;
+    this.competitorSearchKeyword = '';
     this.pricingAgentError = '';
     this.isCompetitorPanelOpen = false;
     this.agentCustomSearchKeyword = '';
@@ -1267,14 +1278,15 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     }
 
     this.isGeneratingTitle = true;
-    this.listingAiService.suggestTitle({
+    this.resolveCompetitorIntelForAi$().pipe(switchMap(competitorIntel => this.listingAiService.suggestTitle({
       input,
       category: this.selectedCategory,
       preliminaryNotes: this.buildEffectiveSellerNotes(descInput),
       materials: this.materials.trim(),
       variationsSummary: this.getVariationsSummary(),
-      images: imageUrls
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      images: imageUrls,
+      competitorIntel
+    }))).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
         this.isGeneratingTitle = false;
         this.title = res.value;
@@ -1494,13 +1506,14 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       return;
     }
     this.isGeneratingTags = true;
-    this.listingAiService.suggestTags({
+    this.resolveCompetitorIntelForAi$().pipe(switchMap(competitorIntel => this.listingAiService.suggestTags({
       input,
       category: this.selectedCategory,
       preliminaryNotes: this.buildEffectiveSellerNotes(this.description.trim()),
       materials: this.materials.trim(),
-      description: this.description.trim()
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      description: this.description.trim(),
+      competitorIntel
+    }))).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
         this.isGeneratingTags = false;
         this.tags = res.value;
@@ -1577,7 +1590,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     };
 
     this.isGeneratingDesc = true;
-    this.listingAiService.suggestDescription(context).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.resolveCompetitorIntelForAi$().pipe(switchMap(competitorIntel => this.listingAiService.suggestDescription({ ...context, competitorIntel }))).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
         this.isGeneratingDesc = false;
         this.description = res.value;
@@ -1733,6 +1746,84 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     return parts.join(' | ');
   }
 
+  // --- Canlı Rakip Verisiyle AI Besleme ---
+  private resolveCompetitorIntelForAi$(): Observable<DistilledCompetitorPromptContext | null> {
+    if (!this.useCompetitorAiGrounding) return of(null);
+    const hasRows = !!this.competitorSnapshot?.rows?.some(r => !r.excluded && r.tags.length > 0);
+    if (hasRows) return of(this.competitorIntelSvc.distillForPrompt(this.competitorSnapshot));
+    const query = this.competitorIntelSvc.buildEnglishMarketQuery(
+      this.title, this.sellerNotes || this.description, this.selectedCategory, this.competitorSearchKeyword
+    );
+    if (!query && !this.pricingAgentResult?.marketBenchmark) return of(null);
+    this.isLoadingCompetitorIntel = true;
+    return this.competitorIntelSvc.fetchAndFuseCompetitors$(
+      query, this.pricingAgentResult?.marketBenchmark, this.competitorSnapshot?.rows || []
+    ).pipe(
+      tap(snap => {
+        this.competitorSnapshot = snap;
+        this.isLoadingCompetitorIntel = false;
+      }),
+      map(snap => this.competitorIntelSvc.distillForPrompt(snap)),
+      catchError(() => {
+        this.isLoadingCompetitorIntel = false;
+        return of(null);
+      })
+    );
+  }
+
+  scanLiveCompetitorsForAi(keyword?: string): void {
+    const query = (keyword || '').trim() || this.competitorIntelSvc.buildEnglishMarketQuery(
+      this.title, this.sellerNotes || this.description, this.selectedCategory, this.competitorSearchKeyword
+    );
+    if (!query) {
+      this.showToast('🔍 Önce ürün adı girin veya İngilizce bir arama sorgusu yazın.');
+      return;
+    }
+    this.competitorSearchKeyword = query;
+    this.isLoadingCompetitorIntel = true;
+    this.competitorIntelSvc.fetchAndFuseCompetitors$(
+      query, this.pricingAgentResult?.marketBenchmark, this.competitorSnapshot?.rows || [], true
+    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(snap => {
+      this.isLoadingCompetitorIntel = false;
+      this.competitorSnapshot = snap;
+      this.showToast(snap.rows.length > 0
+        ? `📊 ${snap.rows.length} canlı rakip yüklendi.`
+        : '⚠️ Bu sorgu için canlı rakip bulunamadı.');
+    });
+  }
+
+  onTogglePinCompetitor(listingId: number): void {
+    this.updateCompetitorRow(listingId, r => ({ ...r, pinned: !r.pinned, excluded: r.pinned ? r.excluded : false }));
+  }
+
+  onToggleExcludeCompetitor(listingId: number): void {
+    this.updateCompetitorRow(listingId, r => ({ ...r, excluded: !r.excluded, pinned: r.excluded ? r.pinned : false }));
+  }
+
+  private updateCompetitorRow(listingId: number, fn: (r: CompetitorMarketSnapshot['rows'][number]) => CompetitorMarketSnapshot['rows'][number]): void {
+    if (!this.competitorSnapshot) return;
+    this.competitorSnapshot = {
+      ...this.competitorSnapshot,
+      rows: this.competitorSnapshot.rows.map(r => r.listingId === listingId ? fn(r) : r)
+    };
+  }
+
+  onAddCompetitorTag(tag: string): void {
+    const clean = (tag || '').trim().toLowerCase();
+    if (!clean || clean.length > 20) {
+      this.showToast('⚠️ Etiket 20 karakteri aşıyor veya boş.');
+      return;
+    }
+    if (this.tags.some(t => t.toLowerCase() === clean)) return;
+    if (this.tags.length >= 13) {
+      this.showToast('⚠️ 13 etiket limiti doldu.');
+      return;
+    }
+    this.tags = [...this.tags, clean];
+    this.saveDraftToStorage();
+    this.showToast(`➕ "${clean}" etiketi eklendi.`);
+  }
+
   generateWithAi(): void {
     const titleInput = this.title.trim();
     const descInput = this.description.trim();
@@ -1759,13 +1850,14 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     const shippingInfo = this.buildShippingAiContext();
 
     this.isGeneratingAll = true;
-    this.listingAiService.generateCompleteListing(input, this.materials, {
+    this.resolveCompetitorIntelForAi$().pipe(switchMap(competitorIntel => this.listingAiService.generateCompleteListing(input, this.materials, {
       preliminaryNotes: effectiveNotes,
       variationsSummary,
       category: this.selectedCategory,
       images: imageUrls,
-      shippingInfo
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      shippingInfo,
+      competitorIntel
+    }))).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
         this.isGeneratingAll = false;
         this.title = res.title;
@@ -3071,6 +3163,13 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       next: (res) => {
         this.isRunningPricingAgent = false;
         this.pricingAgentResult = res;
+        if (res.marketBenchmark) {
+          this.competitorSnapshot = this.competitorIntelSvc.fuseFromPricingBenchmarkOnly(
+            this.competitorSnapshot?.searchKeyword || res.searchKeywordUsed || customKeyword || '',
+            res.marketBenchmark,
+            this.competitorSnapshot?.rows || []
+          );
+        }
         this.agentCustomSearchKeyword = res.searchKeywordUsed || customKeyword || '';
 
         // 1. Kargo modülü maliyetini ve taşıyıcı tekliflerini senkronize et

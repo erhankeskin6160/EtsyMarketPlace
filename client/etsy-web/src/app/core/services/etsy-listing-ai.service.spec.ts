@@ -354,4 +354,33 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
       }]
     });
   });
+
+  it('injects competitor intel prompt block and strips competitor shop names from tags (Anti-Copy Guard)', (done) => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'OpenAI',
+      openAiApiKey: 'sk-test-openai-key-123456',
+      openAiModel: 'gpt-4o',
+      strictNeverOffline: true
+    });
+
+    service.suggestTags({
+      input: 'Astronot gece lambası',
+      competitorIntel: {
+        searchKeyword: 'astronaut lamp', activeCompetitorCount: 4, pinnedCount: 0, medianPriceUsd: 30,
+        freeShippingRatioPct: 50, winningFrontHooks: [], provenLeaderTags: [], opportunityGapHints: [],
+        commonMaterials: [], forbiddenShopNames: ['SpaceShopOne'], promptBlock: 'LIVE ETSY COMPETITOR MARKET INTELLIGENCE TEST BLOCK'
+      }
+    }).subscribe(res => {
+      expect(res.value.some(t => t.includes('spaceshopone'))).toBeFalse();
+      expect(res.provider).toContain('4 Rakip');
+      done();
+    });
+
+    const req = httpMock.expectOne('https://api.openai.com/v1/chat/completions');
+    expect(req.request.body.messages[1].content).toContain('LIVE ETSY COMPETITOR MARKET INTELLIGENCE TEST BLOCK');
+    req.flush({
+      choices: [{ message: { content: JSON.stringify(['spaceshopone lamp', 'astronaut night light', 'space lover gift', 'kids room decor', 'nursery night light', 'desk lamp gift', 'gamer room decor', 'cosmic lamp decor', 'galaxy night light', 'moon lamp alternative', 'bedroom mood light', 'birthday gift idea', 'planetarium lamp']) } }]
+    });
+  });
 });
