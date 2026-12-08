@@ -80,7 +80,7 @@ export interface FastCreatorDraft {
   personalizationIsRequired?: boolean;
   personalizationCharCountMax?: number;
   personalizationInstructions?: string;
-  selectedAttributeValues?: Record<number, number>;
+  selectedAttributeValues?: Record<number, number | null>;
 }
 
 export interface VariationRow {
@@ -508,6 +508,11 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         originalNotesBackup: this.originalNotesBackup,
         estimatedShippingCostUsd: this.estimatedShippingCostUsd,
         includeOffsiteAdsFee: this.includeOffsiteAdsFee,
+        isPersonalizable: this.isPersonalizable,
+        personalizationIsRequired: this.personalizationIsRequired,
+        personalizationCharCountMax: this.personalizationCharCountMax,
+        personalizationInstructions: this.personalizationInstructions,
+        selectedAttributeValues: { ...this.selectedAttributeValues }
       };
 
       try {
@@ -579,6 +584,11 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       this.isLivePublish = !!draft.isLivePublish;
       this.estimatedShippingCostUsd = draft.estimatedShippingCostUsd ?? null;
       this.includeOffsiteAdsFee = !!draft.includeOffsiteAdsFee;
+      this.isPersonalizable = !!draft.isPersonalizable;
+      this.personalizationIsRequired = !!draft.personalizationIsRequired;
+      this.personalizationCharCountMax = Number(draft.personalizationCharCountMax) > 0 ? Number(draft.personalizationCharCountMax) : 256;
+      this.personalizationInstructions = draft.personalizationInstructions || '';
+      this.selectedAttributeValues = draft.selectedAttributeValues ? { ...draft.selectedAttributeValues } : {};
       this.draftSavedAt = draft.savedAt || '';
       this.sellerNotes = draft.sellerNotes || '';
       if (draft.originalNotesBackup) {
@@ -586,6 +596,9 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.hasBackupNotes = true;
       }
       this.hasRestoredDraft = true;
+      if (this.selectedTaxonomyId > 0) {
+        this.loadTaxonomyProperties(this.selectedTaxonomyId);
+      }
 
       this.updatePriceTry();
       this.selectedProfitVariationKey = '__base__';
@@ -1384,7 +1397,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     );
   }
 
-  suggestAiCategory(): void {
+  suggestAiCategory(autoFillAttributes = false): void {
     const title = this.title.trim();
     const desc = this.description.trim();
     const images = this.galleryImages.map(img => img.url).filter(u => !!u);
@@ -1396,7 +1409,6 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
     this.isGeneratingCategory = true;
     let candidates: EtsyTaxonomyItemDto[] = [];
-
     this.ensureTaxonomyLoaded().pipe(
       switchMap(taxonomy => {
         // Canlı Etsy listesinden ürüne en alakalı gerçek kategoriler → AI yalnız bunlardan seçer
@@ -1428,7 +1440,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         }
 
         this.filterCategories();
-        this.loadTaxonomyProperties(grounded.taxonomyId);
+        this.loadTaxonomyProperties(grounded.taxonomyId, autoFillAttributes);
         this.showToast(grounded.message || this.transloco.translate('listings.fastCreator.messages.aiCategoryDetected', { id: grounded.taxonomyId, path: grounded.categoryPath }));
       },
       error: (err) => {
@@ -1767,8 +1779,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         if (res.materials) this.materials = res.materials;
         this.saveDraftToStorage();
 
-        // Üretilen başlık ve açıklamayla resmi Etsy taksonomi eşleştirmesini tetikle
-        this.suggestAiCategory();
+        // Üretilen başlık ve açıklamayla resmi Etsy taksonomi eşleştirmesini + Attributes/Personalization'ı tetikle
+        this.suggestAiCategory(true);
         if (this.galleryImages.length > 0) {
           this.generateAiAltTexts();
         }
