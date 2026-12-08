@@ -78,6 +78,7 @@ public sealed class MarketListingItemDto
     public List<string> Tags { get; set; } = [];
     public List<string> Materials { get; set; } = [];
     public string ImageUrl { get; set; } = string.Empty;
+    public string ThumbnailUrl { get; set; } = string.Empty;
     public List<string> ImageUrls { get; set; } = [];
     public string Description { get; set; } = string.Empty;
     public int ReviewCount { get; set; }
@@ -85,6 +86,8 @@ public sealed class MarketListingItemDto
     public int Quantity { get; set; }
     public long TaxonomyId { get; set; }
     public bool IsTargetListing { get; set; }
+    public bool IsDigital { get; set; }
+    public string ListingType { get; set; } = "physical";
 }
 
 public sealed record MarketAiReportCommand(

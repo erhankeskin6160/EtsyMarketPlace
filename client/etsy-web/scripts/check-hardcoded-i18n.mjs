@@ -8,7 +8,8 @@ const GUARDED_FILES = [
   'src/app/features/listings/components/listing-video-uploader.component.ts',
   'src/app/core/utils/listing-video-media.util.ts',
   'src/app/core/utils/pre-publish-conversion-scorer.util.ts',
-  'src/app/core/services/etsy-listing-ai.service.ts'
+  'src/app/core/services/etsy-listing-ai.service.ts',
+  'src/app/core/services/competitor-seo-intelligence.service.ts'
 ];
 
 const TURKISH_DIACRITIC_REGEX = /[ğüşıöçĞÜŞİÖÇ]/;

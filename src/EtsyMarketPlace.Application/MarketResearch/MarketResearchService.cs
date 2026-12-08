@@ -30,6 +30,9 @@ public sealed class MarketResearchService : IMarketResearchService
     // Aynı aramanın kısa sürede yinelenmesi Etsy API kotasını yakmasın diye küçük bir
     // işlem-içi önbellek: 10 dakika TTL ve basit üst sınır koruması.
     private static readonly ConcurrentDictionary<string, (DateTime ExpiresAtUtc, MarketSearchResponse Response)> SearchCache = new();
+    private static readonly ConcurrentDictionary<string, long> SearchCacheSequence = new();
+    private static readonly object SearchCacheEvictionLock = new();
+    private static long _searchCacheSequenceCounter;
     private static readonly TimeSpan SearchCacheTtl = TimeSpan.FromMinutes(10);
     private const int SearchCacheMaxEntries = 500;
 
@@ -299,13 +302,52 @@ public sealed class MarketResearchService : IMarketResearchService
 
     private static void StoreInCache(string cacheKey, MarketSearchResponse response)
     {
-        if (SearchCache.Count >= SearchCacheMaxEntries)
+        var now = DateTime.UtcNow;
+
+        foreach (var kvp in SearchCache)
         {
-            // Basit üst sınır koruması: tablo şişerse önbelleği tazele.
-            SearchCache.Clear();
+            if (kvp.Value.ExpiresAtUtc <= now && SearchCache.TryRemove(kvp))
+            {
+                SearchCacheSequence.TryRemove(kvp.Key, out _);
+            }
         }
 
-        SearchCache[cacheKey] = (DateTime.UtcNow.Add(SearchCacheTtl), response);
+        if (SearchCache.Count >= SearchCacheMaxEntries)
+        {
+            lock (SearchCacheEvictionLock)
+            {
+                now = DateTime.UtcNow;
+                foreach (var kvp in SearchCache)
+                {
+                    if (kvp.Value.ExpiresAtUtc <= now && SearchCache.TryRemove(kvp))
+                    {
+                        SearchCacheSequence.TryRemove(kvp.Key, out _);
+                    }
+                }
+
+                if (SearchCache.Count >= SearchCacheMaxEntries)
+                {
+                    int evictCount = Math.Max(1, (int)Math.Ceiling(SearchCache.Count * 0.20));
+                    var oldestEntries = SearchCache
+                        .OrderBy(kvp => kvp.Value.ExpiresAtUtc)
+                        .ThenBy(kvp => SearchCacheSequence.TryGetValue(kvp.Key, out var seq) ? seq : 0L)
+                        .Take(evictCount)
+                        .ToList();
+
+                    foreach (var oldEntry in oldestEntries)
+                    {
+                        if (SearchCache.TryRemove(oldEntry))
+                        {
+                            SearchCacheSequence.TryRemove(oldEntry.Key, out _);
+                        }
+                    }
+                }
+            }
+        }
+
+        var seq = Interlocked.Increment(ref _searchCacheSequenceCounter);
+        SearchCacheSequence[cacheKey] = seq;
+        SearchCache[cacheKey] = (now.Add(SearchCacheTtl), response);
     }
 
     /// <summary>
@@ -358,6 +400,8 @@ public sealed class MarketResearchService : IMarketResearchService
             if (imgs.ValueKind == JsonValueKind.Array)
             {
                 var urls = new List<string>();
+                string? thumbnailUrl = null;
+                bool checkedPrimaryImage = false;
                 foreach (var img in imgs.EnumerateArray())
                 {
                     string? url = null;
@@ -369,13 +413,32 @@ public sealed class MarketResearchService : IMarketResearchService
                         url = u170.GetString();
 
                     if (!string.IsNullOrWhiteSpace(url)) urls.Add(url.Trim());
+
+                    if (!checkedPrimaryImage)
+                    {
+                        thumbnailUrl = TryPickThumbnailFromImage(img);
+                        if (thumbnailUrl != null || !string.IsNullOrWhiteSpace(url))
+                        {
+                            checkedPrimaryImage = true;
+                        }
+                    }
                 }
 
                 if (urls.Count > 0)
                 {
                     target.ImageUrls = urls;
                     target.ImageUrl = urls[0];
+                    target.ThumbnailUrl = !string.IsNullOrWhiteSpace(thumbnailUrl) ? thumbnailUrl : target.ImageUrl;
                 }
+                else if (!string.IsNullOrWhiteSpace(thumbnailUrl))
+                {
+                    target.ThumbnailUrl = thumbnailUrl;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(target.ThumbnailUrl) && !string.IsNullOrWhiteSpace(target.ImageUrl))
+            {
+                target.ThumbnailUrl = target.ImageUrl;
             }
             if (target.TaxonomyId <= 0 && item.TryGetProperty("taxonomy_id", out var bTx) && bTx.TryGetInt64(out var bTxVal))
             {
@@ -402,6 +465,7 @@ public sealed class MarketResearchService : IMarketResearchService
                 if (mats.Count > 0) target.Materials = mats;
             }
 
+            bool tagsUpdated = false;
             if (item.TryGetProperty("tags", out var tagsArr) && tagsArr.ValueKind == JsonValueKind.Array)
             {
                 var tags = new List<string>();
@@ -414,8 +478,11 @@ public sealed class MarketResearchService : IMarketResearchService
                 if (tags.Count > 0)
                 {
                     target.Tags = tags;
+                    tagsUpdated = true;
                 }
             }
+
+            ApplyListingTypeMetadata(item, target, allowFallbackWhenTypeAbsent: tagsUpdated && !target.IsDigital);
 
             var shopObj = (item.TryGetProperty("shop", out var sh1) && sh1.ValueKind == JsonValueKind.Object) ? sh1
                 : ((item.TryGetProperty("Shop", out var sh2) && sh2.ValueKind == JsonValueKind.Object) ? sh2 : default);
@@ -1877,6 +1944,8 @@ public sealed class MarketResearchService : IMarketResearchService
         }
 
         var imageUrls = new List<string>();
+        string? thumbnailUrl = null;
+        bool checkedPrimaryImage = false;
         var imgProp = (item.TryGetProperty("Images", out var p1) && p1.ValueKind == JsonValueKind.Array) ? p1
             : ((item.TryGetProperty("images", out var p2) && p2.ValueKind == JsonValueKind.Array) ? p2 : default);
 
@@ -1885,15 +1954,25 @@ public sealed class MarketResearchService : IMarketResearchService
             foreach (var img in imgProp.EnumerateArray())
             {
                 string? imgUrl = null;
-                if (img.TryGetProperty("url_570xN", out var u570)) imgUrl = u570.GetString();
-                else if (img.TryGetProperty("url_fullxfull", out var uFull)) imgUrl = uFull.GetString();
-                else if (img.TryGetProperty("url_170x135", out var u170)) imgUrl = u170.GetString();
-                else if (img.TryGetProperty("url_75x75", out var u75)) imgUrl = u75.GetString();
+                if (TryGetNonEmptyString(img, "url_570xN", out var u570)) imgUrl = u570;
+                else if (TryGetNonEmptyString(img, "url_fullxfull", out var uFull)) imgUrl = uFull;
+                else if (TryGetNonEmptyString(img, "url_170x135", out var u170)) imgUrl = u170;
+                else if (TryGetNonEmptyString(img, "url_75x75", out var u75)) imgUrl = u75;
 
                 if (!string.IsNullOrWhiteSpace(imgUrl)) imageUrls.Add(imgUrl.Trim());
+
+                if (!checkedPrimaryImage)
+                {
+                    thumbnailUrl = TryPickThumbnailFromImage(img);
+                    if (thumbnailUrl != null || !string.IsNullOrWhiteSpace(imgUrl))
+                    {
+                        checkedPrimaryImage = true;
+                    }
+                }
             }
         }
         var primaryImg = imageUrls.FirstOrDefault() ?? "";
+        var resolvedThumbnailUrl = !string.IsNullOrWhiteSpace(thumbnailUrl) ? thumbnailUrl : primaryImg;
 
         string shopName = $"Shop {itemShopId}";
         int shopSales = 0;
@@ -1948,7 +2027,7 @@ public sealed class MarketResearchService : IMarketResearchService
             ? u.GetString()!
             : $"https://www.etsy.com/listing/{listingId}";
 
-        return new MarketListingItemDto
+        var dto = new MarketListingItemDto
         {
             Id = listingId,
             ListingRank = 0,
@@ -1964,6 +2043,7 @@ public sealed class MarketResearchService : IMarketResearchService
             Tags = tags,
             Materials = materials,
             ImageUrl = primaryImg,
+            ThumbnailUrl = resolvedThumbnailUrl,
             ImageUrls = imageUrls,
             Description = description,
             ReviewCount = reviewCount,
@@ -1972,6 +2052,125 @@ public sealed class MarketResearchService : IMarketResearchService
             HasFreeShipping = hasFreeShipping,
             TaxonomyId = taxonomyId
         };
+
+        ApplyListingTypeMetadata(item, dto, allowFallbackWhenTypeAbsent: true);
+        return dto;
+    }
+
+    private static readonly string[] DigitalFallbackPhrases =
+    [
+        "stl file",
+        "3d print file",
+        "digital download",
+        "instant download"
+    ];
+
+    private static bool TryGetNonEmptyString(JsonElement element, string propertyName, out string value)
+    {
+        value = string.Empty;
+        if (element.TryGetProperty(propertyName, out var prop) && prop.ValueKind == JsonValueKind.String)
+        {
+            var str = prop.GetString();
+            if (!string.IsNullOrWhiteSpace(str))
+            {
+                value = str.Trim();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static string? TryPickThumbnailFromImage(JsonElement img)
+    {
+        if (TryGetNonEmptyString(img, "url_170x135", out var u170)) return u170;
+        if (TryGetNonEmptyString(img, "url_340x270", out var u340)) return u340;
+        if (TryGetNonEmptyString(img, "url_570xN", out var u570)) return u570;
+        if (TryGetNonEmptyString(img, "url_75x75", out var u75)) return u75;
+        return null;
+    }
+
+    private static bool MatchesDigitalFallback(string? title, IReadOnlyList<string>? tags)
+    {
+        if (!string.IsNullOrWhiteSpace(title))
+        {
+            foreach (var phrase in DigitalFallbackPhrases)
+            {
+                if (title.Contains(phrase, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        if (tags != null)
+        {
+            foreach (var tag in tags)
+            {
+                if (string.IsNullOrWhiteSpace(tag)) continue;
+                foreach (var phrase in DigitalFallbackPhrases)
+                {
+                    if (tag.Contains(phrase, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static void ApplyListingTypeMetadata(
+        JsonElement item,
+        MarketListingItemDto target,
+        bool allowFallbackWhenTypeAbsent)
+    {
+        string? explicitListingType = null;
+        if (TryGetNonEmptyString(item, "listing_type", out var lt))
+        {
+            explicitListingType = lt.ToLowerInvariant();
+        }
+        else if (TryGetNonEmptyString(item, "type", out var t))
+        {
+            explicitListingType = t.ToLowerInvariant();
+        }
+
+        bool isDigitalProp = false;
+        if (item.TryGetProperty("is_digital", out var digProp))
+        {
+            if (digProp.ValueKind == JsonValueKind.True)
+            {
+                isDigitalProp = true;
+            }
+            else if (digProp.ValueKind == JsonValueKind.String && bool.TryParse(digProp.GetString(), out var parsedDig) && parsedDig)
+            {
+                isDigitalProp = true;
+            }
+        }
+
+        bool isExplicitDownload = isDigitalProp
+            || string.Equals(explicitListingType, "download", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(explicitListingType, "digital", StringComparison.OrdinalIgnoreCase);
+
+        if (isExplicitDownload)
+        {
+            target.IsDigital = true;
+            target.ListingType = "download";
+            return;
+        }
+
+        if (explicitListingType != null)
+        {
+            target.IsDigital = false;
+            target.ListingType = "physical";
+            return;
+        }
+
+        if (allowFallbackWhenTypeAbsent && MatchesDigitalFallback(target.Title, target.Tags))
+        {
+            target.IsDigital = true;
+            target.ListingType = "download";
+        }
     }
 
     private static MarketSearchResponse CreateSingleListingResponse(MarketListingItemDto targetListing, string keyword)

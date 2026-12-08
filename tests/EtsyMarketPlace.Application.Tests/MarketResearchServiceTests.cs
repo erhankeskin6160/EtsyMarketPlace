@@ -1,8 +1,11 @@
 namespace EtsyMarketPlace.Application.Tests;
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using EtsyMarketPlace.Application.MarketResearch;
@@ -1040,5 +1043,350 @@ public sealed class MarketResearchServiceTests
         Assert.Equal(777L, result.Shop.ShopId);
         Assert.Equal(5400, result.Shop.TotalSales);
     }
+
+    [Fact]
+    public void ParseSingleListingJson_ThumbnailUrl_FollowsPriorityOrderWhilePreservingImageUrl()
+    {
+        using var doc = JsonDocument.Parse("""
+        [
+            {
+                "listing_id": 1,
+                "title": "All sizes",
+                "images": [{
+                    "url_fullxfull": "https://img/1_full.jpg",
+                    "url_570xN": "https://img/1_570.jpg",
+                    "url_340x270": "https://img/1_340.jpg",
+                    "url_170x135": "https://img/1_170.jpg",
+                    "url_75x75": "https://img/1_75.jpg"
+                }]
+            },
+            {
+                "listing_id": 2,
+                "title": "340 fallback",
+                "images": [{
+                    "url_fullxfull": "https://img/2_full.jpg",
+                    "url_570xN": "https://img/2_570.jpg",
+                    "url_340x270": "https://img/2_340.jpg"
+                }]
+            },
+            {
+                "listing_id": 3,
+                "title": "570 fallback",
+                "images": [{
+                    "url_fullxfull": "https://img/3_full.jpg",
+                    "url_570xN": "https://img/3_570.jpg",
+                    "url_75x75": "https://img/3_75.jpg"
+                }]
+            },
+            {
+                "listing_id": 4,
+                "title": "75 fallback",
+                "images": [{
+                    "url_fullxfull": "https://img/4_full.jpg",
+                    "url_75x75": "https://img/4_75.jpg"
+                }]
+            },
+            {
+                "listing_id": 5,
+                "title": "ImageUrl fallback",
+                "images": [{
+                    "url_fullxfull": "https://img/5_full.jpg"
+                }]
+            }
+        ]
+        """);
+
+        var items = doc.RootElement.EnumerateArray().Select(MarketResearchService.ParseSingleListingJson).ToList();
+
+        Assert.Equal("https://img/1_570.jpg", items[0].ImageUrl);
+        Assert.Equal("https://img/1_170.jpg", items[0].ThumbnailUrl);
+
+        Assert.Equal("https://img/2_570.jpg", items[1].ImageUrl);
+        Assert.Equal("https://img/2_340.jpg", items[1].ThumbnailUrl);
+
+        Assert.Equal("https://img/3_570.jpg", items[2].ImageUrl);
+        Assert.Equal("https://img/3_570.jpg", items[2].ThumbnailUrl);
+
+        Assert.Equal("https://img/4_full.jpg", items[3].ImageUrl);
+        Assert.Equal("https://img/4_75.jpg", items[3].ThumbnailUrl);
+
+        Assert.Equal("https://img/5_full.jpg", items[4].ImageUrl);
+        Assert.Equal("https://img/5_full.jpg", items[4].ThumbnailUrl);
+    }
+
+    [Fact]
+    public async Task SearchMarketAsync_ApplyBatchDetails_PopulatesThumbnailUrlWhilePreservingImageUrl()
+    {
+        var fakeClient = new FakeEtsyMarketApiClient
+        {
+            RawJson = """
+            {
+                "count": 1,
+                "results": [
+                    {
+                        "listing_id": 8801,
+                        "shop_id": 10,
+                        "title": "Dragon Night Lamp",
+                        "price": { "amount": 4500, "divisor": 100, "currency_code": "USD" },
+                        "images": [{ "url_570xN": "https://img/search_570.jpg" }]
+                    }
+                ]
+            }
+            """,
+            BatchRawJson = """
+            {
+                "results": [
+                    {
+                        "listing_id": 8801,
+                        "images": [
+                            {
+                                "url_fullxfull": "https://img/batch_full_1.jpg",
+                                "url_570xN": "https://img/batch_570_1.jpg",
+                                "url_340x270": "https://img/batch_340_1.jpg",
+                                "url_170x135": "https://img/batch_170_1.jpg"
+                            },
+                            {
+                                "url_fullxfull": "https://img/batch_full_2.jpg",
+                                "url_170x135": "https://img/batch_170_2.jpg"
+                            }
+                        ]
+                    }
+                ]
+            }
+            """
+        };
+
+        var service = new MarketResearchService(fakeClient);
+        var result = await service.SearchMarketAsync(new MarketSearchQuery("thumb batch probe", 10, "market_score", "53236321"));
+
+        var item = Assert.Single(result.Listings);
+        Assert.Equal("https://img/batch_full_1.jpg", item.ImageUrl);
+        Assert.Equal("https://img/batch_170_1.jpg", item.ThumbnailUrl);
+        Assert.Equal(2, item.ImageUrls.Count);
+    }
+
+    [Fact]
+    public void ParseSingleListingJson_DetectsIsDigitalAndListingTypeFromFieldsAndFallbacks()
+    {
+        using var doc = JsonDocument.Parse("""
+        [
+            {
+                "listing_id": 1,
+                "title": "Articulated Dragon",
+                "listing_type": "download"
+            },
+            {
+                "listing_id": 2,
+                "title": "Fantasy Castle",
+                "type": "download"
+            },
+            {
+                "listing_id": 3,
+                "title": "Desk Organizer",
+                "is_digital": true
+            },
+            {
+                "listing_id": 4,
+                "title": "Printed Model (Not STL File)",
+                "listing_type": "physical"
+            },
+            {
+                "listing_id": 5,
+                "title": "Articulated Crystal Dragon STL File for 3D Printing",
+                "tags": ["dragon", "flexi toy"]
+            },
+            {
+                "listing_id": 6,
+                "title": "Modular Desk Drawer",
+                "tags": ["desk organizer", "3d print file"]
+            },
+            {
+                "listing_id": 7,
+                "title": "Printable Wall Art Poster",
+                "tags": ["digital download", "boho art"]
+            },
+            {
+                "listing_id": 8,
+                "title": "Instant Download Dragon Plan",
+                "tags": ["wall decor"]
+            },
+            {
+                "listing_id": 9,
+                "title": "3D Printed Dragon Lamp Physical Decor",
+                "tags": ["3d printed", "dragon lamp"]
+            }
+        ]
+        """);
+
+        var items = doc.RootElement.EnumerateArray().Select(MarketResearchService.ParseSingleListingJson).ToList();
+
+        Assert.True(items[0].IsDigital);
+        Assert.Equal("download", items[0].ListingType);
+
+        Assert.True(items[1].IsDigital);
+        Assert.Equal("download", items[1].ListingType);
+
+        Assert.True(items[2].IsDigital);
+        Assert.Equal("download", items[2].ListingType);
+
+        // Explicit listing_type="physical" must not be overridden by title keywords
+        Assert.False(items[3].IsDigital);
+        Assert.Equal("physical", items[3].ListingType);
+
+        Assert.True(items[4].IsDigital);
+        Assert.Equal("download", items[4].ListingType);
+
+        Assert.True(items[5].IsDigital);
+        Assert.Equal("download", items[5].ListingType);
+
+        Assert.True(items[6].IsDigital);
+        Assert.Equal("download", items[6].ListingType);
+
+        Assert.True(items[7].IsDigital);
+        Assert.Equal("download", items[7].ListingType);
+
+        Assert.False(items[8].IsDigital);
+        Assert.Equal("physical", items[8].ListingType);
+    }
+
+    [Fact]
+    public async Task SearchMarketAsync_BatchEnrichment_UpdatesIsDigitalAndListingType()
+    {
+        var fakeClient = new FakeEtsyMarketApiClient
+        {
+            RawJson = """
+            {
+                "count": 3,
+                "results": [
+                    {
+                        "listing_id": 9101,
+                        "shop_id": 10,
+                        "title": "Mystery Model A",
+                        "price": { "amount": 500, "divisor": 100, "currency_code": "USD" }
+                    },
+                    {
+                        "listing_id": 9102,
+                        "shop_id": 11,
+                        "title": "Mystery Model B",
+                        "price": { "amount": 600, "divisor": 100, "currency_code": "USD" }
+                    },
+                    {
+                        "listing_id": 9103,
+                        "shop_id": 12,
+                        "title": "Printed Model C",
+                        "price": { "amount": 2500, "divisor": 100, "currency_code": "USD" }
+                    }
+                ]
+            }
+            """,
+            BatchRawJson = """
+            {
+                "results": [
+                    {
+                        "listing_id": 9101,
+                        "listing_type": "download"
+                    },
+                    {
+                        "listing_id": 9102,
+                        "tags": ["stl file", "3d model"]
+                    },
+                    {
+                        "listing_id": 9103,
+                        "listing_type": "physical",
+                        "tags": ["stl file"]
+                    }
+                ]
+            }
+            """
+        };
+
+        var service = new MarketResearchService(fakeClient);
+        var result = await service.SearchMarketAsync(new MarketSearchQuery("digital batch probe", 10, "market_score", "53236321"));
+
+        var item1 = result.Listings.Single(l => l.Id == 9101);
+        Assert.True(item1.IsDigital);
+        Assert.Equal("download", item1.ListingType);
+
+        var item2 = result.Listings.Single(l => l.Id == 9102);
+        Assert.True(item2.IsDigital);
+        Assert.Equal("download", item2.ListingType);
+
+        var item3 = result.Listings.Single(l => l.Id == 9103);
+        Assert.False(item3.IsDigital);
+        Assert.Equal("physical", item3.ListingType);
+    }
+
+    [Fact]
+    public async Task SearchMarketAsync_WhenCacheReachesCapacity_EvictsOldest20PercentAndRetainsFreshEntries()
+    {
+        var fakeClient = new FakeEtsyMarketApiClient { RawJson = TwoItemSearchJson };
+        var service = new MarketResearchService(fakeClient);
+
+        for (int i = 0; i < 505; i++)
+        {
+            await service.SearchMarketAsync(new MarketSearchQuery($"cache-evict-hot-{i:D3}", 25, "market_score", "53236321"));
+        }
+
+        int callsAfterPopulate = fakeClient.SearchCallCount;
+        Assert.Equal(505, callsAfterPopulate);
+
+        // Newest 300 entries must still be retained in cache (0 additional API calls)
+        for (int i = 205; i < 505; i++)
+        {
+            await service.SearchMarketAsync(new MarketSearchQuery($"cache-evict-hot-{i:D3}", 25, "market_score", "53236321"));
+        }
+
+        Assert.Equal(callsAfterPopulate, fakeClient.SearchCallCount);
+
+        // Oldest entry was part of the evicted 20% and requires a fresh API call
+        await service.SearchMarketAsync(new MarketSearchQuery("cache-evict-hot-000", 25, "market_score", "53236321"));
+        Assert.Equal(callsAfterPopulate + 1, fakeClient.SearchCallCount);
+    }
+
+    [Fact]
+    public async Task SearchMarketAsync_WhenCacheReachesCapacity_SweepsExpiredEntriesBeforeEvictingFreshEntries()
+    {
+        var fakeClient = new FakeEtsyMarketApiClient { RawJson = TwoItemSearchJson };
+        var service = new MarketResearchService(fakeClient);
+
+        for (int i = 0; i < 5; i++)
+        {
+            await service.SearchMarketAsync(new MarketSearchQuery($"cache-sweep-fresh-{i}", 25, "market_score", "53236321"));
+        }
+
+        var cacheField = typeof(MarketResearchService).GetField("SearchCache", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(cacheField);
+        var searchCache = Assert.IsType<ConcurrentDictionary<string, (DateTime ExpiresAtUtc, MarketSearchResponse Response)>>(cacheField.GetValue(null));
+
+        int expiredToSeed = Math.Max(10, 505 - searchCache.Count);
+        var expiredKeys = new List<string>(expiredToSeed);
+        var expiredAt = DateTime.UtcNow.AddMinutes(-5);
+        for (int i = 0; i < expiredToSeed; i++)
+        {
+            var key = $"53236321|cache-sweep-expired-{Guid.NewGuid():N}|25|market_score";
+            expiredKeys.Add(key);
+            searchCache[key] = (expiredAt, new MarketSearchResponse { Keyword = "expired" });
+        }
+
+        Assert.True(searchCache.Count >= 500);
+
+        int callsBeforeTrigger = fakeClient.SearchCallCount;
+        await service.SearchMarketAsync(new MarketSearchQuery("cache-sweep-trigger", 25, "market_score", "53236321"));
+        Assert.Equal(callsBeforeTrigger + 1, fakeClient.SearchCallCount);
+
+        // All expired entries were swept out before eviction check
+        Assert.All(expiredKeys, k => Assert.False(searchCache.ContainsKey(k)));
+
+        // All 5 fresh entries and the trigger query remain cached without being wiped or 20%-evicted
+        int callsBeforeRecheck = fakeClient.SearchCallCount;
+        for (int i = 0; i < 5; i++)
+        {
+            await service.SearchMarketAsync(new MarketSearchQuery($"cache-sweep-fresh-{i}", 25, "market_score", "53236321"));
+        }
+        await service.SearchMarketAsync(new MarketSearchQuery("cache-sweep-trigger", 25, "market_score", "53236321"));
+
+        Assert.Equal(callsBeforeRecheck, fakeClient.SearchCallCount);
+    }
 }
+
 

@@ -249,6 +249,13 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   isLoadingCompetitorIntel = false;
   isCompetitorAiDrawerOpen = false;
   competitorSearchKeyword = '';
+  competitorSearchManuallyEdited = false;
+  competitorScanLimit = 25;
+  competitorScanSortBy = 'market_score';
+  competitorExcludeDigital = true;
+  recentCompetitorQueries: string[] = [];
+  private _cachedSuggestedQueriesKey: string | null = null;
+  private _cachedSuggestedQueries: string[] = [];
   competitorSnapshot: CompetitorMarketSnapshot | null = null;
   pricingAgentError = '';
 
@@ -302,6 +309,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   personalizationInstructions = '';
 
   ngOnInit(): void {
+    this.recentCompetitorQueries = this.competitorIntelSvc.getRecentSearches();
     const cloned = this.aiService.clonedListing();
     if (cloned) {
       this.selectedTemplateId = '';
@@ -1244,6 +1252,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.pricingAgentResult = null;
     this.competitorSnapshot = null;
     this.competitorSearchKeyword = '';
+    this.competitorSearchManuallyEdited = false;
     this.isCompetitorAiDrawerOpen = false;
     this.pricingAgentError = '';
     this.isCompetitorPanelOpen = false;
@@ -1772,20 +1781,55 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   // --- Canlı Rakip Verisiyle AI Besleme ---
+  get competitorSuggestedQueries(): string[] {
+    const notesOrDesc = this.sellerNotes || this.description;
+    const key = `${this.title}\u0000${notesOrDesc}\u0000${this.selectedCategory}`;
+    if (key !== this._cachedSuggestedQueriesKey) {
+      this._cachedSuggestedQueriesKey = key;
+      this._cachedSuggestedQueries = this.competitorIntelSvc.suggestEnglishQueryCandidates(
+        this.title,
+        notesOrDesc,
+        this.selectedCategory
+      );
+    }
+    return this._cachedSuggestedQueries;
+  }
+
   private resolveCompetitorIntelForAi$(): Observable<DistilledCompetitorPromptContext | null> {
     if (!this.useCompetitorAiGrounding) return of(null);
-    const hasRows = !!this.competitorSnapshot?.rows?.some(r => !r.excluded && r.tags.length > 0);
-    if (hasRows) return of(this.competitorIntelSvc.distillForPrompt(this.competitorSnapshot));
+
     const query = this.competitorIntelSvc.buildEnglishMarketQuery(
-      this.title, this.sellerNotes || this.description, this.selectedCategory, this.competitorSearchKeyword
+      this.title,
+      this.sellerNotes || this.description,
+      this.selectedCategory,
+      this.competitorSearchManuallyEdited ? this.competitorSearchKeyword : undefined
     );
+
+    const hasRows = !!this.competitorSnapshot?.rows?.some(r => !r.excluded && r.tags.length > 0);
+    const isStale = this.competitorIntelSvc.isSnapshotStaleForQuery(this.competitorSnapshot, query);
+    if (hasRows && !isStale) {
+      return of(this.competitorIntelSvc.distillForPrompt(this.competitorSnapshot));
+    }
+
     if (!query && !this.pricingAgentResult?.marketBenchmark) return of(null);
+
+    const existingRows = isStale ? [] : (this.competitorSnapshot?.rows || []);
     this.isLoadingCompetitorIntel = true;
     return this.competitorIntelSvc.fetchAndFuseCompetitors$(
-      query, this.pricingAgentResult?.marketBenchmark, this.competitorSnapshot?.rows || []
+      query,
+      this.pricingAgentResult?.marketBenchmark,
+      existingRows,
+      {
+        limit: this.competitorScanLimit,
+        sortBy: this.competitorScanSortBy,
+        excludeDigital: this.listingType === 'physical' && this.competitorExcludeDigital
+      }
     ).pipe(
       tap(snap => {
         this.competitorSnapshot = snap;
+        if (query && !this.competitorSearchManuallyEdited) {
+          this.competitorSearchKeyword = query;
+        }
         this.isLoadingCompetitorIntel = false;
         if (!snap.rows.some(r => !r.excluded)) {
           this.showToast(this.transloco.translate('listings.fastCreator.messages.competitorNotFoundFallback'));
@@ -1804,52 +1848,113 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.isCompetitorAiDrawerOpen = open;
     if (open) {
       this.closeShippingDrawer();
-      if (!this.competitorSearchKeyword.trim()) {
-        const inferred = this.competitorIntelSvc.buildEnglishMarketQuery(
-          this.title, this.sellerNotes || this.description, this.selectedCategory
-        );
-        if (inferred) {
-          this.competitorSearchKeyword = inferred;
-        }
+      const inferred = this.competitorIntelSvc.buildEnglishMarketQuery(
+        this.title,
+        this.sellerNotes || this.description,
+        this.selectedCategory,
+        this.competitorSearchManuallyEdited ? this.competitorSearchKeyword : undefined
+      );
+      const isStale =
+        !this.competitorSearchManuallyEdited &&
+        !!inferred &&
+        this.competitorIntelSvc.isSnapshotStaleForQuery(this.competitorSnapshot, inferred);
+      if ((!this.competitorSnapshot?.rows?.length || isStale) && !this.isLoadingCompetitorIntel && inferred) {
+        this.competitorSearchKeyword = inferred;
+        this.scanLiveCompetitorsForAi(inferred, false);
+      } else if (!this.competitorSearchKeyword.trim() && inferred) {
+        this.competitorSearchKeyword = inferred;
       }
     }
   }
 
-  scanLiveCompetitorsForAi(keyword?: string): void {
+  scanLiveCompetitorsForAi(keyword?: string, forceRefresh = true): void {
     const query = (keyword || '').trim() || this.competitorIntelSvc.buildEnglishMarketQuery(
-      this.title, this.sellerNotes || this.description, this.selectedCategory, this.competitorSearchKeyword
+      this.title,
+      this.sellerNotes || this.description,
+      this.selectedCategory,
+      this.competitorSearchManuallyEdited ? this.competitorSearchKeyword : undefined
     );
     if (!query) {
       this.showToast(this.transloco.translate('listings.fastCreator.messages.competitorEnterQuery'));
       return;
     }
     this.competitorSearchKeyword = query;
+    const isStale = this.competitorIntelSvc.isSnapshotStaleForQuery(this.competitorSnapshot, query);
+    const existingRows = isStale ? [] : (this.competitorSnapshot?.rows || []);
     this.isLoadingCompetitorIntel = true;
     this.competitorIntelSvc.fetchAndFuseCompetitors$(
-      query, this.pricingAgentResult?.marketBenchmark, this.competitorSnapshot?.rows || [], true
-    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(snap => {
-      this.isLoadingCompetitorIntel = false;
-      this.competitorSnapshot = snap;
-      this.showToast(snap.rows.length > 0
-        ? this.transloco.translate('listings.fastCreator.messages.competitorLoaded', { count: snap.rows.length })
-        : this.transloco.translate('listings.fastCreator.messages.competitorNoResults'));
+      query,
+      this.pricingAgentResult?.marketBenchmark,
+      existingRows,
+      {
+        limit: this.competitorScanLimit,
+        sortBy: this.competitorScanSortBy,
+        excludeDigital: this.listingType === 'physical' && this.competitorExcludeDigital,
+        forceRefresh
+      }
+    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: snap => {
+        this.isLoadingCompetitorIntel = false;
+        this.competitorSnapshot = snap;
+        if (snap.rows.length > 0 && query) {
+          this.recentCompetitorQueries = this.competitorIntelSvc.saveRecentSearch(query);
+        }
+        this.showToast(snap.rows.length > 0
+          ? this.transloco.translate('listings.fastCreator.messages.competitorLoaded', { count: snap.rows.length })
+          : this.transloco.translate('listings.fastCreator.messages.competitorNoResults'));
+      },
+      error: () => {
+        this.isLoadingCompetitorIntel = false;
+        this.showToast(this.transloco.translate('listings.fastCreator.messages.competitorErrorFallback'));
+      }
     });
   }
 
+  onCompetitorSearchKeywordChange(kw: string): void {
+    this.competitorSearchKeyword = kw;
+    this.competitorSearchManuallyEdited = kw.trim().length > 0;
+  }
+
+  onCompetitorScanOptionsChange(opts: { limit: number; sortBy: string; excludeDigital: boolean }): void {
+    this.competitorScanLimit = opts.limit;
+    this.competitorScanSortBy = opts.sortBy;
+    this.competitorExcludeDigital = !!opts.excludeDigital;
+    if (this.competitorSnapshot && this.competitorSearchKeyword.trim()) {
+      this.scanLiveCompetitorsForAi(this.competitorSearchKeyword, false);
+    }
+  }
+
   onTogglePinCompetitor(listingId: number): void {
-    this.updateCompetitorRow(listingId, r => ({ ...r, pinned: !r.pinned, excluded: r.pinned ? r.excluded : false }));
+    this.updateCompetitorRow(listingId, r => {
+      const nextPinned = !r.pinned;
+      return {
+        ...r,
+        pinned: nextPinned,
+        excluded: nextPinned ? false : r.excluded,
+        excludeReason: nextPinned ? undefined : r.excludeReason
+      };
+    });
   }
 
   onToggleExcludeCompetitor(listingId: number): void {
-    this.updateCompetitorRow(listingId, r => ({ ...r, excluded: !r.excluded, pinned: r.excluded ? r.pinned : false }));
+    this.updateCompetitorRow(listingId, r => {
+      const nextExcluded = !r.excluded;
+      return {
+        ...r,
+        excluded: nextExcluded,
+        pinned: nextExcluded ? false : r.pinned,
+        excludeReason: nextExcluded ? 'manual' : undefined
+      };
+    });
   }
 
   private updateCompetitorRow(listingId: number, fn: (r: CompetitorMarketSnapshot['rows'][number]) => CompetitorMarketSnapshot['rows'][number]): void {
     if (!this.competitorSnapshot) return;
-    this.competitorSnapshot = {
+    const nextSnapshot: CompetitorMarketSnapshot = {
       ...this.competitorSnapshot,
       rows: this.competitorSnapshot.rows.map(r => r.listingId === listingId ? fn(r) : r)
     };
+    this.competitorSnapshot = this.competitorIntelSvc.recalculateSnapshot(nextSnapshot);
   }
 
   onAddCompetitorTag(tag: string): void {
@@ -1866,6 +1971,43 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.tags = [...this.tags, clean];
     this.saveDraftToStorage();
     this.showToast(this.transloco.translate('listings.fastCreator.messages.competitorTagAdded', { tag: clean }));
+  }
+
+  onBulkFillCompetitorTags(tagsToAdd: string[]): void {
+    if (!Array.isArray(tagsToAdd) || tagsToAdd.length === 0) return;
+    if (this.tags.length >= 13) {
+      this.showToast(this.transloco.translate('listings.fastCreator.messages.competitorTagLimit'));
+      return;
+    }
+
+    const seen = new Set(this.tags.map(t => (t || '').trim().toLowerCase()).filter(Boolean));
+    const added: string[] = [];
+    for (const raw of tagsToAdd) {
+      if (this.tags.length + added.length >= 13) break;
+      const clean = (raw || '').trim().toLowerCase();
+      if (!clean || clean.length > 20 || seen.has(clean)) continue;
+      seen.add(clean);
+      added.push(clean);
+    }
+
+    if (added.length === 0) {
+      this.showToast(this.transloco.translate('listings.fastCreator.messages.competitorTagLimit'));
+      return;
+    }
+
+    this.tags = [...this.tags, ...added];
+    this.saveDraftToStorage();
+    this.showToast(this.transloco.translate('listings.fastCreator.messages.competitorTagsBulkAdded', { count: added.length }));
+  }
+
+  onGenerateWithCompetitors(): void {
+    this.isCompetitorAiDrawerOpen = false;
+    this.generateWithAi();
+  }
+
+  onClearRecentCompetitorQueries(): void {
+    this.competitorIntelSvc.clearRecentSearches();
+    this.recentCompetitorQueries = [];
   }
 
   generateWithAi(): void {

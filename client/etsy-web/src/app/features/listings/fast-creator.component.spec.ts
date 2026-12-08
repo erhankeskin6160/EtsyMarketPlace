@@ -16,6 +16,8 @@ class StubTranslocoLoader implements TranslocoLoader {
 import {
   CreateListingPayload,
   EtsyApiService,
+  MarketListingItemDto,
+  MarketSearchResponseDto,
   SuggestListingVariationsRequestDto,
   SuggestListingVariationsResultDto,
   VariationPricingAgentRequestDto,
@@ -24,6 +26,7 @@ import {
 import { AiOptimizationSettings, AiSettingsService, ClonedMarketListing } from '../../core/services/ai-settings.service';
 import { ExtensionBridgeService } from '../../core/services/extension-bridge.service';
 import { EtsyListingAiService } from '../../core/services/etsy-listing-ai.service';
+import { CompetitorIntelRow, CompetitorMarketSnapshot, CompetitorSeoIntelligenceService } from '../../core/services/competitor-seo-intelligence.service';
 
 describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressions)', () => {
   let fixture: ComponentFixture<FastCreatorComponent>;
@@ -57,6 +60,9 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
   let suggestListingVariationsSpy: jasmine.Spy;
   let createListingSpy: jasmine.Spy;
   let uploadListingVideoWithProgressSpy: jasmine.Spy;
+  let searchMarketSpy: jasmine.Spy;
+  let suggestTitleSpy: jasmine.Spy;
+  let generateCompleteListingSpy: jasmine.Spy;
 
   function buildSingleProductPricingResult(priceUsd = 29.9): VariationPricingAgentResultDto {
     return {
@@ -144,6 +150,11 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
       message: 'ok'
     }));
     uploadListingVideoWithProgressSpy = jasmine.createSpy('uploadListingVideoWithProgress').and.returnValue(of());
+    searchMarketSpy = jasmine.createSpy('searchMarket').and.returnValue(of({
+      total: 0,
+      listings: [],
+      kpis: { medianPrice: 0, freeShippingRatioPct: 0, opportunityScore: 0, topTags: [] }
+    }));
 
     const etsyApiStub = {
       activeShopId: signal('53236321'),
@@ -158,7 +169,8 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
       suggestListingVariations: suggestListingVariationsSpy,
       createListing: createListingSpy,
       uploadListingVideoWithProgress: uploadListingVideoWithProgressSpy,
-      updateListingState: jasmine.createSpy('updateListingState').and.returnValue(of({}))
+      updateListingState: jasmine.createSpy('updateListingState').and.returnValue(of({})),
+      searchMarket: searchMarketSpy
     };
 
     const aiServiceStub = {
@@ -191,12 +203,23 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
       fetchListingVariationsViaExtension: async () => null
     };
 
+    suggestTitleSpy = jasmine.createSpy('suggestTitle').and.returnValue(of({ value: '', isLive: false, provider: '', message: '' }));
+    generateCompleteListingSpy = jasmine.createSpy('generateCompleteListing').and.returnValue(of({
+      title: 'Generated Listing Title',
+      titleSuggestions: [],
+      category: 'Home & Living > Lighting',
+      tags: ['custom night light'],
+      description: 'Generated description.',
+      materials: 'PLA',
+      summaryMessage: 'ok'
+    }));
+
     const listingAiServiceStub = {
-      suggestTitle: jasmine.createSpy('suggestTitle').and.returnValue(of({ value: '', isLive: false, provider: '', message: '' })),
+      suggestTitle: suggestTitleSpy,
       suggestCategoryMultimodal: jasmine.createSpy('suggestCategoryMultimodal').and.returnValue(of({})),
       suggestTags: jasmine.createSpy('suggestTags').and.returnValue(of({ value: [], isLive: false, provider: '', message: '' })),
       suggestDescription: jasmine.createSpy('suggestDescription').and.returnValue(of({ value: {}, isLive: false, provider: '', message: '' })),
-      generateCompleteListing: jasmine.createSpy('generateCompleteListing').and.returnValue(of({}))
+      generateCompleteListing: generateCompleteListingSpy
     };
 
     await TestBed.configureTestingModule({
@@ -655,4 +678,274 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
     expect(component.createdListingResult?.uploadedVideo?.videoId).toBe(334455);
     expect(component.pendingRetryVideo).toBeNull();
   });
+
+  function buildMarketItem(overrides: Partial<MarketListingItemDto> & { id: number; title: string }): MarketListingItemDto {
+    return {
+      listingRank: 1,
+      priceUsd: 25,
+      currency: 'USD',
+      shopName: 'MockShopOne',
+      shopSales: 250,
+      shopUrl: 'https://www.etsy.com/shop/MockShopOne',
+      listingUrl: `https://www.etsy.com/listing/${overrides.id}`,
+      favorites: 40,
+      views: 300,
+      seoScore: 90,
+      marketScore: 85,
+      estimatedMonthlySales: 18,
+      estimatedMonthlyRevenue: 450,
+      salesVelocity: 'fast',
+      conversionRateEst: 3.2,
+      isBestseller: false,
+      hasFreeShipping: true,
+      tags: ['astronaut lamp', 'space night light'],
+      materials: ['PLA'],
+      imageUrl: 'https://i.etsystatic.com/full.jpg',
+      thumbnailUrl: 'https://i.etsystatic.com/thumb.jpg',
+      imageUrls: ['https://i.etsystatic.com/full.jpg'],
+      description: 'Size 18 cm with USB stand included, great birthday gift for kids.',
+      reviewCount: 45,
+      reviewAverage: 4.9,
+      quantity: 10,
+      isDigital: false,
+      listingType: 'physical',
+      ...overrides
+    };
+  }
+
+  function buildMarketSearchResponse(keyword: string, listings: MarketListingItemDto[]): MarketSearchResponseDto {
+    const first = listings[0];
+    return {
+      keyword,
+      total: listings.length,
+      kpis: {
+        totalListings: listings.length,
+        averagePrice: first?.priceUsd ?? 0,
+        medianPrice: first?.priceUsd ?? 0,
+        minPrice: first?.priceUsd ?? 0,
+        maxPrice: listings[listings.length - 1]?.priceUsd ?? 0,
+        currency: 'USD',
+        averageFavorites: first?.favorites ?? 0,
+        averageViews: first?.views ?? 0,
+        topShopName: first?.shopName ?? '',
+        topShopSales: first?.shopSales ?? 0,
+        freeShippingRatioPct: 100,
+        opportunityScore: 76,
+        totalEstimatedMarketRevenue: 900,
+        averageEstimatedMonthlySales: 18,
+        topSellerMonthlyRevenue: 450,
+        topTags: []
+      },
+      listings
+    };
+  }
+
+  it('refreshes stale competitor snapshot when product title changes from Astronaut Lamp to Dragon Bookend', () => {
+    searchMarketSpy.and.callFake((keyword: string) => {
+      if (keyword.includes('dragon')) {
+        return of(buildMarketSearchResponse(keyword, [
+          buildMarketItem({
+            id: 201,
+            title: 'Dragon Bookend Gothic Fantasy Bookshelf Decor',
+            shopName: 'DragonForge',
+            priceUsd: 42,
+            tags: ['dragon bookend', 'fantasy bookshelf']
+          })
+        ]));
+      }
+      return of(buildMarketSearchResponse(keyword, [
+        buildMarketItem({
+          id: 101,
+          title: 'Astronaut Lamp Custom Space Night Light',
+          shopName: 'AstroStudio',
+          priceUsd: 28,
+          tags: ['astronaut lamp', 'space night light']
+        })
+      ]));
+    });
+
+    suggestTitleSpy.and.callFake((ctx: any) => of({
+      value: ctx.input,
+      isLive: true,
+      provider: 'DeepSeek',
+      message: 'ok'
+    }));
+
+    component.title = 'Astronaut Lamp';
+    component.suggestAiTitle();
+
+    expect(searchMarketSpy).toHaveBeenCalledTimes(1);
+    expect(searchMarketSpy.calls.mostRecent().args[0]).toBe('astronaut lamp');
+    expect(component.competitorSnapshot?.searchKeyword).toBe('astronaut lamp');
+    expect(suggestTitleSpy.calls.mostRecent().args[0].competitorIntel.searchKeyword).toBe('astronaut lamp');
+
+    // Same title reuses cached non-stale snapshot without another searchMarket call
+    component.suggestAiTitle();
+    expect(searchMarketSpy).toHaveBeenCalledTimes(1);
+
+    // Changing title invalidates the stale Astronaut Lamp snapshot and fetches Dragon Bookend
+    component.title = 'Dragon Bookend';
+    component.suggestAiTitle();
+
+    expect(searchMarketSpy).toHaveBeenCalledTimes(2);
+    expect(searchMarketSpy.calls.mostRecent().args[0]).toBe('dragon bookend');
+    expect(component.competitorSnapshot?.searchKeyword).toBe('dragon bookend');
+    const secondIntel = suggestTitleSpy.calls.mostRecent().args[0].competitorIntel;
+    expect(secondIntel.searchKeyword).toBe('dragon bookend');
+    expect(secondIntel.provenLeaderTags.some((t: { tag: string }) => t.tag === 'dragon bookend')).toBeTrue();
+    expect(secondIntel.provenLeaderTags.some((t: { tag: string }) => t.tag === 'astronaut lamp')).toBeFalse();
+  });
+
+  it('onToggleExcludeCompetitor and onTogglePinCompetitor immediately recalculate medianPriceUsd and topTags', () => {
+    const intelSvc = TestBed.inject(CompetitorSeoIntelligenceService);
+    const baseRow = (partial: Partial<CompetitorIntelRow> & { listingId: number; title: string }): CompetitorIntelRow => ({
+      shopName: 'ShopA',
+      priceUsd: 20,
+      estimatedMonthlySales: 10,
+      estimatedMonthlyRevenue: 200,
+      favorites: 15,
+      views: 100,
+      isBestseller: false,
+      hasFreeShipping: true,
+      tags: [],
+      materials: ['PLA'],
+      descriptionSnippet: '',
+      imageUrl: 'https://i.etsystatic.com/a.jpg',
+      thumbnailUrl: 'https://i.etsystatic.com/a.jpg',
+      listingUrl: `https://www.etsy.com/listing/${partial.listingId}`,
+      seoScore: 85,
+      marketScore: 80,
+      pinned: false,
+      excluded: false,
+      isDigital: false,
+      isPriceOutlier: false,
+      source: 'market_search',
+      ...partial
+    });
+
+    const initial: CompetitorMarketSnapshot = intelSvc.recalculateSnapshot({
+      searchKeyword: 'desk lamp',
+      rows: [
+        baseRow({ listingId: 1, title: 'Mini Desk Lamp', priceUsd: 20, estimatedMonthlySales: 12, tags: ['mini desk lamp', 'wood light'] }),
+        baseRow({ listingId: 2, title: 'Warm Desk Lamp', priceUsd: 30, estimatedMonthlySales: 15, tags: ['mini desk lamp', 'warm bedside light'] }),
+        baseRow({ listingId: 3, title: 'Luxury Dragon Statue Lamp', priceUsd: 90, estimatedMonthlySales: 80, tags: ['dragon statue', 'luxury lamp'] })
+      ],
+      kpis: null,
+      topTags: [],
+      leaderTags: [],
+      opportunityTags: [],
+      minPriceUsd: 0,
+      p25PriceUsd: 0,
+      medianPriceUsd: 0,
+      p75PriceUsd: 0,
+      maxPriceUsd: 0,
+      averageMonthlySales: 0,
+      freeShippingRatioPct: 100,
+      opportunityScore: 70,
+      promptPreviewBlock: '',
+      fetchedAtIso: new Date().toISOString()
+    });
+
+    component.competitorSnapshot = initial;
+    expect(component.competitorSnapshot.medianPriceUsd).toBe(30);
+    expect(component.competitorSnapshot.topTags.some(t => t.tag === 'dragon statue')).toBeTrue();
+
+    // Excluding listing #3 immediately drops its price and tags from recalculated KPIs
+    component.onToggleExcludeCompetitor(3);
+    expect(component.competitorSnapshot.medianPriceUsd).toBe(25);
+    expect(component.competitorSnapshot.topTags.some(t => t.tag === 'dragon statue')).toBeFalse();
+    expect(component.competitorSnapshot.promptPreviewBlock).not.toContain('Luxury Dragon Statue Lamp');
+
+    // Pinning listing #2 moves it first and boosts its tags & promptPreviewBlock
+    const weightBeforePin = component.competitorSnapshot.topTags.find(t => t.tag === 'warm bedside light')?.weightedScore ?? 0;
+    component.onTogglePinCompetitor(2);
+    expect(component.competitorSnapshot.rows[0].listingId).toBe(2);
+    expect(component.competitorSnapshot.rows[0].pinned).toBeTrue();
+    const weightAfterPin = component.competitorSnapshot.topTags.find(t => t.tag === 'warm bedside light')?.weightedScore ?? 0;
+    expect(weightAfterPin).toBeGreaterThan(weightBeforePin);
+    expect(component.competitorSnapshot.promptPreviewBlock).toContain('[PINNED BENCHMARK]');
+  });
+
+  it('onBulkFillCompetitorTags respects 13-tag Etsy cap and deduplicates existing tags', () => {
+    component.tags = Array.from({ length: 10 }, (_, idx) => `existing tag ${idx + 1}`);
+
+    component.onBulkFillCompetitorTags([
+      'Existing Tag 1',
+      '  astronaut lamp  ',
+      'ASTRONAUT LAMP',
+      'this tag exceeds twenty characters limit',
+      'space night light',
+      'kids room lamp',
+      'extra overflow tag'
+    ]);
+
+    expect(component.tags.length).toBe(13);
+    expect(component.tags).toEqual([
+      ...Array.from({ length: 10 }, (_, idx) => `existing tag ${idx + 1}`),
+      'astronaut lamp',
+      'space night light',
+      'kids room lamp'
+    ]);
+    expect(localStorage.getItem('etsy_fast_creator_draft_v1')).toBeTruthy();
+
+    // Calling again when at 13 tags does not exceed 13
+    component.onBulkFillCompetitorTags(['one more tag']);
+    expect(component.tags.length).toBe(13);
+  });
+
+  it('auto-prefetches live competitors via cached fetch when opening competitor drawer with an existing title', () => {
+    searchMarketSpy.and.returnValue(of(buildMarketSearchResponse('astronaut night light', [
+      buildMarketItem({
+        id: 501,
+        title: 'Astronaut Night Light Custom Space Gift',
+        priceUsd: 34,
+        tags: ['astronaut night', 'space gift']
+      })
+    ])));
+
+    component.title = 'Astronaut Night Light';
+    component.competitorSnapshot = null;
+    component.competitorSearchKeyword = '';
+    component.isShippingDrawerOpen = true;
+
+    component.onCompetitorAiDrawerToggle(true);
+
+    expect(component.isCompetitorAiDrawerOpen).toBeTrue();
+    expect(component.isShippingDrawerOpen).toBeFalse();
+    expect(component.competitorSearchKeyword).toBe('astronaut night light');
+    expect(searchMarketSpy).toHaveBeenCalledTimes(1);
+    expect(searchMarketSpy).toHaveBeenCalledWith('astronaut night light', 25, 'market_score');
+    const fetchedSnap = component.competitorSnapshot as CompetitorMarketSnapshot | null;
+    expect(fetchedSnap?.rows.length).toBe(1);
+    expect(component.recentCompetitorQueries).toContain('astronaut night light');
+
+    // Re-opening or changing options reuses cache when forceRefresh=false with same options, and fetches new limit when changed
+    component.onCompetitorScanOptionsChange({ limit: 50, sortBy: 'estimated_sales', excludeDigital: false });
+    expect(component.competitorScanLimit).toBe(50);
+    expect(component.competitorScanSortBy).toBe('estimated_sales');
+    expect(component.competitorExcludeDigital).toBeFalse();
+    expect(searchMarketSpy).toHaveBeenCalledWith('astronaut night light', 50, 'estimated_sales');
+
+    component.onClearRecentCompetitorQueries();
+    expect(component.recentCompetitorQueries).toEqual([]);
+  });
+
+  it('wires manual search flag reset, suggested queries, and Generate with These Competitors CTA cleanly', () => {
+    component.title = 'Astronaut Night Light';
+    expect(component.competitorSuggestedQueries.length).toBeGreaterThan(0);
+
+    component.onCompetitorSearchKeywordChange('custom galaxy lamp');
+    expect(component.competitorSearchManuallyEdited).toBeTrue();
+
+    component.isCompetitorAiDrawerOpen = true;
+    component.onGenerateWithCompetitors();
+    expect(component.isCompetitorAiDrawerOpen).toBeFalse();
+    expect(generateCompleteListingSpy).toHaveBeenCalledTimes(1);
+
+    component.resetForm();
+    expect(component.competitorSearchManuallyEdited).toBeFalse();
+    expect(component.competitorSearchKeyword).toBe('');
+    expect(component.competitorSnapshot).toBeNull();
+  });
 });
+

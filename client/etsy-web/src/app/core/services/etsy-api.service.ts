@@ -1559,12 +1559,15 @@ export interface MarketListingItemDto {
   tags: string[];
   materials: string[];
   imageUrl: string;
+  thumbnailUrl?: string;
   imageUrls: string[];
   description: string;
   reviewCount: number;
   reviewAverage: number;
   quantity: number;
   taxonomyId?: number;
+  isDigital?: boolean;
+  listingType?: string;
 }
 
 export interface MarketSearchResponseDto {

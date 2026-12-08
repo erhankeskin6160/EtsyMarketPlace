@@ -1905,12 +1905,24 @@
   (enabledChange)="useCompetitorAiGrounding = $event"
   [isLoading]="isLoadingCompetitorIntel"
   [searchKeyword]="competitorSearchKeyword"
-  (searchKeywordChange)="competitorSearchKeyword = $event"
+  (searchKeywordChange)="onCompetitorSearchKeywordChange($event)"
   [snapshot]="competitorSnapshot"
   [currentTags]="tags"
+  [sellerPriceUsd]="effectivePrice > 0 ? effectivePrice : null"
+  [listingType]="listingType"
+  [suggestedQueries]="competitorSuggestedQueries"
+  [recentQueries]="recentCompetitorQueries"
+  [excludeDigital]="listingType === 'physical' ? competitorExcludeDigital : false"
+  [scanLimit]="competitorScanLimit"
+  [scanSortBy]="competitorScanSortBy"
+  [isGeneratingAi]="isGeneratingAll"
   (scanRequested)="scanLiveCompetitorsForAi($event)"
   (tagClicked)="onAddCompetitorTag($event)"
   (togglePin)="onTogglePinCompetitor($event)"
-  (toggleExclude)="onToggleExcludeCompetitor($event)">
+  (toggleExclude)="onToggleExcludeCompetitor($event)"
+  (scanOptionsChange)="onCompetitorScanOptionsChange($event)"
+  (bulkFillTags)="onBulkFillCompetitorTags($event)"
+  (generateWithCompetitorsRequested)="onGenerateWithCompetitors()"
+  (clearHistoryRequested)="onClearRecentCompetitorQueries()">
 </app-competitor-ai-matrix>
 </ng-container>
