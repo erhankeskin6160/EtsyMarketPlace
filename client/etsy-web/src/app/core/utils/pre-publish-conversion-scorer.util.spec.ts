@@ -86,4 +86,31 @@ describe('calculatePrePublishConversionScore', () => {
 
     expect(result.totalScore).toBe(100);
   });
+
+  it('uses provided translator callback for localized labels and gaps while keeping exact 0-100 math', () => {
+    const trDict: Record<string, string> = {
+      'listings.fastCreator.scorecard.tiers.needsWork': 'Yayın Öncesi Geliştirilmeli',
+      'listings.fastCreator.scorecard.pillars.visuals': 'Görsel & CTR',
+      'listings.fastCreator.scorecard.gaps.noPhotos': 'Fotoğraf yüklenmemiş'
+    };
+
+    const result = calculatePrePublishConversionScore(
+      {
+        listingType: 'physical',
+        title: 'Lamp',
+        tags: ['lamp'],
+        description: 'short',
+        galleryImagesCount: 0,
+        hasCoverImage: false,
+        unansweredQuestionsCount: 0,
+        trademarkRiskWarningsCount: 0
+      },
+      key => trDict[key] || key
+    );
+
+    expect(result.totalScore).toBeLessThan(30);
+    expect(result.tierLabel).toBe('Yayın Öncesi Geliştirilmeli');
+    expect(result.pillars.find(p => p.key === 'visuals')?.label).toBe('Görsel & CTR');
+    expect(result.topGaps).toContain('Fotoğraf yüklenmemiş');
+  });
 });

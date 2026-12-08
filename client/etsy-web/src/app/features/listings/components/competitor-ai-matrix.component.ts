@@ -15,234 +15,240 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import gsap from 'gsap';
 import { CompetitorMarketSnapshot } from '../../../core/services/competitor-seo-intelligence.service';
 
 /**
- * Canlı Rakip Verisiyle AI Besleme — Sağ kenar çubuğu + GSAP çekmece animasyonlu tam detaylı rakip tablosu.
- * Yalnızca gerçek (canlı) veriyi gösterir; mock satır üretmez.
+ * Live Competitor-Grounded AI Feed — Right-edge vertical bar + GSAP animated drawer with full competitor matrix.
+ * Renders only real live data; never fabricates mock rows.
  */
 @Component({
   selector: 'app-competitor-ai-matrix',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslocoDirective],
+  providers: [provideTranslocoScope('listings')],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <!-- SAĞ KENAR CANLI RAKİP AI TETİKLEYİCİ ÇUBUĞU (KARGO ÇUBUĞU STİLİNDE) -->
-    <button
-      #edgeTrigger
-      type="button"
-      id="competitorAiEdgeTriggerBtn"
-      class="cam-edge-trigger notranslate"
-      [class.is-open]="isOpen"
-      [class.is-disabled]="!enabled"
-      [class.is-loading]="isLoading"
-      translate="no"
-      (click)="toggleDrawer()"
-      (mouseenter)="onEdgeMouseEnter()"
-      (mouseleave)="onEdgeMouseLeave()"
-      [attr.aria-expanded]="isOpen"
-      title="Canlı Rakip Zekası & 13 Etiket Matrisi çekmecesini aç/kapat">
-      <span class="cam-edge-icon">{{ isLoading ? '⏳' : '📊' }}</span>
-      <span class="cam-edge-label">RAKİP AI</span>
-      <span class="cam-edge-badge" [class.off]="!enabled">
-        {{ !enabled ? 'PASİF' : (activeCount > 0 ? activeCount : 'AI') }}
-      </span>
-    </button>
+    <ng-container *transloco="let t">
+      <!-- RIGHT-EDGE COMPETITOR AI TRIGGER BAR -->
+      <button
+        #edgeTrigger
+        type="button"
+        id="competitorAiEdgeTriggerBtn"
+        class="cam-edge-trigger notranslate"
+        [class.is-open]="isOpen"
+        [class.is-disabled]="!enabled"
+        [class.is-loading]="isLoading"
+        translate="no"
+        (click)="toggleDrawer()"
+        (mouseenter)="onEdgeMouseEnter()"
+        (mouseleave)="onEdgeMouseLeave()"
+        [attr.aria-expanded]="isOpen"
+        [title]="t('listings.competitorMatrix.edgeTitle')">
+        <span class="cam-edge-icon">{{ isLoading ? '⏳' : '📊' }}</span>
+        <span class="cam-edge-label">{{ t('listings.competitorMatrix.edgeLabel') }}</span>
+        <span class="cam-edge-badge" [class.off]="!enabled">
+          {{ !enabled ? t('listings.competitorMatrix.edgePassive') : (activeCount > 0 ? activeCount : t('listings.competitorMatrix.edgeAi')) }}
+        </span>
+      </button>
 
-    <!-- ARKA PLAN BULANIK KARARTMA -->
-    <div
-      #backdropEl
-      class="cam-backdrop"
-      [class.visible]="isVisible"
-      (click)="requestClose()">
-    </div>
+      <!-- BACKDROP BLUR OVERLAY -->
+      <div
+        #backdropEl
+        class="cam-backdrop"
+        [class.visible]="isVisible"
+        (click)="requestClose()">
+      </div>
 
-    <!-- GSAP İLE SAĞDAN KAYAN ÇEKMECE PANELİ -->
-    <aside
-      #drawerEl
-      class="cam-drawer notranslate"
-      [class.visible]="isVisible"
-      translate="no"
-      aria-label="Canlı Rakip Verisiyle AI Besleme Paneli"
-      (click)="$event.stopPropagation()">
+      <!-- GSAP SLIDE-OUT COMPETITOR MATRIX DRAWER -->
+      <aside
+        #drawerEl
+        class="cam-drawer notranslate"
+        [class.visible]="isVisible"
+        translate="no"
+        [attr.aria-label]="t('listings.competitorMatrix.panelAria')"
+        (click)="$event.stopPropagation()">
 
-      <header class="cam-head">
-        <div class="cam-head-left">
-          <span class="cam-head-icon">📊</span>
-          <div>
-            <h3 class="cam-title">Canlı Rakip Verisiyle AI Besleme</h3>
-            <p class="cam-sub">Gerçek Etsy pazar verisi · 5–8 lider + 5–8 fırsat etiketi sentezi · Anti-Copy Korumalı</p>
+        <header class="cam-head">
+          <div class="cam-head-left">
+            <span class="cam-head-icon">📊</span>
+            <div>
+              <h3 class="cam-title">{{ t('listings.competitorMatrix.title') }}</h3>
+              <p class="cam-sub">{{ t('listings.competitorMatrix.subtitle') }}</p>
+            </div>
           </div>
-        </div>
-        <div class="cam-head-right">
-          <label class="cam-switch" title="AI metin üretirken canlı rakip verisini kullan">
-            <input type="checkbox" [ngModel]="enabled" (ngModelChange)="enabledChange.emit($event)" />
-            <span class="cam-switch-track"><span class="cam-switch-thumb"></span></span>
-            <span class="cam-switch-text">{{ enabled ? 'AI Aktif' : 'AI Pasif' }}</span>
-          </label>
-          <button type="button" class="cam-close-btn" (click)="requestClose()" aria-label="Rakip panelini kapat">✕</button>
-        </div>
-      </header>
-
-      <div class="cam-body">
-        <!-- ARAMA & CANLI TARAMA ÇUBUĞU -->
-        <div class="cam-search-bar">
-          <input
-            type="text"
-            class="cam-search-input"
-            [ngModel]="searchKeyword"
-            (ngModelChange)="searchKeywordChange.emit($event)"
-            placeholder="İngilizce Etsy niş arama sorgusu (örn. astronaut night light, 3d dog toy)"
-            (keyup.enter)="scanRequested.emit(searchKeyword)" />
-          <button
-            type="button"
-            class="cam-scan-btn"
-            [disabled]="isLoading"
-            (click)="scanRequested.emit(searchKeyword)">
-            {{ isLoading ? '⏳ Rakipler Çekiliyor…' : '🔍 Canlı Rakipleri Çek' }}
-          </button>
-        </div>
-
-        <!-- KPI ÖZET ROZETLERİ (ORT. AYLIK SATIŞ DAHİL) -->
-        <div class="cam-kpis" *ngIf="snapshot">
-          <span class="cam-pill cam-anim-kpi">
-            <span class="k-lbl">Aktif Rakip</span>
-            <b class="k-val">{{ activeCount }}</b>
-          </span>
-          <span class="cam-pill cam-anim-kpi">
-            <span class="k-lbl">Medyan Fiyat</span>
-            <b class="k-val emerald">\${{ snapshot.medianPriceUsd | number:'1.2-2' }}</b>
-          </span>
-          <span class="cam-pill cam-anim-kpi">
-            <span class="k-lbl">Ort. Aylık Satış</span>
-            <b class="k-val sky">{{ averageMonthlySales | number:'1.0-1' }}/ay</b>
-          </span>
-          <span class="cam-pill cam-anim-kpi">
-            <span class="k-lbl">Ücretsiz Kargo</span>
-            <b class="k-val amber">%{{ snapshot.freeShippingRatioPct | number:'1.0-0' }}</b>
-          </span>
-          <span class="cam-pill cam-anim-kpi">
-            <span class="k-lbl">Fırsat Skoru</span>
-            <b class="k-val violet">{{ snapshot.opportunityScore | number:'1.0-0' }}/100</b>
-          </span>
-        </div>
-
-        <!-- PAZAR LİDERİ ETİKET FREKANS ŞERİDİ (TOPTAGS) -->
-        <section class="cam-section" *ngIf="snapshot?.topTags?.length">
-          <div class="cam-sec-head">
-            <span>🔥 Pazar Lideri Etiketler (Tıkla → 13 Etiketine Ekle)</span>
-            <span class="cam-tag-quota">{{ currentTags.length || 0 }}/13 seçili</span>
+          <div class="cam-head-right">
+            <label class="cam-switch" [title]="t('listings.competitorMatrix.toggleTitle')">
+              <input type="checkbox" [ngModel]="enabled" (ngModelChange)="enabledChange.emit($event)" />
+              <span class="cam-switch-track"><span class="cam-switch-thumb"></span></span>
+              <span class="cam-switch-text">{{ enabled ? t('listings.competitorMatrix.aiActive') : t('listings.competitorMatrix.aiPassive') }}</span>
+            </label>
+            <button type="button" class="cam-close-btn" (click)="requestClose()" [attr.aria-label]="t('listings.competitorMatrix.closeAria')">✕</button>
           </div>
-          <div class="cam-top-tags">
+        </header>
+
+        <div class="cam-body">
+          <!-- SEARCH & LIVE SCAN BAR -->
+          <div class="cam-search-bar">
+            <input
+              type="text"
+              class="cam-search-input"
+              [ngModel]="searchKeyword"
+              (ngModelChange)="searchKeywordChange.emit($event)"
+              [placeholder]="t('listings.competitorMatrix.searchPlaceholder')"
+              (keyup.enter)="scanRequested.emit(searchKeyword)" />
             <button
               type="button"
-              *ngFor="let t of snapshot!.topTags | slice:0:20"
-              class="cam-chip cam-anim-chip"
-              [class.used]="isUsed(t.tag)"
-              (click)="onChipClick($event, t.tag)"
-              [title]="t.count + ' rakipte kullanılıyor'">
-              <span *ngIf="isUsed(t.tag)" class="check-mark">✓</span>
-              <span>{{ t.tag }}</span>
-              <span class="chip-pct">%{{ t.usagePct | number:'1.0-0' }}</span>
+              class="cam-scan-btn"
+              [disabled]="isLoading"
+              (click)="scanRequested.emit(searchKeyword)">
+              {{ isLoading ? t('listings.competitorMatrix.scanningBtn') : t('listings.competitorMatrix.scanBtn') }}
             </button>
           </div>
-        </section>
 
-        <!-- BOŞ DURUM -->
-        <div class="cam-empty" *ngIf="!snapshot || !snapshot.rows.length">
-          <div class="cam-empty-icon">{{ isLoading ? '⏳' : '🛰️' }}</div>
-          <div class="cam-empty-title">
-            {{ isLoading ? 'Canlı Etsy pazarı taranıyor…' : 'Henüz canlı rakip verisi yüklenmedi' }}
+          <!-- KPI SUMMARY PILLS (INCLUDING AVG MONTHLY SALES) -->
+          <div class="cam-kpis" *ngIf="snapshot">
+            <span class="cam-pill cam-anim-kpi">
+              <span class="k-lbl">{{ t('listings.competitorMatrix.kpiActiveCompetitors') }}</span>
+              <b class="k-val">{{ activeCount }}</b>
+            </span>
+            <span class="cam-pill cam-anim-kpi">
+              <span class="k-lbl">{{ t('listings.competitorMatrix.kpiMedianPrice') }}</span>
+              <b class="k-val emerald">\${{ snapshot.medianPriceUsd | number:'1.2-2' }}</b>
+            </span>
+            <span class="cam-pill cam-anim-kpi">
+              <span class="k-lbl">{{ t('listings.competitorMatrix.kpiAvgMonthlySales') }}</span>
+              <b class="k-val sky">{{ averageMonthlySales | number:'1.0-1' }}{{ t('listings.competitorMatrix.perMonthSuffix') }}</b>
+            </span>
+            <span class="cam-pill cam-anim-kpi">
+              <span class="k-lbl">{{ t('listings.competitorMatrix.kpiFreeShipping') }}</span>
+              <b class="k-val amber">{{ snapshot.freeShippingRatioPct | number:'1.0-0' }}%</b>
+            </span>
+            <span class="cam-pill cam-anim-kpi">
+              <span class="k-lbl">{{ t('listings.competitorMatrix.kpiOpportunityScore') }}</span>
+              <b class="k-val violet">{{ snapshot.opportunityScore | number:'1.0-0' }}/100</b>
+            </span>
           </div>
-          <p class="cam-empty-sub" *ngIf="!isLoading">
-            Yukarıya İngilizce bir ürün kelimesi yazıp <b>“Canlı Rakipleri Çek”</b> butonuna basın, ya da AI Başlık/Etiket/Tam Paket ürettiğinizde sistem canlı rakipleri otomatik çeksin.
-          </p>
-        </div>
 
-        <!-- TAM DETAYLI RAKİP TABLOSU (# / DURUM SÜTUNU DAHİL) -->
-        <div class="cam-table-wrap" *ngIf="snapshot?.rows?.length">
-          <table class="cam-table">
-            <thead>
-              <tr>
-                <th class="col-idx"># / Durum</th>
-                <th class="col-title">Görsel &amp; Rakip Başlığı (İlk 55 Kr)</th>
-                <th class="col-price">Fiyat &amp; Kargo</th>
-                <th class="col-sales">Tahm. Aylık Satış / Ciro</th>
-                <th class="col-tags">Rakibin 13 Etiketi (Tıkla Ekle)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                *ngFor="let r of snapshot!.rows; let i = index; trackBy: trackRow"
-                class="cam-anim-row"
-                [class.excluded]="r.excluded"
-                [class.pinned]="r.pinned">
-                <td class="col-idx">
-                  <div class="idx-wrap">
-                    <span class="row-num">#{{ i + 1 }}</span>
-                    <div class="row-actions">
+          <!-- MARKET LEADER TAG FREQUENCY STRIP (TOPTAGS) -->
+          <section class="cam-section" *ngIf="snapshot?.topTags?.length">
+            <div class="cam-sec-head">
+              <span>{{ t('listings.competitorMatrix.topTagsHeading') }}</span>
+              <span class="cam-tag-quota">{{ t('listings.competitorMatrix.selectedTagsQuota', { count: currentTags.length || 0 }) }}</span>
+            </div>
+            <div class="cam-top-tags">
+              <button
+                type="button"
+                *ngFor="let tagItem of snapshot!.topTags | slice:0:20"
+                class="cam-chip cam-anim-chip"
+                [class.used]="isUsed(tagItem.tag)"
+                (click)="onChipClick($event, tagItem.tag)"
+                [title]="t('listings.competitorMatrix.usedByCompetitorsTitle', { count: tagItem.count })">
+                <span *ngIf="isUsed(tagItem.tag)" class="check-mark">✓</span>
+                <span>{{ tagItem.tag }}</span>
+                <span class="chip-pct">{{ tagItem.usagePct | number:'1.0-0' }}%</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- EMPTY STATE -->
+          <div class="cam-empty" *ngIf="!snapshot || !snapshot.rows.length">
+            <div class="cam-empty-icon">{{ isLoading ? '⏳' : '🛰️' }}</div>
+            <div class="cam-empty-title">
+              {{ isLoading ? t('listings.competitorMatrix.emptyLoadingTitle') : t('listings.competitorMatrix.emptyIdleTitle') }}
+            </div>
+            <p class="cam-empty-sub" *ngIf="!isLoading">
+              {{ t('listings.competitorMatrix.emptyIdleDescPrefix') }}
+              <b>{{ t('listings.competitorMatrix.emptyIdleDescAction') }}</b>
+              {{ t('listings.competitorMatrix.emptyIdleDescSuffix') }}
+            </p>
+          </div>
+
+          <!-- FULL DETAILED COMPETITOR TABLE (# / STATUS COLUMN INCLUDED) -->
+          <div class="cam-table-wrap" *ngIf="snapshot?.rows?.length">
+            <table class="cam-table">
+              <thead>
+                <tr>
+                  <th class="col-idx">{{ t('listings.competitorMatrix.colIndexStatus') }}</th>
+                  <th class="col-title">{{ t('listings.competitorMatrix.colImageTitle') }}</th>
+                  <th class="col-price">{{ t('listings.competitorMatrix.colPriceShipping') }}</th>
+                  <th class="col-sales">{{ t('listings.competitorMatrix.colSalesRevenue') }}</th>
+                  <th class="col-tags">{{ t('listings.competitorMatrix.colTags') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  *ngFor="let r of snapshot!.rows; let i = index; trackBy: trackRow"
+                  class="cam-anim-row"
+                  [class.excluded]="r.excluded"
+                  [class.pinned]="r.pinned">
+                  <td class="col-idx">
+                    <div class="idx-wrap">
+                      <span class="row-num">#{{ i + 1 }}</span>
+                      <div class="row-actions">
+                        <button
+                          type="button"
+                          class="act-btn"
+                          [class.on-pin]="r.pinned"
+                          (click)="togglePin.emit(r.listingId)"
+                          [title]="t('listings.competitorMatrix.pinTitle')">📌</button>
+                        <button
+                          type="button"
+                          class="act-btn"
+                          [class.on-exc]="r.excluded"
+                          (click)="toggleExclude.emit(r.listingId)"
+                          [title]="t('listings.competitorMatrix.excludeTitle')">🚫</button>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="col-title">
+                    <div class="title-cell">
+                      <img *ngIf="r.imageUrl" [src]="r.imageUrl" alt="" loading="lazy" />
+                      <div class="title-body">
+                        <div class="t-text">
+                          <mark class="t-hook">{{ r.title.slice(0, 55) }}</mark><span>{{ r.title.slice(55) }}</span>
+                        </div>
+                        <div class="t-meta">
+                          <span *ngIf="r.isBestseller" class="bestseller-badge">{{ t('listings.competitorMatrix.bestsellerBadge') }}</span>
+                          <span class="shop-name">{{ r.shopName || t('listings.competitorMatrix.defaultShopName') }}</span>
+                          <a *ngIf="r.listingUrl" class="ext-link" [href]="r.listingUrl" target="_blank" rel="noopener noreferrer" [title]="t('listings.competitorMatrix.openEtsyTitle')">Etsy ↗</a>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="col-price">
+                    <div class="price-val">\${{ r.priceUsd | number:'1.2-2' }}</div>
+                    <div class="ship-badge free" *ngIf="r.hasFreeShipping">{{ t('listings.competitorMatrix.freeShippingBadge') }}</div>
+                    <div class="ship-badge paid" *ngIf="!r.hasFreeShipping">{{ t('listings.competitorMatrix.paidShippingBadge') }}</div>
+                  </td>
+                  <td class="col-sales">
+                    <div class="sales-main">{{ t('listings.competitorMatrix.salesPerMonth', { count: (r.estimatedMonthlySales | number:'1.0-0') }) }}</div>
+                    <div class="sales-rev">{{ t('listings.competitorMatrix.revenuePerMonth', { amount: (r.estimatedMonthlyRevenue | number:'1.0-0') }) }}</div>
+                    <div class="sales-fav">{{ t('listings.competitorMatrix.favoritesCount', { count: (r.favorites | number:'1.0-0') }) }}</div>
+                  </td>
+                  <td class="col-tags">
+                    <div class="row-tags-grid" *ngIf="r.tags.length; else noTagsTpl">
                       <button
                         type="button"
-                        class="act-btn"
-                        [class.on-pin]="r.pinned"
-                        (click)="togglePin.emit(r.listingId)"
-                        title="Sabitle (AI promptunda 2x öncelik)">📌</button>
-                      <button
-                        type="button"
-                        class="act-btn"
-                        [class.on-exc]="r.excluded"
-                        (click)="toggleExclude.emit(r.listingId)"
-                        title="AI beslemesinden hariç tut">🚫</button>
+                        *ngFor="let tg of r.tags"
+                        class="cam-chip mini"
+                        [class.used]="isUsed(tg)"
+                        (click)="onChipClick($event, tg)">
+                        {{ isUsed(tg) ? '✓ ' : '' }}{{ tg }}
+                      </button>
                     </div>
-                  </div>
-                </td>
-                <td class="col-title">
-                  <div class="title-cell">
-                    <img *ngIf="r.imageUrl" [src]="r.imageUrl" alt="" loading="lazy" />
-                    <div class="title-body">
-                      <div class="t-text">
-                        <mark class="t-hook">{{ r.title.slice(0, 55) }}</mark><span>{{ r.title.slice(55) }}</span>
-                      </div>
-                      <div class="t-meta">
-                        <span *ngIf="r.isBestseller" class="bestseller-badge">⭐ Bestseller</span>
-                        <span class="shop-name">{{ r.shopName || 'Etsy Shop' }}</span>
-                        <a *ngIf="r.listingUrl" class="ext-link" [href]="r.listingUrl" target="_blank" rel="noopener noreferrer" title="Etsy ilanını yeni sekmede aç">Etsy ↗</a>
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td class="col-price">
-                  <div class="price-val">\${{ r.priceUsd | number:'1.2-2' }}</div>
-                  <div class="ship-badge free" *ngIf="r.hasFreeShipping">🚚 Ücretsiz</div>
-                  <div class="ship-badge paid" *ngIf="!r.hasFreeShipping">Ücretli Kargo</div>
-                </td>
-                <td class="col-sales">
-                  <div class="sales-main">{{ r.estimatedMonthlySales | number:'1.0-0' }} satış/ay</div>
-                  <div class="sales-rev">\${{ r.estimatedMonthlyRevenue | number:'1.0-0' }}/ay</div>
-                  <div class="sales-fav">❤️ {{ r.favorites | number:'1.0-0' }} favori</div>
-                </td>
-                <td class="col-tags">
-                  <div class="row-tags-grid" *ngIf="r.tags.length; else noTagsTpl">
-                    <button
-                      type="button"
-                      *ngFor="let tg of r.tags"
-                      class="cam-chip mini"
-                      [class.used]="isUsed(tg)"
-                      (click)="onChipClick($event, tg)">
-                      {{ isUsed(tg) ? '✓ ' : '' }}{{ tg }}
-                    </button>
-                  </div>
-                  <ng-template #noTagsTpl>
-                    <span class="no-tags-hint">Etiket yok (Fiyat Ajanı)</span>
-                  </ng-template>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                    <ng-template #noTagsTpl>
+                      <span class="no-tags-hint">{{ t('listings.competitorMatrix.noTagsHint') }}</span>
+                    </ng-template>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
-    </aside>
+      </aside>
+    </ng-container>
   `,
   styles: [`
     /* SAĞ KENAR TETİKLEYİCİ ÇUBUĞU (KARGO ÇUBUĞUNUN ÜSTÜNDE) */
@@ -783,7 +789,19 @@ export class CompetitorAiMatrixComponent implements AfterViewInit, OnChanges, On
 
   @ViewChild('edgeTrigger') edgeTriggerRef?: ElementRef<HTMLButtonElement>;
   @ViewChild('backdropEl') backdropRef?: ElementRef<HTMLDivElement>;
-  @ViewChild('drawerEl') drawerRef?: ElementRef<HTMLElement>;
+  drawerRef?: ElementRef<HTMLElement>;
+
+  @ViewChild('drawerEl')
+  set drawerElSetter(ref: ElementRef<HTMLElement> | undefined) {
+    const firstMount = !this.drawerRef && !!ref;
+    this.drawerRef = ref;
+    if (firstMount && ref?.nativeElement) {
+      gsap.set(ref.nativeElement, { xPercent: this.isOpen ? 0 : 100 });
+      if (this.viewReady && this.isOpen && !this.isVisible) {
+        this.animateOpen();
+      }
+    }
+  }
 
   isVisible = false;
   private viewReady = false;
@@ -807,7 +825,7 @@ export class CompetitorAiMatrixComponent implements AfterViewInit, OnChanges, On
     if (this.drawerRef?.nativeElement) {
       gsap.set(this.drawerRef.nativeElement, { xPercent: this.isOpen ? 0 : 100 });
     }
-    if (this.isOpen) {
+    if (this.isOpen && !this.isVisible) {
       this.animateOpen();
     }
   }

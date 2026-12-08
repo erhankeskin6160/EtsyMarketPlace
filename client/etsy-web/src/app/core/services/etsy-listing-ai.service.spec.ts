@@ -373,7 +373,7 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
       }
     }).subscribe(res => {
       expect(res.value.some(t => t.includes('spaceshopone'))).toBeFalse();
-      expect(res.provider).toContain('4 Rakip');
+      expect(res.provider).toContain('4 Competitors');
       done();
     });
 
@@ -409,7 +409,7 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
     service.generateCompleteListing('lamp', '', { competitorIntel: intel }).subscribe(res => {
       expect(res.title).not.toContain('SpaceShopOne');
       expect(res.description).not.toContain('SpaceShopOne');
-      expect(res.provider).toContain('3 Rakip');
+      expect(res.provider).toContain('3 Competitors');
       done();
     });
     httpMock.expectOne('https://api.openai.com/v1/chat/completions').flush({
@@ -490,7 +490,7 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
       service.suggestTitle({ input: 'Astronot gece lambası', competitorIntel: intel }).subscribe(res => {
         expect(res.isLive).toBeTrue();
         expect(res.value).not.toContain('SpaceShopOne');
-        expect(res.provider).toContain('5 Rakip');
+        expect(res.provider).toContain('5 Competitors');
         done();
       });
 
@@ -498,5 +498,37 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
       expect(JSON.stringify(req.request.body)).toContain(`COMPETITOR-GROUNDING-SIGNAL-${tc.provider}`);
       req.flush(tc.flushBody);
     });
+  });
+
+  it('requests ENGLISH seller coaching when active UI language is not Turkish and extracts both EN & TR missing info warnings', () => {
+    const svc = service as any;
+    const descPromptsEn = svc.buildDescriptionPrompts({ productTitle: 'Astronaut Lamp' });
+    const completePromptsEn = svc.buildCompleteListingPrompts('Astronaut Lamp', 'PLA', {});
+    const auditPromptsEn = svc.buildPrePublishAuditPrompts({
+      listingType: 'physical', title: 'Astronaut Lamp', tags: [], description: 'Lamp', deterministicScore: 50, topGaps: []
+    }, false);
+
+    expect(descPromptsEn.systemInstruction).toContain('MUST be in ENGLISH');
+    expect(descPromptsEn.systemInstruction).toContain('Missing Customer Info:');
+    expect(completePromptsEn.systemInstruction).toContain('MUST be in ENGLISH.');
+    expect(auditPromptsEn.systemInstruction).toContain('output ONLY valid JSON in ENGLISH');
+
+    // Simulate active UI switched to Turkish
+    spyOn(svc, 'isTurkishSellerUi').and.returnValue(true);
+    const descPromptsTr = svc.buildDescriptionPrompts({ productTitle: 'Astronaut Lamp' });
+    const auditPromptsTr = svc.buildPrePublishAuditPrompts({
+      listingType: 'physical', title: 'Astronaut Lamp', tags: [], description: 'Lamp', deterministicScore: 50, topGaps: []
+    }, false);
+    expect(descPromptsTr.systemInstruction).toContain('MUST be in TURKISH');
+    expect(auditPromptsTr.systemInstruction).toContain('output ONLY valid JSON in TURKISH');
+
+    // Both bilingual prefixes are handled cleanly in extractQuestionsFromWarnings
+    const questions = service.extractQuestionsFromWarnings([
+      'Missing Customer Info: Exact height in cm',
+      'Eksik Müşteri Bilgisi: Kablo uzunluğu nedir?'
+    ]);
+    expect(questions.length).toBe(2);
+    expect(questions[0]).toContain('Exact height in cm');
+    expect(questions[1]).toBe('Kablo uzunluğu nedir?');
   });
 });

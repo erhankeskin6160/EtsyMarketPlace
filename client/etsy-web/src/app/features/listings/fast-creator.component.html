@@ -51,7 +51,7 @@
         class="btn-live-score-pill"
         [ngClass]="'tone-' + prePublishScore.tierTone"
         (click)="scrollToScorecard()"
-        title="Yayın Öncesi Canlı SEO + GEO + Dönüşüm Skoru (Detay için tıkla)">
+        [title]="t('listings.fastCreator.topBar.scoreBadgeTooltip')">
         <span class="score-pill-dot">●</span>
         <span class="score-pill-val">{{ prePublishScore.totalScore }}/100</span>
         <span class="score-pill-grade">{{ prePublishScore.grade }}</span>
@@ -191,10 +191,10 @@
               <span class="snippet-tag">{{ t('listings.fastCreator.colSeo.mobileSnippetLabel') }}</span>
               <p class="snippet-val">"{{ title.slice(0, 55) || t('listings.fastCreator.colSeo.mobileSnippetEmpty') }}{{ title.length > 55 ? '...' : '' }}"</p>
             </div>
-            <div *ngIf="aiTitleSuggestions.length > 1" class="ai-title-angles-box" role="region" aria-label="AI Stratejik Başlık Önerileri">
+            <div *ngIf="aiTitleSuggestions.length > 1" class="ai-title-angles-box" role="region" [attr.aria-label]="t('listings.fastCreator.colSeo.titleAnglesAria')">
               <div class="ai-title-angles-head">
-                <span>🎯 AI 3 Stratejik Başlık Açısı (Tek tıkla seç):</span>
-                <button type="button" class="desc-risk-dismiss-btn" (click)="aiTitleSuggestions = []" aria-label="Başlık önerilerini kapat">×</button>
+                <span>{{ t('listings.fastCreator.colSeo.titleAnglesHeading') }}</span>
+                <button type="button" class="desc-risk-dismiss-btn" (click)="aiTitleSuggestions = []" [attr.aria-label]="t('listings.fastCreator.colSeo.titleAnglesCloseAria')">×</button>
               </div>
               <div class="ai-title-angles-list">
                 <button
@@ -389,23 +389,23 @@
           <!-- 3.5 Etsy Attributes (Kategori Özellikleri) & Personalization -->
           <div class="form-block attributes-personalization-block" [class.ai-field-pulse]="isGeneratingAttributes">
             <div class="block-header-flex">
-              <span class="block-label">🏷️ Etsy Özellikleri (Attributes) &amp; Kişiselleştirme</span>
+              <span class="block-label">{{ t('listings.fastCreator.colSeo.attributesHeading') }}</span>
               <button
                 type="button"
                 class="btn-ai-field-action"
                 [class.btn-loading]="isGeneratingAttributes"
                 [disabled]="isGeneratingAttributes || isLoadingTaxonomyProperties"
                 (click)="suggestAiAttributesAndPersonalization()"
-                title="Seçili kategori özelliklerini resmi Etsy ID'leriyle agresif eşleştir ve kişiselleştirmeyi ayarla">
+                [title]="t('listings.fastCreator.colSeo.attributesAiTooltip')">
                 <span *ngIf="isGeneratingAttributes" class="spin-disc-inline">⏳</span>
                 <app-ai-logo *ngIf="!isGeneratingAttributes" [provider]="aiService.activeProvider()" [size]="13"></app-ai-logo>
-                <span>{{ isGeneratingAttributes ? 'AI Eşleştiriyor...' : 'AI Özellik & Kişiselleştirme' }}</span>
+                <span>{{ isGeneratingAttributes ? t('listings.fastCreator.colSeo.attributesAiLoading') : t('listings.fastCreator.colSeo.attributesAiBtn') }}</span>
               </button>
             </div>
 
-            <div *ngIf="isLoadingTaxonomyProperties" class="attr-status-note">⏳ Seçili kategori için resmi Etsy özellikleri yükleniyor...</div>
-            <div *ngIf="!isLoadingTaxonomyProperties && selectedTaxonomyId <= 0" class="attr-status-note">ℹ️ Resmi Etsy özelliklerini (Renk, Oda, Özel Gün vb.) görmek için önce yukarıdan bir yaprak kategori seçin.</div>
-            <div *ngIf="!isLoadingTaxonomyProperties && selectedTaxonomyId > 0 && taxonomyPropertiesList.length === 0" class="attr-status-note">ℹ️ Bu kategori için ek Etsy filtresi bulunmuyor; aşağıdan Kişiselleştirme ayarlayabilirsiniz.</div>
+            <div *ngIf="isLoadingTaxonomyProperties" class="attr-status-note">{{ t('listings.fastCreator.colSeo.attributesLoading') }}</div>
+            <div *ngIf="!isLoadingTaxonomyProperties && selectedTaxonomyId <= 0" class="attr-status-note">{{ t('listings.fastCreator.colSeo.attributesSelectCategoryHint') }}</div>
+            <div *ngIf="!isLoadingTaxonomyProperties && selectedTaxonomyId > 0 && taxonomyPropertiesList.length === 0" class="attr-status-note">{{ t('listings.fastCreator.colSeo.attributesNoFiltersHint') }}</div>
 
             <div *ngIf="taxonomyPropertiesList.length > 0" class="attributes-grid">
               <div *ngFor="let prop of taxonomyPropertiesList" class="attr-field-item">
@@ -417,7 +417,7 @@
                   class="std-select attr-select"
                   [(ngModel)]="selectedAttributeValues[prop.propertyId]"
                   (ngModelChange)="saveDraftToStorage()">
-                  <option [ngValue]="null">— Seçilmedi —</option>
+                  <option [ngValue]="null">{{ t('listings.fastCreator.colSeo.attributesUnselected') }}</option>
                   <option *ngFor="let opt of prop.possibleValues" [ngValue]="opt.valueId">{{ opt.name }}</option>
                 </select>
               </div>
@@ -430,16 +430,16 @@
               <div class="personalization-top-row">
                 <label class="personalization-toggle-label">
                   <input type="checkbox" [(ngModel)]="isPersonalizable" (ngModelChange)="saveDraftToStorage()" />
-                  <span>✍️ Alıcı Kişiselleştirmesi (Personalization) Açık</span>
+                  <span>{{ t('listings.fastCreator.colSeo.personalizationToggle') }}</span>
                 </label>
                 <label *ngIf="isPersonalizable" class="personalization-req-label">
                   <input type="checkbox" [(ngModel)]="personalizationIsRequired" (ngModelChange)="saveDraftToStorage()" />
-                  <span>Zorunlu</span>
+                  <span>{{ t('listings.fastCreator.colSeo.personalizationRequired') }}</span>
                 </label>
               </div>
               <div *ngIf="isPersonalizable" class="personalization-fields-wrap">
                 <div class="pers-char-row">
-                  <label for="persMaxChars">Maksimum Alıcı Karakteri (1–1024):</label>
+                  <label for="persMaxChars">{{ t('listings.fastCreator.colSeo.personalizationMaxCharsLabel') }}</label>
                   <input
                     id="persMaxChars"
                     type="number"
@@ -455,8 +455,8 @@
                   maxlength="256"
                   [(ngModel)]="personalizationInstructions"
                   (ngModelChange)="saveDraftToStorage()"
-                  placeholder="İngilizce alıcı talimatı (ör: Please enter your wrist circumference in cm/inches or custom name...)"></textarea>
-                <div class="pers-counter-row">{{ personalizationInstructions.length }}/256 karakter</div>
+                  [placeholder]="t('listings.fastCreator.colSeo.personalizationPlaceholder')"></textarea>
+                <div class="pers-counter-row">{{ t('listings.fastCreator.colSeo.personalizationCharCount', { count: personalizationInstructions.length }) }}</div>
               </div>
             </div>
           </div>
@@ -517,22 +517,22 @@
           <!-- 5. Satıcı Ön Notları & Ürün Açıklaması -->
           <div class="form-block seller-notes-block">
             <div class="block-header-flex">
-              <label class="block-label" for="fcSellerNotes">📝 Satıcı Ön Notları & Teknik Detaylar (AI Görsel + Metin Kaynağı)</label>
-              <span class="seller-notes-vision-pill">📷 {{ galleryImages.length }} Görsel + Notlar İncelenir</span>
+              <label class="block-label" for="fcSellerNotes">{{ t('listings.fastCreator.colSeo.sellerNotesLabel') }}</label>
+              <span class="seller-notes-vision-pill">{{ t('listings.fastCreator.colSeo.sellerNotesVisionPill', { count: galleryImages.length }) }}</span>
             </div>
             <textarea
               id="fcSellerNotes"
               class="std-textarea seller-notes-area"
               rows="2"
               [(ngModel)]="sellerNotes"
-              placeholder="Örn: Taban dahil boy 22 cm, stand fiyata dahil ve tak-çıkar, pilsiz/ışıksız sabit dekoratif model, PLA+ el boyaması...">
+              [placeholder]="t('listings.fastCreator.colSeo.sellerNotesPlaceholder')">
             </textarea>
 
-            <!-- AI'nın Görsel ve Başlığa Bakarak Satıcıdan İstediği Eksik Bilgiler -->
-            <div *ngIf="aiQuestionItems.length > 0" class="ai-seller-qa-box" role="region" aria-label="AI Eksik Müşteri Bilgisi Soruları">
+            <!-- AI Missing Buyer Info Interactive Q&A Box -->
+            <div *ngIf="aiQuestionItems.length > 0" class="ai-seller-qa-box" role="region" [attr.aria-label]="t('listings.fastCreator.colSeo.qaBoxAria')">
               <div class="ai-seller-qa-head">
-                <span>🤖 AI Görsel ve Başlığı İnceledi — Müşterilerin Soracağı Eksik Detayları Tamamlayın:</span>
-                <button type="button" class="desc-risk-dismiss-btn" (click)="aiQuestionItems = []" aria-label="Soruları kapat">×</button>
+                <span>{{ t('listings.fastCreator.colSeo.qaBoxHeading') }}</span>
+                <button type="button" class="desc-risk-dismiss-btn" (click)="aiQuestionItems = []" [attr.aria-label]="t('listings.fastCreator.colSeo.qaCloseAria')">×</button>
               </div>
               <div class="ai-seller-qa-items">
                 <div *ngFor="let item of aiQuestionItems; let qi = index" class="ai-seller-qa-row">
@@ -543,7 +543,7 @@
                     class="std-input ai-seller-qa-input"
                     [(ngModel)]="item.answer"
                     (keyup.enter)="applyQuestionAnswersAndRegenerate()"
-                    placeholder="Kısa cevabınızı yazın (örn: 18 cm taban dahil / USB kablolu / pilsiz dekoratif)..." />
+                    [placeholder]="t('listings.fastCreator.colSeo.qaAnswerPlaceholder')" />
                 </div>
               </div>
               <div class="ai-seller-qa-actions">
@@ -552,7 +552,7 @@
                   class="btn-ai-apply-answers"
                   [disabled]="isGeneratingDesc || isGeneratingAll || (!hasAnyAnsweredAiQuestion() && !sellerNotes.trim())"
                   (click)="applyQuestionAnswersAndRegenerate()">
-                  ✨ Cevapları Notlara İşle ve İngilizce Açıklamayı Güncelle
+                  {{ t('listings.fastCreator.colSeo.qaApplyBtn') }}
                 </button>
               </div>
             </div>
@@ -590,17 +590,17 @@
             </div>
             <div *ngIf="descRiskWarnings.length > 0" class="desc-risk-warnings-box" role="status">
               <div class="desc-risk-warnings-head">
-                <span>⚠️ Yayın Öncesi Telif / Politika Uyarıları</span>
-                <button type="button" class="desc-risk-dismiss-btn" (click)="descRiskWarnings = []" aria-label="Uyarıları kapat">×</button>
+                <span>{{ t('listings.fastCreator.colSeo.riskWarningsHeading') }}</span>
+                <button type="button" class="desc-risk-dismiss-btn" (click)="descRiskWarnings = []" [attr.aria-label]="t('listings.fastCreator.colSeo.riskWarningsCloseAria')">×</button>
               </div>
               <ul class="desc-risk-warnings-list">
                 <li *ngFor="let warn of descRiskWarnings">{{ warn }}</li>
               </ul>
             </div>
-            <div *ngIf="aiGeoPersonas.length > 0 || aiMarketingAngle" class="ai-geo-strategy-box" role="region" aria-label="AI GEO ve Pazarlama Stratejisi">
+            <div *ngIf="aiGeoPersonas.length > 0 || aiMarketingAngle" class="ai-geo-strategy-box" role="region" [attr.aria-label]="t('listings.fastCreator.colSeo.geoBoxAria')">
               <div class="ai-geo-strategy-head">
-                <span>🌐 GEO &amp; Pazarlama Stratejisi (Etsy Gift Mode / AI Arama)</span>
-                <button type="button" class="desc-risk-dismiss-btn" (click)="aiGeoPersonas = []; aiMarketingAngle = ''" aria-label="Strateji kutusunu kapat">×</button>
+                <span>{{ t('listings.fastCreator.colSeo.geoBoxHeading') }}</span>
+                <button type="button" class="desc-risk-dismiss-btn" (click)="aiGeoPersonas = []; aiMarketingAngle = ''" [attr.aria-label]="t('listings.fastCreator.colSeo.geoCloseAria')">×</button>
               </div>
               <p *ngIf="aiMarketingAngle" class="ai-geo-marketing-note">{{ aiMarketingAngle }}</p>
               <div *ngIf="aiGeoPersonas.length > 0" class="ai-geo-persona-pills">
@@ -658,10 +658,10 @@
               class="btn-gallery-alttext-ai"
               [disabled]="isGeneratingAltTexts || isGeneratingAll"
               (click)="generateAiAltTexts()"
-              title="Tüm fotoğraflar için tek çağrıda Etsy & Google Görsel SEO uyumlu İngilizce Alt-Text üret">
+              [title]="t('listings.fastCreator.colGallery.altTextAiTooltip')">
               <span *ngIf="isGeneratingAltTexts" class="spin-disc-inline">⏳</span>
               <span *ngIf="!isGeneratingAltTexts">✨</span>
-              <span>{{ isGeneratingAltTexts ? 'Alt-Text Üretiliyor...' : ('Tüm Fotoğraflara SEO Alt-Text Üret (' + galleryImages.length + ')') }}</span>
+              <span>{{ isGeneratingAltTexts ? t('listings.fastCreator.colGallery.altTextAiLoading') : t('listings.fastCreator.colGallery.altTextAiBtn', { count: galleryImages.length }) }}</span>
             </button>
           </div>
 
@@ -730,8 +730,8 @@
                     maxlength="500"
                     [(ngModel)]="img.altText"
                     (ngModelChange)="saveDraftToStorage()"
-                    [placeholder]="'SEO Alt-Text (EN) #' + (i + 1)"
-                    [title]="img.altText || 'Etsy & Google Görsel SEO Alt-Text (max 500 karakter)'" />
+                    [placeholder]="t('listings.fastCreator.colGallery.altTextPlaceholder', { index: i + 1 })"
+                    [title]="img.altText || t('listings.fastCreator.colGallery.altTextTitleFallback')" />
                   <span class="img-alttext-count" [class.filled]="(img.altText?.length || 0) >= 60">{{ img.altText?.length || 0 }}/500</span>
                 </div>
               </div>
@@ -1051,6 +1051,7 @@
                     (blur)="rebuildVariationGrid()"
                     [placeholder]="t('listings.fastCreator.colControl.varType1Placeholder')"
                   />
+                  <!-- i18n-allow-tr-start -->
                   <datalist id="varType1Presets">
                     <option value="Renk / Color"></option>
                     <option value="Boyut / Size"></option>
@@ -1063,6 +1064,7 @@
                     <option value="Bitiş / Finish"></option>
                     <option value="Seçenek / Option"></option>
                   </datalist>
+                  <!-- i18n-allow-tr-end -->
                 </div>
                 <input type="text" class="std-input var-input" [(ngModel)]="varValues1" (input)="rebuildVariationGrid()" (blur)="rebuildVariationGrid()" [placeholder]="t('listings.fastCreator.colControl.varValues1Placeholder')" />
                 <div *ngIf="varOptions1.length > 0" class="var-value-chips">
@@ -1095,7 +1097,9 @@
                       <button type="button" class="preset-chip" [class.active]="varType2 === 'Paketleme / Packaging'" (click)="setVarType(2, 'Paketleme / Packaging')">{{ t('listings.fastCreator.colControl.presetPackaging') }}</button>
                       <button type="button" class="preset-chip" [class.active]="varType2 === 'Stil / Style'" (click)="setVarType(2, 'Stil / Style')">{{ t('listings.fastCreator.colControl.presetStyle') }}</button>
                       <button type="button" class="preset-chip" [class.active]="varType2 === 'Desen / Pattern'" (click)="setVarType(2, 'Desen / Pattern')">{{ t('listings.fastCreator.colControl.presetPattern') }}</button>
+                      <!-- i18n-allow-tr-start -->
                       <button type="button" class="preset-chip" [class.active]="varType2 === 'Bitiş / Finish'" (click)="setVarType(2, 'Bitiş / Finish')">{{ t('listings.fastCreator.colControl.presetFinish') }}</button>
+                      <!-- i18n-allow-tr-end -->
                     </div>
                     <button
                       type="button"
@@ -1117,6 +1121,7 @@
                     (blur)="rebuildVariationGrid()"
                     [placeholder]="t('listings.fastCreator.colControl.varType2Placeholder')"
                   />
+                  <!-- i18n-allow-tr-start -->
                   <datalist id="varType2Presets">
                     <option value="Renk / Color"></option>
                     <option value="Paketleme / Packaging"></option>
@@ -1129,6 +1134,7 @@
                     <option value="Bitiş / Finish"></option>
                     <option value="Seçenek / Option"></option>
                   </datalist>
+                  <!-- i18n-allow-tr-end -->
                 </div>
                 <input type="text" class="std-input var-input" [(ngModel)]="varValues2" (input)="rebuildVariationGrid()" (blur)="rebuildVariationGrid()" [placeholder]="t('listings.fastCreator.colControl.varValues2Placeholder')" />
                 <div *ngIf="varOptions2.length > 0" class="var-value-chips">
@@ -1282,15 +1288,15 @@
               </div>
               <div class="scorecard-meta">
                 <div class="scorecard-title-row">
-                  <span class="scorecard-title">Yayın Öncesi Dönüşüm Skoru</span>
+                  <span class="scorecard-title">{{ t('listings.fastCreator.scorecard.title') }}</span>
                   <span class="scorecard-grade-badge" [ngClass]="'tone-' + score.tierTone">{{ score.grade }}</span>
                 </div>
                 <span class="scorecard-tier-label">{{ score.tierLabel }}</span>
-                <span *ngIf="score.hasTrademarkWarning" class="scorecard-ip-pill">⚠️ Telif uyarısı mevcut (%1 etki)</span>
+                <span *ngIf="score.hasTrademarkWarning" class="scorecard-ip-pill">{{ t('listings.fastCreator.scorecard.trademarkPill') }}</span>
               </div>
             </div>
 
-            <!-- 6 Ölçülebilir Sütun (25 + 25 + 20 + 15 + 14 + 1 = 100) -->
+            <!-- 6 Measurable Pillars (25 + 25 + 20 + 15 + 14 + 1 = 100) -->
             <div class="scorecard-pillars-grid">
               <div *ngFor="let pillar of score.pillars" class="scorecard-pillar-row" [title]="pillar.hint || pillar.label">
                 <div class="pillar-label-line">
@@ -1303,15 +1309,15 @@
               </div>
             </div>
 
-            <!-- Yumuşak Uyarı (Soft Gate — Yayınlamayı Kilitlemez) -->
+            <!-- Soft Gate Priority Gaps -->
             <div *ngIf="score.topGaps.length > 0" class="scorecard-gaps-box">
-              <div class="scorecard-gaps-head">⚡ Dönüşümü Artıracak Öncelikli Eksikler:</div>
+              <div class="scorecard-gaps-head">{{ t('listings.fastCreator.scorecard.gapsHeading') }}</div>
               <ul class="scorecard-gaps-list">
                 <li *ngFor="let gap of score.topGaps">{{ gap }}</li>
               </ul>
             </div>
 
-            <!-- Hibrit Aksiyonlar: Derin AI Denetimi & Tek Tıkla İyileştir -->
+            <!-- Hybrid Actions: Deep AI Audit & Auto-Improve Weak Fields -->
             <div class="scorecard-actions-row">
               <button
                 type="button"
@@ -1320,33 +1326,33 @@
                 (click)="runDeepConversionAudit()">
                 <span *ngIf="isAuditingConversion" class="spin-disc-inline">⏳</span>
                 <span *ngIf="!isAuditingConversion">🔍</span>
-                <span>{{ isAuditingConversion ? 'AI Denetliyor...' : 'Derin AI Denetimi' }}</span>
+                <span>{{ isAuditingConversion ? t('listings.fastCreator.scorecard.deepAuditLoading') : t('listings.fastCreator.scorecard.deepAuditBtn') }}</span>
               </button>
               <button
                 type="button"
                 class="btn-scorecard-autofix"
                 [disabled]="isGeneratingAll || isGeneratingTitle || isGeneratingTags || isGeneratingDesc || (!score.lowScoringTargets.needsTitle && !score.lowScoringTargets.needsTags && !score.lowScoringTargets.needsDescription)"
                 (click)="autoImproveWeakFieldsWithAi()">
-                <span>✨ Eksikleri AI ile İyileştir</span>
+                <span>{{ t('listings.fastCreator.scorecard.autoFixBtn') }}</span>
               </button>
             </div>
 
-            <!-- Derin AI / Vision Denetim Raporu -->
+            <!-- Deep AI / Vision Audit Report -->
             <div *ngIf="deepConversionAudit as audit" class="deep-audit-report-box">
               <div class="deep-audit-head">
-                <span>🤖 Derin AI Raporu • {{ audit.aiConversionScore }}/100 ({{ audit.provider }})</span>
-                <button type="button" class="desc-risk-dismiss-btn" (click)="deepConversionAudit = null" aria-label="Raporu kapat">×</button>
+                <span>{{ t('listings.fastCreator.scorecard.deepAuditHeader', { score: audit.aiConversionScore, provider: audit.provider }) }}</span>
+                <button type="button" class="desc-risk-dismiss-btn" (click)="deepConversionAudit = null" [attr.aria-label]="t('listings.fastCreator.scorecard.deepAuditCloseAria')">×</button>
               </div>
-              <p class="deep-audit-line"><strong>📷 Kapak &amp; Görsel CTR:</strong> {{ audit.coverPhotoVerdict }}</p>
-              <p class="deep-audit-line"><strong>🌐 GEO &amp; Gift Mode:</strong> {{ audit.geoReadinessSummary }}</p>
+              <p class="deep-audit-line"><strong>{{ t('listings.fastCreator.scorecard.deepAuditCoverCtr') }}</strong> {{ audit.coverPhotoVerdict }}</p>
+              <p class="deep-audit-line"><strong>{{ t('listings.fastCreator.scorecard.deepAuditGeoMode') }}</strong> {{ audit.geoReadinessSummary }}</p>
               <div *ngIf="audit.missingPhotoAngles.length > 0" class="deep-audit-sublist">
-                <strong>📸 Önerilen Eksik Fotoğraf Açıları:</strong>
+                <strong>{{ t('listings.fastCreator.scorecard.deepAuditMissingAngles') }}</strong>
                 <ul>
                   <li *ngFor="let angle of audit.missingPhotoAngles">{{ angle }}</li>
                 </ul>
               </div>
               <div *ngIf="audit.topActions.length > 0" class="deep-audit-sublist">
-                <strong>🎯 En Yüksek Etkili 3 Aksiyon:</strong>
+                <strong>{{ t('listings.fastCreator.scorecard.deepAuditTopActions') }}</strong>
                 <ul>
                   <li *ngFor="let act of audit.topActions">{{ act }}</li>
                 </ul>

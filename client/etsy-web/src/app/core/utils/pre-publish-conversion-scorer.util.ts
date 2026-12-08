@@ -21,6 +21,8 @@ export interface PrePublishScoreInput {
 
 export type ScorePillarKey = 'visuals' | 'seo' | 'clarity' | 'geoCopy' | 'offerLogistics' | 'ipSafety';
 
+export type ScoreTranslateFn = (key: string, params?: Record<string, string | number>) => string;
+
 export interface ScorePillarResult {
   key: ScorePillarKey;
   label: string;
@@ -48,12 +50,71 @@ export interface PrePublishConversionScore {
 }
 
 const GENERIC_TITLE_STARTS = /^(unique gift|awesome gift|gift for|best gift|personalized gift|handmade gift|custom gift)/i;
+// i18n-allow-tr-start
 const TURKISH_ONLY_CHARS = /[ğüşöçıİĞÜŞÖÇ]/;
+// i18n-allow-tr-end
 const DIMENSION_REGEX = /(\b\d+([.,]\d+)?\s*(cm|mm|inch|inches|in|ft|oz|ml|lt|gram|gr|kg)\b|\d+\s*"|\b(height|width|length|depth|diameter|circumference|tall|wide|size)\b)/i;
 const MECHANISM_REGEX = /\b(led|usb|battery|batteries|switch|button|static|decorative|non-electronic|no battery|no light|moving|articulated|rotating|hinged|rechargeable|plug-in)\b/i;
 const PACKAGE_REGEX = /\b(stand|base|included|includes|in the box|package contents|what you get|comes with|detachable|cable|gift box)\b/i;
 const DIGITAL_CLARITY_REGEX = /\b(digital download|instant download|pdf|svg|png|jpg|dpi|resolution|printable|file format|no physical)\b/i;
 const GEO_INTENT_REGEX = /\b(perfect for|ideal for|gift for|housewarming|birthday|anniversary|desk|shelf|nursery|living room|bedroom|office|gaming room|styling|placement|lovers|collector|enthusiast)\b/i;
+
+const DEFAULT_SCORE_EN: Record<string, string> = {
+  'listings.fastCreator.scorecard.tiers.ready': 'Ready for High Conversion',
+  'listings.fastCreator.scorecard.tiers.strong': 'Strong Listing Quality',
+  'listings.fastCreator.scorecard.tiers.good': 'Good — Polish to Hit 90+',
+  'listings.fastCreator.scorecard.tiers.moderate': 'Fair — Gaps Hurt Conversion',
+  'listings.fastCreator.scorecard.tiers.needsWork': 'Needs Pre-Publish Improvements',
+  'listings.fastCreator.scorecard.pillars.visuals': 'Visuals & CTR',
+  'listings.fastCreator.scorecard.pillars.seo': 'SEO Match',
+  'listings.fastCreator.scorecard.pillars.clarity': 'Buyer Clarity',
+  'listings.fastCreator.scorecard.pillars.geoCopy': 'GEO & Copy',
+  'listings.fastCreator.scorecard.pillars.offerLogistics': 'Shipping & Offer',
+  'listings.fastCreator.scorecard.pillars.ipSafety': 'IP Compliance',
+  'listings.fastCreator.scorecard.hints.noPhotos': 'Upload at least 5–7 product photos (56% of buyers look at images first).',
+  'listings.fastCreator.scorecard.hints.fewPhotos': '{{count}}/10 photos uploaded; add scale and detail shots to reach 5+.',
+  'listings.fastCreator.scorecard.hints.titleShort': 'Expand title to 120–139 chars and strengthen the first 55-char mobile hook.',
+  'listings.fastCreator.scorecard.hints.titleAmpersand': 'Replace "&" with "and" in the title for Etsy API compliance.',
+  'listings.fastCreator.scorecard.hints.missingTags': '{{missing}} long-tail tag(s) (≤20 chars) missing.',
+  'listings.fastCreator.scorecard.hints.unansweredQuestions': '{{count}} missing buyer question(s) awaiting answers.',
+  'listings.fastCreator.scorecard.hints.digitalClarity': 'Clarify file formats and instant download delivery details.',
+  'listings.fastCreator.scorecard.hints.physicalClarity': 'Clarify dimensions (cm/inch), mechanism/power type, and box contents.',
+  'listings.fastCreator.scorecard.hints.descShort': 'Generate a persuasive English description with GEO and gifting context.',
+  'listings.fastCreator.scorecard.hints.descTurkish': 'Non-English characters detected in buyer description; translate to 100% natural English.',
+  'listings.fastCreator.scorecard.hints.descMarkdown': 'Etsy does not support Markdown; remove "**" or "#" markers.',
+  'listings.fastCreator.scorecard.hints.missingPrice': 'Set the sale price ($).',
+  'listings.fastCreator.scorecard.hints.missingShipping': 'Select a shipping profile and readiness state.',
+  'listings.fastCreator.scorecard.hints.trademarkWarning': '{{count}} trademark/IP warning(s) present (1% score weight; review before publishing).',
+  'listings.fastCreator.scorecard.gaps.noPhotos': 'No photos uploaded — add at least 5 photos for high CTR.',
+  'listings.fastCreator.scorecard.gaps.fewPhotos': 'Only {{count}} photo(s) uploaded — add 5–7+ angle & scale shots for conversion.',
+  'listings.fastCreator.scorecard.gaps.titleLength': 'Title is {{length}} chars — target 120–139 chars.',
+  'listings.fastCreator.scorecard.gaps.titleAmpersand': 'Title contains "&" — use "and" for Etsy API compliance.',
+  'listings.fastCreator.scorecard.gaps.tagsCount': 'Tags {{count}}/13 — fill all 13 long-tail tags.',
+  'listings.fastCreator.scorecard.gaps.tagsSingleWord': 'Replace single-word tags with 2–3 word long-tail buyer phrases.',
+  'listings.fastCreator.scorecard.gaps.missingTaxonomy': 'Official Etsy leaf category (Taxonomy ID) is not selected.',
+  'listings.fastCreator.scorecard.gaps.missingDimensions': 'Clear dimensions (cm/inch) missing in description — add to cut return risk.',
+  'listings.fastCreator.scorecard.gaps.missingPackage': 'Package contents / stand inclusion is not clearly stated in description.',
+  'listings.fastCreator.scorecard.gaps.unansweredQuestions': '{{count}} unanswered AI buyer question(s) — answer in notes & update.',
+  'listings.fastCreator.scorecard.gaps.descShort': 'Description is too short — generate SEO & GEO conversion copy with AI.',
+  'listings.fastCreator.scorecard.gaps.descTurkish': 'Buyer description contains non-English characters — optimize in English.',
+  'listings.fastCreator.scorecard.gaps.descMarkdown': 'Description contains Markdown symbols — convert to Etsy plain-text format.',
+  'listings.fastCreator.scorecard.gaps.missingPrice': 'Sale price ($) is missing.',
+  'listings.fastCreator.scorecard.gaps.missingShipping': 'Shipping profile not selected — delivery clarity directly boosts checkout conversion.'
+};
+
+function resolveScoreText(translate: ScoreTranslateFn | undefined, key: string, params?: Record<string, string | number>): string {
+  const translated = translate?.(key, params);
+  if (translated && translated !== key) {
+    return translated;
+  }
+  let tpl = DEFAULT_SCORE_EN[key] || key;
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      tpl = tpl.replace(new RegExp(`\\{\\{\\s*${k}\\s*\\}\\}`, 'g'), String(v));
+    }
+  }
+  return tpl;
+}
 
 function computeStatus(score: number, maxScore: number): 'strong' | 'moderate' | 'weak' {
   const ratio = maxScore > 0 ? score / maxScore : 1;
@@ -62,16 +123,20 @@ function computeStatus(score: number, maxScore: number): 'strong' | 'moderate' |
   return 'weak';
 }
 
-export function calculatePrePublishConversionScore(input: PrePublishScoreInput): PrePublishConversionScore {
+export function calculatePrePublishConversionScore(
+  input: PrePublishScoreInput,
+  translate?: ScoreTranslateFn
+): PrePublishConversionScore {
+  const t = (key: string, params?: Record<string, string | number>) => resolveScoreText(translate, key, params);
   const isDigital = input.listingType === 'digital';
   const title = (input.title || '').trim();
   const desc = (input.description || '').trim();
   const notes = (input.sellerNotes || '').trim();
   const materials = (input.materials || '').trim();
-  const tags = Array.isArray(input.tags) ? input.tags.map(t => (t || '').trim()).filter(Boolean) : [];
+  const tags = Array.isArray(input.tags) ? input.tags.map(tg => (tg || '').trim()).filter(Boolean) : [];
   const gaps: string[] = [];
 
-  // 1. GÖRSEL & CTR HAZIRLIĞI (Max 25)
+  // 1. VISUALS & CTR READINESS (Max 25)
   let visualsScore = 0;
   const imgCount = Math.max(0, Number(input.galleryImagesCount) || 0);
   if (imgCount >= 7) visualsScore = 23;
@@ -87,14 +152,14 @@ export function calculatePrePublishConversionScore(input: PrePublishScoreInput):
 
   let visualsHint: string | undefined;
   if (imgCount === 0) {
-    visualsHint = 'En az 5–7 ürün fotoğrafı yükleyin (alıcıların %56’sı önce görsellere bakar).';
-    gaps.push('Fotoğraf yüklenmemiş — yüksek CTR için en az 5 fotoğraf ekleyin.');
+    visualsHint = t('listings.fastCreator.scorecard.hints.noPhotos');
+    gaps.push(t('listings.fastCreator.scorecard.gaps.noPhotos'));
   } else if (imgCount < 5) {
-    visualsHint = `${imgCount}/10 fotoğraf var; farklı açı ve ölçek fotoğrafıyla 5+ adede çıkarın.`;
-    gaps.push(`Sadece ${imgCount} fotoğraf var; dönüşüm için 5–7+ açı/ölçek görseli ekleyin.`);
+    visualsHint = t('listings.fastCreator.scorecard.hints.fewPhotos', { count: imgCount });
+    gaps.push(t('listings.fastCreator.scorecard.gaps.fewPhotos', { count: imgCount }));
   }
 
-  // 2. SEO ARAMA EŞLEŞMESİ (Max 25)
+  // 2. SEO SEARCH MATCH (Max 25)
   let titlePts = 0;
   const first55 = title.slice(0, 55).trim();
   const first55Words = first55.split(/\s+/).filter(w => w.length >= 2);
@@ -115,14 +180,14 @@ export function calculatePrePublishConversionScore(input: PrePublishScoreInput):
   }
 
   let tagsPts = 0;
-  const validTags = tags.filter(t => t.length > 0 && t.length <= 20);
-  const uniqueLowerTags = Array.from(new Set(validTags.map(t => t.toLowerCase())));
+  const validTags = tags.filter(tg => tg.length > 0 && tg.length <= 20);
+  const uniqueLowerTags = Array.from(new Set(validTags.map(tg => tg.toLowerCase())));
   if (uniqueLowerTags.length >= 13) tagsPts += 6;
   else if (uniqueLowerTags.length >= 10) tagsPts += 4;
   else if (uniqueLowerTags.length >= 5) tagsPts += 2;
   else if (uniqueLowerTags.length >= 1) tagsPts += 1;
 
-  const multiWordCount = uniqueLowerTags.filter(t => t.split(/\s+/).length >= 2).length;
+  const multiWordCount = uniqueLowerTags.filter(tg => tg.split(/\s+/).length >= 2).length;
   const multiWordRatio = uniqueLowerTags.length > 0 ? multiWordCount / uniqueLowerTags.length : 0;
   if (uniqueLowerTags.length >= 8 && multiWordRatio >= 0.7) tagsPts += 4;
   else if (uniqueLowerTags.length >= 4 && multiWordRatio >= 0.4) tagsPts += 2;
@@ -133,24 +198,24 @@ export function calculatePrePublishConversionScore(input: PrePublishScoreInput):
 
   let seoHint: string | undefined;
   if (title.length < 115) {
-    seoHint = 'Başlığı 120–139 karaktere çıkarıp ilk 55 kr mobil kancayı güçlendirin.';
-    gaps.push(`Başlık ${title.length} karakter — 120–139 karakter arası hedefleyin.`);
+    seoHint = t('listings.fastCreator.scorecard.hints.titleShort');
+    gaps.push(t('listings.fastCreator.scorecard.gaps.titleLength', { length: title.length }));
   } else if (hasAmpersand) {
-    seoHint = 'Etsy API uyumu için başlıktaki "&" karakterini "and" yapın.';
-    gaps.push('Başlıkta "&" karakteri var — Etsy API uyumu için "and" kullanın.');
+    seoHint = t('listings.fastCreator.scorecard.hints.titleAmpersand');
+    gaps.push(t('listings.fastCreator.scorecard.gaps.titleAmpersand'));
   }
   if (uniqueLowerTags.length < 13) {
     const missing = 13 - uniqueLowerTags.length;
-    seoHint = seoHint || `${missing} adet uzun kuyruk (≤20 kr) etiket eksik.`;
-    gaps.push(`Etiketler ${uniqueLowerTags.length}/13 — tam 13 uzun kuyruk etiket doldurun.`);
+    seoHint = seoHint || t('listings.fastCreator.scorecard.hints.missingTags', { missing });
+    gaps.push(t('listings.fastCreator.scorecard.gaps.tagsCount', { count: uniqueLowerTags.length }));
   } else if (multiWordRatio < 0.7) {
-    gaps.push('Tek kelimelik etiketleri 2–3 kelimelik uzun kuyruk aramalarla değiştirin.');
+    gaps.push(t('listings.fastCreator.scorecard.gaps.tagsSingleWord'));
   }
   if ((Number(input.selectedTaxonomyId) || 0) <= 0) {
-    gaps.push('Resmi Etsy yaprak kategorisi (Taxonomy ID) seçilmemiş.');
+    gaps.push(t('listings.fastCreator.scorecard.gaps.missingTaxonomy'));
   }
 
-  // 3. MÜŞTERİ NETLİĞİ & İTİRAZ GİDERME (Max 20 — Baymard Expectation Gap)
+  // 3. BUYER CLARITY & EXPECTATION GAP (Max 20)
   let clarityScore = 0;
   const buyerText = `${title}\n${desc}`;
   const unanswered = Math.max(0, Number(input.unansweredQuestionsCount) || 0);
@@ -171,23 +236,25 @@ export function calculatePrePublishConversionScore(input: PrePublishScoreInput):
     else if (unanswered === 1) clarityScore += 2;
 
     if (!hasDimensions) {
-      gaps.push('Açıklamada net ölçü (cm/inch) belirtilmemiş — iade riskini düşürmek için ekleyin.');
+      gaps.push(t('listings.fastCreator.scorecard.gaps.missingDimensions'));
     }
     if (!hasPackage) {
-      gaps.push('Kutu içeriği / stand dahil mi bilgisi açıklamada net değil.');
+      gaps.push(t('listings.fastCreator.scorecard.gaps.missingPackage'));
     }
   }
   if (unanswered > 0) {
-    gaps.push(`${unanswered} adet cevaplanmamış AI müşteri sorusu var — notlara ekleyip güncelleyin.`);
+    gaps.push(t('listings.fastCreator.scorecard.gaps.unansweredQuestions', { count: unanswered }));
   }
   clarityScore = Math.min(20, clarityScore);
   const clarityHint = clarityScore < 16
     ? (unanswered > 0
-        ? `${unanswered} eksik müşteri sorusu cevap bekliyor.`
-        : (isDigital ? 'Dosya formatı ve anlık indirme detaylarını netleştirin.' : 'Ölçü (cm/inch), mekanizma/güç tipi ve kutu içeriğini netleştirin.'))
+        ? t('listings.fastCreator.scorecard.hints.unansweredQuestions', { count: unanswered })
+        : (isDigital
+            ? t('listings.fastCreator.scorecard.hints.digitalClarity')
+            : t('listings.fastCreator.scorecard.hints.physicalClarity')))
     : undefined;
 
-  // 4. GEO & DÖNÜŞÜM METNİ (Max 15)
+  // 4. GEO & CONVERSION COPY (Max 15)
   let geoCopyScore = 0;
   const hasBulletsOrSections = desc.includes('• ') || /\n\s*\n/.test(desc);
   if (desc.length >= 350 && hasBulletsOrSections) geoCopyScore += 5;
@@ -207,17 +274,17 @@ export function calculatePrePublishConversionScore(input: PrePublishScoreInput):
   geoCopyScore = Math.min(15, geoCopyScore);
   let geoHint: string | undefined;
   if (desc.length < 150) {
-    geoHint = 'İkna edici, GEO ve hediye bağlamı içeren İngilizce açıklama oluşturun.';
-    gaps.push('Açıklama çok kısa — AI ile SEO & GEO uyumlu dönüşüm açıklaması üretin.');
+    geoHint = t('listings.fastCreator.scorecard.hints.descShort');
+    gaps.push(t('listings.fastCreator.scorecard.gaps.descShort'));
   } else if (hasTurkishInDesc) {
-    geoHint = 'Açıklamada Türkçe karakterler tespit edildi; %100 doğal İngilizceye çevirin.';
-    gaps.push('Alıcı açıklamasında Türkçe karakterler var — İngilizceye optimize edin.');
+    geoHint = t('listings.fastCreator.scorecard.hints.descTurkish');
+    gaps.push(t('listings.fastCreator.scorecard.gaps.descTurkish'));
   } else if (hasMarkdown) {
-    geoHint = 'Etsy Markdown desteklemez; "**" veya "#" işaretlerini temizleyin.';
-    gaps.push('Açıklamada Markdown işaretleri var — düz metin formatına çevirin.');
+    geoHint = t('listings.fastCreator.scorecard.hints.descMarkdown');
+    gaps.push(t('listings.fastCreator.scorecard.gaps.descMarkdown'));
   }
 
-  // 5. TEKLİF, KARGO & İADE GÜVENİ (Max 14)
+  // 5. OFFER, SHIPPING & RETURNS (Max 14)
   let offerScore = 0;
   const hasPrice = (Number(input.priceUsd) || 0) > 0;
   const hasQty = (Number(input.quantity) || 0) > 0;
@@ -231,51 +298,51 @@ export function calculatePrePublishConversionScore(input: PrePublishScoreInput):
 
   let offerHint: string | undefined;
   if (!hasPrice) {
-    offerHint = 'Satış fiyatını ($) belirleyin.';
-    gaps.push('Satış fiyatı ($) girilmemiş.');
+    offerHint = t('listings.fastCreator.scorecard.hints.missingPrice');
+    gaps.push(t('listings.fastCreator.scorecard.gaps.missingPrice'));
   } else if (!isDigital && !(Number(input.selectedShippingProfileId) > 0)) {
-    offerHint = 'Kargo profili ve hazırlık süresini seçin.';
-    gaps.push('Kargo profili seçilmemiş — teslimat netliği sepet dönüşümünü doğrudan artırır.');
+    offerHint = t('listings.fastCreator.scorecard.hints.missingShipping');
+    gaps.push(t('listings.fastCreator.scorecard.gaps.missingShipping'));
   }
 
-  // 6. TELİF / POLİTİKA UYUM KONTROLÜ (Max 1 — kullanıcı tercihi: %1 ağırlık, skoru çökertmez)
+  // 6. IP / POLICY SAFETY CHECK (Max 1 — 1% weight so score does not collapse)
   const trademarkCount = Math.max(0, Number(input.trademarkRiskWarningsCount) || 0);
   const ipScore = trademarkCount === 0 ? 1 : 0;
   const ipHint = trademarkCount > 0
-    ? `${trademarkCount} telif/marka uyarısı var (skor etkisi %1; yayın öncesi gözden geçirin).`
+    ? t('listings.fastCreator.scorecard.hints.trademarkWarning', { count: trademarkCount })
     : undefined;
 
   const totalScore = Math.min(100, visualsScore + seoScore + clarityScore + geoCopyScore + offerScore + ipScore);
 
   let grade: 'A+' | 'A' | 'B' | 'C' | 'D' = 'D';
-  let tierLabel = 'Yayın Öncesi Geliştirilmeli';
+  let tierLabel = t('listings.fastCreator.scorecard.tiers.needsWork');
   let tierTone: 'emerald' | 'sky' | 'amber' | 'rose' = 'rose';
 
   if (totalScore >= 90) {
     grade = 'A+';
-    tierLabel = 'Yüksek Dönüşüme Hazır';
+    tierLabel = t('listings.fastCreator.scorecard.tiers.ready');
     tierTone = 'emerald';
   } else if (totalScore >= 80) {
     grade = 'A';
-    tierLabel = 'Güçlü İlan Kalitesi';
+    tierLabel = t('listings.fastCreator.scorecard.tiers.strong');
     tierTone = 'emerald';
   } else if (totalScore >= 65) {
     grade = 'B';
-    tierLabel = 'İyi — Küçük Dokunuşlarla 90+ Olur';
+    tierLabel = t('listings.fastCreator.scorecard.tiers.good');
     tierTone = 'sky';
   } else if (totalScore >= 45) {
     grade = 'C';
-    tierLabel = 'Orta — Eksikler Dönüşümü Düşürür';
+    tierLabel = t('listings.fastCreator.scorecard.tiers.moderate');
     tierTone = 'amber';
   }
 
   const pillars: ScorePillarResult[] = [
-    { key: 'visuals', label: 'Görsel & CTR', score: visualsScore, maxScore: 25, pct: Math.round((visualsScore / 25) * 100), status: computeStatus(visualsScore, 25), hint: visualsHint },
-    { key: 'seo', label: 'SEO Eşleşme', score: seoScore, maxScore: 25, pct: Math.round((seoScore / 25) * 100), status: computeStatus(seoScore, 25), hint: seoHint },
-    { key: 'clarity', label: 'Müşteri Netliği', score: clarityScore, maxScore: 20, pct: Math.round((clarityScore / 20) * 100), status: computeStatus(clarityScore, 20), hint: clarityHint },
-    { key: 'geoCopy', label: 'GEO & Metin', score: geoCopyScore, maxScore: 15, pct: Math.round((geoCopyScore / 15) * 100), status: computeStatus(geoCopyScore, 15), hint: geoHint },
-    { key: 'offerLogistics', label: 'Kargo & Teklif', score: offerScore, maxScore: 14, pct: Math.round((offerScore / 14) * 100), status: computeStatus(offerScore, 14), hint: offerHint },
-    { key: 'ipSafety', label: 'Telif Uyum', score: ipScore, maxScore: 1, pct: ipScore * 100, status: ipScore === 1 ? 'strong' : 'moderate', hint: ipHint }
+    { key: 'visuals', label: t('listings.fastCreator.scorecard.pillars.visuals'), score: visualsScore, maxScore: 25, pct: Math.round((visualsScore / 25) * 100), status: computeStatus(visualsScore, 25), hint: visualsHint },
+    { key: 'seo', label: t('listings.fastCreator.scorecard.pillars.seo'), score: seoScore, maxScore: 25, pct: Math.round((seoScore / 25) * 100), status: computeStatus(seoScore, 25), hint: seoHint },
+    { key: 'clarity', label: t('listings.fastCreator.scorecard.pillars.clarity'), score: clarityScore, maxScore: 20, pct: Math.round((clarityScore / 20) * 100), status: computeStatus(clarityScore, 20), hint: clarityHint },
+    { key: 'geoCopy', label: t('listings.fastCreator.scorecard.pillars.geoCopy'), score: geoCopyScore, maxScore: 15, pct: Math.round((geoCopyScore / 15) * 100), status: computeStatus(geoCopyScore, 15), hint: geoHint },
+    { key: 'offerLogistics', label: t('listings.fastCreator.scorecard.pillars.offerLogistics'), score: offerScore, maxScore: 14, pct: Math.round((offerScore / 14) * 100), status: computeStatus(offerScore, 14), hint: offerHint },
+    { key: 'ipSafety', label: t('listings.fastCreator.scorecard.pillars.ipSafety'), score: ipScore, maxScore: 1, pct: ipScore * 100, status: ipScore === 1 ? 'strong' : 'moderate', hint: ipHint }
   ];
 
   // Low-scoring targets for smart one-click AI auto-fix (only fix weak areas!)

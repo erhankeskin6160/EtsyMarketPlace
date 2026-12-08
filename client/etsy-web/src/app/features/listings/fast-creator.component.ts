@@ -658,6 +658,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     );
   }
 
+  // i18n-allow-tr-start
   private readonly TR_TO_EN_TAXONOMY_MAP: Record<string, string[]> = {
     'lamba': ['lamp', 'lighting', 'lights'],
     'ışık': ['light', 'lighting'],
@@ -714,6 +715,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     '3d': ['3d printer files', 'figurines', 'sculpture', 'monsters & fantasy'],
     'stl': ['3d printer files', 'digital']
   };
+  // i18n-allow-tr-end
 
   private readonly DEPT_ICONS: Record<string, string> = {
     'Home & Living': '🏠',
@@ -1311,7 +1313,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     if (!option?.title) return;
     this.title = option.title;
     this.saveDraftToStorage();
-    this.showToast(`✨ "${option.angle}" stratejili başlık uygulandı!`);
+    this.showToast(this.transloco.translate('listings.fastCreator.messages.titleAngleApplied', { angle: option.angle }));
   }
 
   /**
@@ -1630,6 +1632,13 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     return parts.join('\n');
   }
 
+  private isMissingCustomerInfoWarning(warning: string): boolean {
+    const lower = (warning || '').trim().toLowerCase();
+    // i18n-allow-tr-start
+    return lower.startsWith('eksik müşteri bilgisi:') || lower.startsWith('missing customer info:');
+    // i18n-allow-tr-end
+  }
+
   private applyAiQuestionsAndWarnings(questions?: string[], warnings?: string[]): void {
     const cleanQuestions = Array.isArray(questions)
       ? questions.map(q => String(q).trim()).filter(Boolean)
@@ -1639,9 +1648,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       : [];
 
     this.aiQuestionItems = cleanQuestions.map(q => ({ question: q, answer: '' }));
-    // Eksik müşteri bilgisi soruları etkileşimli soru-cevap kutusunda gösterildiği için uyarı kutusunda sadece telif/politika uyarılarını tut
     this.descRiskWarnings = cleanQuestions.length > 0
-      ? cleanWarnings.filter(w => !w.toLowerCase().startsWith('eksik müşteri bilgisi:'))
+      ? cleanWarnings.filter(w => !this.isMissingCustomerInfoWarning(w))
       : cleanWarnings;
   }
 
@@ -1693,12 +1701,16 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     } else {
       const readinessMatch = readiness?.title?.match(/(\d+)\s*[-–]\s*(\d+)/);
       const displayMatch = profile?.processingDaysDisplay?.match(/(\d+)\s*[-–]\s*(\d+)/);
+      // i18n-allow-tr-start
       const titleMatch = profile?.title?.match(/(\d+)\s*[-–]\s*(\d+)\s*(?:iş günü|gün|business\s*days?|days?|hafta|weeks?)/i);
+      // i18n-allow-tr-end
       const matched = readinessMatch || displayMatch || titleMatch;
       if (matched) {
         minProcessingDays = Number(matched[1]);
         maxProcessingDays = Number(matched[2]);
+        // i18n-allow-tr-start
         if (/hafta|week/i.test(matched[0]) || (readiness?.title && /hafta|week/i.test(readiness.title))) {
+        // i18n-allow-tr-end
           processingTimeUnit = 'weeks';
         }
       }
@@ -1769,13 +1781,13 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.competitorSnapshot = snap;
         this.isLoadingCompetitorIntel = false;
         if (!snap.rows.some(r => !r.excluded)) {
-          this.showToast('ℹ️ Canlı rakip verisi bulunamadı; üretim standart SEO + GEO modunda devam ediyor.');
+          this.showToast(this.transloco.translate('listings.fastCreator.messages.competitorNotFoundFallback'));
         }
       }),
       map(snap => this.competitorIntelSvc.distillForPrompt(snap)),
       catchError(() => {
         this.isLoadingCompetitorIntel = false;
-        this.showToast('ℹ️ Canlı rakip verisi alınamadı; üretim standart SEO + GEO modunda devam ediyor.');
+        this.showToast(this.transloco.translate('listings.fastCreator.messages.competitorErrorFallback'));
         return of(null);
       })
     );
@@ -1801,7 +1813,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       this.title, this.sellerNotes || this.description, this.selectedCategory, this.competitorSearchKeyword
     );
     if (!query) {
-      this.showToast('🔍 Önce ürün adı girin veya İngilizce bir arama sorgusu yazın.');
+      this.showToast(this.transloco.translate('listings.fastCreator.messages.competitorEnterQuery'));
       return;
     }
     this.competitorSearchKeyword = query;
@@ -1812,8 +1824,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       this.isLoadingCompetitorIntel = false;
       this.competitorSnapshot = snap;
       this.showToast(snap.rows.length > 0
-        ? `📊 ${snap.rows.length} canlı rakip yüklendi.`
-        : '⚠️ Bu sorgu için canlı rakip bulunamadı.');
+        ? this.transloco.translate('listings.fastCreator.messages.competitorLoaded', { count: snap.rows.length })
+        : this.transloco.translate('listings.fastCreator.messages.competitorNoResults'));
     });
   }
 
@@ -1836,17 +1848,17 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   onAddCompetitorTag(tag: string): void {
     const clean = (tag || '').trim().toLowerCase();
     if (!clean || clean.length > 20) {
-      this.showToast('⚠️ Etiket 20 karakteri aşıyor veya boş.');
+      this.showToast(this.transloco.translate('listings.fastCreator.messages.competitorTagInvalid'));
       return;
     }
     if (this.tags.some(t => t.toLowerCase() === clean)) return;
     if (this.tags.length >= 13) {
-      this.showToast('⚠️ 13 etiket limiti doldu.');
+      this.showToast(this.transloco.translate('listings.fastCreator.messages.competitorTagLimit'));
       return;
     }
     this.tags = [...this.tags, clean];
     this.saveDraftToStorage();
-    this.showToast(`➕ "${clean}" etiketi eklendi.`);
+    this.showToast(this.transloco.translate('listings.fastCreator.messages.competitorTagAdded', { tag: clean }));
   }
 
   generateWithAi(): void {
@@ -1914,27 +1926,30 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   // --- YAYIN ÖNCESİ CANLI DÖNÜŞÜM SKORU & DERİN AI DENETİMİ ---
   get prePublishScore(): PrePublishConversionScore {
     const unansweredQuestionsCount = this.aiQuestionItems.filter(q => !q.answer || !q.answer.trim()).length;
-    const trademarkRiskWarningsCount = this.descRiskWarnings.filter(w => !w.toLowerCase().startsWith('eksik müşteri bilgisi:')).length;
-    return calculatePrePublishConversionScore({
-      listingType: this.listingType,
-      title: this.title,
-      tags: this.tags,
-      description: this.description,
-      sellerNotes: this.sellerNotes,
-      materials: this.materials,
-      selectedTaxonomyId: this.selectedTaxonomyId,
-      selectedCategory: this.selectedCategory,
-      priceUsd: this.effectivePrice > 0 ? this.effectivePrice : this.priceUsd,
-      quantity: this.effectiveQuantity > 0 ? this.effectiveQuantity : this.quantity,
-      selectedShippingProfileId: this.selectedShippingProfileId,
-      selectedReadinessStateId: this.selectedReadinessStateId,
-      selectedReturnPolicyId: this.selectedReturnPolicyId,
-      galleryImagesCount: this.galleryImages.length,
-      hasCoverImage: this.galleryImages.some(g => g.isCover) || this.galleryImages.length > 0,
-      unansweredQuestionsCount,
-      trademarkRiskWarningsCount,
-      geoBuyerPersonasCount: this.aiGeoPersonas.length
-    });
+    const trademarkRiskWarningsCount = this.descRiskWarnings.filter(w => !this.isMissingCustomerInfoWarning(w)).length;
+    return calculatePrePublishConversionScore(
+      {
+        listingType: this.listingType,
+        title: this.title,
+        tags: this.tags,
+        description: this.description,
+        sellerNotes: this.sellerNotes,
+        materials: this.materials,
+        selectedTaxonomyId: this.selectedTaxonomyId,
+        selectedCategory: this.selectedCategory,
+        priceUsd: this.effectivePrice > 0 ? this.effectivePrice : this.priceUsd,
+        quantity: this.effectiveQuantity > 0 ? this.effectiveQuantity : this.quantity,
+        selectedShippingProfileId: this.selectedShippingProfileId,
+        selectedReadinessStateId: this.selectedReadinessStateId,
+        selectedReturnPolicyId: this.selectedReturnPolicyId,
+        galleryImagesCount: this.galleryImages.length,
+        hasCoverImage: this.galleryImages.some(g => g.isCover) || this.galleryImages.length > 0,
+        unansweredQuestionsCount,
+        trademarkRiskWarningsCount,
+        geoBuyerPersonasCount: this.aiGeoPersonas.length
+      },
+      (key, params) => this.transloco.translate(key, params)
+    );
   }
 
   scrollToScorecard(): void {
@@ -1948,7 +1963,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     const score = this.prePublishScore;
     const imageUrls = this.galleryImages.map(img => img.url).filter((u): u is string => !!u && u.trim().length > 0);
     if (!this.title.trim() && !this.description.trim() && !this.sellerNotes.trim() && imageUrls.length === 0) {
-      this.showToast('🔍 Derin AI denetimi için önce ürün adı, not veya fotoğraf girin.');
+      this.showToast(this.transloco.translate('listings.fastCreator.messages.deepAuditNeedInput'));
       return;
     }
 
@@ -1973,7 +1988,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.isAuditingConversion = false;
-        this.showToast(err?.message || '❌ Derin AI Dönüşüm Denetimi sırasında hata oluştu.');
+        this.showToast(err?.message || this.transloco.translate('listings.fastCreator.messages.deepAuditError'));
       }
     });
   }
@@ -1983,7 +1998,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     const { needsTitle, needsTags, needsDescription } = score.lowScoringTargets;
 
     if (!needsTitle && !needsTags && !needsDescription) {
-      this.showToast('✅ Başlık, 13 etiket ve açıklama zaten yüksek dönüşüm seviyesinde!');
+      this.showToast(this.transloco.translate('listings.fastCreator.messages.autoFixAlreadyStrong'));
       return;
     }
 
@@ -1995,18 +2010,18 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     const improvedParts: string[] = [];
     if (needsTitle) {
       this.suggestAiTitle();
-      improvedParts.push('Başlık');
+      improvedParts.push(this.transloco.translate('listings.fastCreator.messages.autoFixPartTitle'));
     }
     if (needsTags) {
       this.suggestAiTags();
-      improvedParts.push('13 Etiket');
+      improvedParts.push(this.transloco.translate('listings.fastCreator.messages.autoFixPartTags'));
     }
     if (needsDescription) {
       this.suggestAiDescription();
-      improvedParts.push('Açıklama');
+      improvedParts.push(this.transloco.translate('listings.fastCreator.messages.autoFixPartDesc'));
     }
 
-    this.showToast(`✨ Eksik alanlar (${improvedParts.join(', ')}) AI ile iyileştiriliyor...`);
+    this.showToast(this.transloco.translate('listings.fastCreator.messages.autoFixImproving', { parts: improvedParts.join(', ') }));
   }
 
   // --- ETSY ATTRIBUTES, PERSONALIZATION & GÖRSEL ALT-TEXT SEO ---
@@ -2046,7 +2061,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     const titleInput = this.title.trim() || this.sellerNotes.trim() || this.description.trim();
     const imageUrls = this.galleryImages.map(img => img.url).filter((u): u is string => !!u && u.trim().length > 0);
     if (!titleInput && imageUrls.length === 0) {
-      this.showToast('✨ Özellik & Kişiselleştirme önerisi için önce ürün adı, not veya fotoğraf girin.');
+      this.showToast(this.transloco.translate('listings.fastCreator.messages.attributesNeedInput'));
       return;
     }
 
@@ -2079,14 +2094,14 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.isGeneratingAttributes = false;
-        this.showToast(err?.message || '❌ Özellik & Kişiselleştirme AI önerisi alınamadı.');
+        this.showToast(err?.message || this.transloco.translate('listings.fastCreator.messages.attributesError'));
       }
     });
   }
 
   generateAiAltTexts(): void {
     if (this.galleryImages.length === 0) {
-      this.showToast('🖼️ Alt-Text üretmek için önce en az 1 ürün fotoğrafı yükleyin.');
+      this.showToast(this.transloco.translate('listings.fastCreator.messages.altTextNeedImage'));
       return;
     }
 
@@ -2116,7 +2131,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.isGeneratingAltTexts = false;
-        this.showToast(err?.message || '❌ Fotoğraf Alt-Text üretimi sırasında hata oluştu.');
+        this.showToast(err?.message || this.transloco.translate('listings.fastCreator.messages.altTextError'));
       }
     });
   }
@@ -2140,7 +2155,9 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
   // --- GALLERY IMAGE OPERATIONS (0/10) ---
   onImgError(event: any): void {
-    event.target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect width="400" height="400" fill="%231e293b"/><text x="50%" y="50%" fill="%2394a3b8" font-family="sans-serif" font-size="20" text-anchor="middle" dominant-baseline="middle">🎨 3D Tasarım Görseli</text></svg>';
+    const label = this.transloco.translate('listings.fastCreator.messages.imagePlaceholderText') || '🎨 Product Image';
+    const safeLabel = label.replace(/[<>&]/g, '');
+    event.target.src = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect width="400" height="400" fill="%231e293b"/><text x="50%" y="50%" fill="%2394a3b8" font-family="sans-serif" font-size="20" text-anchor="middle" dominant-baseline="middle">${encodeURIComponent(safeLabel)}</text></svg>`;
   }
 
   onFilesSelected(event: Event): void {
