@@ -431,7 +431,7 @@ export class EtsyListingAiService {
 
       return callObs.pipe(
         map(tags => ({
-          value: this.normalizeTagsList(tags),
+          value: this.normalizeTagsList(tags, cleanInput),
           isLive: true,
           provider: `${provider} (${activeModel})`,
           message: this.tr('core.listingAi.tagsLiveSuccess', `✨ ${provider} populated 13 search tags live!`, { provider })
@@ -641,7 +641,7 @@ export class EtsyListingAiService {
             title: primaryTitle,
             titleSuggestions,
             category: res.category || options?.category || this.detectCategoryFromKeywords(cleanInput),
-            tags: this.normalizeTagsList(res.tags),
+            tags: this.normalizeTagsList(res.tags, primaryTitle || cleanInput),
             description: this.sanitizeEtsyPlainText(res.description_draft || res.description || ''),
             materials: res.materials || materials || '',
             geoBuyerPersonas,
@@ -754,7 +754,12 @@ export class EtsyListingAiService {
           };
           return this.http.post<any>('https://api.anthropic.com/v1/messages', body, { headers });
         }),
-        map(res => res?.content?.[0]?.text || '{}')
+        map(res => {
+          if (res?.usage) {
+            this.trackAiUsage('Claude', activeModel || 'claude-3-7-sonnet-20250219', 'Hızlı Ürün Listeleme (Derin Dönüşüm Denetimi)', res.usage.input_tokens, res.usage.output_tokens);
+          }
+          return res?.content?.[0]?.text || '{}';
+        })
       );
     } else if (provider === 'Grok') {
       const userContent: any[] = [{ type: 'text', text: userPrompt }];
@@ -772,7 +777,12 @@ export class EtsyListingAiService {
       };
       const headers = { 'Authorization': `Bearer ${activeApiKey}`, 'Content-Type': 'application/json' };
       rawObs = this.http.post<any>('https://api.x.ai/v1/chat/completions', body, { headers }).pipe(
-        map(res => res?.choices?.[0]?.message?.content || '{}')
+        map(res => {
+          if (res?.usage) {
+            this.trackAiUsage('Grok', activeModel || 'grok-3', 'Hızlı Ürün Listeleme (Derin Dönüşüm Denetimi)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
+          }
+          return res?.choices?.[0]?.message?.content || '{}';
+        })
       );
     } else {
       const geminiModel = this.resolveGeminiModel(activeModel);
@@ -997,6 +1007,9 @@ Return ONLY the Turkish JSON audit object.`;
     };
     if (normalizedModel !== 'deepseek-reasoner') {
       body.temperature = opts.temperature;
+      if (opts.jsonMode) {
+        body.response_format = { type: 'json_object' };
+      }
     }
     const headers = {
       'Authorization': `Bearer ${apiKey}`,
@@ -1269,6 +1282,9 @@ ${ctx.preliminaryNotes ? `SELLER NOTES: "${ctx.preliminaryNotes.slice(0, 800)}"\
         return this.http.post<any>('https://api.anthropic.com/v1/messages', body, { headers });
       }),
       map(res => {
+        if (res?.usage) {
+          this.trackAiUsage('Claude', model || 'claude-3-7-sonnet-20250219', 'Hızlı Ürün Listeleme (Başlık Üretimi)', res.usage.input_tokens, res.usage.output_tokens);
+        }
         const raw = res?.content?.[0]?.text || '';
         return this.parseTitleSuggestionsPayload(raw, ctx.input, ctx.category);
       })
@@ -1293,6 +1309,9 @@ ${ctx.preliminaryNotes ? `SELLER NOTES: "${ctx.preliminaryNotes.slice(0, 800)}"\
     const headers = { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
     return this.http.post<any>('https://api.x.ai/v1/chat/completions', body, { headers }).pipe(
       map(res => {
+        if (res?.usage) {
+          this.trackAiUsage('Grok', model || 'grok-3', 'Hızlı Ürün Listeleme (Başlık Üretimi)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
+        }
         const raw = res?.choices?.[0]?.message?.content || '';
         return this.parseTitleSuggestionsPayload(raw, ctx.input, ctx.category);
       })
@@ -1354,6 +1373,9 @@ ${ctx.preliminaryNotes ? `SELLER NOTES: "${ctx.preliminaryNotes.slice(0, 800)}"\
     };
     return this.http.post<any>('https://api.anthropic.com/v1/messages', body, { headers }).pipe(
       map(res => {
+        if (res?.usage) {
+          this.trackAiUsage('Claude', model || 'claude-3-7-sonnet-20250219', 'Hızlı Ürün Listeleme (13 Etiket Üretimi)', res.usage.input_tokens, res.usage.output_tokens);
+        }
         const raw = res?.content?.[0]?.text || '[]';
         return this.parseTagsJsonResponse(raw, ctx.input);
       })
@@ -1374,6 +1396,9 @@ ${ctx.preliminaryNotes ? `SELLER NOTES: "${ctx.preliminaryNotes.slice(0, 800)}"\
     const headers = { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
     return this.http.post<any>('https://api.x.ai/v1/chat/completions', body, { headers }).pipe(
       map(res => {
+        if (res?.usage) {
+          this.trackAiUsage('Grok', model || 'grok-3', 'Hızlı Ürün Listeleme (13 Etiket Üretimi)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
+        }
         const raw = res?.choices?.[0]?.message?.content || '[]';
         return this.parseTagsJsonResponse(raw, ctx.input);
       })
@@ -2079,6 +2104,9 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
         return this.http.post<any>('https://api.anthropic.com/v1/messages', body, { headers });
       }),
       map(res => {
+        if (res?.usage) {
+          this.trackAiUsage('Claude', model || 'claude-3-7-sonnet-20250219', 'Hızlı Ürün Listeleme (Açıklama Vision)', res.usage.input_tokens, res.usage.output_tokens);
+        }
         const raw = res?.content?.[0]?.text || '';
         return this.parseDescriptionResponsePayload(raw, ctx);
       })
@@ -2117,6 +2145,9 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
         return this.http.post<any>('https://api.anthropic.com/v1/messages', body, { headers });
       }),
       map(res => {
+        if (res?.usage) {
+          this.trackAiUsage('Claude', model || 'claude-3-7-sonnet-20250219', 'Hızlı Ürün Listeleme (Tam Paket Vision)', res.usage.input_tokens, res.usage.output_tokens);
+        }
         const raw = res?.content?.[0]?.text || '{}';
         return this.parseCompleteListingJsonResponse(raw, input, materials, options);
       })
@@ -2146,6 +2177,9 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
     const headers = { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
     return this.http.post<any>('https://api.x.ai/v1/chat/completions', body, { headers }).pipe(
       map(res => {
+        if (res?.usage) {
+          this.trackAiUsage('Grok', model || 'grok-3', 'Hızlı Ürün Listeleme (Açıklama Vision)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
+        }
         const raw = res?.choices?.[0]?.message?.content || '';
         return this.parseDescriptionResponsePayload(raw, ctx);
       })
@@ -2177,6 +2211,9 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
     const headers = { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
     return this.http.post<any>('https://api.x.ai/v1/chat/completions', body, { headers }).pipe(
       map(res => {
+        if (res?.usage) {
+          this.trackAiUsage('Grok', model || 'grok-3', 'Hızlı Ürün Listeleme (Tam Paket Vision)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
+        }
         const raw = res?.choices?.[0]?.message?.content || '{}';
         return this.parseCompleteListingJsonResponse(raw, input, materials, options);
       })
@@ -3035,7 +3072,7 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
     return trimmed.replace(/[,|\-–]+$/g, '').trim();
   }
 
-  private normalizeTagsList(tags: any[]): string[] {
+  public normalizeTagsList(tags: any[], contextHint?: string): string[] {
     if (!Array.isArray(tags)) return [];
     const cleanList = tags
       .map(t => String(t).toLowerCase().replace(/[^a-z0-9\s]/g, '').trim())
@@ -3044,8 +3081,19 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
     const unique = Array.from(new Set(cleanList));
     if (unique.length >= 13) return unique.slice(0, 13);
 
-    // If less than 13, pad with generic high-ranking terms
-    const padPool = ['handmade gift', 'gift for her', 'unique keepsake', 'artisan crafted', 'personalized gift', 'trend etsy item', 'birthday present'];
+    // 1. Prefer dynamic product-derived long-tail tags when contextHint is provided
+    if (contextHint && contextHint.trim().length > 0) {
+      const dynamicPool = this.generateRuleBasedTags(contextHint)
+        .map(t => t.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim())
+        .filter(t => t.length > 0 && t.length <= 20);
+      for (const dyn of dynamicPool) {
+        if (unique.length >= 13) break;
+        if (!unique.includes(dyn)) unique.push(dyn);
+      }
+    }
+
+    // 2. Emergency fallback only if still under 13
+    const padPool = ['handmade gift', 'unique keepsake', 'artisan crafted', 'custom home decor', 'thoughtful gift', 'birthday present', 'housewarming gift'];
     for (const p of padPool) {
       if (unique.length >= 13) break;
       if (!unique.includes(p)) unique.push(p);
@@ -3081,6 +3129,10 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
       costUsd = ((prompt * 0.15) + (comp * 0.60)) / 1_000_000;
     } else if (pLower.includes('openai')) {
       costUsd = ((prompt * 2.50) + (comp * 10.00)) / 1_000_000;
+    } else if (pLower.includes('claude') || pLower.includes('anthropic')) {
+      costUsd = ((prompt * 3.00) + (comp * 15.00)) / 1_000_000;
+    } else if (pLower.includes('grok') || pLower.includes('xai')) {
+      costUsd = ((prompt * 3.00) + (comp * 15.00)) / 1_000_000;
     }
 
     const payload = {

@@ -231,4 +231,36 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
       }]
     });
   });
+
+  it('sends response_format json_object for DeepSeek chat calls and pads short tag lists dynamically', (done) => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'DeepSeek',
+      deepSeekApiKey: 'sk-test-deepseek-key-123456',
+      deepSeekModel: 'deepseek-chat',
+      strictNeverOffline: true
+    });
+
+    const padded = service.normalizeTagsList(['dragon bookend', 'fantasy decor'], 'Dragon Bookend PLA Statue');
+    expect(padded.length).toBe(13);
+    expect(padded.every(t => t.length <= 20)).toBeTrue();
+
+    service.suggestTitle({ input: 'Dragon Bookend' }).subscribe(res => {
+      expect(res.isLive).toBeTrue();
+      done();
+    });
+
+    const req = httpMock.expectOne('https://api.deepseek.com/chat/completions');
+    expect(req.request.body.response_format).toEqual({ type: 'json_object' });
+    req.flush({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            title: 'Dragon Bookend Set, Handcrafted Gothic Fantasy Bookshelf Decor Sculpture for Book Lovers',
+            title_suggestions: []
+          })
+        }
+      }]
+    });
+  });
 });
