@@ -401,7 +401,7 @@ export class EtsyListingAiService {
 
     // 1. Google Gemini Live Vision & Text
     if (provider === 'Gemini' && settings.geminiApiKey && settings.geminiApiKey.trim().length > 10) {
-      const activeModel = this.resolveGeminiModel(settings.geminiModel || 'gemini-2.5-flash');
+      const activeModel = this.resolveGeminiModel(this.getActiveModel(settings));
       return this.callGeminiForCategoryMultimodal(cleanTitle, cleanDesc, coverImage, settings.geminiApiKey.trim(), activeModel, inputSources, candidates).pipe(
         catchError(err => {
           console.warn('[EtsyListingAiService] Live Gemini category error:', err);
@@ -1557,6 +1557,11 @@ Return ONLY the JSON object with exactly ${images.length} unique English SEO alt
   }
 
   private getActiveModel(settings: any): string {
+    const customModel = (settings?.customModel || '').trim();
+    if (customModel) {
+      return customModel;
+    }
+
     switch (settings?.provider) {
       case 'DeepSeek':
         return (settings?.deepSeekModel || 'DeepSeek-V4-Flash').trim();
