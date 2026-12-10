@@ -1601,7 +1601,17 @@ Return ONLY the JSON object with exactly ${images.length} unique English SEO alt
         jsonMode: !!opts.jsonMode,
         moduleName: opts.moduleName
       }).pipe(
-        map(res => (res?.content || '').trim())
+        map(res => {
+          if (res?.success === false) {
+            throw new Error(res?.message || `EVREN ${evrenModel} yanıt vermedi.`);
+          }
+
+          const content = (res?.content || '').trim();
+          if (!content) {
+            throw new Error(`EVREN ${evrenModel} boş yanıt döndürdü.`);
+          }
+          return content;
+        })
       );
     }
 
