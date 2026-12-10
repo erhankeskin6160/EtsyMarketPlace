@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { EtsyListingAiService } from './etsy-listing-ai.service';
@@ -86,6 +86,74 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
       }]
     });
   });
+
+  it('surfaces OpenAI unavailability instead of returning a successful offline title', (done) => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'OpenAI',
+      openAiApiKey: 'sk-test-openai-key-123456',
+      openAiModel: 'gpt-4o',
+      strictNeverOffline: false
+    });
+
+    service.suggestTitle({ input: 'Astronaut night light' }).subscribe({
+      next: () => fail('A timeout must not be presented as a successful AI result.'),
+      error: err => {
+        expect(err.message).toContain('OpenAI (gpt-4o)');
+        expect(err.message).toMatch(/operation was not completed|işlem tamamlanmadı/i);
+        done();
+      }
+    });
+
+    const req = httpMock.expectOne('https://api.openai.com/v1/chat/completions');
+    req.flush({ error: { message: 'Temporary server overload' } }, { status: 503, statusText: 'Service Unavailable' });
+  });
+
+  it('surfaces Gemini model timeout even when offline fallback is allowed', (done) => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'Gemini',
+      geminiApiKey: 'test-gemini-api-key-123456',
+      geminiModel: 'gemini-2.5-flash',
+      customModel: 'gemini-4-hydrogen',
+      strictNeverOffline: false
+    });
+
+    service.suggestTitle({ input: 'Astronaut night light' }).subscribe({
+      next: () => fail('A timeout must not be presented as a successful AI result.'),
+      error: err => {
+        expect(err.message).toContain('Gemini (gemini-4-hydrogen)');
+        expect(err.message).toMatch(/timed out|zaman aşımına uğradı/i);
+        done();
+      }
+    });
+
+    const req = httpMock.expectOne(request => request.url.includes('/models/gemini-4-hydrogen:generateContent'));
+    req.flush({ error: { message: 'Request deadline exceeded' } }, { status: 504, statusText: 'Gateway Timeout' });
+  });
+
+  it('ends a provider request that never responds and warns the user', fakeAsync(() => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'OpenAI',
+      openAiApiKey: 'sk-test-openai-key-123456',
+      openAiModel: 'gpt-4o',
+      strictNeverOffline: false
+    });
+    (service as any).aiRequestTimeoutMs = 100;
+
+    const timeoutErrors: Error[] = [];
+    service.suggestTitle({ input: 'Astronaut night light' }).subscribe({
+      error: err => { timeoutErrors.push(err); }
+    });
+
+    const req = httpMock.expectOne('https://api.openai.com/v1/chat/completions');
+    tick(101);
+
+    expect(req.cancelled).toBeTrue();
+    expect(timeoutErrors[0]?.message).toContain('OpenAI (gpt-4o)');
+    expect(timeoutErrors[0]?.message).toMatch(/timed out|zaman aşımına uğradı/i);
+  }));
 
   it('routes suggestTags to OpenAI with 5-dimension long-tail prompt', (done) => {
     aiSettings.settings.set({

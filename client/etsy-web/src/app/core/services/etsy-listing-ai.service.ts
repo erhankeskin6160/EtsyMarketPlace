@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of, throwError, forkJoin, from } from 'rxjs';
-import { map, catchError, switchMap } from 'rxjs/operators';
+import { map, catchError, switchMap, timeout } from 'rxjs/operators';
 import { TRANSLOCO_LOADER, TranslocoService } from '@jsverse/transloco';
 import { AiSettingsService } from './ai-settings.service';
 import { EtsyApiService } from './etsy-api.service';
@@ -215,6 +215,7 @@ export interface AiGalleryAltTextResult {
   providedIn: 'root'
 })
 export class EtsyListingAiService {
+  private readonly aiRequestTimeoutMs = 60_000;
   private http = inject(HttpClient);
   private aiSettings = inject(AiSettingsService);
   private etsyApi = inject(EtsyApiService);
@@ -330,8 +331,11 @@ export class EtsyListingAiService {
             message: this.tr('core.listingAi.titleLiveSuccess', `✨ ${provider} optimized a live 140-character SEO & GEO title!`, { provider, product: cleanInput || this.tr('core.listingAi.defaultProduct', 'Product') })
           };
         }),
+        timeout(this.aiRequestTimeoutMs),
         catchError(err => {
           console.warn(`[EtsyListingAiService] Live ${provider} title API error:`, err);
+          const unavailableError = this.getUnavailableAiError(provider, activeModel, err);
+          if (unavailableError) return throwError(() => unavailableError);
           if (isStrict) {
             const detail = this.formatAiErrorMessage(provider, activeModel, err);
             return throwError(() => new Error(this.tr('core.listingAi.strictLiveApiError', `❌ Live AI API Error (${provider} - ${activeModel}): ${detail}.`, { provider, model: activeModel, detail })));
@@ -403,8 +407,11 @@ export class EtsyListingAiService {
     if (provider === 'Gemini' && settings.geminiApiKey && settings.geminiApiKey.trim().length > 10) {
       const activeModel = this.resolveGeminiModel(this.getActiveModel(settings));
       return this.callGeminiForCategoryMultimodal(cleanTitle, cleanDesc, coverImage, settings.geminiApiKey.trim(), activeModel, inputSources, candidates).pipe(
+        timeout(this.aiRequestTimeoutMs),
         catchError(err => {
           console.warn('[EtsyListingAiService] Live Gemini category error:', err);
+          const unavailableError = this.getUnavailableAiError('Gemini', activeModel, err);
+          if (unavailableError) return throwError(() => unavailableError);
           if (isStrict) {
             const detail = err?.error?.error?.message || err?.message || this.tr('core.listingAi.providerNoResponse', 'Gemini did not respond', { provider: 'Gemini' });
             return throwError(() => new Error(this.tr('core.listingAi.strictCategoryError', `❌ Live Gemini Category Error: ${detail}.`, { provider: 'Gemini', detail })));
@@ -418,8 +425,11 @@ export class EtsyListingAiService {
     if (provider === 'OpenAI' && settings.openAiApiKey && settings.openAiApiKey.trim().length > 10) {
       const activeModel = settings.openAiModel || 'gpt-4o';
       return this.callOpenAiForCategoryMultimodal(cleanTitle, cleanDesc, coverImage, settings.openAiApiKey.trim(), activeModel, inputSources, candidates).pipe(
+        timeout(this.aiRequestTimeoutMs),
         catchError(err => {
           console.warn('[EtsyListingAiService] Live OpenAI category error:', err);
+          const unavailableError = this.getUnavailableAiError('OpenAI', activeModel, err);
+          if (unavailableError) return throwError(() => unavailableError);
           if (isStrict) {
             const detail = err?.error?.error?.message || err?.message || this.tr('core.listingAi.providerNoResponse', 'OpenAI did not respond', { provider: 'OpenAI' });
             return throwError(() => new Error(this.tr('core.listingAi.strictCategoryError', `❌ Live OpenAI Category Error: ${detail}.`, { provider: 'OpenAI', detail })));
@@ -433,8 +443,11 @@ export class EtsyListingAiService {
     if (provider === 'Claude' && settings.claudeApiKey && settings.claudeApiKey.trim().length > 10) {
       const activeModel = settings.claudeModel || 'claude-3-7-sonnet';
       return this.callClaudeForCategoryMultimodal(cleanTitle, cleanDesc, coverImage, settings.claudeApiKey.trim(), activeModel, inputSources, candidates).pipe(
+        timeout(this.aiRequestTimeoutMs),
         catchError(err => {
           console.warn('[EtsyListingAiService] Live Claude category error:', err);
+          const unavailableError = this.getUnavailableAiError('Claude', activeModel, err);
+          if (unavailableError) return throwError(() => unavailableError);
           if (isStrict) {
             const detail = err?.error?.error?.message || err?.message || this.tr('core.listingAi.providerNoResponse', 'Claude did not respond', { provider: 'Claude' });
             return throwError(() => new Error(this.tr('core.listingAi.strictCategoryError', `❌ Live Claude Category Error: ${detail}.`, { provider: 'Claude', detail })));
@@ -448,8 +461,11 @@ export class EtsyListingAiService {
     if (provider === 'Grok' && settings.grokApiKey && settings.grokApiKey.trim().length > 10) {
       const activeModel = settings.grokModel || 'grok-3';
       return this.callGrokForCategoryMultimodal(cleanTitle, cleanDesc, coverImage, settings.grokApiKey.trim(), activeModel, inputSources, candidates).pipe(
+        timeout(this.aiRequestTimeoutMs),
         catchError(err => {
           console.warn('[EtsyListingAiService] Live Grok category error:', err);
+          const unavailableError = this.getUnavailableAiError('Grok', activeModel, err);
+          if (unavailableError) return throwError(() => unavailableError);
           if (isStrict) {
             const detail = err?.error?.error?.message || err?.message || this.tr('core.listingAi.providerNoResponse', 'Grok did not respond', { provider: 'Grok' });
             return throwError(() => new Error(this.tr('core.listingAi.strictCategoryError', `❌ Live Grok Category Error: ${detail}.`, { provider: 'Grok', detail })));
@@ -464,8 +480,11 @@ export class EtsyListingAiService {
       const activeKey = this.getActiveApiKey(settings);
       const activeModel = this.getActiveModel(settings);
       return this.callDeepSeekForCategory(cleanTitle, cleanDesc, activeKey, activeModel, inputSources, candidates).pipe(
+        timeout(this.aiRequestTimeoutMs),
         catchError(err => {
           console.warn(`[EtsyListingAiService] Live ${provider} category error:`, err);
+          const unavailableError = this.getUnavailableAiError(provider, activeModel, err);
+          if (unavailableError) return throwError(() => unavailableError);
           if (isStrict) {
             const detail = this.formatAiErrorMessage(provider, activeModel, err);
             return throwError(() => new Error(this.tr('core.listingAi.strictCategoryError', `❌ Live ${provider} Category Error: ${detail}.`, { provider, detail })));
@@ -543,8 +562,11 @@ export class EtsyListingAiService {
           provider: `${provider} (${activeModel})${this.competitorBadge(ctx.competitorIntel)}`,
           message: this.tr('core.listingAi.tagsLiveSuccess', `✨ ${provider} populated 13 search tags live!`, { provider })
         })),
+        timeout(this.aiRequestTimeoutMs),
         catchError(err => {
           console.warn(`[EtsyListingAiService] Live ${provider} tags API error:`, err);
+          const unavailableError = this.getUnavailableAiError(provider, activeModel, err);
+          if (unavailableError) return throwError(() => unavailableError);
           if (isStrict) {
             const detail = this.formatAiErrorMessage(provider, activeModel, err);
             return throwError(() => new Error(this.tr('core.listingAi.strictLiveApiError', `❌ Live AI API Error (${provider} - ${activeModel}): ${detail}.`, { provider, model: activeModel, detail })));
@@ -626,8 +648,11 @@ export class EtsyListingAiService {
             ? this.tr('core.listingAi.descVisionSuccess', `✨ ${provider} inspected your product photos, title, and notes to craft an SEO & GEO optimized description!`, { provider })
             : this.tr('core.listingAi.descLiveSuccess', `✨ ${provider} generated a live description!`, { provider })
         })),
+        timeout(this.aiRequestTimeoutMs),
         catchError(err => {
           console.warn(`[EtsyListingAiService] Live ${provider} description error:`, err);
+          const unavailableError = this.getUnavailableAiError(provider, activeModel, err);
+          if (unavailableError) return throwError(() => unavailableError);
           if (isStrict) {
             const detail = this.formatAiErrorMessage(provider, activeModel, err);
             return throwError(() => new Error(this.tr('core.listingAi.strictLiveApiError', `❌ Live AI API Error (${provider} - ${activeModel}): ${detail}.`, { provider, model: activeModel, detail })));
@@ -767,8 +792,11 @@ export class EtsyListingAiService {
               : this.tr('core.listingAi.completeLiveSuccess', `🎉 ${provider} prepared the full Etsy listing!`, { provider, product: cleanInput || this.tr('core.listingAi.defaultProduct', 'Product') })
           };
         }),
+        timeout(this.aiRequestTimeoutMs),
         catchError(err => {
           console.warn(`[EtsyListingAiService] Live ${provider} complete listing error:`, err);
+          const unavailableError = this.getUnavailableAiError(provider, activeModel, err);
+          if (unavailableError) return throwError(() => unavailableError);
           if (isStrict) {
             const detail = this.formatAiErrorMessage(provider, activeModel, err);
             return throwError(() => new Error(this.tr('core.listingAi.strictLiveApiError', `❌ Live AI API Error (${provider} - ${activeModel}): ${detail}.`, { provider, model: activeModel, detail })));
@@ -927,8 +955,11 @@ export class EtsyListingAiService {
 
     return rawObs.pipe(
       map(raw => this.parsePrePublishAuditPayload(raw, ctx, `${provider} (${activeModel})${hasImages && provider !== 'DeepSeek' && provider !== 'Evren' ? ' • 📷 Vision' : ''}`)),
+      timeout(this.aiRequestTimeoutMs),
       catchError(err => {
         console.warn(`[EtsyListingAiService] Deep conversion audit error (${provider}):`, err);
+        const unavailableError = this.getUnavailableAiError(provider, activeModel, err);
+        if (unavailableError) return throwError(() => unavailableError);
         if (isStrict) {
           const detail = this.formatAiErrorMessage(provider, activeModel, err);
           return throwError(() => new Error(this.tr('core.listingAi.strictLiveApiError', `❌ Live AI API Error (${provider} - ${activeModel}): ${detail}.`, { provider, model: activeModel, detail })));
@@ -1257,8 +1288,11 @@ Return ONLY the JSON object.`;
       moduleName: 'Fast Listing (Attributes & Personalization)'
     }).pipe(
       map(raw => this.parseAttributesPersonalizationPayload(raw, ctx, providerLabel)),
+      timeout(this.aiRequestTimeoutMs),
       catchError(err => {
         console.warn(`[EtsyListingAiService] Attributes & Personalization error (${provider}):`, err);
+        const unavailableError = this.getUnavailableAiError(provider, activeModel, err);
+        if (unavailableError) return throwError(() => unavailableError);
         if (isStrict) {
           const detail = this.formatAiErrorMessage(provider, activeModel, err);
           return throwError(() => new Error(this.tr('core.listingAi.strictLiveApiError', `❌ Live AI API Error (${provider} - ${activeModel}): ${detail}.`, { provider, model: activeModel, detail })));
@@ -1447,8 +1481,11 @@ Return ONLY the JSON object with exactly ${images.length} unique English SEO alt
       moduleName: 'Fast Listing (Image Alt-Text SEO)'
     }).pipe(
       map(raw => this.parseGalleryAltTextsPayload(raw, ctx, providerLabel)),
+      timeout(this.aiRequestTimeoutMs),
       catchError(err => {
         console.warn(`[EtsyListingAiService] Alt-Text generation error (${provider}):`, err);
+        const unavailableError = this.getUnavailableAiError(provider, activeModel, err);
+        if (unavailableError) return throwError(() => unavailableError);
         if (isStrict) {
           const detail = this.formatAiErrorMessage(provider, activeModel, err);
           return throwError(() => new Error(this.tr('core.listingAi.strictLiveApiError', `❌ Live AI API Error (${provider} - ${activeModel}): ${detail}.`, { provider, model: activeModel, detail })));
@@ -1538,6 +1575,32 @@ Return ONLY the JSON object with exactly ${images.length} unique English SEO alt
     return rawDetail;
   }
 
+  private getUnavailableAiError(provider: string, model: string, err: any): Error | null {
+    const status = Number(
+      err?.status ?? err?.error?.code ?? err?.error?.status ?? err?.error?.error?.code ?? err?.error?.error?.status
+    );
+    const details = [
+      err?.name,
+      err?.message,
+      err?.error?.message,
+      err?.error?.errorMessage,
+      err?.error?.error?.message,
+      err?.error?.status,
+      err?.error?.error?.status
+    ].filter(Boolean).join(' ').toLowerCase();
+    const isUnavailable = [0, 408, 429, 502, 503, 504].includes(status) ||
+      /timeout|timed out|deadline exceeded|unavailable|high demand|overloaded|temporarily unavailable|zaman \u0061\u015f\u0131m\u0131|yan\u0131t al\u0131namad\u0131|yan\u0131t vermedi|y\u00fcksek talep|capacity/.test(details);
+
+    if (!isUnavailable) return null;
+
+    const message = this.tr(
+      'core.listingAi.modelUnavailable',
+      '⚠️ {{provider}} ({{model}}) did not respond or timed out. This operation was not completed and no model result was received. Please try again shortly or choose another model.',
+      { provider, model }
+    );
+    return new Error(message.replace(/\{\{provider\}\}/g, provider).replace(/\{\{model\}\}/g, model));
+  }
+
   private getActiveApiKey(settings: any): string {
     switch (settings?.provider) {
       case 'DeepSeek':
@@ -1603,12 +1666,12 @@ Return ONLY the JSON object with exactly ${images.length} unique English SEO alt
       }).pipe(
         map(res => {
           if (res?.success === false) {
-            throw new Error(res?.message || `EVREN ${evrenModel} yanıt vermedi.`);
+            throw new Error(res?.message || this.tr('core.listingAi.providerNoResponse', 'EVREN did not respond', { provider: 'EVREN' }));
           }
 
-          const content = (res?.content || '').trim();
+          const content = (res?.content || res?.choices?.[0]?.message?.content || '').trim();
           if (!content) {
-            throw new Error(`EVREN ${evrenModel} boş yanıt döndürdü.`);
+            throw new Error(this.tr('core.listingAi.providerNoResponse', 'EVREN did not respond', { provider: 'EVREN' }));
           }
           return content;
         })
