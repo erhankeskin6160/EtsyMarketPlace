@@ -1,8 +1,10 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
 import { EtsyApiService } from './etsy-api.service';
+import { AiSettingsService } from './ai-settings.service';
+import { environment } from '../../../environments/environment';
 
 export interface ChatMessage {
   sender: 'user' | 'gemini';
@@ -29,7 +31,8 @@ export class GeminiAiService {
 
   constructor(
     private http: HttpClient,
-    private etsyApi: EtsyApiService
+    private etsyApi: EtsyApiService,
+    private aiSettings: AiSettingsService
   ) {
     this.loadConfig();
   }
@@ -70,6 +73,17 @@ export class GeminiAiService {
   public generateResponse(userPrompt: string): Observable<string> {
     const rate = this.etsyApi.exchangeRate() || 49.12;
     const systemContext = this.buildSystemPrompt(rate);
+    const activeSettings = this.aiSettings.settings();
+
+    if (activeSettings.provider === 'Evren') {
+      return this.generateEvrenResponse(userPrompt, systemContext, activeSettings.evrenApiKey, activeSettings.evrenModel);
+    }
+
+    if (activeSettings.provider !== 'Gemini') {
+      return throwError(() => new Error(
+        `GeminiAiService yalnızca Gemini sağlayıcısıyla kullanılabilir. Aktif sağlayıcı: ${activeSettings.provider}.`
+      ));
+    }
 
     // Append user input to history
     this.conversationHistory.push({
@@ -138,6 +152,42 @@ export class GeminiAiService {
           parts: [{ text: fallbackReply }]
         });
         return of(fallbackReply);
+      })
+    );
+  }
+
+  private generateEvrenResponse(
+    userPrompt: string,
+    systemContext: string,
+    apiKey: string,
+    model: string
+  ): Observable<string> {
+    const cleanKey = (apiKey || '').trim();
+    if (!cleanKey) {
+      return throwError(() => new Error('EVREN API anahtarı tanımlı değil.'));
+    }
+
+    return this.http.post<any>(`${environment.apiBaseUrl}/api/ai/evren/chat-completions`, {
+      apiKey: cleanKey,
+      model: (model || 'deepseek-v4.1-flash').trim(),
+      messages: [
+        { role: 'system', content: systemContext },
+        { role: 'user', content: userPrompt }
+      ],
+      maxTokens: 1024,
+      temperature: 0.7,
+      moduleName: 'EVREN AI Danışmanı'
+    }).pipe(
+      map(res => {
+        const content = typeof res?.content === 'string' ? res.content.trim() : '';
+        if (!content) {
+          throw new Error('EVREN boş yanıt döndürdü.');
+        }
+        return this.formatMarkdown(content);
+      }),
+      catchError(err => {
+        console.warn('EVREN API çağrısı başarısız:', err);
+        return throwError(() => err);
       })
     );
   }
