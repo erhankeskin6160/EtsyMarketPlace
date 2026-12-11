@@ -282,15 +282,20 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
       expect(res.titleSuggestions?.length).toBe(2);
       expect(res.geoBuyerPersonas).toEqual(['Fantasy book lovers', 'Dark academia desk owners']);
       expect(res.marketingAngle).toContain('Dark Academia');
-      expect(res.sellerQuestions?.length).toBe(1);
+      expect(res.sellerQuestions?.length).toBe(2);
       expect(res.description).not.toContain('**');
       expect(res.description).toContain('WHO IT IS PERFECT FOR');
+      expect(res.description).not.toContain('What are the exact dimensions?');
+      expect(res.description).not.toContain('Seller to provide');
+      expect(res.description).not.toContain('What is the product weight?');
+      expect(res.description).toContain('Q: Is it battery-operated? A: No, this is a purely mechanical model.');
       done();
     });
 
     const req = httpMock.expectOne('https://api.deepseek.com/chat/completions');
     expect(req.request.body.messages[0].content).toContain('GEO (GENERATIVE ENGINE OPTIMIZATION)');
     expect(req.request.body.messages[0].content).toContain('ANTICIPATORY BUYER Q&A');
+    expect(req.request.body.messages[0].content).toContain('seller-only metadata');
 
     req.flush({
       choices: [{
@@ -308,12 +313,46 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
               'library shelf art', 'fantasy home decor', 'desk book holder', 'housewarming gift',
               'eco friendly pla'
             ],
-            description_draft: '**WHO IT IS PERFECT FOR**\n• Fantasy readers who want dramatic shelf presence.',
+            description_draft: '**WHO IT IS PERFECT FOR**\n• Fantasy readers who want dramatic shelf presence.\n\nFREQUENTLY ASKED QUESTIONS\nQ: What are the exact dimensions? A: [Seller to provide dimensions in cm and inches]\nQ: What is the product weight?\nQ: Is it battery-operated? A: No, this is a purely mechanical model.',
             materials: 'PLA Plus',
             geo_buyer_personas: ['Fantasy book lovers', 'Dark academia desk owners'],
             marketing_angle: 'Dark Academia ve fantastik kitap okurlarına yönelik hediye konumlandırması.',
-            seller_questions: ['Ürünün tam ölçüleri (yükseklik x genişlik cm) nedir ve tekli mi çiftli set olarak mı satılıyor?'],
+            seller_questions: ['Ürünün tam ölçüleri (yükseklik x genişlik cm) nedir?', 'Ürün kaç gram ağırlığındadır?'],
             risk_warnings: ['Eksik Müşteri Bilgisi: Ürünün net ölçüleri ve tek/çift adet bilgisi notlarda yer almıyor.']
+          })
+        }
+      }]
+    });
+  });
+
+  it('omits unanswered seller questions from a generated description while keeping confirmed FAQ answers', (done) => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'DeepSeek',
+      deepSeekApiKey: 'sk-test-deepseek-key-123456',
+      deepSeekModel: 'deepseek-chat',
+      strictNeverOffline: true
+    });
+
+    service.suggestDescription({
+      productTitle: '3D printed excavator toy',
+      preliminaryNotes: 'Moving tracks and a manually operated bucket arm.'
+    }).subscribe(res => {
+      expect(res.value).not.toContain('What are the dimensions?');
+      expect(res.value).not.toContain('Seller to provide');
+      expect(res.value).toContain('Q: Is it battery-operated? A: No, this is a purely mechanical toy.');
+      expect(res.sellerQuestions).toContain('What are the exact dimensions?');
+      done();
+    });
+
+    const req = httpMock.expectOne('https://api.deepseek.com/chat/completions');
+    expect(req.request.body.messages[0].content).toContain('seller-only metadata');
+    req.flush({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            description_draft: 'A moving excavator toy.\n\nFREQUENTLY ASKED QUESTIONS\nQ: What are the dimensions? A: [Seller to provide dimensions in cm and inches]\nQ: Is it battery-operated? A: No, this is a purely mechanical toy.',
+            seller_questions: ['What are the exact dimensions?']
           })
         }
       }]
@@ -644,7 +683,10 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
 
     expect(descPromptsEn.systemInstruction).toContain('MUST be in ENGLISH');
     expect(descPromptsEn.systemInstruction).toContain('Missing Customer Info:');
+    expect(descPromptsEn.systemInstruction).toContain('YOU decide semantically');
+    expect(descPromptsEn.systemInstruction).toContain('An LED answer does NOT answer the power-source question');
     expect(completePromptsEn.systemInstruction).toContain('MUST be in ENGLISH.');
+    expect(completePromptsEn.systemInstruction).toContain('An LED answer does NOT answer the power-source question');
     expect(auditPromptsEn.systemInstruction).toContain('output ONLY valid JSON in ENGLISH');
 
     // Simulate active UI switched to Turkish

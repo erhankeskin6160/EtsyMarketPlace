@@ -636,18 +636,21 @@ export class EtsyListingAiService {
       }
 
       return callObs.pipe(
-        map(payload => ({
-          value: this.competitorIntelSvc.stripForbiddenShopNames(this.sanitizeEtsyPlainText(payload.description), ctx.competitorIntel?.forbiddenShopNames),
-          geoBuyerPersonas: payload.geoBuyerPersonas,
-          marketingAngle: payload.marketingAngle,
-          riskWarnings: payload.riskWarnings,
-          sellerQuestions: payload.sellerQuestions,
-          isLive: true,
-          provider: `${provider} (${activeModel})${hasImages ? ' • 📷 Vision' : ''}${this.competitorBadge(ctx.competitorIntel)}`,
-          message: hasImages
-            ? this.tr('core.listingAi.descVisionSuccess', `✨ ${provider} inspected your product photos, title, and notes to craft an SEO & GEO optimized description!`, { provider })
-            : this.tr('core.listingAi.descLiveSuccess', `✨ ${provider} generated a live description!`, { provider })
-        })),
+        map(payload => {
+          const description = this.removeUnansweredSellerFaq(this.sanitizeEtsyPlainText(payload.description));
+          return {
+            value: this.competitorIntelSvc.stripForbiddenShopNames(description, ctx.competitorIntel?.forbiddenShopNames),
+            geoBuyerPersonas: payload.geoBuyerPersonas,
+            marketingAngle: payload.marketingAngle,
+            riskWarnings: payload.riskWarnings,
+            sellerQuestions: payload.sellerQuestions,
+            isLive: true,
+            provider: `${provider} (${activeModel})${hasImages ? ' • 📷 Vision' : ''}${this.competitorBadge(ctx.competitorIntel)}`,
+            message: hasImages
+              ? this.tr('core.listingAi.descVisionSuccess', `✨ ${provider} inspected your product photos, title, and notes to craft an SEO & GEO optimized description!`, { provider })
+              : this.tr('core.listingAi.descLiveSuccess', `✨ ${provider} generated a live description!`, { provider })
+          };
+        }),
         timeout(this.aiRequestTimeoutMs),
         catchError(err => {
           console.warn(`[EtsyListingAiService] Live ${provider} description error:`, err);
@@ -663,7 +666,7 @@ export class EtsyListingAiService {
             ? this.tr('core.listingAi.descOfflineFallback', '⚡ Smart Rule Engine (offline description).')
             : this.tr('core.listingAi.descOfflineSuccess', '⚡ Smart Rule Engine generated description.');
           return of({
-            value: desc,
+            value: this.removeUnansweredSellerFaq(desc),
             riskWarnings: warnings,
             sellerQuestions: this.extractQuestionsFromWarnings(warnings),
             isLive: false,
@@ -678,7 +681,7 @@ export class EtsyListingAiService {
     const desc = this.generateRuleBasedDescription(ctx.productTitle || '', ctx.materials, ctx.preliminaryNotes, ctx.shippingInfo);
     const offlineWarnings = this.detectMissingCustomerInfoWarnings(ctx.productTitle || '', ctx.preliminaryNotes, ctx.materials, ctx.variationsSummary, ctx.shippingInfo?.isDigital, hasOfflineImages);
     return of({
-      value: desc,
+      value: this.removeUnansweredSellerFaq(desc),
       riskWarnings: offlineWarnings,
       sellerQuestions: this.extractQuestionsFromWarnings(offlineWarnings),
       isLive: false,
@@ -779,7 +782,7 @@ export class EtsyListingAiService {
             titleSuggestions: safeSuggestions,
             category: res.category || options?.category || this.detectCategoryFromKeywords(cleanInput),
             tags: this.normalizeTagsList(this.filterForbiddenTags(res.tags, options?.competitorIntel), primaryTitle || cleanInput),
-            description: strip(this.sanitizeEtsyPlainText(res.description_draft || res.description || '')),
+            description: this.removeUnansweredSellerFaq(strip(this.sanitizeEtsyPlainText(res.description_draft || res.description || ''))),
             materials: res.materials || materials || '',
             geoBuyerPersonas,
             marketingAngle,
@@ -802,6 +805,7 @@ export class EtsyListingAiService {
             return throwError(() => new Error(this.tr('core.listingAi.strictLiveApiError', `❌ Live AI API Error (${provider} - ${activeModel}): ${detail}.`, { provider, model: activeModel, detail })));
           }
           const ruleRes = this.generateRuleBasedComplete(cleanInput, materials, options);
+          ruleRes.description = this.removeUnansweredSellerFaq(ruleRes.description);
           if (isSilentFallback) {
             ruleRes.summaryMessage = this.tr('core.listingAi.completeOfflineFallback', '⚡ Smart Rule Engine (offline template listing).');
           }
@@ -810,7 +814,9 @@ export class EtsyListingAiService {
       );
     }
 
-    return of(this.generateRuleBasedComplete(cleanInput, materials, options));
+    const ruleRes = this.generateRuleBasedComplete(cleanInput, materials, options);
+    ruleRes.description = this.removeUnansweredSellerFaq(ruleRes.description);
+    return of(ruleRes);
   }
 
   /**
@@ -2277,7 +2283,12 @@ ${isDigital
 
 STRICT ANTI-HALLUCINATION & INTERACTIVE SELLER QUESTION RULE:
 - NEVER invent technical data that the seller did not enter (never guess cm/inch measurements, battery type, USB cable type, shipping carrier company, processing day counts, or whether a stand shown in the photo is included if the seller did not confirm it!).
-- Whenever a buyer would naturally ask a critical question based on the title, notes, or photo and the answer is NOT confirmed in the seller's notes:
+ - Treat each "question -> answer" entry in seller notes as confirmed; do not ask for that detail again in "seller_questions" or "risk_warnings".
+ - YOU decide semantically whether a proposed seller question repeats an answered question. Do not repeat or rephrase the same request, but do ask a genuinely new, unanswered follow-up that the answer makes relevant. Example: if notes say "Is the light source LED? -> Yes", do not ask whether it is LED again; if its power source is still unknown, ask whether it is USB/wired or battery-powered. An LED answer does NOT answer the power-source question.
+ - A follow-up may concern the same product feature but must request a distinct missing fact. Ask only for details not already stated in the notes; do not guess the answer from a related fact or image.
+ - "seller_questions" and "risk_warnings" are seller-only metadata; NEVER copy them into the buyer-facing description.
+ - If a detail is unanswered, omit its question and answer from the description entirely. Never include bracketed placeholders, "Seller to provide", "TBD", or an unanswered FAQ entry.
+ - Whenever a buyer would naturally ask a critical question based on the title, notes, or photo and the answer is NOT confirmed in the seller's notes:
   1. DO NOT guess or fabricate it in "description_draft".
   2. Add a direct, specific ${sellerLang} question to "seller_questions" asking the seller so they can type the answer in the Notes box (e.g. stand/base inclusion and detachability, LED/battery vs. USB cable vs. static non-electronic build, or exact cm/inch dimensions and what they measure).
   3. Also add a summary warning in "risk_warnings" prefixed with "${missingPrefix} ".
@@ -2355,7 +2366,11 @@ ${isDigital
 
 STRICT ANTI-HALLUCINATION & INTERACTIVE SELLER QUESTION RULE:
 - NEVER invent technical data not provided by the seller (never guess cm/inch dimensions, battery/USB power, carrier name, processing days, or whether a stand shown in the photo is included).
+- Treat each "question -> answer" entry in seller notes as confirmed; do not ask for that detail again in "seller_questions" or "risk_warnings".
+- YOU decide semantically whether a proposed seller question repeats an answered question. Do not repeat or rephrase the same request, but do ask a genuinely new, unanswered follow-up that the answer makes relevant. Example: if notes say "Is the light source LED? -> Yes", do not ask whether it is LED again; if its power source is still unknown, ask whether it is USB/wired or battery-powered. An LED answer does NOT answer the power-source question.
+- A follow-up may concern the same product feature but must request a distinct missing fact. Ask only for details not already stated in the notes; do not guess the answer from a related fact or image.
 - If a critical buyer detail is missing from seller notes (especially regarding features visible in the photo such as a stand, LED glow, wearable fit, or exact size), DO NOT fabricate it in "description_draft" — ask a direct ${sellerLang} question in "seller_questions" so the seller can answer in the Notes box, AND add a ${sellerLang} warning in "risk_warnings" prefixed with "${missingPrefix} ".
+- "seller_questions" and "risk_warnings" are seller-only metadata; NEVER copy them into the buyer-facing description. If a detail is unanswered, omit its question and answer entirely: do not add FAQ entries, bracketed placeholders, "Seller to provide", or "TBD".
 
 ETSY PLAIN-TEXT FORMAT RULE (ZERO MARKDOWN):
 - Etsy descriptions do NOT support Markdown. NEVER use "**", "__", or "#" in "description_draft".
@@ -2481,6 +2496,35 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
     cleaned = cleaned.replace(/#{2,}/g, '');
     cleaned = cleaned.replace(/^[ \t]*[*\-+][ \t]+/gm, '• ');
     return cleaned.trim();
+  }
+
+  private removeUnansweredSellerFaq(description: string): string {
+    if (!description) return '';
+
+    const withoutUnansweredFaq = description.replace(/\bQ\s*:\s*([\s\S]*?)(?=\s*\bQ\s*:|$)/gi, (entry, content: string) => {
+      const answerMarker = /\bA\s*:\s*/i.exec(content);
+      const answer = answerMarker ? content.slice(answerMarker.index + answerMarker[0].length).trim() : '';
+
+      if (!answer || this.hasUnansweredSellerPlaceholder(answer)) return '';
+      return entry;
+    });
+
+    const cleanedLines = withoutUnansweredFaq.split(/\r?\n/).map(line => {
+      if (!this.hasUnansweredSellerPlaceholder(line)) return line;
+      return line.split(/(?<=[.!?])\s+/u)
+        .filter(sentence => !this.hasUnansweredSellerPlaceholder(sentence))
+        .join(' ');
+    });
+
+    return cleanedLines.join('\n')
+      .replace(/[\t ]{2,}/g, ' ')
+      .replace(/[\t ]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  private hasUnansweredSellerPlaceholder(text: string): boolean {
+    return /\[[^\]]*(?:seller|provide|insert|enter|confirm|pending|unknown|tbd|not specified|not provided)[^\]]*\]|\b(?:seller\s+(?:to|must|should)\s+(?:provide|confirm|answer)|(?:to be|yet to be)\s+(?:provided|confirmed|determined)|awaiting\s+(?:the\s+)?seller|not\s+(?:provided|specified|confirmed)\s+by\s+(?:the\s+)?seller|tbd)\b/i.test(text);
   }
 
   private detectMissingCustomerInfoWarnings(

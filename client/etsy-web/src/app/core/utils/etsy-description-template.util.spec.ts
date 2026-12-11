@@ -1,47 +1,39 @@
-import { buildEtsyDescriptionTemplate } from './etsy-description-template.util';
+import { formatEtsyDescriptionForReadability } from './etsy-description-template.util';
 
-describe('buildEtsyDescriptionTemplate', () => {
-  it('should build physical Etsy description template with title, first tag, and materials', () => {
-    const result = buildEtsyDescriptionTemplate({
-      title: 'Sauron Miniature Figurine',
-      tags: ['sauron figure', 'lord of rings'],
-      materials: 'Resin, Acrylic Paint',
-      listingType: 'physical'
-    });
+describe('formatEtsyDescriptionForReadability', () => {
+  it('groups sentences into paragraphs without changing the original details', () => {
+    const description = 'Handmade from cedar. Measures 18 cm. Includes a 2.5 cm stand. Ships in 2–3 days.';
 
-    expect(result).toContain('✨ SAURON MINIATURE FIGURINE ✨');
-    expect(result).toContain('unique sauron figure');
-    expect(result).toContain('top-tier Resin, Acrylic Paint.');
-    expect(result).toContain('• Primary Material: Resin, Acrylic Paint');
-    expect(result).toContain('📦 PACKAGING & SHIPPING');
-    expect(result).toContain('💬 CUSTOMER CARE & QUESTIONS');
+    expect(formatEtsyDescriptionForReadability(description)).toBe(
+      'Handmade from cedar. Measures 18 cm.\n\nIncludes a 2.5 cm stand. Ships in 2–3 days.'
+    );
   });
 
-  it('should fall back to sensible defaults when inputs are empty or whitespace', () => {
-    const result = buildEtsyDescriptionTemplate({
-      title: '   ',
-      tags: ['  ', ''],
-      materials: ''
-    });
+  it('preserves every word and punctuation mark in a long description', () => {
+    const description = 'Ignite your child’s imagination with a 360-degree excavator toy. Crafted for hands-on play. FAQ: Q: What are the dimensions? A: [Seller to provide dimensions in cm and inches] Q: Is it battery-operated? A: No, it is purely mechanical. It measures 2.5 cm and ships in 3-7 business days.';
+    const formatted = formatEtsyDescriptionForReadability(description);
+    const normalizeWhitespace = (value: string): string => value.replace(/\s+/g, ' ').trim();
 
-    expect(result).toContain('✨ HANDCRAFTED ARTISAN PRODUCT ✨');
-    expect(result).toContain('unique Artisan Decor');
-    expect(result).toContain('High Quality Materials, Precision Craft');
-    expect(result).toContain('📦 PACKAGING & SHIPPING');
+    expect(normalizeWhitespace(formatted)).toBe(normalizeWhitespace(description));
+    expect(formatted).toContain('\n\n');
   });
 
-  it('should build digital download template when listingType is digital', () => {
-    const result = buildEtsyDescriptionTemplate({
-      title: 'Dark Fantasy Armor STL',
-      tags: ['stl file'],
-      materials: 'Resin / PLA',
-      listingType: 'digital'
-    });
+  it('keeps headings and list items readable and intact', () => {
+    const description = 'DETAILS:\nHandmade from cedar. Finished with natural oil.\n\n- 18 cm wide\n- USB cable included';
 
-    expect(result).toContain('✨ DARK FANTASY ARMOR STL ✨');
-    expect(result).toContain('unique stl file');
-    expect(result).toContain('• Recommended Material / Medium: Resin / PLA');
-    expect(result).toContain('📥 INSTANT DIGITAL DOWNLOAD');
-    expect(result).not.toContain('📦 PACKAGING & SHIPPING');
+    expect(formatEtsyDescriptionForReadability(description)).toBe(
+      'DETAILS:\n\nHandmade from cedar.\n\nFinished with natural oil.\n\n- 18 cm wide\n- USB cable included'
+    );
+  });
+
+  it('normalizes line endings and is stable when applied more than once', () => {
+    const formatted = formatEtsyDescriptionForReadability('First sentence. Second sentence.\r\n\r\nThird sentence.');
+
+    expect(formatted).toBe('First sentence.\n\nSecond sentence.\n\nThird sentence.');
+    expect(formatEtsyDescriptionForReadability(formatted)).toBe(formatted);
+  });
+
+  it('returns an empty string for an empty description', () => {
+    expect(formatEtsyDescriptionForReadability('  \r\n  ')).toBe('');
   });
 });
