@@ -1,73 +1,87 @@
-export interface EtsyDescriptionTemplateInput {
-  title?: string | null;
-  tags?: string[] | null;
-  materials?: string | null;
-  listingType?: 'physical' | 'digital';
-}
+export function formatEtsyDescriptionForReadability(description: string): string {
+  if (!description?.trim()) return '';
 
-export function buildEtsyDescriptionTemplate(input: EtsyDescriptionTemplateInput): string {
-  const title = (input.title || '').trim() || 'Handcrafted Artisan Product';
-  const primaryKeyword = (input.tags || []).map(t => (t || '').trim()).find(Boolean) || 'Artisan Decor';
-  const materials = (input.materials || '').trim() || 'High Quality Materials, Precision Craft';
-  const isDigital = input.listingType === 'digital';
+  const lines = description
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map(line => line.replace(/[\t ]+/g, ' ').trim());
+  const blocks: string[] = [];
+  let proseLines: string[] = [];
+  let listLines: string[] = [];
 
-  if (isDigital) {
-    return `✨ ${title.toUpperCase()} ✨
+  const flushProse = (): void => {
+    if (proseLines.length === 0) return;
+    blocks.push(...groupSentences(proseLines.join(' ')));
+    proseLines = [];
+  };
 
-Discover the perfect blend of craftsmanship, premium quality, and timeless design with this unique ${primaryKeyword}. Each file is meticulously prepared to deliver crisp detail and effortless results for your creative projects.
+  const flushList = (): void => {
+    if (listLines.length === 0) return;
+    blocks.push(listLines.join('\n'));
+    listLines = [];
+  };
 
-━━━━━━━━━━━━━━━━━━━━━━━━━
-🌟 KEY HIGHLIGHTS & FEATURES
-━━━━━━━━━━━━━━━━━━━━━━━━━
-✔ High-Detail Design: Carefully engineered with clean geometry and sharp definition.
-✔ Versatile Usage: Ideal for personal projects, studio builds, and custom gift creations.
-✔ Tested & Ready: Prepped for smooth workflow with consistent, reliable output.
-✔ Instant Access: Download immediately after purchase with no waiting time.
-
-━━━━━━━━━━━━━━━━━━━━━━━━━
-📏 SPECIFICATIONS & FORMAT
-━━━━━━━━━━━━━━━━━━━━━━━━━
-• Recommended Material / Medium: ${materials}
-• Style: Modern Artisan / Digital Design
-• Delivery: Instant Digital Download (No physical item shipped)
-
-━━━━━━━━━━━━━━━━━━━━━━━━━
-📥 INSTANT DIGITAL DOWNLOAD
-━━━━━━━━━━━━━━━━━━━━━━━━━
-This is a digital product — no physical item will be shipped. Once your payment is confirmed, your files will be immediately available in your Etsy Purchases & Reviews section.
-
-━━━━━━━━━━━━━━━━━━━━━━━━━
-💬 CUSTOMER CARE & QUESTIONS
-━━━━━━━━━━━━━━━━━━━━━━━━━
-Have questions about file formats, sizing, or customization requests? Feel free to reach out via Etsy Messages anytime — we are delighted to assist!`;
+  for (const line of lines) {
+    if (!line) {
+      flushProse();
+      flushList();
+    } else if (isListItem(line)) {
+      flushProse();
+      listLines.push(line);
+    } else if (isHeading(line)) {
+      flushProse();
+      flushList();
+      blocks.push(line);
+    } else {
+      flushList();
+      proseLines.push(line);
+    }
   }
 
-  return `✨ ${title.toUpperCase()} ✨
+  flushProse();
+  flushList();
+  return blocks.join('\n\n');
+}
 
-Discover the perfect blend of craftsmanship, premium quality, and timeless design with this unique ${primaryKeyword}. Each piece is meticulously produced to bring elegance and character to your space.
+function isListItem(line: string): boolean {
+  return /^(?:[-*]\s+|•\s*|[✔✅☑️]\s*|\d+[.)]\s+)/u.test(line);
+}
 
-━━━━━━━━━━━━━━━━━━━━━━━━━
-🌟 KEY HIGHLIGHTS & FEATURES
-━━━━━━━━━━━━━━━━━━━━━━━━━
-✔ Premium Craftsmanship: Made with care using top-tier ${materials}.
-✔ High Attention to Detail: Smooth finish, vivid colors, and durable structure.
-✔ Perfect Gift Idea: A thoughtful and memorable surprise for birthdays, holidays, or special celebrations.
-✔ Ready to Enjoy: Safely packed and prepped for effortless display or daily use.
+function isHeading(line: string): boolean {
+  return /^(?:#{1,6}\s|━{3,}|[✨🌟📏📦📥💬]\s)/u.test(line) || line.endsWith(':');
+}
 
-━━━━━━━━━━━━━━━━━━━━━━━━━
-📏 SPECIFICATIONS & MATERIALS
-━━━━━━━━━━━━━━━━━━━━━━━━━
-• Primary Material: ${materials}
-• Style: Modern Artisan / Handcrafted
-• Condition: Brand New, Made to Order
+function groupSentences(text: string): string[] {
+  const sentences: string[] = [];
+  let start = 0;
 
-━━━━━━━━━━━━━━━━━━━━━━━━━
-📦 PACKAGING & SHIPPING
-━━━━━━━━━━━━━━━━━━━━━━━━━
-We take immense pride in securely wrapping each item in multi-layered protective packaging to ensure safe transit directly to your doorstep. Fast dispatch with tracking number provided immediately upon shipment.
+  for (let index = 0; index < text.length; index++) {
+    const punctuation = text[index];
+    if (!'.!?'.includes(punctuation)) continue;
+    if (punctuation === '.' && /\d/.test(text[index - 1] || '') && /\d/.test(text[index + 1] || '')) continue;
+    if (/[.!?]/.test(text[index + 1] || '')) continue;
 
-━━━━━━━━━━━━━━━━━━━━━━━━━
-💬 CUSTOMER CARE & QUESTIONS
-━━━━━━━━━━━━━━━━━━━━━━━━━
-Have custom color, sizing, or personalization requests? Feel free to reach out via Etsy Messages anytime — we are delighted to assist!`;
+    let end = index + 1;
+    while (/[\"'”’)}\]]/.test(text[end] || '')) end++;
+    if (end < text.length && !/\s/.test(text[end])) continue;
+
+    const candidate = text.slice(start, end).trim();
+    if (/(?:^|\s)(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|vs|etc|e\.g|i\.e|U\.S)\.$/i.test(candidate)) continue;
+    if (candidate) sentences.push(candidate);
+
+    while (end < text.length && /\s/.test(text[end])) end++;
+    start = end;
+    index = end - 1;
+  }
+
+  const remainder = text.slice(start).trim();
+  if (remainder) sentences.push(remainder);
+  if (sentences.length < 2) return [text];
+
+  const sentencesPerParagraph = sentences.length === 2 ? 1 : 2;
+  const paragraphs: string[] = [];
+  for (let index = 0; index < sentences.length; index += sentencesPerParagraph) {
+    paragraphs.push(sentences.slice(index, index + sentencesPerParagraph).join(' '));
+  }
+  return paragraphs;
 }

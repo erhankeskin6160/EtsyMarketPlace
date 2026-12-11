@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { EtsyApiService, MarketListingItemDto, CreateListingPayload } from '../../core/services/etsy-api.service';
 import { AiSettingsService } from '../../core/services/ai-settings.service';
-import { buildEtsyDescriptionTemplate } from '../../core/utils/etsy-description-template.util';
+import { formatEtsyDescriptionForReadability } from '../../core/utils/etsy-description-template.util';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 export interface DiscoveryItem {
@@ -291,12 +291,12 @@ export class ProductDiscoveryComponent implements OnInit {
 
   // --- ŞABLONLA PARAGRAFLA ---
   applyDescriptionTemplate(): void {
-    this.draftDescription = buildEtsyDescriptionTemplate({
-      title: this.draftTitle || this.selectedItem?.title,
-      tags: this.draftTags,
-      materials: this.draftMaterials,
-      listingType: 'physical'
-    });
+    if (!this.draftDescription.trim()) {
+      this.showToast(this.transloco.translate('listings.discovery.toastDescriptionRequiredForFormatting'));
+      return;
+    }
+
+    this.draftDescription = formatEtsyDescriptionForReadability(this.draftDescription);
     this.recalculateLqsChecks();
     this.showToast(this.transloco.translate('listings.discovery.toastTemplateApplied'));
   }

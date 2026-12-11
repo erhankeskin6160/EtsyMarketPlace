@@ -20,7 +20,7 @@ import { extractClientValidationErrors, FieldValidationError } from '../../core/
 import { buildEtsyVariationBookmarkletUrl, parseEtsyVariationsFromClipboard, parseInlineVariationOptionPrice, resolveVariationOptionPairPrice } from '../../core/utils/etsy-variation-parser';
 import { extractEtsyListingRef } from '../../core/utils/etsy-listing-url.util';
 import { calculateEtsyNetProfit, calculateVariationNetProfits, EtsyNetProfitBreakdown, VariationNetProfitRow, VariationNetProfitSummary } from '../../core/utils/etsy-fee-calculator';
-import { buildEtsyDescriptionTemplate } from '../../core/utils/etsy-description-template.util';
+import { formatEtsyDescriptionForReadability } from '../../core/utils/etsy-description-template.util';
 import { calculatePrePublishConversionScore, PrePublishConversionScore } from '../../core/utils/pre-publish-conversion-scorer.util';
 import { StagedListingVideo, formatVideoDuration } from '../../core/utils/listing-video-media.util';
 import { Observable, of } from 'rxjs';
@@ -1561,18 +1561,18 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   applyDescriptionTemplate(): void {
-    const currentDesc = this.description.trim();
-    if (currentDesc && !this.originalNotesBackup) {
+    const currentDesc = this.description;
+    if (!currentDesc.trim()) {
+      this.showToast(this.transloco.translate('listings.fastCreator.messages.descriptionRequiredForFormatting'));
+      return;
+    }
+
+    if (!this.originalNotesBackup) {
       this.originalNotesBackup = currentDesc;
       this.hasBackupNotes = true;
     }
 
-    this.description = buildEtsyDescriptionTemplate({
-      title: this.title,
-      tags: this.tags,
-      materials: this.materials,
-      listingType: this.listingType
-    });
+    this.description = formatEtsyDescriptionForReadability(currentDesc);
 
     this.saveDraftToStorage();
     this.showToast(this.transloco.translate('listings.fastCreator.messages.descTemplateApplied'));
@@ -1662,11 +1662,48 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     const cleanWarnings = Array.isArray(warnings)
       ? warnings.map(w => String(w).trim()).filter(Boolean)
       : [];
+    const answeredQuestionNotes = this.getAnsweredAiQuestionNotes();
+    const unansweredQuestions = cleanQuestions.filter(question =>
+      !this.isExactPreviouslyAnsweredAiQuestion(question, answeredQuestionNotes)
+    );
 
-    this.aiQuestionItems = cleanQuestions.map(q => ({ question: q, answer: '' }));
-    this.descRiskWarnings = cleanQuestions.length > 0
-      ? cleanWarnings.filter(w => !this.isMissingCustomerInfoWarning(w))
-      : cleanWarnings;
+    this.aiQuestionItems = unansweredQuestions.map(question => ({ question, answer: '' }));
+    this.descRiskWarnings = unansweredQuestions.length > 0
+      ? cleanWarnings.filter(warning => !this.isMissingCustomerInfoWarning(warning))
+      : cleanWarnings.filter(warning =>
+          !this.isMissingCustomerInfoWarning(warning) ||
+          !this.isExactPreviouslyAnsweredAiQuestion(warning, answeredQuestionNotes)
+        );
+  }
+
+  private getAnsweredAiQuestionNotes(): Array<{ question: string; answer: string }> {
+    const answered: Array<{ question: string; answer: string }> = [];
+    for (const line of (this.sellerNotes || '').split(/\r?\n/)) {
+      const match = line.match(/^\s*•\s*(.*?)\s*->\s*(.*?)\s*$/);
+      const question = match?.[1]?.trim();
+      const answer = match?.[2]?.trim();
+      if (question && answer) answered.push({ question, answer });
+    }
+    return answered;
+  }
+
+  private isExactPreviouslyAnsweredAiQuestion(
+    question: string,
+    answeredQuestions: Array<{ question: string; answer: string }>
+  ): boolean {
+    const normalized = this.normalizeAiQuestion(question);
+    return !!normalized && answeredQuestions.some(answered => normalized === this.normalizeAiQuestion(answered.question));
+  }
+
+  private normalizeAiQuestion(question: string): string {
+    return question
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/ı/g, 'i')
+      .toLowerCase()
+      .replace(/^(?:missing customer info|eksik musteri bilgisi)\s*:\s*/, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
   }
 
   hasAnyAnsweredAiQuestion(): boolean {
@@ -1674,8 +1711,10 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   applyQuestionAnswersAndRegenerate(): void {
+    const answeredQuestionNotes = this.getAnsweredAiQuestionNotes();
     const answeredLines = this.aiQuestionItems
       .filter(item => item.answer && item.answer.trim().length > 0)
+      .filter(item => !this.isExactPreviouslyAnsweredAiQuestion(item.question, answeredQuestionNotes))
       .map(item => `• ${item.question} -> ${item.answer.trim()}`);
 
     if (answeredLines.length > 0) {
@@ -2074,7 +2113,10 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
   // --- YAYIN ÖNCESİ CANLI DÖNÜŞÜM SKORU & DERİN AI DENETİMİ ---
   get prePublishScore(): PrePublishConversionScore {
-    const unansweredQuestionsCount = this.aiQuestionItems.filter(q => !q.answer || !q.answer.trim()).length;
+    const answeredQuestionNotes = this.getAnsweredAiQuestionNotes();
+    const unansweredQuestionsCount = this.aiQuestionItems.filter(q =>
+      (!q.answer || !q.answer.trim()) && !this.isExactPreviouslyAnsweredAiQuestion(q.question, answeredQuestionNotes)
+    ).length;
     const trademarkRiskWarningsCount = this.descRiskWarnings.filter(w => !this.isMissingCustomerInfoWarning(w)).length;
     return calculatePrePublishConversionScore(
       {

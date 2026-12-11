@@ -62,6 +62,7 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
   let uploadListingVideoWithProgressSpy: jasmine.Spy;
   let searchMarketSpy: jasmine.Spy;
   let suggestTitleSpy: jasmine.Spy;
+  let suggestDescriptionSpy: jasmine.Spy;
   let generateCompleteListingSpy: jasmine.Spy;
 
   function buildSingleProductPricingResult(priceUsd = 29.9): VariationPricingAgentResultDto {
@@ -204,6 +205,7 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
     };
 
     suggestTitleSpy = jasmine.createSpy('suggestTitle').and.returnValue(of({ value: '', isLive: false, provider: '', message: '' }));
+    suggestDescriptionSpy = jasmine.createSpy('suggestDescription').and.returnValue(of({ value: {}, isLive: false, provider: '', message: '' }));
     generateCompleteListingSpy = jasmine.createSpy('generateCompleteListing').and.returnValue(of({
       title: 'Generated Listing Title',
       titleSuggestions: [],
@@ -218,7 +220,7 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
       suggestTitle: suggestTitleSpy,
       suggestCategoryMultimodal: jasmine.createSpy('suggestCategoryMultimodal').and.returnValue(of({})),
       suggestTags: jasmine.createSpy('suggestTags').and.returnValue(of({ value: [], isLive: false, provider: '', message: '' })),
-      suggestDescription: jasmine.createSpy('suggestDescription').and.returnValue(of({ value: {}, isLive: false, provider: '', message: '' })),
+      suggestDescription: suggestDescriptionSpy,
       generateCompleteListing: generateCompleteListingSpy
     };
 
@@ -251,6 +253,64 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
   afterEach(() => {
     fixture?.destroy();
     localStorage.clear();
+  });
+
+  it('formats the existing description without losing details and keeps an original backup', () => {
+    const original = 'Handmade from cedar. Measures 18 cm. Includes a 2.5 cm stand. Ships in 2–3 days.';
+    component.description = original;
+
+    component.applyDescriptionTemplate();
+
+    expect(component.description).toBe('Handmade from cedar. Measures 18 cm.\n\nIncludes a 2.5 cm stand. Ships in 2–3 days.');
+    expect(component.originalNotesBackup).toBe(original);
+    expect(component.hasBackupNotes).toBeTrue();
+  });
+
+  it('does not generate a generic description when there is no existing content to format', () => {
+    component.description = '';
+    component.title = 'Cedar Desk Organizer';
+
+    component.applyDescriptionTemplate();
+
+    expect(component.description).toBe('');
+    expect(component.originalNotesBackup).toBeFalsy();
+  });
+
+  it('keeps an AI-selected follow-up while suppressing only an exact previously answered question', () => {
+    const answeredQuestion = 'Is the light source LED?';
+    const followUpQuestion = 'Is the LED powered by USB or a battery?';
+    component.title = 'LED Night Lamp';
+    component.sellerNotes = `• ${answeredQuestion} -> Yes`;
+    suggestDescriptionSpy.and.returnValues(
+      of({
+        value: 'The 18 cm LED lamp has manually operated lighting and includes a display stand.',
+        isLive: true,
+        provider: 'DeepSeek',
+        message: 'ok',
+        sellerQuestions: [answeredQuestion, followUpQuestion],
+        riskWarnings: [`Missing Customer Info: ${answeredQuestion}`, `Missing Customer Info: ${followUpQuestion}`]
+      }),
+      of({
+        value: 'The 18 cm LED lamp is powered by a USB cable and includes a display stand.',
+        isLive: true,
+        provider: 'DeepSeek',
+        message: 'ok',
+        sellerQuestions: [],
+        riskWarnings: []
+      })
+    );
+
+    component.suggestAiDescription();
+
+    expect(component.aiQuestionItems).toEqual([{ question: followUpQuestion, answer: '' }]);
+    expect(component.prePublishScore.pillars.find(pillar => pillar.key === 'clarity')?.score).toBe(17);
+
+    component.aiQuestionItems[0].answer = 'USB cable';
+    component.applyQuestionAnswersAndRegenerate();
+
+    expect(component.sellerNotes).toContain(`• ${followUpQuestion} -> USB cable`);
+    expect(component.aiQuestionItems).toEqual([]);
+    expect(component.prePublishScore.pillars.find(pillar => pillar.key === 'clarity')?.score).toBe(20);
   });
 
   it('runAiPricingAgent keeps single-product mode and never adds variations when enableVariations is false', () => {
