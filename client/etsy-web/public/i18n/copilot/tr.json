@@ -179,6 +179,8 @@
       "networkCors": "Ağ/CORS Hatası",
       "unknown": "Bilinmeyen hata",
       "providerFailedTitle": "⚠️ {{ provider }} ({{ model }}) Yanıt Vermedi ({{ status }}):",
+      "providerEmptyTitle": "⚠️ {{ provider }} ({{ model }}) boş yanıt döndürdü:",
+      "providerEmptyDetail": "Bu işlem tamamlanmadı; modelden yanıt alınamadı. Lütfen tekrar deneyin veya farklı bir model seçin.",
       "strictModeNoFallback": "Canlı AI Zorunlu modu aktif olduğu için çevrimdışı yedek yanıt üretilmedi. Lütfen API anahtarınızı veya model seçiminizi kontrol edin.",
       "providerErrorShort": "{{ provider }} API Hatası ({{ status }}): {{ detail }}",
       "emptyProviderResponse": "Boş {{ provider }} yanıtı"

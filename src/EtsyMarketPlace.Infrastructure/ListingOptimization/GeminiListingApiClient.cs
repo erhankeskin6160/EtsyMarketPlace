@@ -173,14 +173,15 @@ public sealed class GeminiListingApiClient : IGeminiListingApiClient
         try
         {
             using var doc = JsonDocument.Parse(responseBody);
-            var candidateText = doc.RootElement
-                .GetProperty("candidates")[0]
-                .GetProperty("content")
-                .GetProperty("parts")[0]
-                .GetProperty("text")
-                .GetString();
+            var candidateText = ReadGeminiCandidateText(doc.RootElement);
 
             var (promptTokens, completionTokens, totalTokens) = ExtractGeminiUsage(doc.RootElement);
+            candidateText = StripMarkdownJsonFences(candidateText);
+            if (string.IsNullOrWhiteSpace(candidateText))
+            {
+                return new LlmJsonResult(false, null, $"Google Gemini ({normalizedModel}) returned HTTP 200 without user-visible content.", promptTokens, completionTokens, totalTokens, "Google Gemini", normalizedModel);
+            }
+
             return new LlmJsonResult(true, candidateText, null, promptTokens, completionTokens, totalTokens, "Google Gemini", normalizedModel);
         }
         catch (Exception ex)
@@ -262,7 +263,10 @@ public sealed class GeminiListingApiClient : IGeminiListingApiClient
                 return (false, null, $"Vision API Hatası (HTTP {(int)resp.StatusCode}): {body}");
 
             using var doc = JsonDocument.Parse(body);
-            var text = doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
+            var text = ReadOpenAiCompatibleText(doc.RootElement);
+            text = StripMarkdownJsonFences(text);
+            if (string.IsNullOrWhiteSpace(text))
+                return (false, null, $"{(isEvren ? "EVREN" : isGrok ? "Grok" : "OpenAI")} ({effectiveVisionModel}) returned HTTP 200 without user-visible content.");
             return (true, text, null);
         }
 
@@ -303,12 +307,10 @@ public sealed class GeminiListingApiClient : IGeminiListingApiClient
             return (false, null, $"Google Gemini Vision API Hatası (HTTP {(int)gResp.StatusCode}): {gBody}");
 
         using var gDoc = JsonDocument.Parse(gBody);
-        var candidateText = gDoc.RootElement
-            .GetProperty("candidates")[0]
-            .GetProperty("content")
-            .GetProperty("parts")[0]
-            .GetProperty("text")
-            .GetString();
+        var candidateText = ReadGeminiCandidateText(gDoc.RootElement);
+        candidateText = StripMarkdownJsonFences(candidateText);
+        if (string.IsNullOrWhiteSpace(candidateText))
+            return (false, null, $"Google Gemini Vision ({normalizedModel}) returned HTTP 200 without user-visible content.");
         return (true, candidateText, null);
     }
 
@@ -398,14 +400,16 @@ public sealed class GeminiListingApiClient : IGeminiListingApiClient
         try
         {
             using var doc = JsonDocument.Parse(responseBody);
-            var candidateText = doc.RootElement
-                .GetProperty("choices")[0]
-                .GetProperty("message")
-                .GetProperty("content")
-                .GetString();
+            var candidateText = ReadOpenAiCompatibleText(doc.RootElement);
 
             var (promptTokens, completionTokens, totalTokens) = ExtractOpenAiUsage(doc.RootElement);
-            return new LlmJsonResult(true, StripMarkdownJsonFences(candidateText), null, promptTokens, completionTokens, totalTokens, providerLabel, modelName);
+            candidateText = StripMarkdownJsonFences(candidateText);
+            if (string.IsNullOrWhiteSpace(candidateText))
+            {
+                return new LlmJsonResult(false, null, $"{providerLabel} ({modelName}) returned HTTP 200 without user-visible content.", promptTokens, completionTokens, totalTokens, providerLabel, modelName);
+            }
+
+            return new LlmJsonResult(true, candidateText, null, promptTokens, completionTokens, totalTokens, providerLabel, modelName);
         }
         catch (Exception ex)
         {
@@ -465,18 +469,80 @@ public sealed class GeminiListingApiClient : IGeminiListingApiClient
         try
         {
             using var doc = JsonDocument.Parse(responseBody);
-            var candidateText = doc.RootElement
-                .GetProperty("content")[0]
-                .GetProperty("text")
-                .GetString();
+            var candidateText = doc.RootElement.TryGetProperty("content", out var content)
+                ? ReadTextContent(content)
+                : null;
 
             var (promptTokens, completionTokens, totalTokens) = ExtractClaudeUsage(doc.RootElement);
-            return new LlmJsonResult(true, StripMarkdownJsonFences(candidateText), null, promptTokens, completionTokens, totalTokens, "Claude", modelName);
+            candidateText = StripMarkdownJsonFences(candidateText);
+            if (string.IsNullOrWhiteSpace(candidateText))
+            {
+                return new LlmJsonResult(false, null, $"Claude ({modelName}) returned HTTP 200 without user-visible content.", promptTokens, completionTokens, totalTokens, "Claude", modelName);
+            }
+
+            return new LlmJsonResult(true, candidateText, null, promptTokens, completionTokens, totalTokens, "Claude", modelName);
         }
+
         catch (Exception ex)
         {
             return new LlmJsonResult(false, null, $"Claude yanıtı işlenemedi: {ex.Message}", 0, 0, 0, "Claude", modelName);
         }
+    }
+
+    private static string? ReadOpenAiCompatibleText(JsonElement root)
+    {
+        if (!root.TryGetProperty("choices", out var choices) ||
+            choices.ValueKind != JsonValueKind.Array ||
+            choices.GetArrayLength() == 0 ||
+            !choices[0].TryGetProperty("message", out var message) ||
+            !message.TryGetProperty("content", out var content))
+        {
+            return null;
+        }
+
+        return ReadTextContent(content);
+    }
+
+    private static string? ReadGeminiCandidateText(JsonElement root)
+    {
+        if (!root.TryGetProperty("candidates", out var candidates) ||
+            candidates.ValueKind != JsonValueKind.Array ||
+            candidates.GetArrayLength() == 0 ||
+            !candidates[0].TryGetProperty("content", out var content) ||
+            !content.TryGetProperty("parts", out var parts))
+        {
+            return null;
+        }
+
+        return ReadTextContent(parts);
+    }
+
+    private static string? ReadTextContent(JsonElement content)
+    {
+        if (content.ValueKind == JsonValueKind.String)
+            return content.GetString();
+
+        if (content.ValueKind != JsonValueKind.Array)
+            return null;
+
+        var textParts = new List<string>();
+        foreach (var part in content.EnumerateArray())
+        {
+            if (part.ValueKind == JsonValueKind.String)
+            {
+                var text = part.GetString();
+                if (!string.IsNullOrWhiteSpace(text)) textParts.Add(text);
+            }
+            else if (part.ValueKind == JsonValueKind.Object &&
+                     part.TryGetProperty("text", out var textElement) &&
+                     textElement.ValueKind == JsonValueKind.String)
+            {
+                var text = textElement.GetString();
+                if (!string.IsNullOrWhiteSpace(text)) textParts.Add(text);
+            }
+        }
+
+        return textParts.Count > 0 ? string.Join(Environment.NewLine, textParts) : null;
     }
 
     private static (int Prompt, int Completion, int Total) ExtractOpenAiUsage(JsonElement root)

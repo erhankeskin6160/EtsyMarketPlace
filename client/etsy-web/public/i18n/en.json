@@ -341,6 +341,7 @@
       "providerNoResponse": "{{provider}} did not respond",
       "modelNoResponse": "Model did not respond",
       "modelUnavailable": "⚠️ {{provider}} ({{model}}) did not respond or timed out. This operation was not completed and no model result was received. Please try again shortly or choose another model.",
+      "modelEmptyContent": "⚠️ {{provider}} ({{model}}) returned an empty response. This operation was not completed and no model result was received. Please try again or choose another model.",
       "titleLiveSuccess": "✨ {{provider}} optimized a live 140-character SEO title for '{{product}}'!",
       "titleOfflineFallback": "⚡ Smart Rule Engine (Live AI did not respond; fell back to offline rule engine).",
       "titleOfflineSuccess": "⚡ Smart Rule Engine generated a 140-character SEO title for '{{product}}'.",

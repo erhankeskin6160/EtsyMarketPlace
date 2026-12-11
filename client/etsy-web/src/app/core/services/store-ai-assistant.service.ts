@@ -810,7 +810,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
         contents,
         generationConfig: { temperature: 0.5, maxOutputTokens: 2500 }
       }).pipe(
-        map(res => res?.candidates?.[0]?.content?.parts?.find((p: any) => typeof p?.text === 'string')?.text?.trim() || '')
+        map(res => this.requireProviderText(res?.candidates?.[0]?.content?.parts, 'Gemini', mName))
       );
     }
 
@@ -836,7 +836,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
         max_tokens: 2500,
         temperature: 0.5
       }, { headers }).pipe(
-        map(res => res?.content?.find((c: any) => c?.type === 'text')?.text?.trim() || '')
+        map(res => this.requireProviderText(res?.content, 'Claude', modelName || 'claude-3-7-sonnet-20250219'))
       );
     }
 
@@ -854,7 +854,12 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
         temperature: 0.5,
         moduleName: 'EVREN Mağaza Asistanı'
       }).pipe(
-        map(res2 => (res2?.content || '').trim())
+        map(res2 => {
+          if (res2?.success === false) {
+            throw new Error(res2?.message || this.tr('copilot.assistant.errors.emptyProviderResponse', 'Empty {{ provider }} response', { provider: 'EVREN' }));
+          }
+          return this.requireProviderText(res2?.content, 'Evren', modelName || 'deepseek-v4.1-flash');
+        })
       );
     }
 
@@ -883,8 +888,34 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
     }
 
     return this.http.post<any>(url, body, { headers }).pipe(
-      map(res2 => res2?.choices?.[0]?.message?.content?.trim() || '')
+      map(res2 => this.requireProviderText(res2?.choices?.[0]?.message?.content, normProvider, body.model))
     );
+  }
+
+  private extractProviderText(content: unknown): string {
+    const textParts: string[] = [];
+    const appendText = (part: unknown): void => {
+      if (typeof part === 'string') {
+        textParts.push(part);
+      } else if (typeof part === 'object' && part !== null && 'text' in part && typeof part.text === 'string') {
+        textParts.push(part.text);
+      }
+    };
+
+    if (Array.isArray(content)) {
+      content.forEach(appendText);
+    } else {
+      appendText(content);
+    }
+    return textParts.join('\n').trim();
+  }
+
+  private requireProviderText(content: unknown, provider: string, model: string): string {
+    const text = this.extractProviderText(content);
+    if (!text) {
+      throw new Error(`AI_EMPTY_CONTENT:${provider}:${model}`);
+    }
+    return text;
   }
 
   /**
@@ -902,15 +933,25 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
   ): Observable<AiResponseResult> {
     const status = err?.status ? `HTTP ${err.status}` : this.tr('copilot.assistant.errors.networkCors', 'Ağ/CORS Hatası');
     const detail = err?.error?.error?.message || err?.error?.message || err?.message || this.tr('copilot.assistant.errors.unknown', 'Bilinmeyen hata');
+    const isEmptyResponse = /ai_empty_content|empty .*response|empty content|no user-visible content|bo\u015f .*yan\u0131t|bo\u015f .*response|i\u00e7eri\u011fi bo\u015f/i.test(`${detail} ${err?.message || ''}`);
     console.warn(`[StoreAiAssistant] ${providerLabel} API hatası (${status}):`, detail);
 
     const isStrict = this.aiSettings.settings().strictNeverOffline;
-    const failedTitle = this.tr(
-      'copilot.assistant.errors.providerFailedTitle',
-      '⚠️ {{ provider }} ({{ model }}) Yanıt Vermedi ({{ status }}):',
-      { provider: providerLabel, model: modelName, status }
-    );
-    const errorBanner = `<div style="background:rgba(239,68,68,0.12);border:1px solid rgba(248,113,113,0.45);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:0.82rem;color:#fecaca;"><strong>${failedTitle}</strong> ${detail}</div>`;
+    const failedTitle = isEmptyResponse
+      ? this.tr('copilot.assistant.errors.providerEmptyTitle', '⚠️ {{ provider }} ({{ model }}) returned an empty response:', { provider: providerLabel, model: modelName })
+      : this.tr(
+        'copilot.assistant.errors.providerFailedTitle',
+        '⚠️ {{ provider }} ({{ model }}) Yanıt Vermedi ({{ status }}):',
+        { provider: providerLabel, model: modelName, status }
+      );
+    const errorDetail = isEmptyResponse
+      ? this.tr('copilot.assistant.errors.providerEmptyDetail', 'This operation was not completed; no model answer was received. Please try again or choose another model.')
+      : detail;
+    const errorBanner = `<div style="background:rgba(239,68,68,0.12);border:1px solid rgba(248,113,113,0.45);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:0.82rem;color:#fecaca;"><strong>${failedTitle}</strong> ${errorDetail}</div>`;
+
+    if (isEmptyResponse) {
+      return of({ replyHtml: errorBanner, updatedHistory: history });
+    }
 
     if (isStrict) {
       const strictNoFallback = this.tr(
@@ -976,13 +1017,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
           updatedHistory: [...history, { role: 'assistant' as const, content: synthesized }]
         };
       }),
-      catchError(() => {
-        const fallbackText = `${this.tr('copilot.assistant.toolResult.executed', '⚡ **{{ tools }}** çalıştırıldı.', { tools: combinedNames })}\n\n\`\`\`json\n${toolJson.slice(0, 2000)}\n\`\`\``;
-        return of({
-          replyHtml: mcpBadge + (actionCardHtml ? actionCardHtml + '<br>' : '') + this.formatMarkdown(fallbackText),
-          updatedHistory: [...history, { role: 'assistant' as const, content: fallbackText }]
-        });
-      })
+      catchError(err => this.handleProviderError(err, providerLabel, modelName, augmentedPrompt, snap, history, attachments, toolContext))
     );
   }
 
@@ -1039,13 +1074,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
               updatedHistory: [...history, { role: 'assistant' as const, content: synthesized }]
             };
           }),
-          catchError(() => {
-            const fallbackText = `${toolRes.message || this.tr('copilot.assistant.toolResult.executed', '⚡ **{{ tools }}** çalıştırıldı.', { tools: fnName })}\n\n\`\`\`json\n${toolJson.slice(0, 1800)}\n\`\`\``;
-            return of({
-              replyHtml: mcpBadge + (toolRes.actionCardHtml ? toolRes.actionCardHtml + '<br>' : '') + this.formatMarkdown(fallbackText),
-              updatedHistory: [...history, { role: 'assistant' as const, content: fallbackText }]
-            });
-          })
+          catchError(err => this.handleProviderError(err, providerLabel, modelName, augmentedPrompt, snap, history, attachments, toolContext))
         );
       })
     );
@@ -1114,7 +1143,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
     attachments?: ChatAttachment[],
     toolContext?: LiveToolContext | null
   ): Observable<AiResponseResult> {
-    const text = choice?.message?.content?.trim();
+    const text = this.extractProviderText(choice?.message?.content);
     const toolCalls = choice?.message?.tool_calls;
 
     if (toolCalls && toolCalls.length > 0) {

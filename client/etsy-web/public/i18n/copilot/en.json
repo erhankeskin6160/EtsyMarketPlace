@@ -179,6 +179,8 @@
       "networkCors": "Network/CORS Error",
       "unknown": "Unknown error",
       "providerFailedTitle": "⚠️ {{ provider }} ({{ model }}) Did Not Respond ({{ status }}):",
+      "providerEmptyTitle": "⚠️ {{ provider }} ({{ model }}) returned an empty response:",
+      "providerEmptyDetail": "This operation was not completed; no model answer was received. Please try again or choose another model.",
       "strictModeNoFallback": "Offline fallback was not generated because Strict Live AI Mode is enabled. Please check your API key or model selection.",
       "providerErrorShort": "{{ provider }} API Error ({{ status }}): {{ detail }}",
       "emptyProviderResponse": "Empty {{ provider }} response"

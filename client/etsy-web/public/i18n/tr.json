@@ -341,6 +341,7 @@
       "providerNoResponse": "{{provider}} yanıt vermedi",
       "modelNoResponse": "Model yanıt vermedi",
       "modelUnavailable": "⚠️ {{provider}} ({{model}}) yanıt vermedi veya zaman aşımına uğradı. Bu işlem tamamlanmadı; modelden sonuç alınamadı. Lütfen biraz sonra tekrar deneyin veya farklı bir model seçin.",
+      "modelEmptyContent": "⚠️ {{provider}} ({{model}}) boş yanıt döndürdü. Bu işlem tamamlanmadı; modelden sonuç alınamadı. Lütfen tekrar deneyin veya farklı bir model seçin.",
       "titleLiveSuccess": "✨ {{provider}} ile '{{product}}' için canlı 140 karakter SEO başlığı optimize edildi!",
       "titleOfflineFallback": "⚡ Akıllı Kural Motoru (Canlı AI yanıt veremedi, offline kural motoruna geçildi).",
       "titleOfflineSuccess": "⚡ Akıllı Kural Motoru ile '{{product}}' için 140 karakter SEO başlığı oluşturuldu.",

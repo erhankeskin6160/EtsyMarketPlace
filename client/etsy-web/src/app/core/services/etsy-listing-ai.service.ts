@@ -868,7 +868,7 @@ export class EtsyListingAiService {
           if (res?.usage) {
             this.trackAiUsage('OpenAI', activeModel || 'gpt-4o', 'Fast Listing (Deep Conversion Audit)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
           }
-          return res?.choices?.[0]?.message?.content || '{}';
+          return this.requireAiContent(res?.choices?.[0]?.message?.content, 'OpenAI', activeModel || 'gpt-4o');
         })
       );
     } else if (provider === 'Claude') {
@@ -898,7 +898,7 @@ export class EtsyListingAiService {
           if (res?.usage) {
             this.trackAiUsage('Claude', activeModel || 'claude-3-7-sonnet-20250219', 'Fast Listing (Deep Conversion Audit)', res.usage.input_tokens, res.usage.output_tokens);
           }
-          return res?.content?.[0]?.text || '{}';
+          return this.requireAiContent(res?.content, 'Claude', activeModel || 'claude-3-7-sonnet-20250219');
         })
       );
     } else if (provider === 'Grok') {
@@ -921,7 +921,7 @@ export class EtsyListingAiService {
           if (res?.usage) {
             this.trackAiUsage('Grok', activeModel || 'grok-3', 'Fast Listing (Deep Conversion Audit)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
           }
-          return res?.choices?.[0]?.message?.content || '{}';
+          return this.requireAiContent(res?.choices?.[0]?.message?.content, 'Grok', activeModel || 'grok-3');
         })
       );
     } else {
@@ -948,7 +948,7 @@ export class EtsyListingAiService {
           if (res?.usageMetadata) {
             this.trackAiUsage('Google Gemini', geminiModel, 'Fast Listing (Deep Conversion Audit)', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
           }
-          return res?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+          return this.requireAiContent(res?.candidates?.[0]?.content?.parts, 'Gemini', geminiModel);
         })
       );
     }
@@ -1125,7 +1125,7 @@ Return ONLY the ${sellerLang} JSON audit object.`;
           if (res?.usage) {
             this.trackAiUsage('OpenAI', activeModel || 'gpt-4o', opts.moduleName, res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
           }
-          return res?.choices?.[0]?.message?.content || '{}';
+          return this.requireAiContent(res?.choices?.[0]?.message?.content, 'OpenAI', activeModel || 'gpt-4o');
         })
       );
     }
@@ -1157,7 +1157,7 @@ Return ONLY the ${sellerLang} JSON audit object.`;
           if (res?.usage) {
             this.trackAiUsage('Claude', activeModel || 'claude-3-7-sonnet-20250219', opts.moduleName, res.usage.input_tokens, res.usage.output_tokens);
           }
-          return res?.content?.[0]?.text || '{}';
+          return this.requireAiContent(res?.content, 'Claude', activeModel || 'claude-3-7-sonnet-20250219');
         })
       );
     }
@@ -1182,7 +1182,7 @@ Return ONLY the ${sellerLang} JSON audit object.`;
           if (res?.usage) {
             this.trackAiUsage('Grok', activeModel || 'grok-3', opts.moduleName, res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
           }
-          return res?.choices?.[0]?.message?.content || '{}';
+          return this.requireAiContent(res?.choices?.[0]?.message?.content, 'Grok', activeModel || 'grok-3');
         })
       );
     }
@@ -1210,7 +1210,7 @@ Return ONLY the ${sellerLang} JSON audit object.`;
         if (res?.usageMetadata) {
           this.trackAiUsage('Google Gemini', geminiModel, opts.moduleName, res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
         }
-        return res?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        return this.requireAiContent(res?.candidates?.[0]?.content?.parts, 'Gemini', geminiModel);
       })
     );
   }
@@ -1588,17 +1588,47 @@ Return ONLY the JSON object with exactly ${images.length} unique English SEO alt
       err?.error?.status,
       err?.error?.error?.status
     ].filter(Boolean).join(' ').toLowerCase();
-    const isUnavailable = [0, 408, 429, 502, 503, 504].includes(status) ||
+    const isEmptyContent = /ai_empty_content|empty (?:model )?response|empty content|no user-visible content|content.{0,20}empty|bo\u015f\s+(?:yan\u0131t|cevap|i\u00e7erik)|i\u00e7eri\u011fi\s+bo\u015f/.test(details);
+    const isUnavailable = isEmptyContent || [0, 408, 429, 502, 503, 504].includes(status) ||
       /timeout|timed out|deadline exceeded|unavailable|high demand|overloaded|temporarily unavailable|zaman \u0061\u015f\u0131m\u0131|yan\u0131t al\u0131namad\u0131|yan\u0131t vermedi|y\u00fcksek talep|capacity/.test(details);
 
     if (!isUnavailable) return null;
 
-    const message = this.tr(
-      'core.listingAi.modelUnavailable',
-      '⚠️ {{provider}} ({{model}}) did not respond or timed out. This operation was not completed and no model result was received. Please try again shortly or choose another model.',
-      { provider, model }
-    );
+    const message = isEmptyContent
+      ? this.tr(
+        'core.listingAi.modelEmptyContent',
+        '⚠️ {{provider}} ({{model}}) returned an empty response. This operation was not completed and no model result was received. Please try again or choose another model.',
+        { provider, model }
+      )
+      : this.tr(
+        'core.listingAi.modelUnavailable',
+        '⚠️ {{provider}} ({{model}}) did not respond or timed out. This operation was not completed and no model result was received. Please try again shortly or choose another model.',
+        { provider, model }
+      );
     return new Error(message.replace(/\{\{provider\}\}/g, provider).replace(/\{\{model\}\}/g, model));
+  }
+
+  private requireAiContent(content: unknown, provider: string, model: string): string {
+    const textParts: string[] = [];
+    const appendText = (part: unknown): void => {
+      if (typeof part === 'string') {
+        textParts.push(part);
+      } else if (typeof part === 'object' && part !== null && 'text' in part && typeof part.text === 'string') {
+        textParts.push(part.text);
+      }
+    };
+
+    if (Array.isArray(content)) {
+      content.forEach(appendText);
+    } else {
+      appendText(content);
+    }
+
+    const text = textParts.join('\n').trim();
+    if (!text) {
+      throw new Error(`AI_EMPTY_CONTENT:${provider}:${model}`);
+    }
+    return text;
   }
 
   private getActiveApiKey(settings: any): string {
@@ -1669,11 +1699,7 @@ Return ONLY the JSON object with exactly ${images.length} unique English SEO alt
             throw new Error(res?.message || this.tr('core.listingAi.providerNoResponse', 'EVREN did not respond', { provider: 'EVREN' }));
           }
 
-          const content = (res?.content || res?.choices?.[0]?.message?.content || '').trim();
-          if (!content) {
-            throw new Error(this.tr('core.listingAi.providerNoResponse', 'EVREN did not respond', { provider: 'EVREN' }));
-          }
-          return content;
+          return this.requireAiContent(res?.content ?? res?.choices?.[0]?.message?.content, 'EVREN', evrenModel);
         })
       );
     }
@@ -1699,7 +1725,7 @@ Return ONLY the JSON object with exactly ${images.length} unique English SEO alt
         if (res?.usage) {
           this.trackAiUsage('DeepSeek', normalizedModel, opts.moduleName, res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
         }
-        return (res?.choices?.[0]?.message?.content || '').trim();
+        return this.requireAiContent(res?.choices?.[0]?.message?.content, 'DeepSeek', normalizedModel);
       })
     );
   }
@@ -1949,7 +1975,7 @@ ${ctx.preliminaryNotes ? `SELLER NOTES: "${ctx.preliminaryNotes.slice(0, 800)}"\
         if (res?.usage) {
           this.trackAiUsage('OpenAI', model || 'gpt-4o', 'Fast Listing (Title Generation)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
         }
-        const raw = res?.choices?.[0]?.message?.content || '';
+        const raw = this.requireAiContent(res?.choices?.[0]?.message?.content, 'OpenAI', model || 'gpt-4o');
         return this.parseTitleSuggestionsPayload(raw, ctx.input, ctx.category);
       })
     );
@@ -1983,7 +2009,7 @@ ${ctx.preliminaryNotes ? `SELLER NOTES: "${ctx.preliminaryNotes.slice(0, 800)}"\
         if (res?.usage) {
           this.trackAiUsage('Claude', model || 'claude-3-7-sonnet-20250219', 'Fast Listing (Title Generation)', res.usage.input_tokens, res.usage.output_tokens);
         }
-        const raw = res?.content?.[0]?.text || '';
+        const raw = this.requireAiContent(res?.content, 'Claude', model || 'claude-3-7-sonnet-20250219');
         return this.parseTitleSuggestionsPayload(raw, ctx.input, ctx.category);
       })
     );
@@ -2010,7 +2036,7 @@ ${ctx.preliminaryNotes ? `SELLER NOTES: "${ctx.preliminaryNotes.slice(0, 800)}"\
         if (res?.usage) {
           this.trackAiUsage('Grok', model || 'grok-3', 'Fast Listing (Title Generation)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
         }
-        const raw = res?.choices?.[0]?.message?.content || '';
+        const raw = this.requireAiContent(res?.choices?.[0]?.message?.content, 'Grok', model || 'grok-3');
         return this.parseTitleSuggestionsPayload(raw, ctx.input, ctx.category);
       })
     );
@@ -2048,7 +2074,7 @@ ${ctx.preliminaryNotes ? `SELLER NOTES: "${ctx.preliminaryNotes.slice(0, 800)}"\
         if (res?.usage) {
           this.trackAiUsage('OpenAI', model || 'gpt-4o', 'Fast Listing (13 Tags Generation)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
         }
-        const raw = res?.choices?.[0]?.message?.content || '[]';
+        const raw = this.requireAiContent(res?.choices?.[0]?.message?.content, 'OpenAI', model || 'gpt-4o');
         return this.parseTagsJsonResponse(raw, ctx.input);
       })
     );
@@ -2074,7 +2100,7 @@ ${ctx.preliminaryNotes ? `SELLER NOTES: "${ctx.preliminaryNotes.slice(0, 800)}"\
         if (res?.usage) {
           this.trackAiUsage('Claude', model || 'claude-3-7-sonnet-20250219', 'Fast Listing (13 Tags Generation)', res.usage.input_tokens, res.usage.output_tokens);
         }
-        const raw = res?.content?.[0]?.text || '[]';
+        const raw = this.requireAiContent(res?.content, 'Claude', model || 'claude-3-7-sonnet-20250219');
         return this.parseTagsJsonResponse(raw, ctx.input);
       })
     );
@@ -2097,7 +2123,7 @@ ${ctx.preliminaryNotes ? `SELLER NOTES: "${ctx.preliminaryNotes.slice(0, 800)}"\
         if (res?.usage) {
           this.trackAiUsage('Grok', model || 'grok-3', 'Fast Listing (13 Tags Generation)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
         }
-        const raw = res?.choices?.[0]?.message?.content || '[]';
+        const raw = this.requireAiContent(res?.choices?.[0]?.message?.content, 'Grok', model || 'grok-3');
         return this.parseTagsJsonResponse(raw, ctx.input);
       })
     );
@@ -2641,7 +2667,7 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
         if (res?.usageMetadata) {
           this.trackAiUsage('Google Gemini', activeModel, 'Fast Listing (Title Generation)', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
         }
-        const raw = res?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const raw = this.requireAiContent(res?.candidates?.[0]?.content?.parts, 'Gemini', activeModel);
         return this.parseTitleSuggestionsPayload(raw, ctx.input, ctx.category);
       })
     );
@@ -2667,7 +2693,7 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
         if (res?.usageMetadata) {
           this.trackAiUsage('Google Gemini', activeModel, 'Fast Listing (13 Tags Generation)', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
         }
-        const raw = res?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+        const raw = this.requireAiContent(res?.candidates?.[0]?.content?.parts, 'Gemini', activeModel);
         return this.parseTagsJsonResponse(raw, ctx.input);
       })
     );
@@ -2704,7 +2730,7 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
         if (res?.usageMetadata) {
           this.trackAiUsage('Google Gemini', activeModel, 'Fast Listing (Description Vision)', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
         }
-        const raw = res?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const raw = this.requireAiContent(res?.candidates?.[0]?.content?.parts, 'Gemini', activeModel);
         return this.parseDescriptionResponsePayload(raw, ctx);
       })
     );
@@ -2743,7 +2769,7 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
         if (res?.usageMetadata) {
           this.trackAiUsage('Google Gemini', activeModel, 'Fast Listing (Complete Listing Vision)', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
         }
-        const raw = res?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        const raw = this.requireAiContent(res?.candidates?.[0]?.content?.parts, 'Gemini', activeModel);
         return this.parseCompleteListingJsonResponse(raw, input, materials, options);
       })
     );
@@ -2776,7 +2802,7 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
         if (res?.usage) {
           this.trackAiUsage('OpenAI', model || 'gpt-4o', 'Fast Listing (Description Vision)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
         }
-        const raw = res?.choices?.[0]?.message?.content || '';
+        const raw = this.requireAiContent(res?.choices?.[0]?.message?.content, 'OpenAI', model || 'gpt-4o');
         return this.parseDescriptionResponsePayload(raw, ctx);
       })
     );
@@ -2811,7 +2837,7 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
         if (res?.usage) {
           this.trackAiUsage('OpenAI', model || 'gpt-4o', 'Fast Listing (Complete Listing Vision)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
         }
-        const raw = res?.choices?.[0]?.message?.content || '{}';
+        const raw = this.requireAiContent(res?.choices?.[0]?.message?.content, 'OpenAI', model || 'gpt-4o');
         return this.parseCompleteListingJsonResponse(raw, input, materials, options);
       })
     );
@@ -2850,7 +2876,7 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
         if (res?.usage) {
           this.trackAiUsage('Claude', model || 'claude-3-7-sonnet-20250219', 'Fast Listing (Description Vision)', res.usage.input_tokens, res.usage.output_tokens);
         }
-        const raw = res?.content?.[0]?.text || '';
+        const raw = this.requireAiContent(res?.content, 'Claude', model || 'claude-3-7-sonnet-20250219');
         return this.parseDescriptionResponsePayload(raw, ctx);
       })
     );
@@ -2891,7 +2917,7 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
         if (res?.usage) {
           this.trackAiUsage('Claude', model || 'claude-3-7-sonnet-20250219', 'Fast Listing (Complete Listing Vision)', res.usage.input_tokens, res.usage.output_tokens);
         }
-        const raw = res?.content?.[0]?.text || '{}';
+        const raw = this.requireAiContent(res?.content, 'Claude', model || 'claude-3-7-sonnet-20250219');
         return this.parseCompleteListingJsonResponse(raw, input, materials, options);
       })
     );
@@ -2923,7 +2949,7 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
         if (res?.usage) {
           this.trackAiUsage('Grok', model || 'grok-3', 'Fast Listing (Description Vision)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
         }
-        const raw = res?.choices?.[0]?.message?.content || '';
+        const raw = this.requireAiContent(res?.choices?.[0]?.message?.content, 'Grok', model || 'grok-3');
         return this.parseDescriptionResponsePayload(raw, ctx);
       })
     );
@@ -2957,7 +2983,7 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
         if (res?.usage) {
           this.trackAiUsage('Grok', model || 'grok-3', 'Fast Listing (Complete Listing Vision)', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
         }
-        const raw = res?.choices?.[0]?.message?.content || '{}';
+        const raw = this.requireAiContent(res?.choices?.[0]?.message?.content, 'Grok', model || 'grok-3');
         return this.parseCompleteListingJsonResponse(raw, input, materials, options);
       })
     );
@@ -3101,7 +3127,7 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
         if (res?.usageMetadata) {
           this.trackAiUsage('Google Gemini', model, 'Fast Listing (Taxonomy Detection)', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
         }
-        const rawText = res?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        const rawText = this.requireAiContent(res?.candidates?.[0]?.content?.parts, 'Gemini', model);
         const parsed = this.parseTaxonomyJsonResponse(rawText);
         const sourcesText = this.formatInputSourcesDescription(sources);
         return {
@@ -3161,7 +3187,7 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
 
     return this.http.post<any>(url, body, { headers }).pipe(
       map(res => {
-        const rawText = res?.choices?.[0]?.message?.content || '{}';
+        const rawText = this.requireAiContent(res?.choices?.[0]?.message?.content, 'OpenAI', model || 'gpt-4o');
         const parsed = this.parseTaxonomyJsonResponse(rawText);
         const sourcesText = this.formatInputSourcesDescription(sources);
         return {
@@ -3228,7 +3254,7 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
 
     return this.http.post<any>(url, body, { headers }).pipe(
       map(res => {
-        const rawText = res?.content?.[0]?.text || '{}';
+        const rawText = this.requireAiContent(res?.content, 'Claude', model || 'claude-3-7-sonnet-20250219');
         const parsed = this.parseTaxonomyJsonResponse(rawText);
         const sourcesText = this.formatInputSourcesDescription(sources);
         return {
@@ -3287,7 +3313,7 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
 
     return this.http.post<any>(url, body, { headers }).pipe(
       map(res => {
-        const rawText = res?.choices?.[0]?.message?.content || '{}';
+        const rawText = this.requireAiContent(res?.choices?.[0]?.message?.content, 'Grok', model || 'grok-3');
         const parsed = this.parseTaxonomyJsonResponse(rawText);
         const sourcesText = this.formatInputSourcesDescription(sources);
         return {

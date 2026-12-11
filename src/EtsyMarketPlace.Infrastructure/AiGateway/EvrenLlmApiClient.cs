@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using EtsyMarketPlace.Application.AiGateway;
+using Microsoft.Extensions.Logging;
 
 public sealed class EvrenLlmApiClient : IEvrenLlmApiClient
 {
@@ -16,10 +17,12 @@ public sealed class EvrenLlmApiClient : IEvrenLlmApiClient
     private const string ModelsUrl = "https://evren-llmapi.ssyz.org.tr/v1/models";
 
     private readonly HttpClient _httpClient;
+    private readonly ILogger<EvrenLlmApiClient>? _logger;
 
-    public EvrenLlmApiClient(HttpClient httpClient)
+    public EvrenLlmApiClient(HttpClient httpClient, ILogger<EvrenLlmApiClient>? logger = null)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+        _logger = logger;
     }
 
     public async Task<(bool Success, IReadOnlyList<string> Models, string? ErrorMessage, int StatusCode)> ListModelsAsync(
@@ -140,26 +143,33 @@ public sealed class EvrenLlmApiClient : IEvrenLlmApiClient
             using var doc = JsonDocument.Parse(body);
             string? content = null;
             string? reasoning = null;
+            string? finishReason = null;
+            string? contentKind = null;
+            var choiceCount = 0;
 
             if (doc.RootElement.TryGetProperty("choices", out var choices) &&
                 choices.ValueKind == JsonValueKind.Array &&
-                choices.GetArrayLength() > 0)
+                (choiceCount = choices.GetArrayLength()) > 0)
             {
-                var messageEl = choices[0].GetProperty("message");
-                if (messageEl.TryGetProperty("content", out var cEl) && cEl.ValueKind == JsonValueKind.String)
+                var choice = choices[0];
+                if (choice.TryGetProperty("finish_reason", out var finishReasonElement) && finishReasonElement.ValueKind == JsonValueKind.String)
                 {
-                    content = cEl.GetString();
+                    finishReason = finishReasonElement.GetString();
                 }
 
-                if (messageEl.TryGetProperty("reasoning_content", out var rEl) && rEl.ValueKind == JsonValueKind.String)
+                if (choice.TryGetProperty("message", out var messageEl) && messageEl.ValueKind == JsonValueKind.Object)
                 {
-                    reasoning = rEl.GetString();
-                }
-            }
+                    if (messageEl.TryGetProperty("content", out var contentElement))
+                    {
+                        contentKind = contentElement.ValueKind.ToString();
+                        content = ReadTextContent(contentElement);
+                    }
 
-            if (command.JsonMode && !string.IsNullOrWhiteSpace(content))
-            {
-                content = StripMarkdownJsonFences(content);
+                    if (messageEl.TryGetProperty("reasoning_content", out var reasoningElement) && reasoningElement.ValueKind == JsonValueKind.String)
+                    {
+                        reasoning = reasoningElement.GetString();
+                    }
+                }
             }
 
             int promptTokens = 0, completionTokens = 0, totalTokens = 0;
@@ -169,6 +179,34 @@ public sealed class EvrenLlmApiClient : IEvrenLlmApiClient
                 if (usage.TryGetProperty("completion_tokens", out var ct) && ct.TryGetInt32(out var cVal)) completionTokens = cVal;
                 if (usage.TryGetProperty("total_tokens", out var tt) && tt.TryGetInt32(out var tVal)) totalTokens = tVal;
                 if (totalTokens == 0) totalTokens = promptTokens + completionTokens;
+            }
+
+            if (command.JsonMode && !string.IsNullOrWhiteSpace(content))
+            {
+                content = StripMarkdownJsonFences(content);
+            }
+
+            if (string.IsNullOrWhiteSpace(content))
+            {
+                _logger?.LogWarning(
+                    "EVREN returned HTTP 200 without user-visible content. Model: {Model}; choices: {ChoiceCount}; content kind: {ContentKind}; finish reason: {FinishReason}; completion tokens: {CompletionTokens}.",
+                    model,
+                    choiceCount,
+                    contentKind ?? "missing",
+                    finishReason ?? "missing",
+                    completionTokens);
+
+                var error = $"EVREN {model} upstream HTTP 200 döndürdü ancak kullanıcıya gösterilebilir yanıt içeriği boş. finish_reason: {finishReason ?? "bilinmiyor"}.";
+                return new EvrenChatCompletionResult(
+                    Success: false,
+                    Content: null,
+                    ReasoningContent: null,
+                    ErrorMessage: error,
+                    StatusCode: (int)resp.StatusCode,
+                    ResolvedModel: model,
+                    PromptTokens: promptTokens,
+                    CompletionTokens: completionTokens,
+                    TotalTokens: totalTokens);
             }
 
             return new EvrenChatCompletionResult(
@@ -182,6 +220,7 @@ public sealed class EvrenLlmApiClient : IEvrenLlmApiClient
                 CompletionTokens: completionTokens,
                 TotalTokens: totalTokens);
         }
+
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return new EvrenChatCompletionResult(false, null, null, "EVREN API isteği zaman aşımına uğradı.", 504, model, 0, 0, 0);
@@ -190,6 +229,34 @@ public sealed class EvrenLlmApiClient : IEvrenLlmApiClient
         {
             return new EvrenChatCompletionResult(false, null, null, $"EVREN API bağlantı hatası: {ex.Message}", 502, model, 0, 0, 0);
         }
+    }
+
+    private static string? ReadTextContent(JsonElement content)
+    {
+        if (content.ValueKind == JsonValueKind.String)
+            return content.GetString();
+
+        if (content.ValueKind != JsonValueKind.Array)
+            return null;
+
+        var textParts = new List<string>();
+        foreach (var part in content.EnumerateArray())
+        {
+            if (part.ValueKind == JsonValueKind.String)
+            {
+                var text = part.GetString();
+                if (!string.IsNullOrWhiteSpace(text)) textParts.Add(text);
+            }
+            else if (part.ValueKind == JsonValueKind.Object &&
+                     part.TryGetProperty("text", out var textElement) &&
+                     textElement.ValueKind == JsonValueKind.String)
+            {
+                var text = textElement.GetString();
+                if (!string.IsNullOrWhiteSpace(text)) textParts.Add(text);
+            }
+        }
+
+        return textParts.Count > 0 ? string.Join(Environment.NewLine, textParts) : null;
     }
 
     private static string ExtractErrorMessage(string body, string fallback)

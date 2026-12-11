@@ -109,6 +109,72 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
     req.flush({ error: { message: 'Temporary server overload' } }, { status: 503, statusText: 'Service Unavailable' });
   });
 
+  ([
+    {
+      provider: 'Gemini',
+      model: 'gemini-2.5-flash',
+      settings: { provider: 'Gemini', geminiApiKey: 'test-gemini-api-key-123456', geminiModel: 'gemini-2.5-flash' },
+      url: (request: any) => request.url.includes('/models/gemini-2.5-flash:generateContent'),
+      response: { candidates: [{ content: { parts: [{ text: '   ' }] } }] }
+    },
+    {
+      provider: 'OpenAI',
+      model: 'gpt-4o',
+      settings: { provider: 'OpenAI', openAiApiKey: 'sk-test-openai-key-123456', openAiModel: 'gpt-4o' },
+      url: (request: any) => request.url === 'https://api.openai.com/v1/chat/completions',
+      response: { choices: [{ message: { content: '' } }] }
+    },
+    {
+      provider: 'Claude',
+      model: 'claude-3-7-sonnet',
+      settings: { provider: 'Claude', claudeApiKey: 'test-claude-api-key-123456', claudeModel: 'claude-3-7-sonnet' },
+      url: (request: any) => request.url === 'https://api.anthropic.com/v1/messages',
+      response: { content: [{ type: 'text', text: '  ' }] }
+    },
+    {
+      provider: 'Grok',
+      model: 'grok-3',
+      settings: { provider: 'Grok', grokApiKey: 'test-grok-api-key-123456', grokModel: 'grok-3' },
+      url: (request: any) => request.url === 'https://api.x.ai/v1/chat/completions',
+      response: { choices: [{ message: { content: null } }] }
+    },
+    {
+      provider: 'DeepSeek',
+      model: 'deepseek-chat',
+      settings: { provider: 'DeepSeek', deepSeekApiKey: 'sk-test-deepseek-key-123456', deepSeekModel: 'deepseek-chat' },
+      url: (request: any) => request.url === 'https://api.deepseek.com/chat/completions',
+      response: { choices: [{ message: { content: '   ' } }] }
+    },
+    {
+      provider: 'Evren',
+      model: 'deepseek-v4.1-flash',
+      settings: { provider: 'Evren', evrenApiKey: 'evren_llm_test_key_123456', evrenModel: 'deepseek-v4.1-flash' },
+      url: (request: any) => request.url.includes('/api/ai/evren/chat-completions'),
+      response: { success: true, content: '  ' }
+    }
+  ] as const).forEach(scenario => {
+    it(`surfaces empty live content from ${scenario.provider} instead of returning a successful offline title`, (done) => {
+      aiSettings.settings.set({
+        ...aiSettings.settings(),
+        ...scenario.settings,
+        strictNeverOffline: false
+      });
+
+      service.suggestTitle({ input: 'Astronaut night light' }).subscribe({
+        next: () => fail('An empty model response must not be presented as a successful AI result.'),
+        error: err => {
+          expect(err.message).toContain(`${scenario.provider} (${scenario.model})`);
+          expect(err.message).toMatch(/empty response|boş yanıt/i);
+          expect(err.message).toMatch(/operation was not completed|işlem tamamlanmadı/i);
+          done();
+        }
+      });
+
+      const req = httpMock.expectOne(scenario.url);
+      req.flush(scenario.response);
+    });
+  });
+
   it('surfaces Gemini model timeout even when offline fallback is allowed', (done) => {
     aiSettings.settings.set({
       ...aiSettings.settings(),
