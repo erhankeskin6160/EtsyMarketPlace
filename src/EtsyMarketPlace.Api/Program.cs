@@ -205,6 +205,8 @@ builder.Services.AddScoped<IAbTestRepository, EfPostgreSqlAbTestRepository>();
 builder.Services.AddScoped<IAiUsageRepository, EfPostgreSqlAiUsageRepository>();
 builder.Services.AddScoped<IBatchQueueRepository, EfPostgreSqlBatchQueueRepository>();
 builder.Services.AddScoped<ITrackingRepository, EfPostgreSqlTrackingRepository>();
+builder.Services.AddScoped<EtsyMarketPlace.Application.Features.FastCreatorDrafts.IFastCreatorDraftRepository, EfPostgreSqlFastCreatorDraftRepository>();
+builder.Services.AddScoped<EtsyMarketPlace.Application.Features.FastCreatorDrafts.FastCreatorDraftService>();
 builder.Services.AddSingleton<IShopPerformanceHistoryRepository>(sp => new SqliteShopPerformanceHistoryRepository(dbPath));
 builder.Services.AddSingleton<EtsyMarketPlace.Application.Taxonomy.IEtsyTaxonomyRepository>(sp =>
 {

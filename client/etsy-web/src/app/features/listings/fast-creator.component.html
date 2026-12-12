@@ -83,12 +83,13 @@
     <div class="saved-drafts-panel-header">
       <div>
         <strong>{{ t('listings.fastCreator.savedDrafts.heading') }}</strong>
-        <span>{{ t('listings.fastCreator.savedDrafts.localOnly') }}</span>
+        <span>{{ t('listings.fastCreator.savedDrafts.accountSync') }}</span>
       </div>
       <button type="button" class="saved-drafts-close" (click)="isSavedDraftsPanelOpen = false" [attr.aria-label]="t('listings.fastCreator.savedDrafts.close')">✕</button>
     </div>
     <p *ngIf="draftStorageError" class="saved-drafts-error" role="alert">{{ draftStorageError }}</p>
-    <p *ngIf="savedDrafts.length === 0 && !draftStorageError" class="saved-drafts-empty">{{ t('listings.fastCreator.savedDrafts.empty') }}</p>
+    <p *ngIf="isSyncingSavedDrafts && savedDrafts.length === 0" class="saved-drafts-empty">{{ t('listings.fastCreator.savedDrafts.syncing') }}</p>
+    <p *ngIf="!isSyncingSavedDrafts && savedDrafts.length === 0 && !draftStorageError" class="saved-drafts-empty">{{ t('listings.fastCreator.savedDrafts.empty') }}</p>
     <div *ngIf="savedDrafts.length > 0" class="saved-draft-list">
       <div *ngFor="let savedDraft of savedDrafts" class="saved-draft-item">
         <div class="saved-draft-details">

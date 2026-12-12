@@ -16,8 +16,11 @@ class StubTranslocoLoader implements TranslocoLoader {
 import {
   CreateListingPayload,
   EtsyApiService,
+  FastCreatorDraftDetailDto,
+  FastCreatorDraftSummaryDto,
   MarketListingItemDto,
   MarketSearchResponseDto,
+  SaveFastCreatorDraftRequestDto,
   SuggestListingVariationsRequestDto,
   SuggestListingVariationsResultDto,
   VariationPricingAgentRequestDto,
@@ -64,6 +67,11 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
   let suggestTitleSpy: jasmine.Spy;
   let suggestDescriptionSpy: jasmine.Spy;
   let generateCompleteListingSpy: jasmine.Spy;
+  let getFastCreatorDraftsSpy: jasmine.Spy;
+  let getFastCreatorDraftSpy: jasmine.Spy;
+  let saveFastCreatorDraftSpy: jasmine.Spy;
+  let deleteFastCreatorDraftSpy: jasmine.Spy;
+  let serverDraftDetails: Map<string, FastCreatorDraftDetailDto>;
 
   function buildSingleProductPricingResult(priceUsd = 29.9): VariationPricingAgentResultDto {
     return {
@@ -156,6 +164,34 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
       listings: [],
       kpis: { medianPrice: 0, freeShippingRatioPct: 0, opportunityScore: 0, topTags: [] }
     }));
+    getFastCreatorDraftsSpy = jasmine.createSpy('getFastCreatorDrafts').and.returnValue(of([]));
+    serverDraftDetails = new Map<string, FastCreatorDraftDetailDto>();
+    getFastCreatorDraftsSpy.and.callFake(() => of(Array.from(serverDraftDetails.values()).map(({ draftJson: _draftJson, images: _images, ...summary }) => summary)));
+    getFastCreatorDraftSpy = jasmine.createSpy('getFastCreatorDraft').and.returnValue(of({
+      id: 'draft-test', name: 'Test listing', createdAtUtc: '', updatedAtUtc: '', draftJson: '{}', images: []
+    }));
+    getFastCreatorDraftSpy.and.callFake((id: string) => of(serverDraftDetails.get(id) || {
+      id: 'draft-test', name: 'Test listing', createdAtUtc: '', updatedAtUtc: '', draftJson: '{}', images: []
+    }));
+    saveFastCreatorDraftSpy = jasmine.createSpy('saveFastCreatorDraft').and.callFake((id: string, request: SaveFastCreatorDraftRequestDto) => {
+      const now = new Date().toISOString();
+      const summary: FastCreatorDraftSummaryDto = { id, name: request.name, createdAtUtc: now, updatedAtUtc: now };
+      serverDraftDetails.set(id, {
+        ...summary,
+        draftJson: request.draftJson,
+        images: request.images.map(image => ({
+          imageId: image.imageId,
+          fileName: image.fileName,
+          contentType: image.contentType,
+          data: image.base64Data
+        }))
+      });
+      return of(summary);
+    });
+    deleteFastCreatorDraftSpy = jasmine.createSpy('deleteFastCreatorDraft').and.callFake((id: string) => {
+      serverDraftDetails.delete(id);
+      return of(undefined);
+    });
 
     const etsyApiStub = {
       activeShopId: signal('53236321'),
@@ -171,7 +207,11 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
       createListing: createListingSpy,
       uploadListingVideoWithProgress: uploadListingVideoWithProgressSpy,
       updateListingState: jasmine.createSpy('updateListingState').and.returnValue(of({})),
-      searchMarket: searchMarketSpy
+      searchMarket: searchMarketSpy,
+      getFastCreatorDrafts: getFastCreatorDraftsSpy,
+      getFastCreatorDraft: getFastCreatorDraftSpy,
+      saveFastCreatorDraft: saveFastCreatorDraftSpy,
+      deleteFastCreatorDraft: deleteFastCreatorDraftSpy
     };
 
     const aiServiceStub = {
@@ -342,7 +382,7 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
     localStorage.clear();
   });
 
-  it('saves a listing locally, starts a new one, and restores both drafts without publishing', () => {
+  it('saves listing fields and images to the account, starts a new one, and restores without publishing', async () => {
     component.title = 'Custom RC Dump Truck';
     component.description = 'A detailed remote-control construction truck listing.';
     component.galleryImages = [{
@@ -352,12 +392,14 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
       name: 'Truck photo'
     }];
 
-    component.saveDraftAndStartNew();
+    await component.saveDraftAndStartNew();
 
     const savedAfterNew = JSON.parse(localStorage.getItem('etsy_fast_creator_saved_drafts_v1') || '[]');
     expect(savedAfterNew.length).toBe(1);
     expect(savedAfterNew[0].draft.title).toBe('Custom RC Dump Truck');
-    expect(savedAfterNew[0].draft.galleryImages[0].url).toBe('data:image/png;base64,ZmFrZQ==');
+    expect(savedAfterNew[0].draft.galleryImages[0].url).toBe('');
+    expect(savedAfterNew[0].draft.galleryImages[0].serverImageId).toBe('local-image-1');
+    expect(saveFastCreatorDraftSpy.calls.mostRecent().args[1].images[0].base64Data).toBe('ZmFrZQ==');
     expect(component.title).toBe('');
     expect(localStorage.getItem('etsy_fast_creator_draft_v1')).toBeNull();
     expect(createListingSpy).not.toHaveBeenCalled();
@@ -365,10 +407,11 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
     component.title = 'Another listing';
     component.description = 'A second product listing to keep working on.';
     component.saveDraftToStorage();
-    component.loadSavedDraft(savedAfterNew[0].id);
+    await component.loadSavedDraft(savedAfterNew[0].id);
 
     expect(component.title).toBe('Custom RC Dump Truck');
     expect(component.galleryImages[0].name).toBe('Truck photo');
+    expect(component.galleryImages[0].url).toBe('data:image/png;base64,ZmFrZQ==');
     expect(component.savedDrafts.length).toBe(2);
     expect(createListingSpy).not.toHaveBeenCalled();
 
@@ -385,7 +428,7 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
     expect(component.title).toBe('Corrected RC Dump Truck');
   });
 
-  it('loads a saved listing with a compact pointer when its full snapshot exceeds autosave quota', () => {
+  it('loads a saved listing with a compact pointer when its full snapshot exceeds autosave quota', async () => {
     component.title = 'Large-image listing';
     component.galleryImages = [{
       id: 'large-local-image',
@@ -393,7 +436,7 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
       isCover: true,
       name: 'Large photo'
     }];
-    component.saveDraftAndStartNew();
+    await component.saveDraftAndStartNew();
     const savedDrafts = JSON.parse(localStorage.getItem('etsy_fast_creator_saved_drafts_v1') || '[]');
 
     component.title = 'Current unsaved listing';
@@ -407,12 +450,57 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
       originalSetItem(key, value);
     });
 
-    component.loadSavedDraft(savedDrafts[0].id);
+    await component.loadSavedDraft(savedDrafts[0].id);
 
     expect(component.title).toBe('Large-image listing');
     expect(component.galleryImages[0].name).toBe('Large photo');
     expect(JSON.parse(localStorage.getItem('etsy_fast_creator_draft_v1') || '{}').savedDraftId).toBe(savedDrafts[0].id);
     expect(component.draftStorageError).toBe('');
+  });
+
+  it('migrates a legacy browser draft and its image bytes after the account list loads', async () => {
+    component.title = 'Legacy local listing';
+    component.galleryImages = [{
+      id: 'legacy-image-1',
+      url: 'data:image/png;base64,ZmFrZQ==',
+      isCover: true,
+      name: 'Legacy photo'
+    }];
+    component.saveDraftToStorage();
+    const legacyDraft = JSON.parse(localStorage.getItem('etsy_fast_creator_draft_v1') || '{}');
+    legacyDraft.savedDraftId = 'legacy-draft-1';
+    localStorage.setItem('etsy_fast_creator_saved_drafts_v1', JSON.stringify([{
+      id: 'legacy-draft-1',
+      name: 'Legacy local listing',
+      savedAt: legacyDraft.savedAt,
+      draft: legacyDraft
+    }]));
+
+    component.toggleSavedDraftsPanel();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(saveFastCreatorDraftSpy).toHaveBeenCalled();
+    expect(saveFastCreatorDraftSpy.calls.mostRecent().args[1].images[0].base64Data).toBe('ZmFrZQ==');
+    const migratedDrafts = JSON.parse(localStorage.getItem('etsy_fast_creator_saved_drafts_v1') || '[]');
+    expect(migratedDrafts[0].draft.galleryImages[0].url).toBe('');
+    expect(component.savedDrafts[0].id).toBe('legacy-draft-1');
+  });
+
+  it('keeps the form intact when a database draft save fails', async () => {
+    component.title = 'Unsaved listing';
+    component.galleryImages = [{
+      id: 'offline-image',
+      url: 'data:image/png;base64,ZmFrZQ==',
+      isCover: true,
+      name: 'Photo'
+    }];
+    saveFastCreatorDraftSpy.and.returnValue(throwError(() => new Error('offline')));
+
+    await component.saveDraftAndStartNew();
+
+    expect(component.title).toBe('Unsaved listing');
+    expect(component.galleryImages[0].url).toBe('data:image/png;base64,ZmFrZQ==');
+    expect(component.draftStorageError).toContain('offline');
   });
 
   it('formats the existing description without losing details and keeps an original backup', () => {

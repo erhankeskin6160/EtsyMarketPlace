@@ -122,6 +122,38 @@ export interface CreateListingImagePayload {
   altText?: string;
 }
 
+export interface FastCreatorDraftSummaryDto {
+  id: string;
+  name: string;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface FastCreatorDraftImageUploadDto {
+  imageId: string;
+  fileName: string;
+  contentType: string;
+  base64Data: string;
+}
+
+export interface FastCreatorDraftImageContentDto {
+  imageId: string;
+  fileName: string;
+  contentType: string;
+  data: string;
+}
+
+export interface FastCreatorDraftDetailDto extends FastCreatorDraftSummaryDto {
+  draftJson: string;
+  images: FastCreatorDraftImageContentDto[];
+}
+
+export interface SaveFastCreatorDraftRequestDto {
+  name: string;
+  draftJson: string;
+  images: FastCreatorDraftImageUploadDto[];
+}
+
 export interface EtsyTaxonomyPropertyOptionDto {
   valueId: number;
   name: string;
@@ -575,6 +607,22 @@ export class EtsyApiService {
       ...payload,
       shopId
     });
+  }
+
+  getFastCreatorDrafts(): Observable<FastCreatorDraftSummaryDto[]> {
+    return this.http.get<FastCreatorDraftSummaryDto[]>(`${this.API_BASE}/api/fast-creator/drafts`);
+  }
+
+  getFastCreatorDraft(id: string): Observable<FastCreatorDraftDetailDto> {
+    return this.http.get<FastCreatorDraftDetailDto>(`${this.API_BASE}/api/fast-creator/drafts/${encodeURIComponent(id)}`);
+  }
+
+  saveFastCreatorDraft(id: string, request: SaveFastCreatorDraftRequestDto): Observable<FastCreatorDraftSummaryDto> {
+    return this.http.put<FastCreatorDraftSummaryDto>(`${this.API_BASE}/api/fast-creator/drafts/${encodeURIComponent(id)}`, request);
+  }
+
+  deleteFastCreatorDraft(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.API_BASE}/api/fast-creator/drafts/${encodeURIComponent(id)}`);
   }
 
   getTaxonomyProperties(taxonomyId: number, shopId?: string): Observable<EtsyTaxonomyPropertyDto[]> {
