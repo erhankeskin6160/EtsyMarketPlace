@@ -96,21 +96,21 @@ public sealed class SqliteMigrationRunnerTests : IDisposable
     }
 
     [Fact]
-    public async Task EtsyFinanceMigrations_CanRunAgainstCleanDatabase()
+    public async Task EtsyFinanceMigrations_CanRunAgainstCleanDatabaseWithoutSeedingDefaultAdmin()
     {
         var runner = new SqliteMigrationRunner();
         var applied = await runner.MigrateAsync(_connectionString, EtsyFinanceMigrations.All);
 
         Assert.Equal(EtsyFinanceMigrations.All.Count, applied.Count);
 
-        // Verify tables exist and default admin is seeded
+        // Verify the migration does not provision shared default credentials
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
 
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM app_users WHERE username = 'admin';";
         var adminCount = Convert.ToInt64(await cmd.ExecuteScalarAsync() ?? 0);
-        Assert.Equal(1, adminCount);
+        Assert.Equal(0L, adminCount);
 
         // Second run must be completely idempotent
         var secondRun = await runner.MigrateAsync(_connectionString, EtsyFinanceMigrations.All);

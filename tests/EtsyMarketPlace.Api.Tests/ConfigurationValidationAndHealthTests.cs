@@ -1,11 +1,13 @@
 namespace EtsyMarketPlace.Api.Tests;
 
 using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -21,8 +23,16 @@ public class ConfigurationValidationAndHealthTests : IClassFixture<ApiTestFactor
     [Fact]
     public async Task HealthCheck_WhenEtsyApiKeyMissing_ReturnsDegradedStatus()
     {
-        // Varsayılan test ortamında Etsy:ApiKey tanımlı değildir; /health Degraded dönmelidir
-        var client = _factory.CreateClient();
+        var client = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, configuration) =>
+            {
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Etsy:ApiKey"] = string.Empty
+                });
+            });
+        }).CreateClient();
 
         var response = await client.GetAsync("/health");
 
