@@ -466,6 +466,22 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
       expect(res.isPersonalizable).toBeTrue();
       expect(res.personalizationIsRequired).toBeTrue();
       expect(res.personalizationInstructions).toContain('wrist');
+      expect(res.personalizationQuestions.length).toBe(2);
+      expect(res.personalizationQuestions[0]).toEqual(jasmine.objectContaining({
+        questionText: 'Add an engraved name?',
+        questionType: 'text_input',
+        required: false,
+        addOnPrice: 0.29,
+        addOnPriceReason: 'Extra engraving work.'
+      }));
+      expect(res.personalizationQuestions[1]).toEqual(jasmine.objectContaining({
+        questionText: 'Choose a color',
+        questionType: 'dropdown',
+        instructions: null,
+        maxAllowedCharacters: null,
+        options: ['Silver', 'Gold'],
+        addOnPrice: null
+      }));
       done();
     });
 
@@ -482,6 +498,29 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
             personalization_is_required: true,
             personalization_char_count_max: 150,
             personalization_instructions: 'Please enter your wrist circumference in cm or inches and custom engraving text.',
+            personalization_questions: [
+              {
+                question_text: 'Add an engraved name?',
+                question_type: 'text_input',
+                required: false,
+                instructions: 'Enter the name',
+                max_allowed_characters: 32,
+                options: [],
+                add_on_price: 0.29,
+                reasoning: 'Engraving personalizes the bracelet.',
+                add_on_price_reason: 'Extra engraving work.'
+              },
+              {
+                question_text: 'Choose a color',
+                question_type: 'dropdown',
+                required: true,
+                instructions: 'This will be discarded.',
+                max_allowed_characters: 40,
+                options: ['Silver', 'Gold'],
+                add_on_price: 12,
+                reasoning: 'The buyer can select a finish.'
+              }
+            ],
             reasoning: 'Gümüş renk eşleştirildi ve bileklik olduğu için kişiselleştirme açıldı.'
           })
         }

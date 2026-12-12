@@ -159,6 +159,16 @@ export interface CreateListingVariationGroupPayload {
   values: string[];
 }
 
+export interface CreateListingPersonalizationQuestionPayload {
+  questionText: string;
+  questionType: 'text_input' | 'dropdown';
+  required: boolean;
+  instructions: string | null;
+  maxAllowedCharacters: number | null;
+  options: string[] | null;
+  addOnPrice: number | null;
+}
+
 export interface EtsyTaxonomyItemDto {
   id: number;
   name: string;
@@ -203,6 +213,7 @@ export interface CreateListingPayload {
   personalizationIsRequired?: boolean;
   personalizationCharCountMax?: number | null;
   personalizationInstructions?: string | null;
+  personalizationQuestions?: CreateListingPersonalizationQuestionPayload[];
   attributes?: CreateListingAttributePayload[];
 }
 
@@ -218,6 +229,8 @@ export interface CreatedListingResponseDto {
   variationImagesCount?: number;
   attributesUpdatedCount?: number;
   attributesWarning?: string | null;
+  personalizationQuestionsCount?: number;
+  personalizationWarning?: string | null;
 }
 
 export interface GetAiSettingsResponseDto {

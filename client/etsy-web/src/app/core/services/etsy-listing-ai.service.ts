@@ -28,6 +28,18 @@ export interface AiShippingContext {
   returnPolicySummary?: string;
 }
 
+export interface AiSuggestedPersonalizationQuestion {
+  questionText: string;
+  questionType: 'text_input' | 'dropdown';
+  required: boolean;
+  instructions: string | null;
+  maxAllowedCharacters: number | null;
+  options: string[];
+  addOnPrice: number | null;
+  reasoning: string;
+  addOnPriceReason?: string | null;
+}
+
 export interface AiDescriptionContext {
   productTitle?: string;
   preliminaryNotes?: string;
@@ -184,6 +196,7 @@ export interface AiAttributesPersonalizationContext {
 
 export interface AiAttributesPersonalizationResult {
   attributes: AiSuggestedAttributeSelection[];
+  personalizationQuestions: AiSuggestedPersonalizationQuestion[];
   isPersonalizable: boolean;
   personalizationIsRequired: boolean;
   personalizationCharCountMax: number;
@@ -1262,6 +1275,19 @@ Return ONLY valid JSON matching:
   "personalization_is_required": <boolean>,
   "personalization_char_count_max": <integer 50-500>,
   "personalization_instructions": "<Natural English buyer instructions, max 256 chars, or empty string if is_personalizable is false>",
+  "personalization_questions": [
+    {
+      "question_text": "<buyer-facing question, maximum 45 characters>",
+      "question_type": "text_input" or "dropdown",
+      "required": <boolean>,
+      "instructions": "<maximum 120 characters for text_input; null for dropdown>",
+      "max_allowed_characters": <integer 1-1024 for text_input; null for dropdown>,
+      "options": ["<dropdown option>", "<dropdown option>"],
+      "add_on_price": <number 0.20-500.00 USD or null>,
+      "reasoning": "<one concise ${sellerLang} sentence explaining why this question helps this product>",
+      "add_on_price_reason": "<short ${sellerLang} reason for the optional text-input surcharge, or null>"
+    }
+  ],
   "reasoning": "<1 concise ${sellerLang} sentence explaining the attribute & personalization choices>"
 }
 
@@ -1271,9 +1297,12 @@ STRICT RULES:
    - NEVER invent a property_id or value_id that is NOT present in the provided options list.
    - Respect max_values for each property (1 for single-select, up to max_values for multi-select).
 2. SMART PERSONALIZATION DETECTION:
-   - Set "is_personalizable": true ONLY if the product is wearable/fittable (bracelet, ring, watch, crown, mask, helmet needing circumference/size) OR supports custom text/name/color/gift message customization based on the title, notes, or photos.
-   - When true, write crystal-clear, friendly, native English "personalization_instructions" (STRICT MAX: 256 chars) telling the buyer exactly what to enter (e.g. wrist circumference in cm/inches or custom name/color preference).
-   - Set "personalization_is_required": true only when the order cannot be fulfilled without the buyer's measurement/text; otherwise false.`;
+   - Decide whether personalization is genuinely useful for this product. Return at most 5 "personalization_questions"; return an empty array when it is not useful. Do not invent customization capabilities unsupported by the seller's notes or images.
+   - "question_text" must be non-empty and <=45 characters. "question_type" is exactly "text_input" or "dropdown". "required" is true only when fulfilment depends on the answer.
+   - For "text_input", include max_allowed_characters from 1 to 1024, instructions of at most 120 characters (or null), and options as an empty array. For "dropdown", provide at least two concrete options, set instructions and max_allowed_characters to null, and set add_on_price to null.
+   - Suggest add_on_price only for optional text_input questions when the custom work clearly adds labor/material cost. Estimate a reasonable USD amount from the product price and seller-provided workload; if workload/pricing is not clear or no surcharge is justified, use null. Never add a surcharge to required questions or dropdowns. Valid range is $0.20-$500.00.
+   - Include one short ${sellerLang} "reasoning" per question. If add_on_price is non-null, also explain its basis in "add_on_price_reason"; do not claim exact labor costs the seller did not provide.
+   - Keep legacy is_personalizable, personalization_is_required, personalization_char_count_max, and personalization_instructions fields consistent for older clients. These legacy fields do not replace the new questions array.`;
 
     const userPrompt = `PRODUCT TITLE: "${ctx.title || '(Untitled)'}"
 CATEGORY: "${ctx.category || ''}"
@@ -1354,7 +1383,8 @@ Return ONLY the JSON object.`;
           }
         }
 
-        const isPersonalizable = !!parsed.is_personalizable;
+        const personalizationQuestions = this.parsePersonalizationQuestions(parsed.personalization_questions);
+        const isPersonalizable = !!parsed.is_personalizable || personalizationQuestions.length > 0;
         const personalizationIsRequired = isPersonalizable && !!parsed.personalization_is_required;
         const charMaxRaw = Number(parsed.personalization_char_count_max);
         const personalizationCharCountMax = Number.isFinite(charMaxRaw) && charMaxRaw >= 1
@@ -1365,6 +1395,7 @@ Return ONLY the JSON object.`;
 
         return {
           attributes: grounded,
+          personalizationQuestions,
           isPersonalizable,
           personalizationIsRequired,
           personalizationCharCountMax,
@@ -1382,6 +1413,74 @@ Return ONLY the JSON object.`;
     }
 
     return this.buildOfflineAttributesAndPersonalization(ctx, providerLabel);
+  }
+
+  private parsePersonalizationQuestions(rawQuestions: unknown): AiSuggestedPersonalizationQuestion[] {
+    if (!Array.isArray(rawQuestions)) return [];
+
+    const parsed: AiSuggestedPersonalizationQuestion[] = [];
+    for (const raw of rawQuestions.slice(0, 5)) {
+      if (!raw || typeof raw !== 'object') continue;
+      const item = raw as Record<string, unknown>;
+      const questionText = String(item['question_text'] ?? item['questionText'] ?? '').trim();
+      const questionType = item['question_type'] ?? item['questionType'];
+      const required = item['required'] === true;
+      const reasoning = typeof item['reasoning'] === 'string' ? item['reasoning'].trim() : '';
+      if (!questionText || questionText.length > 45 || !reasoning) continue;
+      if (questionType !== 'text_input' && questionType !== 'dropdown') continue;
+
+      if (questionType === 'dropdown') {
+        const options = Array.isArray(item['options'])
+          ? [...new Set(item['options'].map(option => String(option).trim()).filter(Boolean))]
+          : [];
+        if (options.length < 2) continue;
+        parsed.push({
+          questionText,
+          questionType,
+          required,
+          instructions: null,
+          maxAllowedCharacters: null,
+          options,
+          addOnPrice: null,
+          reasoning,
+          addOnPriceReason: null
+        });
+        continue;
+      }
+
+      const maxAllowedCharacters = Number(item['max_allowed_characters'] ?? item['maxAllowedCharacters']);
+      if (!Number.isInteger(maxAllowedCharacters) || maxAllowedCharacters < 1 || maxAllowedCharacters > 1024) continue;
+      const rawInstructions = item['instructions'];
+      const instructions = typeof rawInstructions === 'string' && rawInstructions.trim()
+        ? rawInstructions.trim()
+        : null;
+      if (instructions && instructions.length > 120) continue;
+
+      const rawAddOnPrice = item['add_on_price'] ?? item['addOnPrice'];
+      const parsedAddOnPrice = rawAddOnPrice == null || rawAddOnPrice === '' ? null : Number(rawAddOnPrice);
+      const addOnPriceCents = parsedAddOnPrice == null ? null : Math.round(parsedAddOnPrice * 100);
+      const hasWholeCentAmount = parsedAddOnPrice != null && addOnPriceCents != null &&
+        Math.abs(parsedAddOnPrice * 100 - addOnPriceCents) < 1e-8;
+      const addOnPrice = !required && parsedAddOnPrice != null && Number.isFinite(parsedAddOnPrice) &&
+        parsedAddOnPrice >= 0.2 && parsedAddOnPrice <= 500 && hasWholeCentAmount
+        ? addOnPriceCents! / 100
+        : null;
+
+      parsed.push({
+        questionText,
+        questionType,
+        required,
+        instructions,
+        maxAllowedCharacters,
+        options: [],
+        addOnPrice,
+        reasoning,
+        addOnPriceReason: addOnPrice == null || typeof item['add_on_price_reason'] !== 'string'
+          ? null
+          : item['add_on_price_reason'].trim()
+      });
+    }
+    return parsed;
   }
 
   private buildOfflineAttributesAndPersonalization(
@@ -1409,6 +1508,7 @@ Return ONLY the JSON object.`;
     const ruleSuffix = this.tr('core.listingAi.ruleEngineSuffix', 'Rule Engine');
     return {
       attributes: grounded,
+      personalizationQuestions: [],
       isPersonalizable: isWearableOrCustom,
       personalizationIsRequired: false,
       personalizationCharCountMax: 256,

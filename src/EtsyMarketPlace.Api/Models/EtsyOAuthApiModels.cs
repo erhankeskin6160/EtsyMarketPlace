@@ -57,7 +57,17 @@ public sealed record CreateListingApiRequest(
     bool PersonalizationIsRequired = false,
     int? PersonalizationCharCountMax = null,
     string? PersonalizationInstructions = null,
-    IReadOnlyList<ListingAttributeDto>? Attributes = null);
+    IReadOnlyList<ListingAttributeDto>? Attributes = null,
+    IReadOnlyList<ListingPersonalizationQuestionDto>? PersonalizationQuestions = null);
+
+public sealed record ListingPersonalizationQuestionDto(
+    string QuestionText,
+    string QuestionType,
+    bool Required,
+    string? Instructions = null,
+    int? MaxAllowedCharacters = null,
+    IReadOnlyList<string>? Options = null,
+    decimal? AddOnPrice = null);
 
 public sealed record ListingImageDto(
     string? DataUrl,

@@ -58,6 +58,16 @@ public sealed record ListingVariationGroupInput(
     IReadOnlyList<string> Values
 );
 
+public sealed record ListingPersonalizationQuestionInput(
+    string QuestionText,
+    string QuestionType,
+    bool Required,
+    string? Instructions = null,
+    int? MaxAllowedCharacters = null,
+    IReadOnlyList<string>? Options = null,
+    decimal? AddOnPrice = null
+);
+
 public sealed record FastListingPublishCommand(
     string? ShopId,
     string Title,
@@ -81,7 +91,8 @@ public sealed record FastListingPublishCommand(
     bool PersonalizationIsRequired = false,
     int? PersonalizationCharCountMax = null,
     string? PersonalizationInstructions = null,
-    IReadOnlyList<ListingAttributeInput>? Attributes = null
+    IReadOnlyList<ListingAttributeInput>? Attributes = null,
+    IReadOnlyList<ListingPersonalizationQuestionInput>? PersonalizationQuestions = null
 );
 
 public sealed record FastListingPublishResult(
@@ -95,7 +106,9 @@ public sealed record FastListingPublishResult(
     string Message,
     int VariationImagesCount = 0,
     int AttributesUpdatedCount = 0,
-    string? AttributesWarning = null
+    string? AttributesWarning = null,
+    int PersonalizationQuestionsCount = 0,
+    string? PersonalizationWarning = null
 );
 
 public sealed record CreateDraftListingRawRequest(
@@ -116,8 +129,15 @@ public sealed record CreateDraftListingRawRequest(
     bool IsPersonalizable = false,
     bool PersonalizationIsRequired = false,
     int? PersonalizationCharCountMax = null,
-    string? PersonalizationInstructions = null
+    string? PersonalizationInstructions = null,
+    bool UseMultiplePersonalizationQuestions = false
 );
+
+public sealed class EtsyListingPersonalizationQuestionsRequest
+{
+    [System.Text.Json.Serialization.JsonPropertyName("personalization_questions")]
+    public required IReadOnlyList<ListingPersonalizationQuestionInput> PersonalizationQuestions { get; init; }
+}
 
 public sealed class EtsyInventoryPayload
 {

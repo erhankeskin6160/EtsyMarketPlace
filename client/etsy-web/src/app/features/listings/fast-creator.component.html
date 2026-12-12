@@ -425,40 +425,6 @@
 
             <p *ngIf="aiAttributesReasoning" class="attr-ai-reasoning">✨ {{ aiAttributesReasoning }}</p>
 
-            <!-- Personalization (Kişiselleştirme) Alt Paneli -->
-            <div class="personalization-subbox">
-              <div class="personalization-top-row">
-                <label class="personalization-toggle-label">
-                  <input type="checkbox" [(ngModel)]="isPersonalizable" (ngModelChange)="saveDraftToStorage()" />
-                  <span>{{ t('listings.fastCreator.colSeo.personalizationToggle') }}</span>
-                </label>
-                <label *ngIf="isPersonalizable" class="personalization-req-label">
-                  <input type="checkbox" [(ngModel)]="personalizationIsRequired" (ngModelChange)="saveDraftToStorage()" />
-                  <span>{{ t('listings.fastCreator.colSeo.personalizationRequired') }}</span>
-                </label>
-              </div>
-              <div *ngIf="isPersonalizable" class="personalization-fields-wrap">
-                <div class="pers-char-row">
-                  <label for="persMaxChars">{{ t('listings.fastCreator.colSeo.personalizationMaxCharsLabel') }}</label>
-                  <input
-                    id="persMaxChars"
-                    type="number"
-                    min="1"
-                    max="1024"
-                    class="std-input pers-max-input"
-                    [(ngModel)]="personalizationCharCountMax"
-                    (ngModelChange)="saveDraftToStorage()" />
-                </div>
-                <textarea
-                  class="std-textarea pers-instructions-area"
-                  rows="2"
-                  maxlength="256"
-                  [(ngModel)]="personalizationInstructions"
-                  (ngModelChange)="saveDraftToStorage()"
-                  [placeholder]="t('listings.fastCreator.colSeo.personalizationPlaceholder')"></textarea>
-                <div class="pers-counter-row">{{ t('listings.fastCreator.colSeo.personalizationCharCount', { count: personalizationInstructions.length }) }}</div>
-              </div>
-            </div>
           </div>
 
           <!-- 4. Etiketler (Tags - Maksimum 13) -->
@@ -1372,6 +1338,89 @@
             </div>
           </div>
 
+          <!-- Etsy multi-question personalization -->
+          <div class="form-block personalization-questions-card">
+            <div class="personalization-card-header">
+              <div>
+                <span class="block-label">{{ t('listings.fastCreator.personalization.heading') }}</span>
+                <p class="personalization-card-hint">{{ t('listings.fastCreator.personalization.hint') }}</p>
+              </div>
+              <button type="button" class="btn-ai-mini" (click)="suggestAiAttributesAndPersonalization()" [disabled]="isGeneratingAttributes || isLoadingTaxonomyProperties">
+                {{ isGeneratingAttributes ? t('listings.fastCreator.personalization.aiLoading') : t('listings.fastCreator.personalization.aiSuggest') }}
+              </button>
+            </div>
+
+            <div *ngIf="aiSuggestedPersonalizationQuestions.length > 0" class="personalization-suggestions">
+              <div class="personalization-suggestions-title">✨ {{ t('listings.fastCreator.personalization.aiSuggestions') }}</div>
+              <div *ngFor="let suggestion of aiSuggestedPersonalizationQuestions; let suggestionIndex = index" class="personalization-suggestion-row">
+                <div class="personalization-question-title">{{ suggestion.questionText }}</div>
+                <div class="personalization-question-meta">
+                  {{ suggestion.questionType === 'dropdown' ? t('listings.fastCreator.personalization.dropdown') : t('listings.fastCreator.personalization.textInput') }}
+                  · {{ suggestion.required ? t('listings.fastCreator.personalization.required') : t('listings.fastCreator.personalization.optional') }}
+                  <span *ngIf="suggestion.addOnPrice != null"> · +${{ suggestion.addOnPrice.toFixed(2) }}</span>
+                </div>
+                <div *ngIf="suggestion.options.length > 0" class="personalization-question-meta">{{ suggestion.options.join(' · ') }}</div>
+                <p class="personalization-reasoning">{{ suggestion.reasoning }}</p>
+                <p *ngIf="suggestion.addOnPriceReason" class="personalization-reasoning">{{ suggestion.addOnPriceReason }}</p>
+                <div class="personalization-suggestion-actions">
+                  <button type="button" class="btn-accept-personalization" (click)="acceptAiPersonalizationSuggestion(suggestionIndex)">{{ t('listings.fastCreator.personalization.accept') }}</button>
+                  <button type="button" class="btn-dismiss-personalization" (click)="dismissAiPersonalizationSuggestion(suggestionIndex)">{{ t('listings.fastCreator.personalization.dismiss') }}</button>
+                </div>
+              </div>
+            </div>
+
+            <div *ngFor="let question of personalizationQuestions; let questionIndex = index" class="personalization-question-editor">
+              <div class="personalization-editor-title">
+                <strong>{{ t('listings.fastCreator.personalization.fieldNumber', { number: questionIndex + 1 }) }}</strong>
+                <button type="button" class="btn-dismiss-personalization" (click)="removePersonalizationQuestion(questionIndex)">{{ t('listings.fastCreator.personalization.remove') }}</button>
+              </div>
+              <label class="personalization-input-label">{{ t('listings.fastCreator.personalization.questionText') }}</label>
+              <input class="std-input" type="text" maxlength="45" [(ngModel)]="question.questionText" (ngModelChange)="saveDraftToStorage()" />
+              <div class="personalization-question-meta">{{ question.questionText.length }}/45</div>
+
+              <div class="personalization-editor-grid">
+                <label class="personalization-input-label">
+                  {{ t('listings.fastCreator.personalization.questionType') }}
+                  <select class="std-select" [(ngModel)]="question.questionType" (ngModelChange)="onPersonalizationQuestionTypeChanged(question)">
+                    <option value="text_input">{{ t('listings.fastCreator.personalization.textInput') }}</option>
+                    <option value="dropdown">{{ t('listings.fastCreator.personalization.dropdown') }}</option>
+                  </select>
+                </label>
+                <label class="personalization-required-toggle">
+                  <input type="checkbox" [(ngModel)]="question.required" (ngModelChange)="onPersonalizationRequiredChanged(question)" />
+                  {{ t('listings.fastCreator.personalization.required') }}
+                </label>
+              </div>
+
+              <ng-container *ngIf="question.questionType === 'text_input'; else dropdownQuestionOptions">
+                <label class="personalization-input-label">
+                  {{ t('listings.fastCreator.personalization.instructions') }}
+                  <textarea class="std-textarea" rows="2" maxlength="120" [(ngModel)]="question.instructions" (ngModelChange)="saveDraftToStorage()"></textarea>
+                </label>
+                <div class="personalization-editor-grid">
+                  <label class="personalization-input-label">
+                    {{ t('listings.fastCreator.personalization.maxCharacters') }}
+                    <input class="std-input" type="number" min="1" max="1024" step="1" [(ngModel)]="question.maxAllowedCharacters" (ngModelChange)="saveDraftToStorage()" />
+                  </label>
+                  <label class="personalization-input-label">
+                    {{ t('listings.fastCreator.personalization.addOnPrice') }} (USD)
+                    <input class="std-input" type="number" min="0.20" max="500" step="0.01" [disabled]="question.required" [(ngModel)]="question.addOnPrice" (ngModelChange)="saveDraftToStorage()" />
+                  </label>
+                </div>
+              </ng-container>
+              <ng-template #dropdownQuestionOptions>
+                <label class="personalization-input-label">
+                  {{ t('listings.fastCreator.personalization.options') }}
+                  <textarea class="std-textarea" rows="3" [ngModel]="question.options?.join('\n') || ''" (ngModelChange)="updatePersonalizationOptions(question, $event)" [placeholder]="t('listings.fastCreator.personalization.optionsPlaceholder')"></textarea>
+                </label>
+              </ng-template>
+            </div>
+
+            <button type="button" class="btn-add-personalization" (click)="addManualPersonalizationQuestion()" [disabled]="personalizationQuestions.length >= 5">
+              + {{ t('listings.fastCreator.personalization.addField') }} ({{ personalizationQuestions.length }}/5)
+            </button>
+          </div>
+
           <!-- 3. Hemen Canlı Yayına Al Toggle -->
           <div class="form-block publish-mode-block">
             <div class="publish-toggle-wrap">
@@ -1478,6 +1527,14 @@
             <span class="mock-shipping-tag">{{ t('listings.fastCreator.modals.noShippingInfo') }}</span>
           </div>
           <p class="mock-desc">{{ description.slice(0, 200) }}...</p>
+          <div *ngIf="personalizationQuestions.length > 0" class="mock-personalization">
+            <strong>{{ t('listings.fastCreator.personalization.previewHeading') }}</strong>
+            <div *ngFor="let question of personalizationQuestions" class="mock-personalization-question">
+              <span>{{ question.questionText }}<span *ngIf="question.required"> *</span></span>
+              <small *ngIf="question.questionType === 'dropdown'">{{ question.options?.join(' · ') }}</small>
+              <small *ngIf="question.addOnPrice != null">+${{ question.addOnPrice.toFixed(2) }}</small>
+            </div>
+          </div>
           <div class="mock-tags-row">
             <span *ngFor="let tag of tags" class="mock-tag-chip">#{{ tag }}</span>
           </div>
@@ -1580,6 +1637,14 @@
         style="margin-top: 8px; padding: 9px 12px; border-radius: 8px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; font-size: 0.76rem;">
         <strong>⚠️ {{ t('listings.fastCreator.modals.attributesWarningTitle') }}:</strong>
         <span>{{ createdListingResult?.attributesWarning }}</span>
+      </div>
+
+      <div *ngIf="createdListingResult?.personalizationQuestionsCount" class="personalization-result-banner">
+        {{ t('listings.fastCreator.personalization.publishedCount', { count: createdListingResult?.personalizationQuestionsCount }) }}
+      </div>
+      <div *ngIf="createdListingResult?.personalizationWarning" class="personalization-warning-banner">
+        <strong>⚠️ {{ t('listings.fastCreator.personalization.publishWarning') }}:</strong>
+        <span>{{ createdListingResult?.personalizationWarning }}</span>
       </div>
 
       <div class="success-actions-bar">

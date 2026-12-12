@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using EtsyMarketPlace.Application.ListingOptimization;
+using EtsyMarketPlace.Application.ListingOptimization.Validation;
 using Xunit;
 
 public sealed class FastListingPublishServiceTests
@@ -18,9 +19,14 @@ public sealed class FastListingPublishServiceTests
         public string? UpdateInventoryError { get; set; } = null;
         public EtsyInventoryPayload? LastInventoryPayload { get; private set; }
         public CreateDraftListingRawRequest? LastDraftRequest { get; private set; }
+        public IReadOnlyList<ListingPersonalizationQuestionInput>? LastPersonalizationQuestions { get; private set; }
+        public List<string> Calls { get; } = [];
+        public bool PersonalizationSuccess { get; set; } = true;
+        public string? PersonalizationError { get; set; }
 
         public Task<(long ListingId, string Url)> CreateDraftListingAsync(string shopId, CreateDraftListingRawRequest raw, CancellationToken ct)
         {
+            Calls.Add("create");
             LastDraftRequest = raw;
             return Task.FromResult((CreatedListingId, CreatedUrl));
         }
@@ -52,8 +58,22 @@ public sealed class FastListingPublishServiceTests
             return Task.FromResult((true, (string?)null, variationImages.Count));
         }
 
-        public Task<bool> SetListingStateAsync(string shopId, long listingId, string state, CancellationToken ct) =>
-            Task.FromResult(true);
+        public Task<(bool Success, string? ErrorMessage, int Count)> UpdateListingPersonalizationQuestionsAsync(
+            string shopId,
+            long listingId,
+            IReadOnlyList<ListingPersonalizationQuestionInput> questions,
+            CancellationToken ct)
+        {
+            Calls.Add("personalization");
+            LastPersonalizationQuestions = questions;
+            return Task.FromResult((PersonalizationSuccess, PersonalizationError, PersonalizationSuccess ? questions.Count : 0));
+        }
+
+        public Task<bool> SetListingStateAsync(string shopId, long listingId, string state, CancellationToken ct)
+        {
+            Calls.Add($"state:{state}");
+            return Task.FromResult(true);
+        }
 
         public Task<long?> GetDefaultShippingProfileIdAsync(string shopId, CancellationToken ct) =>
             Task.FromResult<long?>(123456);
@@ -74,6 +94,141 @@ public sealed class FastListingPublishServiceTests
 
         public Task<(bool Success, string Body, string? ErrorMessage)> UpdateListingRawAsync(string shopId, string listingId, IEnumerable<KeyValuePair<string, string>> formFields, CancellationToken ct) =>
             Task.FromResult((true, "{}", (string?)null));
+    }
+
+    [Fact]
+    public async Task PublishListingAsync_SendsApprovedPersonalizationBeforeActivating()
+    {
+        var fakeClient = new FakeEtsyListingApiClient();
+        using var httpClient = new HttpClient();
+        var service = new FastListingPublishService(fakeClient, httpClient);
+        var questions = new List<ListingPersonalizationQuestionInput>
+        {
+            new("Add an engraved name?", "text_input", false, "Enter the name", 32, [], 4.50m),
+            new("Choose a color", "dropdown", true, null, null, ["Blue", "Green"])
+        };
+        var command = new FastListingPublishCommand(
+            ShopId: "53236321",
+            Title: "Custom Engraved Desk Lamp",
+            Description: "Personalized lamp.",
+            Price: 49.90m,
+            Quantity: 5,
+            TaxonomyId: 1042,
+            ShippingProfileId: 123456,
+            ReadinessStateId: 789,
+            IsDigital: false,
+            Tags: ["desk lamp"],
+            Materials: ["Wood"],
+            State: "active",
+            PersonalizationQuestions: questions);
+
+        var result = await service.PublishListingAsync(command);
+
+        Assert.True(result.Success);
+        Assert.Equal(2, result.PersonalizationQuestionsCount);
+        Assert.Null(result.PersonalizationWarning);
+        Assert.Equal("draft", fakeClient.LastDraftRequest?.State);
+        Assert.True(fakeClient.LastDraftRequest?.IsPersonalizable);
+        Assert.True(fakeClient.LastDraftRequest?.UseMultiplePersonalizationQuestions);
+        Assert.Equal(questions, fakeClient.LastPersonalizationQuestions);
+        Assert.Equal(new[] { "create", "personalization", "state:active" }, fakeClient.Calls);
+    }
+
+    [Fact]
+    public async Task PublishListingAsync_WhenPersonalizationFails_LeavesRequestedLiveListingAsDraft()
+    {
+        var fakeClient = new FakeEtsyListingApiClient
+        {
+            PersonalizationSuccess = false,
+            PersonalizationError = "HTTP 400: invalid personalization question"
+        };
+        using var httpClient = new HttpClient();
+        var service = new FastListingPublishService(fakeClient, httpClient);
+        var command = new FastListingPublishCommand(
+            ShopId: "53236321",
+            Title: "Custom Engraved Desk Lamp",
+            Description: "Personalized lamp.",
+            Price: 49.90m,
+            Quantity: 5,
+            TaxonomyId: 1042,
+            ShippingProfileId: 123456,
+            ReadinessStateId: 789,
+            IsDigital: false,
+            Tags: ["desk lamp"],
+            Materials: ["Wood"],
+            State: "active",
+            PersonalizationQuestions: [new("Add a custom name?", "text_input", false, null, 64, [], 5m)]);
+
+        var result = await service.PublishListingAsync(command);
+
+        Assert.True(result.Success);
+        Assert.Equal("draft", result.State);
+        Assert.Equal(0, result.PersonalizationQuestionsCount);
+        Assert.Contains("invalid personalization question", result.PersonalizationWarning);
+        Assert.Equal(new[] { "create", "personalization" }, fakeClient.Calls);
+    }
+
+    [Fact]
+    public void FastListingPublishCommandValidator_AcceptsValidMultiQuestionPersonalization()
+    {
+        var command = new FastListingPublishCommand(
+            ShopId: "53236321",
+            Title: "Custom Engraved Desk Lamp",
+            Description: "Personalized lamp.",
+            Price: 49.90m,
+            Quantity: 5,
+            TaxonomyId: 1042,
+            ShippingProfileId: 123456,
+            ReadinessStateId: 789,
+            IsDigital: false,
+            Tags: ["desk lamp"],
+            Materials: ["Wood"],
+            State: "draft",
+            PersonalizationQuestions:
+            [
+                new("Add an engraved name?", "text_input", false, "Enter the name", 32, [], 0.29m),
+                new("Choose a color", "dropdown", true, null, null, ["Blue", "Green"])
+            ]);
+
+        var result = new FastListingPublishCommandValidator().Validate(command);
+
+        Assert.True(result.IsValid, string.Join("; ", result.Errors.Select(error => error.ErrorMessage)));
+    }
+
+    [Fact]
+    public void FastListingPublishCommandValidator_RejectsInvalidPersonalizationAndMoreThanFiveQuestions()
+    {
+        var command = new FastListingPublishCommand(
+            ShopId: "53236321",
+            Title: "Custom Engraved Desk Lamp",
+            Description: "Personalized lamp.",
+            Price: 49.90m,
+            Quantity: 5,
+            TaxonomyId: 1042,
+            ShippingProfileId: 123456,
+            ReadinessStateId: 789,
+            IsDigital: false,
+            Tags: ["desk lamp"],
+            Materials: ["Wood"],
+            State: "draft",
+            PersonalizationQuestions:
+            [
+                new(new string('x', 46), "text_input", true, new string('i', 121), 0, [], 5m),
+                new("Choose a color", "dropdown", false, "Not allowed", 10, ["Blue"], 1m),
+                new("Question 3", "text_input", false, null, 64, [], 1.001m),
+                new("Question 4", "text_input", false, null, 64, [], null),
+                new("Question 5", "text_input", false, null, 64, [], null),
+                new("Question 6", "text_input", false, null, 64, [], null)
+            ]);
+
+        var result = new FastListingPublishCommandValidator().Validate(command);
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, error => error.ErrorMessage.Contains("maximum of 5", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(result.Errors, error => error.PropertyName.Contains("QuestionText", StringComparison.Ordinal));
+        Assert.Contains(result.Errors, error => error.PropertyName.Contains("Instructions", StringComparison.Ordinal));
+        Assert.Contains(result.Errors, error => error.PropertyName.Contains("AddOnPrice", StringComparison.Ordinal));
+        Assert.Contains(result.Errors, error => error.PropertyName.Contains("Options", StringComparison.Ordinal));
     }
 
     [Fact]

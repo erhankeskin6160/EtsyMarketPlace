@@ -51,6 +51,13 @@ public interface IEtsyListingApiClient
         IReadOnlyList<EtsyVariationImageItem> variationImages,
         CancellationToken cancellationToken = default);
 
+    Task<(bool Success, string? ErrorMessage, int Count)> UpdateListingPersonalizationQuestionsAsync(
+        string shopId,
+        long listingId,
+        IReadOnlyList<ListingPersonalizationQuestionInput> questions,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<(bool, string?, int)>((false, "Etsy personalization endpoint is not implemented by this client.", 0));
+
     Task<bool> SetListingStateAsync(
         string shopId,
         long listingId,

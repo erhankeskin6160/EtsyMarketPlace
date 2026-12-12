@@ -6,10 +6,10 @@ import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { Router, ActivatedRoute } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { LocaleFormatService } from '../../core/i18n/locale-format.service';
-import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPricingAgentResultDto, AgentCarrierQuoteSummaryDto, CompetitorListingInventoryDto, EtsyTaxonomyPropertyDto, CreateListingAttributePayload, EtsyListingVideoDto } from '../../core/services/etsy-api.service';
+import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPricingAgentResultDto, AgentCarrierQuoteSummaryDto, CompetitorListingInventoryDto, EtsyTaxonomyPropertyDto, CreateListingAttributePayload, CreateListingPersonalizationQuestionPayload, EtsyListingVideoDto } from '../../core/services/etsy-api.service';
 import { AiSettingsService, ClonedMarketListing } from '../../core/services/ai-settings.service';
 import { ExtensionBridgeService } from '../../core/services/extension-bridge.service';
-import { EtsyListingAiService, CategoryAiSuggestion, TaxonomyCandidateItem, AiDescriptionContext, AiShippingContext, DescriptionVariantsResult, AiTitleSuggestionOption, PrePublishAiAuditResult } from '../../core/services/etsy-listing-ai.service';
+import { EtsyListingAiService, CategoryAiSuggestion, TaxonomyCandidateItem, AiDescriptionContext, AiShippingContext, DescriptionVariantsResult, AiTitleSuggestionOption, AiSuggestedPersonalizationQuestion, PrePublishAiAuditResult } from '../../core/services/etsy-listing-ai.service';
 import { CompetitorSeoIntelligenceService, CompetitorMarketSnapshot, DistilledCompetitorPromptContext } from '../../core/services/competitor-seo-intelligence.service';
 import { CompetitorAiMatrixComponent } from './components/competitor-ai-matrix.component';
 import { ListingVideoUploaderComponent } from './components/listing-video-uploader.component';
@@ -85,6 +85,8 @@ export interface FastCreatorDraft {
   personalizationIsRequired?: boolean;
   personalizationCharCountMax?: number;
   personalizationInstructions?: string;
+  personalizationQuestions?: CreateListingPersonalizationQuestionPayload[];
+  aiSuggestedPersonalizationQuestions?: AiSuggestedPersonalizationQuestion[];
   selectedAttributeValues?: Record<number, number | null>;
 }
 
@@ -307,6 +309,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   personalizationIsRequired = false;
   personalizationCharCountMax = 256;
   personalizationInstructions = '';
+  personalizationQuestions: CreateListingPersonalizationQuestionPayload[] = [];
+  aiSuggestedPersonalizationQuestions: AiSuggestedPersonalizationQuestion[] = [];
 
   ngOnInit(): void {
     this.recentCompetitorQueries = this.competitorIntelSvc.getRecentSearches();
@@ -540,6 +544,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         personalizationIsRequired: this.personalizationIsRequired,
         personalizationCharCountMax: this.personalizationCharCountMax,
         personalizationInstructions: this.personalizationInstructions,
+        personalizationQuestions: this.personalizationQuestions.map(question => ({ ...question, options: question.options ? [...question.options] : null })),
+        aiSuggestedPersonalizationQuestions: this.aiSuggestedPersonalizationQuestions.map(question => ({ ...question, options: [...question.options] })),
         selectedAttributeValues: { ...this.selectedAttributeValues }
       };
 
@@ -616,6 +622,23 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       this.personalizationIsRequired = !!draft.personalizationIsRequired;
       this.personalizationCharCountMax = Number(draft.personalizationCharCountMax) > 0 ? Number(draft.personalizationCharCountMax) : 256;
       this.personalizationInstructions = draft.personalizationInstructions || '';
+      this.personalizationQuestions = Array.isArray(draft.personalizationQuestions)
+        ? draft.personalizationQuestions.map(question => ({ ...question, options: question.options ? [...question.options] : null }))
+        : [];
+      this.aiSuggestedPersonalizationQuestions = Array.isArray(draft.aiSuggestedPersonalizationQuestions)
+        ? draft.aiSuggestedPersonalizationQuestions.map(question => ({ ...question, options: [...question.options] }))
+        : [];
+      if (this.personalizationQuestions.length === 0 && draft.isPersonalizable) {
+        this.personalizationQuestions = [{
+          questionText: 'Personalization details',
+          questionType: 'text_input',
+          required: !!draft.personalizationIsRequired,
+          instructions: (draft.personalizationInstructions || '').trim().slice(0, 120) || null,
+          maxAllowedCharacters: Math.min(1024, Math.max(1, Number(draft.personalizationCharCountMax) || 256)),
+          options: [],
+          addOnPrice: null
+        }];
+      }
       this.selectedAttributeValues = draft.selectedAttributeValues ? { ...draft.selectedAttributeValues } : {};
       this.draftSavedAt = draft.savedAt || '';
       this.sellerNotes = draft.sellerNotes || '';
@@ -1218,6 +1241,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.personalizationIsRequired = false;
     this.personalizationCharCountMax = 256;
     this.personalizationInstructions = '';
+    this.personalizationQuestions = [];
+    this.aiSuggestedPersonalizationQuestions = [];
 
     // 1. Ürün & SEO Bilgileri
     this.title = '';
@@ -1699,7 +1724,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     return question
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
-      .replace(/ı/g, 'i')
+      .replace(/\u0131/g, 'i')
       .toLowerCase()
       .replace(/^(?:missing customer info|eksik musteri bilgisi)\s*:\s*/, '')
       .replace(/[^a-z0-9]+/g, ' ')
@@ -2276,10 +2301,11 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
           }
         }
         this.selectedAttributeValues = updated;
-        this.isPersonalizable = res.isPersonalizable;
-        this.personalizationIsRequired = res.personalizationIsRequired;
-        this.personalizationCharCountMax = res.personalizationCharCountMax || 256;
-        this.personalizationInstructions = res.personalizationInstructions || '';
+        this.aiSuggestedPersonalizationQuestions = res.personalizationQuestions;
+        this.isPersonalizable = this.personalizationQuestions.length > 0;
+        this.personalizationIsRequired = false;
+        this.personalizationCharCountMax = 256;
+        this.personalizationInstructions = '';
         this.aiAttributesReasoning = res.reasoning || '';
         this.saveDraftToStorage();
         this.showToast(res.message);
@@ -2289,6 +2315,106 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.showToast(err?.message || this.transloco.translate('listings.fastCreator.messages.attributesError'));
       }
     });
+  }
+
+  acceptAiPersonalizationSuggestion(index: number): void {
+    const suggestion = this.aiSuggestedPersonalizationQuestions[index];
+    if (!suggestion) return;
+    if (this.personalizationQuestions.length >= 5) {
+      this.showToast(this.transloco.translate('listings.fastCreator.personalization.maxQuestions'));
+      return;
+    }
+
+    this.personalizationQuestions = [...this.personalizationQuestions, {
+      questionText: suggestion.questionText,
+      questionType: suggestion.questionType,
+      required: suggestion.required,
+      instructions: suggestion.instructions,
+      maxAllowedCharacters: suggestion.maxAllowedCharacters,
+      options: suggestion.questionType === 'dropdown' ? [...suggestion.options] : [],
+      addOnPrice: suggestion.questionType === 'text_input' && !suggestion.required ? suggestion.addOnPrice : null
+    }];
+    this.aiSuggestedPersonalizationQuestions = this.aiSuggestedPersonalizationQuestions.filter((_, itemIndex) => itemIndex !== index);
+    this.isPersonalizable = true;
+    this.saveDraftToStorage();
+  }
+
+  dismissAiPersonalizationSuggestion(index: number): void {
+    this.aiSuggestedPersonalizationQuestions = this.aiSuggestedPersonalizationQuestions.filter((_, itemIndex) => itemIndex !== index);
+    this.saveDraftToStorage();
+  }
+
+  addManualPersonalizationQuestion(): void {
+    if (this.personalizationQuestions.length >= 5) {
+      this.showToast(this.transloco.translate('listings.fastCreator.personalization.maxQuestions'));
+      return;
+    }
+
+    this.personalizationQuestions = [...this.personalizationQuestions, {
+      questionText: '',
+      questionType: 'text_input',
+      required: false,
+      instructions: null,
+      maxAllowedCharacters: 256,
+      options: [],
+      addOnPrice: null
+    }];
+    this.isPersonalizable = true;
+    this.saveDraftToStorage();
+  }
+
+  removePersonalizationQuestion(index: number): void {
+    this.personalizationQuestions = this.personalizationQuestions.filter((_, itemIndex) => itemIndex !== index);
+    this.isPersonalizable = this.personalizationQuestions.length > 0;
+    this.saveDraftToStorage();
+  }
+
+  onPersonalizationQuestionTypeChanged(question: CreateListingPersonalizationQuestionPayload): void {
+    if (question.questionType === 'dropdown') {
+      question.instructions = null;
+      question.maxAllowedCharacters = null;
+      question.options = question.options?.length ? question.options : ['', ''];
+      question.addOnPrice = null;
+    } else {
+      question.options = [];
+      question.maxAllowedCharacters = question.maxAllowedCharacters || 256;
+      question.instructions = question.instructions || null;
+    }
+    this.saveDraftToStorage();
+  }
+
+  onPersonalizationRequiredChanged(question: CreateListingPersonalizationQuestionPayload): void {
+    if (question.required) question.addOnPrice = null;
+    this.saveDraftToStorage();
+  }
+
+  updatePersonalizationOptions(question: CreateListingPersonalizationQuestionPayload, rawOptions: string): void {
+    question.options = rawOptions.split(/\r?\n/).map(option => option.trim()).filter(Boolean);
+    this.saveDraftToStorage();
+  }
+
+  getPersonalizationValidationError(): string | null {
+    if (this.personalizationQuestions.length > 5) return this.transloco.translate('listings.fastCreator.personalization.maxQuestions');
+    for (const question of this.personalizationQuestions) {
+      if (!question.questionText.trim() || question.questionText.trim().length > 45) {
+        return this.transloco.translate('listings.fastCreator.personalization.questionTextInvalid');
+      }
+      if (question.questionType === 'text_input') {
+        if (!Number.isInteger(question.maxAllowedCharacters) || (question.maxAllowedCharacters ?? 0) < 1 || (question.maxAllowedCharacters ?? 0) > 1024) {
+          return this.transloco.translate('listings.fastCreator.personalization.maxCharactersInvalid');
+        }
+        if ((question.instructions?.length || 0) > 120) return this.transloco.translate('listings.fastCreator.personalization.instructionsTooLong');
+        if (question.addOnPrice != null) {
+          const priceInCents = question.addOnPrice * 100;
+          if (question.required || question.addOnPrice < 0.2 || question.addOnPrice > 500 || Math.abs(priceInCents - Math.round(priceInCents)) > 1e-8) {
+            return this.transloco.translate('listings.fastCreator.personalization.addOnPriceInvalid');
+          }
+        }
+      } else if (question.instructions != null || (question.options?.filter(option => option.trim()).length || 0) < 2) {
+        return this.transloco.translate('listings.fastCreator.personalization.dropdownOptionsInvalid');
+      }
+    }
+    return null;
   }
 
   generateAiAltTexts(): void {
@@ -3522,6 +3648,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     variationImagesCount?: number;
     attributesUpdatedCount?: number;
     attributesWarning?: string | null;
+    personalizationQuestionsCount?: number;
+    personalizationWarning?: string | null;
     videoStatus?: 'none' | 'uploading' | 'uploaded' | 'error';
     videoProgress?: number;
     videoError?: string | null;
@@ -3567,6 +3695,12 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
   publishListingToEtsy(): void {
     this.clearValidationErrors();
+    const personalizationError = this.getPersonalizationValidationError();
+    if (personalizationError) {
+      this.validationErrorSummary = personalizationError;
+      return;
+    }
+
     if (!this.isTitleReady) {
       this.validationErrorSummary = this.transloco.translate('listings.fastCreator.banners.validationDefault');
       this.validationFieldErrors = [
@@ -3684,10 +3818,16 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       images: imagesPayload,
       variations: variationsPayload,
       variationGroups: variationGroupsPayload,
-      isPersonalizable: this.isPersonalizable,
-      personalizationIsRequired: this.isPersonalizable && this.personalizationIsRequired,
-      personalizationCharCountMax: this.isPersonalizable ? Math.min(1024, Math.max(1, Number(this.personalizationCharCountMax) || 256)) : null,
-      personalizationInstructions: this.isPersonalizable ? (this.personalizationInstructions || '').trim().slice(0, 256) : null,
+      isPersonalizable: this.personalizationQuestions.length > 0 || (this.isPersonalizable && this.personalizationQuestions.length === 0),
+      personalizationIsRequired: this.personalizationQuestions.length === 0 && this.personalizationIsRequired,
+      personalizationCharCountMax: this.personalizationQuestions.length === 0 && this.isPersonalizable ? Math.min(1024, Math.max(1, Number(this.personalizationCharCountMax) || 256)) : null,
+      personalizationInstructions: this.personalizationQuestions.length === 0 && this.isPersonalizable ? (this.personalizationInstructions || '').trim().slice(0, 256) : null,
+      personalizationQuestions: this.personalizationQuestions.map(question => ({
+        ...question,
+        questionText: question.questionText.trim(),
+        instructions: question.questionType === 'dropdown' ? null : question.instructions?.trim() || null,
+        options: question.questionType === 'dropdown' ? question.options?.map(option => option.trim()).filter(Boolean) || [] : []
+      })),
       attributes: this.buildAttributesPayload()
     };
 
@@ -3705,6 +3845,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
             uploadedImages: typeof res.uploadedImages === 'number' ? res.uploadedImages : fallbackImageCount,
             attributesUpdatedCount: res.attributesUpdatedCount || 0,
             attributesWarning: res.attributesWarning || null,
+            personalizationQuestionsCount: res.personalizationQuestionsCount || 0,
+            personalizationWarning: res.personalizationWarning || null,
             videoStatus: videoSnapshot ? 'uploading' : 'none',
             videoProgress: 0,
             videoError: null,
