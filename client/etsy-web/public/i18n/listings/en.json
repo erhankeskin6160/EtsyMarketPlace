@@ -219,6 +219,23 @@
       "addOnPriceInvalid": "Add-on price is only allowed for optional text fields and must be $0.20–$500.00 with at most two decimal places.",
       "dropdownOptionsInvalid": "Dropdown questions need at least two options and no instructions."
     },
+    "savedDrafts": {
+      "heading": "Saved listing drafts",
+      "localOnly": "These drafts are stored only in this browser.",
+      "empty": "No saved listings yet.",
+      "open": "Open",
+      "delete": "Delete",
+      "savedAt": "Saved: {{savedAt}}",
+      "untitled": "Untitled listing",
+      "savedAndNew": "Listing saved in this browser. You can start another listing.",
+      "restored": "Saved listing loaded into the form.",
+      "noContent": "Enter listing details before saving.",
+      "saveFailed": "Could not save this draft. Your form is still intact; free browser storage and try again.",
+      "loadFailed": "Could not load the saved listing.",
+      "deleteFailed": "Could not delete the saved listing.",
+      "deleteConfirm": "Delete the {{name}} draft?",
+      "close": "Close saved drafts panel"
+    },
     "topBar": {
       "aiStudioTooltip": "Go to AI Image Studio",
       "mainTitle": "Fast Listing Creator",
@@ -232,6 +249,9 @@
       "deleteTemplateTooltip": "Delete Template",
       "resetTooltip": "Reset Form",
       "resetBtn": "🔄 Clear",
+      "saveDraftAndNewTooltip": "Save this listing in the browser and start a new one",
+      "saveDraftAndNewBtn": "💾 Save & New",
+      "savedDraftsBtn": "📁 Drafts ({{count}})",
       "previewTooltip": "Open Etsy Preview",
       "previewBtn": "👁️ Preview",
       "publishLiveTooltip": "Publish Live Immediately on Etsy",

@@ -342,6 +342,49 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
     localStorage.clear();
   });
 
+  it('saves a listing locally, starts a new one, and restores both drafts without publishing', () => {
+    component.title = 'Custom RC Dump Truck';
+    component.description = 'A detailed remote-control construction truck listing.';
+    component.galleryImages = [{
+      id: 'local-image-1',
+      url: 'data:image/png;base64,ZmFrZQ==',
+      isCover: true,
+      name: 'Truck photo'
+    }];
+
+    component.saveDraftAndStartNew();
+
+    const savedAfterNew = JSON.parse(localStorage.getItem('etsy_fast_creator_saved_drafts_v1') || '[]');
+    expect(savedAfterNew.length).toBe(1);
+    expect(savedAfterNew[0].draft.title).toBe('Custom RC Dump Truck');
+    expect(savedAfterNew[0].draft.galleryImages[0].url).toBe('data:image/png;base64,ZmFrZQ==');
+    expect(component.title).toBe('');
+    expect(localStorage.getItem('etsy_fast_creator_draft_v1')).toBeNull();
+    expect(createListingSpy).not.toHaveBeenCalled();
+
+    component.title = 'Another listing';
+    component.description = 'A second product listing to keep working on.';
+    component.saveDraftToStorage();
+    component.loadSavedDraft(savedAfterNew[0].id);
+
+    expect(component.title).toBe('Custom RC Dump Truck');
+    expect(component.galleryImages[0].name).toBe('Truck photo');
+    expect(component.savedDrafts.length).toBe(2);
+    expect(createListingSpy).not.toHaveBeenCalled();
+
+    component.title = 'Corrected RC Dump Truck';
+    component.saveDraftToStorage();
+    const savedAfterEdit = JSON.parse(localStorage.getItem('etsy_fast_creator_saved_drafts_v1') || '[]');
+    expect(savedAfterEdit.find((draft: { id: string }) => draft.id === savedAfterNew[0].id).draft.title).toBe('Corrected RC Dump Truck');
+    const activeDraftPointer = localStorage.getItem('etsy_fast_creator_draft_v1');
+    expect(JSON.parse(activeDraftPointer || '{}').savedDraftId).toBe(savedAfterNew[0].id);
+
+    component.resetForm();
+    localStorage.setItem('etsy_fast_creator_draft_v1', activeDraftPointer || '');
+    expect(component.loadDraftFromStorage()).toBeTrue();
+    expect(component.title).toBe('Corrected RC Dump Truck');
+  });
+
   it('formats the existing description without losing details and keeps an original backup', () => {
     const original = 'Handmade from cedar. Measures 18 cm. Includes a 2.5 cm stand. Ships in 2–3 days.';
     component.description = original;

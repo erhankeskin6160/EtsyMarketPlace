@@ -56,6 +56,12 @@
         <span class="score-pill-val">{{ prePublishScore.totalScore }}/100</span>
         <span class="score-pill-grade">{{ prePublishScore.grade }}</span>
       </button>
+      <button type="button" class="btn-action-tool save-draft" [disabled]="!canSaveCurrentDraft" (click)="saveDraftAndStartNew()" [title]="t('listings.fastCreator.topBar.saveDraftAndNewTooltip')">
+        {{ t('listings.fastCreator.topBar.saveDraftAndNewBtn') }}
+      </button>
+      <button type="button" class="btn-action-tool saved-drafts-toggle" (click)="toggleSavedDraftsPanel()" [attr.aria-expanded]="isSavedDraftsPanelOpen">
+        {{ t('listings.fastCreator.topBar.savedDraftsBtn', { count: savedDrafts.length }) }}
+      </button>
       <button type="button" class="btn-action-tool clean" (click)="resetForm()" [title]="t('listings.fastCreator.topBar.resetTooltip')">
         {{ t('listings.fastCreator.topBar.resetBtn') }}
       </button>
@@ -72,6 +78,30 @@
       </button>
     </div>
   </div>
+
+  <section *ngIf="isSavedDraftsPanelOpen" class="saved-drafts-panel" aria-live="polite">
+    <div class="saved-drafts-panel-header">
+      <div>
+        <strong>{{ t('listings.fastCreator.savedDrafts.heading') }}</strong>
+        <span>{{ t('listings.fastCreator.savedDrafts.localOnly') }}</span>
+      </div>
+      <button type="button" class="saved-drafts-close" (click)="isSavedDraftsPanelOpen = false" [attr.aria-label]="t('listings.fastCreator.savedDrafts.close')">✕</button>
+    </div>
+    <p *ngIf="draftStorageError" class="saved-drafts-error" role="alert">{{ draftStorageError }}</p>
+    <p *ngIf="savedDrafts.length === 0 && !draftStorageError" class="saved-drafts-empty">{{ t('listings.fastCreator.savedDrafts.empty') }}</p>
+    <div *ngIf="savedDrafts.length > 0" class="saved-draft-list">
+      <div *ngFor="let savedDraft of savedDrafts" class="saved-draft-item">
+        <div class="saved-draft-details">
+          <strong>{{ savedDraft.name }}</strong>
+          <small>{{ t('listings.fastCreator.savedDrafts.savedAt', { savedAt: savedDraft.savedAt }) }}</small>
+        </div>
+        <div class="saved-draft-actions">
+          <button type="button" class="saved-draft-open" (click)="loadSavedDraft(savedDraft.id)">{{ t('listings.fastCreator.savedDrafts.open') }}</button>
+          <button type="button" class="saved-draft-delete" (click)="deleteSavedDraft(savedDraft.id)" [attr.aria-label]="t('listings.fastCreator.savedDrafts.delete', { name: savedDraft.name })">{{ t('listings.fastCreator.savedDrafts.delete') }}</button>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <!-- CLONED NOTICE BANNER -->
   <div *ngIf="clonedNotice" class="cloned-banner">
