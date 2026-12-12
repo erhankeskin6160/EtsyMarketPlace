@@ -98,10 +98,12 @@ public sealed class FastListingPublishService : IFastListingPublishService
             }
         }
 
-        var normalizedPersMax = command.IsPersonalizable
+        var hasMultiPersonalizationQuestions = command.PersonalizationQuestions is { Count: > 0 };
+        var useLegacyPersonalization = command.IsPersonalizable && !hasMultiPersonalizationQuestions;
+        var normalizedPersMax = useLegacyPersonalization
             ? Math.Clamp(command.PersonalizationCharCountMax ?? 256, 1, 1024)
             : (int?)null;
-        var normalizedPersInstructions = command.IsPersonalizable && !string.IsNullOrWhiteSpace(command.PersonalizationInstructions)
+        var normalizedPersInstructions = useLegacyPersonalization && !string.IsNullOrWhiteSpace(command.PersonalizationInstructions)
             ? (command.PersonalizationInstructions.Trim().Length > 256
                 ? command.PersonalizationInstructions.Trim()[..256]
                 : command.PersonalizationInstructions.Trim())
@@ -114,7 +116,7 @@ public sealed class FastListingPublishService : IFastListingPublishService
             Quantity: effectiveQuantity,
             TaxonomyId: command.TaxonomyId > 0 ? command.TaxonomyId : 1042,
             Type: command.IsDigital ? "download" : "physical",
-            State: command.State.Equals("active", StringComparison.OrdinalIgnoreCase) ? "active" : "draft",
+            State: "draft",
             WhoMade: string.IsNullOrWhiteSpace(command.WhoMade) ? "i_did" : command.WhoMade.Trim(),
             WhenMade: string.IsNullOrWhiteSpace(command.WhenMade) ? "made_to_order" : command.WhenMade.Trim(),
             ShippingProfileId: effectiveShippingProfileId,
@@ -122,10 +124,11 @@ public sealed class FastListingPublishService : IFastListingPublishService
             Tags: sanitizedTags,
             Materials: sanitizedMaterials,
             ReturnPolicyId: effectiveReturnPolicyId,
-            IsPersonalizable: command.IsPersonalizable,
-            PersonalizationIsRequired: command.IsPersonalizable && command.PersonalizationIsRequired,
+            IsPersonalizable: command.IsPersonalizable || hasMultiPersonalizationQuestions,
+            PersonalizationIsRequired: useLegacyPersonalization && command.PersonalizationIsRequired,
             PersonalizationCharCountMax: normalizedPersMax,
-            PersonalizationInstructions: normalizedPersInstructions
+            PersonalizationInstructions: normalizedPersInstructions,
+            UseMultiplePersonalizationQuestions: hasMultiPersonalizationQuestions
         );
 
         long createdListingId;
@@ -322,9 +325,32 @@ public sealed class FastListingPublishService : IFastListingPublishService
         }
         string? attributesWarning = attributeErrors.Count > 0 ? string.Join(" | ", attributeErrors) : null;
 
+        int personalizationQuestionsCount = 0;
+        string? personalizationWarning = null;
+        if (hasMultiPersonalizationQuestions)
+        {
+            try
+            {
+                var (success, error, count) = await _apiClient.UpdateListingPersonalizationQuestionsAsync(
+                    shopId, createdListingId, command.PersonalizationQuestions!, cancellationToken);
+                if (success)
+                {
+                    personalizationQuestionsCount = count;
+                }
+                else
+                {
+                    personalizationWarning = error ?? "Etsy personalization questions were not accepted.";
+                }
+            }
+            catch (Exception ex)
+            {
+                personalizationWarning = $"Personalization setup failed: {ex.Message}";
+            }
+        }
+
         // 6. Canlı Yayın Aktivasyonu (State PATCH)
         string finalState = "draft";
-        if (command.State.Equals("active", StringComparison.OrdinalIgnoreCase))
+        if (command.State.Equals("active", StringComparison.OrdinalIgnoreCase) && personalizationWarning == null)
         {
             try
             {
@@ -359,7 +385,9 @@ public sealed class FastListingPublishService : IFastListingPublishService
             Message: message,
             VariationImagesCount: variationImagesCount,
             AttributesUpdatedCount: attributesUpdatedCount,
-            AttributesWarning: attributesWarning
+            AttributesWarning: attributesWarning,
+            PersonalizationQuestionsCount: personalizationQuestionsCount,
+            PersonalizationWarning: personalizationWarning
         );
     }
 

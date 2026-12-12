@@ -107,15 +107,18 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         if (raw.IsPersonalizable)
         {
             formDict.Add(new("is_personalizable", "true"));
-            formDict.Add(new("personalization_is_required", raw.PersonalizationIsRequired ? "true" : "false"));
-            if (raw.PersonalizationCharCountMax.HasValue && raw.PersonalizationCharCountMax.Value > 0)
+            if (!raw.UseMultiplePersonalizationQuestions)
             {
-                formDict.Add(new("personalization_char_count_max", Math.Clamp(raw.PersonalizationCharCountMax.Value, 1, 1024).ToString(CultureInfo.InvariantCulture)));
-            }
-            if (!string.IsNullOrWhiteSpace(raw.PersonalizationInstructions))
-            {
-                var inst = raw.PersonalizationInstructions.Trim();
-                formDict.Add(new("personalization_instructions", inst.Length > 256 ? inst[..256] : inst));
+                formDict.Add(new("personalization_is_required", raw.PersonalizationIsRequired ? "true" : "false"));
+                if (raw.PersonalizationCharCountMax.HasValue && raw.PersonalizationCharCountMax.Value > 0)
+                {
+                    formDict.Add(new("personalization_char_count_max", Math.Clamp(raw.PersonalizationCharCountMax.Value, 1, 1024).ToString(CultureInfo.InvariantCulture)));
+                }
+                if (!string.IsNullOrWhiteSpace(raw.PersonalizationInstructions))
+                {
+                    var inst = raw.PersonalizationInstructions.Trim();
+                    formDict.Add(new("personalization_instructions", inst.Length > 256 ? inst[..256] : inst));
+                }
             }
         }
 
@@ -354,6 +357,39 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
 
         var errorBody = await res.Content.ReadAsStringAsync(ct);
         return (false, $"Etsy Varyasyon Görsel Reddi (HTTP {(int)res.StatusCode}): {errorBody}", 0);
+    }
+
+    public async Task<(bool Success, string? ErrorMessage, int Count)> UpdateListingPersonalizationQuestionsAsync(
+        string shopId,
+        long listingId,
+        IReadOnlyList<ListingPersonalizationQuestionInput> questions,
+        CancellationToken ct)
+    {
+        if (questions == null || questions.Count == 0)
+        {
+            return (true, null, 0);
+        }
+
+        var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
+        var url = $"https://api.etsy.com/v3/application/shops/{shopId}/listings/{listingId}/personalization?supports_multiple_personalization_questions=true";
+        var payload = new EtsyListingPersonalizationQuestionsRequest { PersonalizationQuestions = questions };
+        var json = JsonSerializer.Serialize(payload, JsonOptions);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("x-api-key", apiKeyHeader);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var response = await _httpClient.SendAsync(request, ct);
+        if (response.IsSuccessStatusCode)
+        {
+            return (true, null, questions.Count);
+        }
+
+        var errorBody = await response.Content.ReadAsStringAsync(ct);
+        return (false, $"Etsy personalization request rejected (HTTP {(int)response.StatusCode}): {errorBody}", 0);
     }
 
     public async Task<bool> SetListingStateAsync(

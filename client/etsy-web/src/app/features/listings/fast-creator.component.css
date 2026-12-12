@@ -1125,6 +1125,22 @@
   line-height: 1.4;
 }
 
+.mock-personalization {
+  margin-top: 9px;
+  padding: 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  color: #374151;
+  font-size: 0.74rem;
+}
+.mock-personalization-question {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 5px;
+}
+.mock-personalization-question small { color: #6b7280; }
+
 /* ============================================================
    3. COLUMN 2: GÖRSELLER & AI MOTORU (0/10)
    ============================================================ */
@@ -4476,48 +4492,108 @@ input:checked + .slider:before {
   color: #7dd3fc;
   line-height: 1.35;
 }
-.personalization-subbox {
-  margin-top: 2px;
-  padding: 8px 10px;
+.personalization-questions-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.personalization-card-header,
+.personalization-editor-title,
+.personalization-suggestion-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.personalization-card-hint,
+.personalization-reasoning {
+  margin: 3px 0 0;
+  color: #94a3b8;
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+.personalization-suggestions,
+.personalization-question-editor {
+  padding: 9px;
   border-radius: 8px;
-  background: rgba(15, 23, 42, 0.6);
-  border: 1px solid rgba(139, 92, 246, 0.28);
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid rgba(139, 92, 246, 0.3);
   display: flex;
   flex-direction: column;
   gap: 7px;
 }
-.personalization-top-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+.personalization-suggestions-title {
+  color: #c4b5fd;
+  font-size: 0.73rem;
+  font-weight: 700;
 }
-.personalization-toggle-label,
-.personalization-req-label {
+.personalization-suggestion-row {
+  padding: 8px;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.7);
+}
+.personalization-question-title { color: #f1f5f9; font-size: 0.77rem; font-weight: 700; }
+.personalization-question-meta { color: #94a3b8; font-size: 0.68rem; margin-top: 3px; }
+.personalization-reasoning { color: #a5b4fc; }
+.personalization-suggestion-actions { justify-content: flex-start; margin-top: 6px; }
+.personalization-editor-title { color: #e2e8f0; font-size: 0.74rem; }
+.personalization-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+.personalization-input-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #cbd5e1;
+  font-size: 0.69rem;
+}
+.personalization-input-label .std-input,
+.personalization-input-label .std-select,
+.personalization-input-label .std-textarea { width: 100%; font-size: 0.73rem; }
+.personalization-required-toggle {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.74rem;
+  min-height: 34px;
+  font-size: 0.71rem;
   font-weight: 600;
   color: #e2e8f0;
   cursor: pointer;
 }
-.personalization-fields-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.btn-accept-personalization,
+.btn-add-personalization {
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  border-radius: 6px;
+  padding: 5px 9px;
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
 }
-.pers-char-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 0.71rem;
-  color: #94a3b8;
+.btn-add-personalization { width: 100%; }
+.btn-add-personalization:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-dismiss-personalization {
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: rgba(239, 68, 68, 0.1);
+  color: #fca5a5;
+  font-size: 0.68rem;
+  cursor: pointer;
 }
-.pers-max-input { width: 88px; padding: 4px 7px; font-size: 0.74rem; }
-.pers-instructions-area { font-size: 0.74rem; min-height: 48px; }
-.pers-counter-row { font-size: 0.67rem; color: #94a3b8; text-align: right; }
+.personalization-result-banner,
+.personalization-warning-banner {
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+}
+.personalization-result-banner { background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(52, 211, 153, 0.4); color: #6ee7b7; }
+.personalization-warning-banner { background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; }
 
 .gallery-alttext-toolbar {
   margin-top: 6px;

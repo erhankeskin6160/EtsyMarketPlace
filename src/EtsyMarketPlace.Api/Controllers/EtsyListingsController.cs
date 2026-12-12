@@ -125,7 +125,7 @@ public class EtsyListingsController : BaseApiController
     }
 
     [HttpPost("listings")]
-    [EndpointSummary("Hızlı Ürün Ekleme (Fast Creator) İle Doğrudan Etsy'de Taslak/Canlı İlan Oluştur")]
+    [EndpointSummary("Hızlı Ürün Ekleme (Fast Creator) ile Etsy'de ilan, varyasyon ve personalization soruları oluştur")]
     public async Task<IActionResult> CreateListing(
         [FromBody] CreateListingApiRequest request,
         CancellationToken cancellationToken)
@@ -158,7 +158,15 @@ public class EtsyListingsController : BaseApiController
                 a.PropertyId,
                 a.ValueIds ?? Array.Empty<long>(),
                 a.Values ?? Array.Empty<string>(),
-                a.ScaleId)).ToList()
+                a.ScaleId)).ToList(),
+            PersonalizationQuestions: request.PersonalizationQuestions?.Select(q => new ListingPersonalizationQuestionInput(
+                q.QuestionText,
+                q.QuestionType,
+                q.Required,
+                q.Instructions,
+                q.MaxAllowedCharacters,
+                q.Options,
+                q.AddOnPrice)).ToList()
         );
 
         var req = new CreateListingCommandRequest { Command = command };

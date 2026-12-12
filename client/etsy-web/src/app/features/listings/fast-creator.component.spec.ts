@@ -220,6 +220,18 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
       suggestTitle: suggestTitleSpy,
       suggestCategoryMultimodal: jasmine.createSpy('suggestCategoryMultimodal').and.returnValue(of({})),
       suggestTags: jasmine.createSpy('suggestTags').and.returnValue(of({ value: [], isLive: false, provider: '', message: '' })),
+      suggestAttributesAndPersonalization: jasmine.createSpy('suggestAttributesAndPersonalization').and.returnValue(of({
+        attributes: [],
+        personalizationQuestions: [],
+        isPersonalizable: false,
+        personalizationIsRequired: false,
+        personalizationCharCountMax: 256,
+        personalizationInstructions: '',
+        reasoning: '',
+        isLive: true,
+        provider: 'DeepSeek',
+        message: 'ok'
+      })),
       suggestDescription: suggestDescriptionSpy,
       generateCompleteListing: generateCompleteListingSpy
     };
@@ -248,6 +260,81 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
     fixture = TestBed.createComponent(FastCreatorComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('only publishes accepted personalization suggestions and clears surcharge when required', () => {
+    component.title = 'Custom engraved lamp';
+    component.aiSuggestedPersonalizationQuestions = [{
+      questionText: 'Add a custom name?',
+      questionType: 'text_input',
+      required: false,
+      instructions: 'Enter a short name',
+      maxAllowedCharacters: 40,
+      options: [],
+      addOnPrice: 0.29,
+      reasoning: 'Names make each lamp personal.',
+      addOnPriceReason: 'Additional engraving work.'
+    }];
+
+    component.publishListingToEtsy();
+
+    expect(createListingSpy).toHaveBeenCalled();
+    const submittedBeforeAcceptance = createListingSpy.calls.mostRecent().args[0] as CreateListingPayload;
+    expect(submittedBeforeAcceptance.personalizationQuestions).toEqual([]);
+
+    createListingSpy.calls.reset();
+    component.title = 'Custom engraved lamp';
+    component.aiSuggestedPersonalizationQuestions = [{
+      questionText: 'Add a custom name?',
+      questionType: 'text_input',
+      required: false,
+      instructions: 'Enter a short name',
+      maxAllowedCharacters: 40,
+      options: [],
+      addOnPrice: 0.29,
+      reasoning: 'Names make each lamp personal.',
+      addOnPriceReason: 'Additional engraving work.'
+    }];
+    component.acceptAiPersonalizationSuggestion(0);
+    component.personalizationQuestions[0].required = true;
+    component.personalizationQuestions[0].addOnPrice = 0.29;
+    component.onPersonalizationRequiredChanged(component.personalizationQuestions[0]);
+    expect(component.personalizationQuestions[0].addOnPrice).toBeNull();
+
+    component.publishListingToEtsy();
+
+    const submittedAfterAcceptance = createListingSpy.calls.mostRecent().args[0] as CreateListingPayload;
+    expect(submittedAfterAcceptance.personalizationQuestions).toEqual([jasmine.objectContaining({
+      questionText: 'Add a custom name?',
+      required: true,
+      addOnPrice: null
+    })]);
+  });
+
+  it('rejects invalid personalization and enforces the five-question maximum', () => {
+    component.personalizationQuestions = Array.from({ length: 5 }, (_, index) => ({
+      questionText: `Question ${index + 1}`,
+      questionType: 'text_input' as const,
+      required: false,
+      instructions: null,
+      maxAllowedCharacters: 128,
+      options: [],
+      addOnPrice: null
+    }));
+    component.addManualPersonalizationQuestion();
+    expect(component.personalizationQuestions.length).toBe(5);
+    expect(component.getPersonalizationValidationError()).toBeNull();
+
+    component.personalizationQuestions[0].questionText = 'x'.repeat(46);
+    expect(component.getPersonalizationValidationError()).toBeTruthy();
+    component.personalizationQuestions[0].questionText = 'Question 1';
+    component.personalizationQuestions[0].addOnPrice = 0.201;
+    expect(component.getPersonalizationValidationError()).toBeTruthy();
+    component.personalizationQuestions[0].addOnPrice = null;
+    component.personalizationQuestions[0].questionText = 'x'.repeat(46);
+    component.title = 'A valid title';
+    component.publishListingToEtsy();
+    expect(createListingSpy).not.toHaveBeenCalled();
   });
 
   afterEach(() => {
