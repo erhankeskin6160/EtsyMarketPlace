@@ -219,6 +219,23 @@
       "addOnPriceInvalid": "Ek ücret yalnızca isteğe bağlı metin alanında kullanılabilir; $0,20–$500,00 aralığında ve en fazla iki ondalık basamaklı olmalı.",
       "dropdownOptionsInvalid": "Açılır liste için en az iki seçenek girin; talimat alanı olmamalı."
     },
+    "savedDrafts": {
+      "heading": "Kaydedilmiş listing taslakları",
+      "localOnly": "Bu taslaklar yalnızca bu tarayıcıda saklanır.",
+      "empty": "Henüz kaydedilmiş listing yok.",
+      "open": "Aç",
+      "delete": "Sil",
+      "savedAt": "Kaydedildi: {{savedAt}}",
+      "untitled": "İsimsiz listing",
+      "savedAndNew": "Listing tarayıcıya kaydedildi; yeni bir listing açabilirsiniz.",
+      "restored": "Kaydedilmiş listing forma yüklendi.",
+      "noContent": "Kaydetmeden önce listing bilgisi girin.",
+      "saveFailed": "Taslak kaydedilemedi. Formunuz korunuyor; tarayıcı depolama alanını boşaltıp yeniden deneyin.",
+      "loadFailed": "Kaydedilmiş listing yüklenemedi.",
+      "deleteFailed": "Kaydedilmiş listing silinemedi.",
+      "deleteConfirm": "{{name}} taslağını silmek istiyor musunuz?",
+      "close": "Taslaklar panelini kapat"
+    },
     "topBar": {
       "aiStudioTooltip": "AI Görsel Stüdyosu'na Geç",
       "mainTitle": "Hızlı Ürün Ekle",
@@ -232,6 +249,9 @@
       "deleteTemplateTooltip": "Şablonu Sil",
       "resetTooltip": "Formu Sıfırla",
       "resetBtn": "🔄 Temizle",
+      "saveDraftAndNewTooltip": "Bu listingi tarayıcıya kaydet ve yeni bir listing başlat",
+      "saveDraftAndNewBtn": "💾 Kaydet & Yeni",
+      "savedDraftsBtn": "📁 Taslaklar ({{count}})",
       "previewTooltip": "Etsy Önizleme Aç",
       "previewBtn": "👁️ Önizleme",
       "publishLiveTooltip": "Etsy'de Hemen Canlı Satışa Aç",
