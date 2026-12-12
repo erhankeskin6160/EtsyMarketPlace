@@ -1,12 +1,12 @@
 import { Component, OnInit, OnDestroy, HostListener, inject, ViewChild, ElementRef, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpEventType } from '@angular/common/http';
+import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { Router, ActivatedRoute } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { LocaleFormatService } from '../../core/i18n/locale-format.service';
-import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPricingAgentResultDto, AgentCarrierQuoteSummaryDto, CompetitorListingInventoryDto, EtsyTaxonomyPropertyDto, CreateListingAttributePayload, CreateListingPersonalizationQuestionPayload, EtsyListingVideoDto } from '../../core/services/etsy-api.service';
+import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPricingAgentResultDto, AgentCarrierQuoteSummaryDto, CompetitorListingInventoryDto, EtsyTaxonomyPropertyDto, CreateListingAttributePayload, CreateListingPersonalizationQuestionPayload, EtsyListingVideoDto, FastCreatorDraftDetailDto, FastCreatorDraftSummaryDto, SaveFastCreatorDraftRequestDto } from '../../core/services/etsy-api.service';
 import { AiSettingsService, ClonedMarketListing } from '../../core/services/ai-settings.service';
 import { ExtensionBridgeService } from '../../core/services/extension-bridge.service';
 import { EtsyListingAiService, CategoryAiSuggestion, TaxonomyCandidateItem, AiDescriptionContext, AiShippingContext, DescriptionVariantsResult, AiTitleSuggestionOption, AiSuggestedPersonalizationQuestion, PrePublishAiAuditResult } from '../../core/services/etsy-listing-ai.service';
@@ -23,7 +23,7 @@ import { calculateEtsyNetProfit, calculateVariationNetProfits, EtsyNetProfitBrea
 import { formatEtsyDescriptionForReadability } from '../../core/utils/etsy-description-template.util';
 import { calculatePrePublishConversionScore, PrePublishConversionScore } from '../../core/utils/pre-publish-conversion-scorer.util';
 import { StagedListingVideo, formatVideoDuration } from '../../core/utils/listing-video-media.util';
-import { Observable, of } from 'rxjs';
+import { Observable, firstValueFrom, of } from 'rxjs';
 import { catchError, map, switchMap, tap } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
@@ -33,6 +33,7 @@ export interface GalleryImage {
   isCover: boolean;
   name: string;
   altText?: string;
+  serverImageId?: string;
 }
 
 export interface CreatorTemplate {
@@ -95,7 +96,10 @@ export interface SavedFastCreatorDraft {
   id: string;
   name: string;
   savedAt: string;
-  draft: FastCreatorDraft;
+  draft?: FastCreatorDraft;
+  createdAtUtc?: string;
+  updatedAtUtc?: string;
+  localUpdatedAtUtc?: string;
 }
 
 export interface VariationRow {
@@ -293,6 +297,15 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   savedDrafts: SavedFastCreatorDraft[] = [];
   isSavedDraftsPanelOpen = false;
   draftStorageError = '';
+  isSyncingSavedDrafts = false;
+  isSavingSavedDraft = false;
+  private readonly serverDraftIds = new Set<string>();
+  private readonly serverDraftSummaries = new Map<string, FastCreatorDraftSummaryDto>();
+  private readonly lastServerDraftFingerprints = new Map<string, string>();
+  private readonly failedServerDraftFingerprints = new Map<string, string>();
+  private readonly serverDraftSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly pendingServerDrafts = new Map<string, FastCreatorDraft>();
+  private readonly serverDraftSaveInFlight = new Set<string>();
   private activeSavedDraftId: string | null = null;
   private readonly DRAFT_STORAGE_KEY = 'etsy_fast_creator_draft_v1';
   private readonly SAVED_DRAFTS_STORAGE_KEY = 'etsy_fast_creator_saved_drafts_v1';
@@ -507,6 +520,10 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       clearInterval(this.autoSaveTimer);
       this.autoSaveTimer = null;
     }
+    for (const timer of this.serverDraftSaveTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.serverDraftSaveTimers.clear();
     this.saveDraftToStorage();
   }
 
@@ -519,56 +536,19 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       this.draftStorageError = '';
       const now = new Date();
       const timeStr = this.localeFormat.formatTime(now);
-
-      const draft: FastCreatorDraft = {
-        listingType: this.listingType,
-        priceUsd: this.priceUsd,
-        priceTry: this.priceTry,
-        quantity: this.quantity,
-        title: this.title,
-        selectedCategory: this.selectedCategory,
-        selectedTaxonomyId: this.selectedTaxonomyId,
-        selectedCategoryCombo: this.selectedCategoryCombo,
-        selectedDepartment: this.selectedDepartment,
-        shippingProfile: this.shippingProfile,
-        selectedShippingProfileId: this.selectedShippingProfileId,
-        readinessState: this.readinessState,
-        selectedReadinessStateId: this.selectedReadinessStateId,
-        selectedReturnPolicyId: this.selectedReturnPolicyId,
-        tags: this.tags,
-        description: this.description,
-        materials: this.materials,
-        galleryImages: this.galleryImages,
-        enableVariations: this.enableVariations,
-        varType1: this.varType1,
-        varValues1: this.varValues1,
-        enableVar2: this.enableVar2,
-        varType2: this.varType2,
-        varValues2: this.varValues2,
-        customVariationPricing: this.customVariationPricing,
-        variationRows: this.variationRows,
-        excludedVariationKeys: this.excludedVariationKeys,
-        selectedTemplateId: this.selectedTemplateId,
-        isLivePublish: this.isLivePublish,
-        savedAt: timeStr,
-        sellerNotes: this.sellerNotes,
-        originalNotesBackup: this.originalNotesBackup,
-        estimatedShippingCostUsd: this.estimatedShippingCostUsd,
-        includeOffsiteAdsFee: this.includeOffsiteAdsFee,
-        isPersonalizable: this.isPersonalizable,
-        personalizationIsRequired: this.personalizationIsRequired,
-        personalizationCharCountMax: this.personalizationCharCountMax,
-        personalizationInstructions: this.personalizationInstructions,
-        personalizationQuestions: this.personalizationQuestions.map(question => ({ ...question, options: question.options ? [...question.options] : null })),
-        aiSuggestedPersonalizationQuestions: this.aiSuggestedPersonalizationQuestions.map(question => ({ ...question, options: [...question.options] })),
-        selectedAttributeValues: { ...this.selectedAttributeValues },
-        savedDraftId: this.activeSavedDraftId || undefined
-      };
+      const draft = this.createCurrentDraftSnapshot(timeStr);
 
       if (this.activeSavedDraftId) {
-        if (!this.persistSavedDraft(this.activeSavedDraftId, draft)) return;
-        localStorage.setItem(this.DRAFT_STORAGE_KEY, JSON.stringify({ savedDraftId: this.activeSavedDraftId, savedAt: timeStr }));
+        const draftId = this.activeSavedDraftId;
+        this.persistSavedDraft(draftId, draft);
+        try {
+          localStorage.setItem(this.DRAFT_STORAGE_KEY, JSON.stringify({ savedDraftId: draftId, savedAt: timeStr }));
+        } catch (storageError) {
+          console.warn('FastCreator active draft pointer save failed:', storageError);
+          this.draftStorageError = this.transloco.translate('listings.fastCreator.savedDrafts.saveFailed');
+        }
         this.draftSavedAt = timeStr;
+        this.queueServerDraftSave(draftId, draft);
         return;
       }
 
@@ -593,6 +573,134 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     }
   }
 
+  private createCurrentDraftSnapshot(savedAt = this.localeFormat.formatTime(new Date())): FastCreatorDraft {
+    return {
+      listingType: this.listingType,
+      priceUsd: this.priceUsd,
+      priceTry: this.priceTry,
+      quantity: this.quantity,
+      title: this.title,
+      selectedCategory: this.selectedCategory,
+      selectedTaxonomyId: this.selectedTaxonomyId,
+      selectedCategoryCombo: this.selectedCategoryCombo,
+      selectedDepartment: this.selectedDepartment,
+      shippingProfile: this.shippingProfile,
+      selectedShippingProfileId: this.selectedShippingProfileId,
+      readinessState: this.readinessState,
+      selectedReadinessStateId: this.selectedReadinessStateId,
+      selectedReturnPolicyId: this.selectedReturnPolicyId,
+      tags: [...this.tags],
+      description: this.description,
+      materials: this.materials,
+      galleryImages: this.galleryImages.map(image => ({ ...image })),
+      enableVariations: this.enableVariations,
+      varType1: this.varType1,
+      varValues1: this.varValues1,
+      enableVar2: this.enableVar2,
+      varType2: this.varType2,
+      varValues2: this.varValues2,
+      customVariationPricing: this.customVariationPricing,
+      variationRows: this.variationRows.map(row => ({ ...row })),
+      excludedVariationKeys: [...this.excludedVariationKeys],
+      selectedTemplateId: this.selectedTemplateId,
+      isLivePublish: this.isLivePublish,
+      savedAt,
+      sellerNotes: this.sellerNotes,
+      originalNotesBackup: this.originalNotesBackup,
+      estimatedShippingCostUsd: this.estimatedShippingCostUsd,
+      includeOffsiteAdsFee: this.includeOffsiteAdsFee,
+      isPersonalizable: this.isPersonalizable,
+      personalizationIsRequired: this.personalizationIsRequired,
+      personalizationCharCountMax: this.personalizationCharCountMax,
+      personalizationInstructions: this.personalizationInstructions,
+      personalizationQuestions: this.personalizationQuestions.map(question => ({ ...question, options: question.options ? [...question.options] : null })),
+      aiSuggestedPersonalizationQuestions: this.aiSuggestedPersonalizationQuestions.map(question => ({ ...question, options: [...question.options] })),
+      selectedAttributeValues: { ...this.selectedAttributeValues },
+      savedDraftId: this.activeSavedDraftId || undefined
+    };
+  }
+
+  private applyDraftToForm(draft: FastCreatorDraft): void {
+    this.listingType = draft.listingType || 'physical';
+    this.priceUsd = draft.priceUsd ?? null;
+    this.priceTry = draft.priceTry || 0;
+    this.quantity = draft.quantity ?? 15;
+    this.title = draft.title || '';
+    this.selectedCategory = draft.selectedCategory || '';
+    this.selectedTaxonomyId = draft.selectedTaxonomyId || 0;
+    this.selectedCategoryCombo = draft.selectedCategoryCombo || '';
+    this.selectedDepartment = draft.selectedDepartment || '';
+    this.shippingProfile = draft.shippingProfile || '';
+    this.selectedShippingProfileId = draft.selectedShippingProfileId ?? null;
+    this.readinessState = draft.readinessState || '';
+    this.selectedReadinessStateId = draft.selectedReadinessStateId ?? null;
+    this.selectedReturnPolicyId = draft.selectedReturnPolicyId ?? null;
+    this.tags = Array.isArray(draft.tags) ? [...draft.tags] : [];
+    this.description = draft.description || '';
+    this.materials = draft.materials || '';
+    this.galleryImages = Array.isArray(draft.galleryImages) ? draft.galleryImages.map(image => ({ ...image })) : [];
+    this.enableVariations = !!draft.enableVariations;
+    this.varType1 = draft.varType1 || 'Boyut / Size';
+    this.varValues1 = draft.varValues1 || '';
+    this.enableVar2 = !!draft.enableVar2;
+    this.varType2 = draft.varType2 || 'Renk / Color';
+    this.varValues2 = draft.varValues2 || '';
+    this.customVariationPricing = !!draft.customVariationPricing;
+    this.variationRows = Array.isArray(draft.variationRows) ? draft.variationRows.map(row => ({ ...row })) : [];
+    this.excludedVariationKeys = Array.isArray(draft.excludedVariationKeys) ? [...draft.excludedVariationKeys] : [];
+    this.selectedTemplateId = draft.selectedTemplateId || '';
+    this.isLivePublish = !!draft.isLivePublish;
+    this.estimatedShippingCostUsd = draft.estimatedShippingCostUsd ?? null;
+    this.includeOffsiteAdsFee = !!draft.includeOffsiteAdsFee;
+    this.isPersonalizable = !!draft.isPersonalizable;
+    this.personalizationIsRequired = !!draft.personalizationIsRequired;
+    this.personalizationCharCountMax = Number(draft.personalizationCharCountMax) > 0 ? Number(draft.personalizationCharCountMax) : 256;
+    this.personalizationInstructions = draft.personalizationInstructions || '';
+    this.personalizationQuestions = Array.isArray(draft.personalizationQuestions)
+      ? draft.personalizationQuestions.map(question => ({ ...question, options: question.options ? [...question.options] : null }))
+      : [];
+    this.aiSuggestedPersonalizationQuestions = Array.isArray(draft.aiSuggestedPersonalizationQuestions)
+      ? draft.aiSuggestedPersonalizationQuestions.map(question => ({ ...question, options: [...question.options] }))
+      : [];
+    if (this.personalizationQuestions.length === 0 && draft.isPersonalizable) {
+      this.personalizationQuestions = [{
+        questionText: 'Personalization details',
+        questionType: 'text_input',
+        required: !!draft.personalizationIsRequired,
+        instructions: (draft.personalizationInstructions || '').trim().slice(0, 120) || null,
+        maxAllowedCharacters: Math.min(1024, Math.max(1, Number(draft.personalizationCharCountMax) || 256)),
+        options: [],
+        addOnPrice: null
+      }];
+    }
+    this.selectedAttributeValues = draft.selectedAttributeValues ? { ...draft.selectedAttributeValues } : {};
+    this.draftSavedAt = draft.savedAt || '';
+    this.activeSavedDraftId = draft.savedDraftId || null;
+    this.sellerNotes = draft.sellerNotes || '';
+    this.originalNotesBackup = draft.originalNotesBackup || '';
+    this.hasBackupNotes = !!draft.originalNotesBackup;
+    this.hasRestoredDraft = true;
+
+    if (this.selectedTaxonomyId > 0) {
+      this.loadTaxonomyProperties(this.selectedTaxonomyId);
+    }
+
+    this.updatePriceTry();
+    this.selectedProfitVariationKey = '__base__';
+    if (this.enableVariations) {
+      if (this.variationRows.length === 0) {
+        this.rebuildVariationGrid();
+      } else if (!this.customVariationPricing) {
+        const activePrices = this.variationRows
+          .filter(row => row.active !== false && Number(row.price) > 0)
+          .map(row => Number(row.price));
+        if (new Set(activePrices).size > 1) {
+          this.customVariationPricing = true;
+        }
+      }
+    }
+  }
+
   loadDraftFromStorage(): boolean {
     try {
       const raw = localStorage.getItem(this.DRAFT_STORAGE_KEY);
@@ -613,7 +721,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
       if (!hasContent && draft.savedDraftId) {
         const savedDraft = this.readSavedDraftsFromStorage().find(entry => entry.id === draft.savedDraftId);
-        if (savedDraft) {
+        if (savedDraft?.draft) {
           draft = savedDraft.draft;
           hasContent = true;
         }
@@ -621,85 +729,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
       if (!hasContent) return false;
 
-      this.listingType = draft.listingType || 'physical';
-      this.priceUsd = draft.priceUsd ?? null;
-      this.priceTry = draft.priceTry || 0;
-      this.quantity = draft.quantity ?? 15;
-      this.title = draft.title || '';
-      this.selectedCategory = draft.selectedCategory || '';
-      this.selectedTaxonomyId = draft.selectedTaxonomyId || 0;
-      this.selectedCategoryCombo = draft.selectedCategoryCombo || '';
-      this.selectedDepartment = draft.selectedDepartment || '';
-      this.shippingProfile = draft.shippingProfile || '';
-      this.selectedShippingProfileId = draft.selectedShippingProfileId ?? null;
-      this.readinessState = draft.readinessState || '';
-      this.selectedReadinessStateId = draft.selectedReadinessStateId ?? null;
-      this.selectedReturnPolicyId = draft.selectedReturnPolicyId ?? null;
-      this.tags = Array.isArray(draft.tags) ? [...draft.tags] : [];
-      this.description = draft.description || '';
-      this.materials = draft.materials || '';
-      this.galleryImages = Array.isArray(draft.galleryImages) ? [...draft.galleryImages] : [];
-      this.enableVariations = !!draft.enableVariations;
-      this.varType1 = draft.varType1 || 'Boyut / Size';
-      this.varValues1 = draft.varValues1 || '';
-      this.enableVar2 = !!draft.enableVar2;
-      this.varType2 = draft.varType2 || 'Renk / Color';
-      this.varValues2 = draft.varValues2 || '';
-      this.customVariationPricing = !!draft.customVariationPricing;
-      this.variationRows = Array.isArray(draft.variationRows) ? [...draft.variationRows] : [];
-      this.excludedVariationKeys = Array.isArray(draft.excludedVariationKeys) ? [...draft.excludedVariationKeys] : [];
-      this.selectedTemplateId = draft.selectedTemplateId || '';
-      this.isLivePublish = !!draft.isLivePublish;
-      this.estimatedShippingCostUsd = draft.estimatedShippingCostUsd ?? null;
-      this.includeOffsiteAdsFee = !!draft.includeOffsiteAdsFee;
-      this.isPersonalizable = !!draft.isPersonalizable;
-      this.personalizationIsRequired = !!draft.personalizationIsRequired;
-      this.personalizationCharCountMax = Number(draft.personalizationCharCountMax) > 0 ? Number(draft.personalizationCharCountMax) : 256;
-      this.personalizationInstructions = draft.personalizationInstructions || '';
-      this.personalizationQuestions = Array.isArray(draft.personalizationQuestions)
-        ? draft.personalizationQuestions.map(question => ({ ...question, options: question.options ? [...question.options] : null }))
-        : [];
-      this.aiSuggestedPersonalizationQuestions = Array.isArray(draft.aiSuggestedPersonalizationQuestions)
-        ? draft.aiSuggestedPersonalizationQuestions.map(question => ({ ...question, options: [...question.options] }))
-        : [];
-      if (this.personalizationQuestions.length === 0 && draft.isPersonalizable) {
-        this.personalizationQuestions = [{
-          questionText: 'Personalization details',
-          questionType: 'text_input',
-          required: !!draft.personalizationIsRequired,
-          instructions: (draft.personalizationInstructions || '').trim().slice(0, 120) || null,
-          maxAllowedCharacters: Math.min(1024, Math.max(1, Number(draft.personalizationCharCountMax) || 256)),
-          options: [],
-          addOnPrice: null
-        }];
-      }
-      this.selectedAttributeValues = draft.selectedAttributeValues ? { ...draft.selectedAttributeValues } : {};
-      this.draftSavedAt = draft.savedAt || '';
-      this.activeSavedDraftId = draft.savedDraftId || null;
-      this.sellerNotes = draft.sellerNotes || '';
-      if (draft.originalNotesBackup) {
-        this.originalNotesBackup = draft.originalNotesBackup;
-        this.hasBackupNotes = true;
-      }
-      this.hasRestoredDraft = true;
-      if (this.selectedTaxonomyId > 0) {
-        this.loadTaxonomyProperties(this.selectedTaxonomyId);
-      }
-
-      this.updatePriceTry();
-      this.selectedProfitVariationKey = '__base__';
-      if (this.enableVariations) {
-        if (this.variationRows.length === 0) {
-          this.rebuildVariationGrid();
-        } else if (!this.customVariationPricing) {
-          const activePrices = this.variationRows
-            .filter(r => r.active !== false && Number(r.price) > 0)
-            .map(r => Number(r.price));
-          if (new Set(activePrices).size > 1) {
-            this.customVariationPricing = true;
-          }
-        }
-      }
+      this.applyDraftToForm(draft);
 
       return true;
     } catch (e) {
@@ -726,20 +756,35 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   toggleSavedDraftsPanel(): void {
     this.loadSavedDraftsFromStorage();
     this.isSavedDraftsPanelOpen = !this.isSavedDraftsPanelOpen;
+    if (this.isSavedDraftsPanelOpen) {
+      void this.syncSavedDraftsFromServer();
+    }
   }
 
-  saveDraftAndStartNew(): void {
-    if (!this.saveCurrentDraftToCollection()) {
-      this.showToast(this.draftStorageError || this.transloco.translate('listings.fastCreator.savedDrafts.noContent'));
+  async saveDraftAndStartNew(): Promise<void> {
+    if (!this.hasAnyDraftContent()) {
+      this.showToast(this.transloco.translate('listings.fastCreator.savedDrafts.noContent'));
       return;
     }
 
-    this.resetForm();
-    this.showToast(this.transloco.translate('listings.fastCreator.savedDrafts.savedAndNew'));
+    const id = this.activeSavedDraftId || this.createSavedDraftId();
+    this.isSavingSavedDraft = true;
+    try {
+      const savedDraft = await this.persistDraftToServer(id, this.createCurrentDraftSnapshot());
+      this.activeSavedDraftId = id;
+      this.persistSavedDraft(id, savedDraft, this.serverDraftSummaries.get(id)?.updatedAtUtc);
+      this.resetForm();
+      this.showToast(this.transloco.translate('listings.fastCreator.savedDrafts.savedAndNew'));
+    } catch (error) {
+      console.warn('FastCreator database draft save failed:', error);
+      this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.serverSaveFailed');
+      this.showToast(this.draftStorageError);
+    } finally {
+      this.isSavingSavedDraft = false;
+    }
   }
 
-  loadSavedDraft(id: string): void {
-    this.loadSavedDraftsFromStorage();
+  async loadSavedDraft(id: string): Promise<void> {
     const requestedDraft = this.savedDrafts.find(entry => entry.id === id);
     if (!requestedDraft) {
       this.showToast(this.transloco.translate('listings.fastCreator.savedDrafts.loadFailed'));
@@ -751,14 +796,14 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     }
 
     if (this.hasAnyDraftContent()) {
-      if (this.activeSavedDraftId) {
-        this.saveDraftToStorage();
-      } else if (!this.saveCurrentDraftToCollection()) {
-        this.showToast(this.draftStorageError || this.transloco.translate('listings.fastCreator.savedDrafts.saveFailed'));
-        return;
-      }
-
-      if (this.draftStorageError) {
+      const currentId = this.activeSavedDraftId || this.createSavedDraftId();
+      try {
+        const currentDraft = await this.persistDraftToServer(currentId, this.createCurrentDraftSnapshot());
+        this.activeSavedDraftId = currentId;
+        this.persistSavedDraft(currentId, currentDraft, this.serverDraftSummaries.get(currentId)?.updatedAtUtc);
+      } catch (error) {
+        console.warn('FastCreator current draft sync failed before switching:', error);
+        this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.serverSaveFailed');
         this.showToast(this.draftStorageError);
         return;
       }
@@ -770,35 +815,59 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.resetForm();
-    try {
-      localStorage.setItem(this.DRAFT_STORAGE_KEY, JSON.stringify({ savedDraftId: id, savedAt: savedDraft.savedAt }));
-    } catch (error) {
-      console.warn('FastCreator saved draft restore failed:', error);
-      this.draftStorageError = this.transloco.translate('listings.fastCreator.savedDrafts.loadFailed');
-      this.showToast(this.draftStorageError);
-      return;
+    let restoredDraft: FastCreatorDraft;
+    if (this.serverDraftIds.has(id) || !savedDraft.draft) {
+      try {
+        const detail = await firstValueFrom(this.etsyApi.getFastCreatorDraft(id));
+        restoredDraft = this.decodeServerDraft(detail);
+        this.serverDraftIds.add(id);
+        this.lastServerDraftFingerprints.set(id, this.serverDraftFingerprint(restoredDraft));
+      } catch (error) {
+        console.warn('FastCreator database draft load failed:', error);
+        const localDraftHasUnavailableImages = savedDraft.draft?.galleryImages.some(image => image.serverImageId && !image.url);
+        if (!savedDraft.draft || localDraftHasUnavailableImages) {
+          this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.serverLoadFailed');
+          this.showToast(this.draftStorageError);
+          return;
+        }
+        restoredDraft = savedDraft.draft;
+      }
+    } else {
+      restoredDraft = savedDraft.draft;
     }
 
-    if (!this.loadDraftFromStorage()) {
-      this.showToast(this.transloco.translate('listings.fastCreator.savedDrafts.loadFailed'));
-      return;
-    }
+    this.resetForm();
+    restoredDraft.savedDraftId = id;
+    this.applyDraftToForm(restoredDraft);
     this.saveDraftToStorage();
     this.isSavedDraftsPanelOpen = false;
     this.showToast(this.transloco.translate('listings.fastCreator.savedDrafts.restored'));
   }
 
-  deleteSavedDraft(id: string): void {
+  async deleteSavedDraft(id: string): Promise<void> {
     const entry = this.savedDrafts.find(savedDraft => savedDraft.id === id);
     if (!entry || !window.confirm(this.transloco.translate('listings.fastCreator.savedDrafts.deleteConfirm', { name: entry.name }))) {
       return;
     }
 
+    if (this.serverDraftIds.has(id)) {
+      try {
+        await firstValueFrom(this.etsyApi.deleteFastCreatorDraft(id));
+        this.serverDraftIds.delete(id);
+        this.serverDraftSummaries.delete(id);
+        this.lastServerDraftFingerprints.delete(id);
+      } catch (error) {
+        console.warn('FastCreator database draft delete failed:', error);
+        this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.deleteFailed');
+        this.showToast(this.draftStorageError);
+        return;
+      }
+    }
+
     try {
       const savedDrafts = this.readSavedDraftsFromStorage().filter(savedDraft => savedDraft.id !== id);
       localStorage.setItem(this.SAVED_DRAFTS_STORAGE_KEY, JSON.stringify(savedDrafts));
-      this.savedDrafts = savedDrafts;
+      this.mergeSavedDraftLists(savedDrafts);
       if (this.activeSavedDraftId === id) {
         this.activeSavedDraftId = null;
         this.saveDraftToStorage();
@@ -806,61 +875,6 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     } catch (error) {
       console.warn('FastCreator saved draft delete failed:', error);
       this.draftStorageError = this.transloco.translate('listings.fastCreator.savedDrafts.deleteFailed');
-    }
-  }
-
-  private saveCurrentDraftToCollection(): boolean {
-    if (!this.hasAnyDraftContent()) {
-      this.draftStorageError = '';
-      return false;
-    }
-
-    this.draftStorageError = '';
-    this.saveDraftToStorage();
-    if (this.draftStorageError) return false;
-
-    if (this.activeSavedDraftId) {
-      try {
-        localStorage.removeItem(this.DRAFT_STORAGE_KEY);
-        return true;
-      } catch (error) {
-        console.warn('FastCreator active saved draft could not be detached:', error);
-        this.draftStorageError = this.transloco.translate('listings.fastCreator.savedDrafts.saveFailed');
-        return false;
-      }
-    }
-
-    let rawDraftForRecovery: string | null = null;
-    try {
-      rawDraftForRecovery = localStorage.getItem(this.DRAFT_STORAGE_KEY);
-      if (!rawDraftForRecovery) {
-        this.draftStorageError = this.transloco.translate('listings.fastCreator.savedDrafts.saveFailed');
-        return false;
-      }
-
-      const draft: FastCreatorDraft = JSON.parse(rawDraftForRecovery);
-      const id = this.activeSavedDraftId || this.createSavedDraftId();
-      draft.savedDraftId = id;
-      localStorage.removeItem(this.DRAFT_STORAGE_KEY);
-      if (!this.persistSavedDraft(id, draft)) {
-        localStorage.setItem(this.DRAFT_STORAGE_KEY, rawDraftForRecovery);
-        return false;
-      }
-
-      this.activeSavedDraftId = id;
-      this.draftSavedAt = draft.savedAt;
-      return true;
-    } catch (error) {
-      console.warn('FastCreator explicit draft save failed:', error);
-      if (rawDraftForRecovery) {
-        try {
-          localStorage.setItem(this.DRAFT_STORAGE_KEY, rawDraftForRecovery);
-        } catch (restoreError) {
-          console.warn('FastCreator current draft recovery failed:', restoreError);
-        }
-      }
-      this.draftStorageError = this.transloco.translate('listings.fastCreator.savedDrafts.saveFailed');
-      return false;
     }
   }
 
@@ -886,21 +900,33 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     );
   }
 
-  private persistSavedDraft(id: string, draft: FastCreatorDraft): boolean {
+  private persistSavedDraft(id: string, draft: FastCreatorDraft, syncedAtUtc?: string): boolean {
     try {
       const savedDrafts = this.readSavedDraftsFromStorage();
       const current = savedDrafts.find(entry => entry.id === id);
+      const contentChanged = !current?.draft || this.serverDraftFingerprint(current.draft) !== this.serverDraftFingerprint(draft);
+      const summary = this.serverDraftSummaries.get(id);
       const entry: SavedFastCreatorDraft = {
         id,
         name: draft.title.trim() || this.transloco.translate('listings.fastCreator.savedDrafts.untitled'),
         savedAt: draft.savedAt,
-        draft: { ...draft, savedDraftId: id }
+        createdAtUtc: summary?.createdAtUtc || current?.createdAtUtc,
+        updatedAtUtc: summary?.updatedAtUtc || current?.updatedAtUtc,
+        localUpdatedAtUtc: syncedAtUtc || (contentChanged ? new Date().toISOString() : current?.localUpdatedAtUtc),
+        draft: {
+          ...draft,
+          savedDraftId: id,
+          galleryImages: draft.galleryImages.map(image => ({
+            ...image,
+            url: image.serverImageId ? '' : image.url
+          }))
+        }
       };
       const updated = current
         ? savedDrafts.map(savedDraft => savedDraft.id === id ? entry : savedDraft)
         : [entry, ...savedDrafts];
       localStorage.setItem(this.SAVED_DRAFTS_STORAGE_KEY, JSON.stringify(updated));
-      this.savedDrafts = updated;
+      this.mergeSavedDraftLists(updated);
       this.draftStorageError = '';
       return true;
     } catch (error) {
@@ -908,6 +934,279 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       this.draftStorageError = this.transloco.translate('listings.fastCreator.savedDrafts.saveFailed');
       return false;
     }
+  }
+
+  private async syncSavedDraftsFromServer(): Promise<void> {
+    if (this.isSyncingSavedDrafts) return;
+
+    this.isSyncingSavedDrafts = true;
+    this.draftStorageError = '';
+    try {
+      const summaries = await firstValueFrom(this.etsyApi.getFastCreatorDrafts());
+      this.serverDraftIds.clear();
+      this.serverDraftSummaries.clear();
+      for (const summary of summaries) {
+        this.serverDraftIds.add(summary.id);
+        this.serverDraftSummaries.set(summary.id, summary);
+      }
+
+      const localDrafts = this.readSavedDraftsFromStorage();
+      for (const localDraft of localDrafts) {
+        if (!localDraft.draft) continue;
+        const serverSummary = this.serverDraftSummaries.get(localDraft.id);
+        if (serverSummary) {
+          const localUpdatedAt = Date.parse(localDraft.localUpdatedAtUtc || '');
+          const serverUpdatedAt = Date.parse(serverSummary.updatedAtUtc);
+          if (!Number.isFinite(localUpdatedAt) || !Number.isFinite(serverUpdatedAt) || localUpdatedAt <= serverUpdatedAt) continue;
+        }
+        try {
+          const serverDraft = await this.persistDraftToServer(localDraft.id, localDraft.draft);
+          this.persistSavedDraft(localDraft.id, serverDraft, this.serverDraftSummaries.get(localDraft.id)?.updatedAtUtc);
+        } catch (error) {
+          console.warn('FastCreator local draft migration failed:', error);
+          this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.serverSaveFailed');
+        }
+      }
+
+      this.mergeSavedDraftLists(this.readSavedDraftsFromStorage());
+    } catch (error) {
+      console.warn('FastCreator database draft list failed:', error);
+      this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.serverLoadFailed');
+    } finally {
+      this.isSyncingSavedDrafts = false;
+    }
+  }
+
+  private mergeSavedDraftLists(localDrafts: SavedFastCreatorDraft[]): void {
+    const merged = localDrafts.map(localDraft => {
+      const summary = this.serverDraftSummaries.get(localDraft.id);
+      return summary
+        ? {
+            ...localDraft,
+            name: summary.name,
+            savedAt: this.localeFormat.formatTime(new Date(summary.updatedAtUtc)),
+            createdAtUtc: summary.createdAtUtc,
+            updatedAtUtc: summary.updatedAtUtc
+          }
+        : localDraft;
+    });
+    const includedIds = new Set(merged.map(draft => draft.id));
+
+    for (const summary of this.serverDraftSummaries.values()) {
+      if (includedIds.has(summary.id)) continue;
+      merged.push({
+        id: summary.id,
+        name: summary.name,
+        savedAt: this.localeFormat.formatTime(new Date(summary.updatedAtUtc)),
+        createdAtUtc: summary.createdAtUtc,
+        updatedAtUtc: summary.updatedAtUtc
+      });
+    }
+
+    this.savedDrafts = merged;
+  }
+
+  private async persistDraftToServer(id: string, draft: FastCreatorDraft): Promise<FastCreatorDraft> {
+    const images: SaveFastCreatorDraftRequestDto['images'] = [];
+    const galleryImages = draft.galleryImages.map(image => {
+      const dataUrlMatch = /^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i.exec(image.url);
+      if (dataUrlMatch) {
+        const serverImageId = image.serverImageId || image.id;
+        images.push({
+          imageId: serverImageId,
+          fileName: image.name,
+          contentType: dataUrlMatch[1],
+          base64Data: dataUrlMatch[2]
+        });
+        return { ...image, url: '', serverImageId };
+      }
+
+      if (image.serverImageId) {
+        return { ...image, url: '', serverImageId: image.serverImageId };
+      }
+
+      if (image.url.startsWith('data:')) {
+        throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.imageDataMissing'));
+      }
+
+      if (!image.url) {
+        throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.imageDataMissing'));
+      }
+
+      return { ...image, serverImageId: undefined };
+    });
+
+    const serverDraft: FastCreatorDraft = {
+      ...draft,
+      savedDraftId: id,
+      galleryImages
+    };
+    const request: SaveFastCreatorDraftRequestDto = {
+      name: draft.title.trim() || this.transloco.translate('listings.fastCreator.savedDrafts.untitled'),
+      draftJson: JSON.stringify(serverDraft),
+      images
+    };
+    const summary = await firstValueFrom(this.etsyApi.saveFastCreatorDraft(id, request));
+    this.serverDraftIds.add(id);
+    this.serverDraftSummaries.set(id, summary);
+    this.lastServerDraftFingerprints.set(id, this.serverDraftFingerprint(serverDraft));
+    this.failedServerDraftFingerprints.delete(id);
+
+    return {
+      ...draft,
+      savedDraftId: id,
+      galleryImages: draft.galleryImages.map(image => {
+        const uploaded = images.find(item => item.imageId === (image.serverImageId || image.id));
+        return uploaded ? { ...image, serverImageId: uploaded.imageId } : { ...image };
+      })
+    };
+  }
+
+  private decodeServerDraft(detail: FastCreatorDraftDetailDto): FastCreatorDraft {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(detail.draftJson);
+    } catch {
+      throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.serverLoadFailed'));
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.serverLoadFailed'));
+    }
+
+    if (!Array.isArray(detail.images)) {
+      throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.serverLoadFailed'));
+    }
+    const rawGalleryImages = (parsed as Record<string, unknown>)['galleryImages'];
+    if (rawGalleryImages !== undefined && rawGalleryImages !== null && !Array.isArray(rawGalleryImages)) {
+      throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.serverLoadFailed'));
+    }
+    const draft = parsed as FastCreatorDraft;
+    const imageContents = new Map(detail.images.map(image => [image.imageId, image]));
+    const galleryImages = (Array.isArray(rawGalleryImages) ? rawGalleryImages : []).map(rawImage => {
+      if (!rawImage || typeof rawImage !== 'object' || Array.isArray(rawImage)) {
+        throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.serverLoadFailed'));
+      }
+      const source = rawImage as Partial<GalleryImage>;
+      if (typeof source.id !== 'string' || typeof source.name !== 'string' ||
+          (source.url !== undefined && typeof source.url !== 'string') ||
+          (source.serverImageId !== undefined && typeof source.serverImageId !== 'string')) {
+        throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.serverLoadFailed'));
+      }
+      const image: GalleryImage = {
+        id: source.id,
+        name: source.name,
+        url: source.url || '',
+        isCover: !!source.isCover,
+        altText: source.altText,
+        serverImageId: source.serverImageId
+      };
+      if (!image.serverImageId) return { ...image };
+      const storedImage = imageContents.get(image.serverImageId);
+      if (!storedImage) {
+        throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.serverImageMissing'));
+      }
+      return {
+        ...image,
+        url: `data:${storedImage.contentType};base64,${storedImage.data}`
+      };
+    });
+
+    return { ...draft, savedDraftId: detail.id, galleryImages };
+  }
+
+  private async restoreActiveDraftImagesFromServer(id: string): Promise<void> {
+    try {
+      const detail = await firstValueFrom(this.etsyApi.getFastCreatorDraft(id));
+      const serverDraft = this.decodeServerDraft(detail);
+      if (this.activeSavedDraftId !== id) return;
+
+      const imageById = new Map(serverDraft.galleryImages.map(image => [image.serverImageId, image]));
+      this.galleryImages = this.galleryImages.map(image => {
+        const restoredImage = image.serverImageId ? imageById.get(image.serverImageId) : undefined;
+        return restoredImage && !image.url ? { ...image, url: restoredImage.url } : image;
+      });
+      this.serverDraftIds.add(id);
+      this.serverDraftSummaries.set(id, {
+        id: detail.id,
+        name: detail.name,
+        createdAtUtc: detail.createdAtUtc,
+        updatedAtUtc: detail.updatedAtUtc
+      });
+      this.lastServerDraftFingerprints.set(id, this.serverDraftFingerprint(serverDraft));
+      this.saveDraftToStorage();
+    } catch (error) {
+      console.warn('FastCreator active database draft restore failed:', error);
+      this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.serverLoadFailed');
+    }
+  }
+
+  private queueServerDraftSave(id: string, draft: FastCreatorDraft): void {
+    if (!this.serverDraftIds.has(id) || this.serverDraftFingerprint(draft) === this.lastServerDraftFingerprints.get(id)) return;
+
+    const previousTimer = this.serverDraftSaveTimers.get(id);
+    if (previousTimer) clearTimeout(previousTimer);
+    const timer = setTimeout(() => {
+      this.serverDraftSaveTimers.delete(id);
+      void this.flushServerDraftSave(id, draft);
+    }, 1200);
+    this.serverDraftSaveTimers.set(id, timer);
+  }
+
+  private async flushServerDraftSave(id: string, draft: FastCreatorDraft): Promise<void> {
+    if (this.serverDraftSaveInFlight.has(id)) {
+      this.pendingServerDrafts.set(id, draft);
+      return;
+    }
+
+    const fingerprint = this.serverDraftFingerprint(draft);
+    if (fingerprint === this.lastServerDraftFingerprints.get(id)) return;
+    this.serverDraftSaveInFlight.add(id);
+
+    try {
+      const savedDraft = await this.persistDraftToServer(id, draft);
+      const currentFingerprint = this.activeSavedDraftId === id
+        ? this.serverDraftFingerprint(this.createCurrentDraftSnapshot())
+        : '';
+      if (currentFingerprint === fingerprint) {
+        this.galleryImages = savedDraft.galleryImages;
+        this.persistSavedDraft(id, savedDraft, this.serverDraftSummaries.get(id)?.updatedAtUtc);
+      }
+      this.draftStorageError = '';
+    } catch (error) {
+      console.warn('FastCreator automatic database draft save failed:', error);
+      this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.serverSaveFailed');
+      if (this.failedServerDraftFingerprints.get(id) !== fingerprint) {
+        this.failedServerDraftFingerprints.set(id, fingerprint);
+        this.showToast(this.draftStorageError);
+      }
+    } finally {
+      this.serverDraftSaveInFlight.delete(id);
+      const pendingDraft = this.pendingServerDrafts.get(id);
+      if (pendingDraft) {
+        this.pendingServerDrafts.delete(id);
+        void this.flushServerDraftSave(id, pendingDraft);
+      }
+    }
+  }
+
+  private serverDraftFingerprint(draft: FastCreatorDraft): string {
+    const { savedAt: _savedAt, savedDraftId: _savedDraftId, ...content } = draft;
+    return JSON.stringify({
+      ...content,
+      galleryImages: (content.galleryImages || []).map(image => ({
+        ...image,
+        url: image.serverImageId ? '' : image.url
+      }))
+    });
+  }
+
+  private getServerErrorMessage(error: unknown, fallbackKey: string): string {
+    if (error instanceof HttpErrorResponse) {
+      const response = error.error as { detail?: unknown } | null;
+      if (response && typeof response.detail === 'string' && response.detail.trim()) return response.detail;
+    }
+    if (error instanceof Error && error.message) return error.message;
+    return this.transloco.translate(fallbackKey);
   }
 
   private createSavedDraftId(): string {

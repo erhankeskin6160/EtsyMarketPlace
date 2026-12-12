@@ -806,6 +806,87 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                     b.ToTable("etsy_app_credentials", (string)null);
                 });
 
+            modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.FastCreatorDraftEntity", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("Id")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("DraftJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("draft_json");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("UserId", "Id");
+
+                    b.HasIndex("UserId", "UpdatedAtUtc");
+
+                    b.ToTable("fast_creator_drafts", (string)null);
+                });
+
+            modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.FastCreatorDraftImageEntity", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("DraftId")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("draft_id");
+
+                    b.Property<string>("ImageId")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("image_id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_type");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("data");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("file_name");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("UserId", "DraftId", "ImageId");
+
+                    b.ToTable("fast_creator_draft_images", (string)null);
+                });
+
             modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.FinancialTransaction", b =>
                 {
                     b.Property<string>("ShopId")
@@ -1234,6 +1315,61 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                     b.HasKey("ShopId", "YearMonth");
 
                     b.ToTable("monthly_order_summaries", (string)null);
+                });
+
+            modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.NavlungoAppConfigEntity", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CallbackUrl")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasDefaultValue("")
+                        .HasColumnName("callback_url");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasDefaultValue("")
+                        .HasColumnName("client_id");
+
+                    b.Property<string>("EncryptedClientSecret")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("encrypted_client_secret");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Qa")
+                        .HasColumnName("environment");
+
+                    b.Property<string>("FrontendReturnUrl")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasDefaultValue("/orders")
+                        .HasColumnName("frontend_return_url");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("navlungo_app_configs", (string)null);
                 });
 
             modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.OAuthToken", b =>
@@ -1854,6 +1990,146 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                     b.HasKey("UserId");
 
                     b.ToTable("user_ai_settings", (string)null);
+                });
+
+            modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.UserNavlungoConnection", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("text")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTime>("AccessTokenExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("access_token_expires_at_utc");
+
+                    b.Property<DateTime>("ConnectedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("connected_at_utc");
+
+                    b.Property<string>("ConnectionStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("Disconnected")
+                        .HasColumnName("connection_status");
+
+                    b.Property<string>("EncryptedAccessToken")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("encrypted_access_token");
+
+                    b.Property<string>("EncryptedRefreshToken")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("encrypted_refresh_token");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Qa")
+                        .HasColumnName("environment");
+
+                    b.Property<string>("IossNumber")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("")
+                        .HasColumnName("ioss_number");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("text")
+                        .HasColumnName("last_error");
+
+                    b.Property<string>("StoreId")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasDefaultValue("")
+                        .HasColumnName("store_id");
+
+                    b.Property<string>("StoreName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasDefaultValue("")
+                        .HasColumnName("store_name");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("user_navlungo_connections", (string)null);
+                });
+
+            modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.UserNavlungoShippingCredential", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("text")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasDefaultValue("")
+                        .HasColumnName("client_id");
+
+                    b.Property<string>("EncryptedClientSecret")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("encrypted_client_secret");
+
+                    b.Property<string>("EncryptedSenderAddressJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("{}")
+                        .HasColumnName("encrypted_sender_address_json");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Qa")
+                        .HasColumnName("environment");
+
+                    b.Property<bool>("IsVerified")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_verified");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("text")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTime?>("LastTestedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_tested_at_utc");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("user_navlungo_shipping_credentials", (string)null);
                 });
 
             modelBuilder.Entity("EtsyMarketPlace.Domain.Subscriptions.Entities.PaymentGatewayConfig", b =>
@@ -2567,6 +2843,26 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                     b.Navigation("Shop");
                 });
 
+            modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.FastCreatorDraftEntity", b =>
+                {
+                    b.HasOne("EtsyMarketPlace.Infrastructure.Identity.ApplicationIdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.FastCreatorDraftImageEntity", b =>
+                {
+                    b.HasOne("EtsyMarketPlace.Domain.Entities.FastCreatorDraftEntity", "Draft")
+                        .WithMany("Images")
+                        .HasForeignKey("UserId", "DraftId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Draft");
+                });
+
             modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.FinancialTransaction", b =>
                 {
                     b.HasOne("EtsyMarketPlace.Domain.Entities.ShopConnection", "Shop")
@@ -2697,6 +2993,24 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.UserNavlungoConnection", b =>
+                {
+                    b.HasOne("EtsyMarketPlace.Infrastructure.Identity.ApplicationIdentityUser", null)
+                        .WithOne()
+                        .HasForeignKey("EtsyMarketPlace.Domain.Entities.UserNavlungoConnection", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.UserNavlungoShippingCredential", b =>
+                {
+                    b.HasOne("EtsyMarketPlace.Infrastructure.Identity.ApplicationIdentityUser", null)
+                        .WithOne()
+                        .HasForeignKey("EtsyMarketPlace.Domain.Entities.UserNavlungoShippingCredential", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -2746,6 +3060,11 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.FastCreatorDraftEntity", b =>
+                {
+                    b.Navigation("Images");
                 });
 
             modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.ShopConnection", b =>

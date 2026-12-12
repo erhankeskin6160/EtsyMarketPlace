@@ -57,6 +57,8 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
     public DbSet<UserSubscription> UserSubscriptions => Set<UserSubscription>();
     public DbSet<SubscriptionTransaction> SubscriptionTransactions => Set<SubscriptionTransaction>();
     public DbSet<PaymentGatewayConfig> PaymentGatewayConfigs => Set<PaymentGatewayConfig>();
+    public DbSet<FastCreatorDraftEntity> FastCreatorDrafts => Set<FastCreatorDraftEntity>();
+    public DbSet<FastCreatorDraftImageEntity> FastCreatorDraftImages => Set<FastCreatorDraftImageEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -804,6 +806,41 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
             entity.HasOne<ApplicationIdentityUser>()
                 .WithOne()
                 .HasForeignKey<UserNavlungoShippingCredential>(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<FastCreatorDraftEntity>(entity =>
+        {
+            entity.ToTable("fast_creator_drafts");
+            entity.HasKey(e => new { e.UserId, e.Id });
+            entity.Property(e => e.UserId).HasColumnName("user_id").HasMaxLength(128).IsRequired();
+            entity.Property(e => e.Id).HasColumnName("id").HasMaxLength(80).IsRequired();
+            entity.Property(e => e.Name).HasColumnName("name").HasMaxLength(256).IsRequired();
+            entity.Property(e => e.DraftJson).HasColumnName("draft_json").HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.CreatedAtUtc).HasColumnName("created_at_utc").HasColumnType("timestamp with time zone");
+            entity.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at_utc").HasColumnType("timestamp with time zone");
+            entity.HasIndex(e => new { e.UserId, e.UpdatedAtUtc });
+            entity.HasOne<ApplicationIdentityUser>()
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<FastCreatorDraftImageEntity>(entity =>
+        {
+            entity.ToTable("fast_creator_draft_images");
+            entity.HasKey(e => new { e.UserId, e.DraftId, e.ImageId });
+            entity.Property(e => e.UserId).HasColumnName("user_id").HasMaxLength(128).IsRequired();
+            entity.Property(e => e.DraftId).HasColumnName("draft_id").HasMaxLength(80).IsRequired();
+            entity.Property(e => e.ImageId).HasColumnName("image_id").HasMaxLength(80).IsRequired();
+            entity.Property(e => e.FileName).HasColumnName("file_name").HasMaxLength(255).IsRequired();
+            entity.Property(e => e.ContentType).HasColumnName("content_type").HasMaxLength(64).IsRequired();
+            entity.Property(e => e.Data).HasColumnName("data").HasColumnType("bytea").IsRequired();
+            entity.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at_utc").HasColumnType("timestamp with time zone");
+            entity.HasOne(e => e.Draft)
+                .WithMany(e => e.Images)
+                .HasForeignKey(e => new { e.UserId, e.DraftId })
+                .HasPrincipalKey(e => new { e.UserId, e.Id })
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }
