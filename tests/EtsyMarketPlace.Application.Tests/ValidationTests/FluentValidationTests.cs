@@ -29,7 +29,7 @@ public sealed class FluentValidationTests
     [Fact]
     public void LoginRequest_WithValidFields_PassesValidation()
     {
-        var request = new LoginRequest("admin", "Admin123*!");
+        var request = new LoginRequest("admin", "ValidationTestPassword123!");
         var result = _loginValidator.Validate(request);
 
         Assert.True(result.IsValid);

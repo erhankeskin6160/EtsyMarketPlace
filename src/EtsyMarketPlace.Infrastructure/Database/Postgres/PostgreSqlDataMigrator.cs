@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -38,6 +39,7 @@ public sealed class PostgreSqlDataMigrator
     private readonly UserManager<ApplicationIdentityUser> _userManager;
     private readonly RoleManager<IdentityRole> _roleManager;
     private readonly EtsyIntegrationOptions _options;
+    private readonly IConfiguration _configuration;
     private readonly ILogger<PostgreSqlDataMigrator> _logger;
     private readonly IDataProtector? _userAiSettingsProtector;
 
@@ -46,6 +48,7 @@ public sealed class PostgreSqlDataMigrator
         UserManager<ApplicationIdentityUser> userManager,
         RoleManager<IdentityRole> roleManager,
         IOptions<EtsyIntegrationOptions> options,
+        IConfiguration configuration,
         ILogger<PostgreSqlDataMigrator> logger,
         IDataProtectionProvider? dataProtectionProvider = null)
     {
@@ -53,6 +56,7 @@ public sealed class PostgreSqlDataMigrator
         _userManager = userManager ?? throw new ArgumentNullException(nameof(userManager));
         _roleManager = roleManager ?? throw new ArgumentNullException(nameof(roleManager));
         _options = options?.Value ?? new EtsyIntegrationOptions();
+        _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _userAiSettingsProtector = dataProtectionProvider?.CreateProtector(EfPostgreSqlUserAiSettingsRepository.DataProtectionPurpose);
     }
@@ -170,10 +174,17 @@ public sealed class PostgreSqlDataMigrator
                 _logger.LogWarning("Legacy app_users göçü atlandı veya tablo bulunamadı: {Msg}", ex.Message);
             }
 
-            // 1.2. Varsayılan admin kullanıcısını ASP.NET Core Identity ile tohumla
+            // 1.2. Create the first admin only from a deployment-provided bootstrap secret.
             var adminUser = await _userManager.FindByNameAsync("admin");
             if (adminUser is null)
             {
+                var bootstrapAdminPassword = _configuration["Database:BootstrapAdminPassword"];
+                if (string.IsNullOrWhiteSpace(bootstrapAdminPassword))
+                {
+                    throw new InvalidOperationException(
+                        "Database:BootstrapAdminPassword yapılandırılmadan ilk yönetici hesabı oluşturulamaz.");
+                }
+
                 adminUser = new ApplicationIdentityUser
                 {
                     Id = Guid.NewGuid().ToString("N"),
@@ -192,28 +203,18 @@ public sealed class PostgreSqlDataMigrator
                     AccessFailedCount = 0
                 };
 
-                var createAdminRes = await _userManager.CreateAsync(adminUser, "Admin123*!");
-                if (createAdminRes.Succeeded)
+                var createAdminRes = await _userManager.CreateAsync(adminUser, bootstrapAdminPassword);
+                if (!createAdminRes.Succeeded)
                 {
-                    await _userManager.AddToRoleAsync(adminUser, UserRoles.Admin);
-                    await _userManager.AddToRoleAsync(adminUser, UserRoles.SuperAdmin);
-                    usersSeeded++;
-                    _logger.LogInformation("PostgreSQL Identity: Varsayılan admin kullanıcısı tohumlandı.");
+                    var errors = string.Join(", ", createAdminRes.Errors.Select(e => e.Description));
+                    throw new InvalidOperationException(
+                        $"İlk yönetici hesabı oluşturulamadı. Identity doğrulama hataları: {errors}");
                 }
-                else
-                {
-                    _logger.LogWarning("PostgreSQL Identity: Varsayılan admin oluşturulamadı: {Errors}",
-                        string.Join(", ", createAdminRes.Errors.Select(e => e.Description)));
-                }
-            }
-            else if (!await _userManager.IsInRoleAsync(adminUser, UserRoles.Admin))
-            {
+
                 await _userManager.AddToRoleAsync(adminUser, UserRoles.Admin);
-                if (!string.Equals(adminUser.PrimaryRole, UserRoles.Admin, StringComparison.OrdinalIgnoreCase))
-                {
-                    adminUser.PrimaryRole = UserRoles.Admin;
-                    await _userManager.UpdateAsync(adminUser);
-                }
+                await _userManager.AddToRoleAsync(adminUser, UserRoles.SuperAdmin);
+                usersSeeded++;
+                _logger.LogInformation("PostgreSQL Identity: İlk yönetici hesabı gizli yapılandırma ile oluşturuldu.");
             }
 
             // 2. Seed default ShopConnection if empty

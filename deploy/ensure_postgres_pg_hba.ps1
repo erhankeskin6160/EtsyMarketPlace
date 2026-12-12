@@ -1,14 +1,15 @@
 ﻿<#
 .SYNOPSIS
-    VDS PostgreSQL pg_hba.conf Yerel Loopback Erişim Doğrulama ve Otomatik Onarım Betiği
+    VDS PostgreSQL pg_hba.conf Yerel Loopback ve Uzak Erişim Sıkılaştırma Betiği
 .DESCRIPTION
     PostgreSQL'in 127.0.0.1/32 ve ::1/128 yerel bağlantıları 'pg_hba.conf ... reddetti, no encryption'
     (SQLSTATE 28000) hatasıyla reddetmesini önlemek için:
     1. Aktif PostgreSQL servisinin veri dizinindeki pg_hba.conf dosyasını bulur.
     2. Değişiklik yapmadan önce zaman damgalı yedek alır.
-    3. Dosyanın en başına (engelleyici reject/hostssl kurallarından önce) yalnızca loopback
-       (127.0.0.1/32 ve ::1/128) için idempotent 'host all all ... scram-sha-256' kurallarını ekler.
-    4. UTF-8 BOM'suz kaydeder ve PostgreSQL servisini yeniden yükler/başlatır.
+    3. Tüm kullanıcı/veritabanları için genel IPv4/IPv6 allow kurallarını reject'e çevirir,
+       daha önce tanımlanmış özel IP izinlerini korur.
+    4. Dosyanın en başına yalnızca loopback (127.0.0.1/32 ve ::1/128) için SCRAM kurallarını ekler.
+    5. UTF-8 BOM'suz kaydeder ve PostgreSQL servisini yeniden başlatır.
 #>
 
 [CmdletBinding()]
@@ -57,8 +58,7 @@ function Find-PgHbaPath {
 
 $hbaPath = Find-PgHbaPath
 if (-not $hbaPath) {
-    Write-Warning "VDS üzerinde pg_hba.conf dosyası bulunamadı. PostgreSQL farklı bir yolda veya konteyner içinde çalışıyor olabilir; adım atlanıyor."
-    exit 0
+    throw "VDS üzerinde pg_hba.conf bulunamadı; PostgreSQL erişim kuralları doğrulanamadığı için dağıtım durduruldu."
 }
 
 Write-Host "Bulunan pg_hba.conf: $hbaPath" -ForegroundColor Gray
@@ -76,13 +76,28 @@ $desiredBlock = @(
 $originalContent = [System.IO.File]::ReadAllText($hbaPath)
 $normalized = $originalContent -replace "`r`n", "`n"
 
+$globalAllowPattern = '(?im)^(?<indent>[ \t]*)(?<prefix>host(?:ssl|nossl)?[ \t]+all[ \t]+all[ \t]+)(?<address>0\.0\.0\.0/0|::/0)(?<separator>[ \t]+)(?<method>(?!reject\b)\S+)(?<comment>[ \t]*(?:#.*)?)$'
+$globalAllowRulesFound = [System.Text.RegularExpressions.Regex]::IsMatch($normalized, $globalAllowPattern)
+if ($globalAllowRulesFound) {
+    $normalized = [System.Text.RegularExpressions.Regex]::Replace($normalized, $globalAllowPattern, {
+        param($match)
+        "{0}{1}{2}{3}reject{4}" -f `
+            $match.Groups["indent"].Value, `
+            $match.Groups["prefix"].Value, `
+            $match.Groups["address"].Value, `
+            $match.Groups["separator"].Value, `
+            $match.Groups["comment"].Value
+    })
+    Write-Warning "Genel IPv4/IPv6 allow kuralları reject olarak değiştirilecek; özel IP izinleri korunur."
+}
+
 # Zaten dosyanın başında (aktif kural olmadan önce) ve birebir aynı blok varsa dokunma
 $alreadyAtTop = $false
 if ($normalized.StartsWith($desiredBlock)) {
     $alreadyAtTop = $true
 }
 
-if ($alreadyAtTop) {
+if ($alreadyAtTop -and -not $globalAllowRulesFound) {
     Write-Host "   ✅ pg_hba.conf yerel loopback kuralları zaten dosyanın en başında ve güncel." -ForegroundColor Green
     exit 0
 }
@@ -114,7 +129,7 @@ if ($services) {
         Write-Host "   ✅ Servis çalışıyor: $($svc.Name)" -ForegroundColor Green
     }
 } else {
-    Write-Warning "postgresql* Windows servisi bulunamadı; değişikliklerin devreye girmesi için PostgreSQL manuel yeniden yüklenmelidir."
+    throw "PostgreSQL Windows servisi bulunamadı; pg_hba.conf değişikliğinin etkinliği doğrulanamadığı için dağıtım durduruldu."
 }
 
 # 127.0.0.1:5432 TCP erişilebilirliğini doğrula
@@ -136,5 +151,5 @@ for ($i = 1; $i -le 15; $i++) {
 if ($tcpOk) {
     Write-Host "   ✅ PostgreSQL 127.0.0.1:$Port bağlantıya hazır." -ForegroundColor Green
 } else {
-    Write-Warning "PostgreSQL 127.0.0.1:$Port 15 saniye içinde TCP yanıtı vermedi."
+    throw "PostgreSQL 127.0.0.1:$Port 15 saniye içinde TCP yanıtı vermedi; dağıtım durduruldu."
 }

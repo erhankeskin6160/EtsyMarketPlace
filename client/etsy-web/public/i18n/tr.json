@@ -120,7 +120,6 @@
       "passwordLabel": "Şifre",
       "submitBtn": "🔐 Güvenli Giriş Yap",
       "submittingBtn": "Giriş Yapılıyor...",
-      "fillAdminHint": "⚡ Yönetici Girişini Doldur (admin / Admin123*!)",
       "noAccount": "Hesabınız yok mu?",
       "createAccountLink": "Yeni Mağaza Hesabı Aç",
       "errorDefault": "Giriş başarısız.",

@@ -4,10 +4,15 @@ param(
 	[string]$PackagePath,
 	[string]$InstallPath = "C:\Users\Administrator\Desktop\EtsyM\Api",
 	[int]$Port = 5263,
-	[string]$ApiKey = "etsy-vds-sync-key-2026"
+	[string]$ApiKey = $env:ETSYMARKETPLACE_API_KEY
 )
 
 $ErrorActionPreference = "Continue"
+
+if ([string]::IsNullOrWhiteSpace($ApiKey)) {
+	throw "ETSYMARKETPLACE_API_KEY ortam değişkenini ayarlayın veya -ApiKey parametresi sağlayın."
+}
+
 $exeName = "EtsyMarketPlace.Api.exe"
 
 Write-Host "=================================================================" -ForegroundColor Cyan
@@ -16,6 +21,10 @@ Write-Host "=================================================================" -
 Write-Host "Gelen PackagePath: $PackagePath" -ForegroundColor Gray
 Write-Host "Hedef InstallPath: $InstallPath" -ForegroundColor Gray
 Write-Host "Port: $Port" -ForegroundColor Gray
+
+if (-not $ApiKey) {
+    throw "API anahtarı (ApiKey) sağlanmadı. Lütfen ETSYMARKETPLACE_API_KEY ortam değişkenini ayarlayın."
+}
 
 # 1. PackagePath kontrolü ve alt klasör arama
 if (-not (Test-Path (Join-Path $PackagePath $exeName))) {
@@ -115,12 +124,22 @@ if (-not $copySuccess) {
 	throw "API dosyaları kopyalanamadı: $InstallPath"
 }
 
+$sourceWwwroot = Join-Path $PackagePath "wwwroot"
+$targetWwwroot = Join-Path $InstallPath "wwwroot"
+$generatedAssetPattern = '^(main|polyfills|styles|chunk|runtime)-[A-Z0-9]+\.js$|^styles-[A-Z0-9]+\.css$'
+if ((Test-Path (Join-Path $sourceWwwroot "index.html")) -and (Test-Path $targetWwwroot)) {
+	$staleAssets = @(Get-ChildItem -LiteralPath $targetWwwroot -File | Where-Object { $_.Name -match $generatedAssetPattern -and -not (Test-Path -LiteralPath (Join-Path $sourceWwwroot $_.Name)) })
+	foreach ($staleAsset in $staleAssets) {
+		Remove-Item -LiteralPath $staleAsset.FullName -Force -ErrorAction Stop
+	}
+}
+
 # 5. Ayarları geri yükle
 if ($savedProdSettings) {
 	try {
 		$jsonObj = $savedProdSettings | ConvertFrom-Json
 		if (-not $jsonObj.Security) { $jsonObj | Add-Member -MemberType NoteProperty -Name "Security" -Value ([PSCustomObject]@{}) }
-		$jsonObj.Security.ApiKey = "etsy-vds-sync-key-2026"
+		$jsonObj.Security.ApiKey = $ApiKey
 		if ($jsonObj.Security.PSObject.Properties["AllowedShopIds"] -and $jsonObj.Security.AllowedShopIds) {
 			$healedShops = @(
 				$jsonObj.Security.AllowedShopIds |

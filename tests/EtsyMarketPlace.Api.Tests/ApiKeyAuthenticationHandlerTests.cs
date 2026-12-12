@@ -126,7 +126,7 @@ public class ApiKeyAuthenticationHandlerTests
     public async Task Authenticate_WithOldHardcodedKey_FailsWhenDifferentConfigured()
     {
         // Regresyon Testi: Eski sabit anahtar (backdoor) yapılandırılmış anahtardan farklıysa asla geçmemeli!
-        var (handler, context) = CreateHandler("new-secure-key-999888777", "etsy-vds-sync-key-2026");
+        var (handler, context) = CreateHandler("new-secure-key-999888777", "previously-committed-test-key");
         await handler.InitializeAsync(new AuthenticationScheme("ApiKey", null, typeof(ApiKeyAuthenticationHandler)), context);
 
         var result = await handler.AuthenticateAsync();
