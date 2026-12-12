@@ -167,7 +167,7 @@ public sealed class LogoutAndIdentityAuthTests
         var response = await handler.Handle(new LoginUserRequest
         {
             UsernameOrEmail = "admin",
-            Password = "Admin123*!",
+            Password = "UniqueTestPassword_123!",
             RemoteIpAddress = "127.0.0.1"
         }, CancellationToken.None);
 

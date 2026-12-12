@@ -5,10 +5,15 @@
 param(
     [string]$BaseUrl = "http://localhost:5263",
     [string]$ShopId = "53236321",
-    [string]$ApiKey = "etsy-vds-sync-key-2026"
+    [string]$ApiKey = $env:ETSYMARKETPLACE_API_KEY
 )
 
 $ErrorActionPreference = "Continue"
+
+if ([string]::IsNullOrWhiteSpace($ApiKey)) {
+    throw "ETSYMARKETPLACE_API_KEY ortam değişkenini ayarlayın veya -ApiKey parametresi sağlayın."
+}
+
 $headers = @{ "X-Api-Key" = $ApiKey }
 
 Write-Host ""

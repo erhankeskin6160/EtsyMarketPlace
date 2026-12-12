@@ -474,11 +474,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   btnPresetRemote.addEventListener('click', () => { cfgApiUrl.value = 'http://5.180.81.148:5263'; });
 
   btnSaveSettings.addEventListener('click', async () => {
+    const apiKey = cfgApiKey.value.trim();
+    if (!apiKey) {
+      showFeedback(setResultBox, false, '⚠️ Geçersiz API anahtarı. Ayarları kaydetmeden önce bir anahtar girin.');
+      return;
+    }
+
     const saved = await chrome.runtime.sendMessage({
       action: ACTIONS.SW_SAVE_SETTINGS,
       settings: {
         apiUrl: cfgApiUrl.value.trim() || 'http://localhost:5263',
-        apiKey: cfgApiKey.value.trim() || 'etsy-vds-sync-key-2026',
+        apiKey,
         shopId: cfgShopId.value.trim() || '53236321',
         autoExpandAddresses: cfgAutoExpand ? cfgAutoExpand.checked : true,
         autoSyncFinance: cfgAutoSync.checked

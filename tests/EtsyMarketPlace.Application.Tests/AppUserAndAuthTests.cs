@@ -44,6 +44,16 @@ public sealed class AppUserAndAuthTests : IDisposable
     }
 
     [Fact]
+    public void PasswordHasher_ShouldRejectPlaintextStoredPasswords()
+    {
+        const string password = "PlaintextDatabaseValue";
+
+        var isValid = PasswordHasher.VerifyPassword(password, password, string.Empty);
+
+        Assert.False(isValid);
+    }
+
+    [Fact]
     public void JwtTokenService_ShouldGenerateAndValidateTokenCorrectly()
     {
         // Arrange
@@ -134,25 +144,21 @@ public sealed class AppUserAndAuthTests : IDisposable
     }
 
     [Fact]
-    public async Task SqliteStore_ShouldSeedDefaultAdminAndSupportUserOperations()
+    public async Task SqliteStore_ShouldNotSeedDefaultAdminAndShouldSupportUserOperations()
     {
         // Arrange
         var options = Options.Create(new EtsyIntegrationOptions { DatabasePath = _tempDbPath });
         var dataProtectionProvider = new EphemeralDataProtectionProvider();
         await using var store = new SqliteEtsyIntegrationStore(options, dataProtectionProvider);
 
-        // Act 1: Initialize should seed admin
+        // Act 1: Initialize should not create a shared default administrator
         await store.InitializeAsync();
         var adminUser = await store.GetByUsernameOrEmailAsync("admin");
 
-        // Assert 1: Default admin exists
-        Assert.NotNull(adminUser);
-        Assert.Equal("admin", adminUser.Username);
-        Assert.Equal(UserRoles.Admin, adminUser.Role);
-        Assert.True(PasswordHasher.VerifyPassword("Admin123*!", adminUser.PasswordHash, adminUser.PasswordSalt));
-        Assert.Contains("53236321", adminUser.AssignedShopIds);
+        // Assert 1: No well-known credential is provisioned
+        Assert.Null(adminUser);
 
-        // Act 2: Create a second user
+        // Act 2: Create a user
         var (hash, salt) = PasswordHasher.HashPassword("UserPassword123!");
         var newUser = new AppUser(
             Guid.NewGuid().ToString(),

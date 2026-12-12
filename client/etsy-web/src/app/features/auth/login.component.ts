@@ -42,10 +42,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
           <button type="submit" class="btn btn-orange w-full" [disabled]="loading">
             {{ loading ? t('auth.login.submittingBtn') : t('auth.login.submitBtn') }}
           </button>
-
-          <div class="auth-hints">
-            <button type="button" class="btn-fill-hint" (click)="fillAdmin()">{{ t('auth.login.fillAdminHint') }}</button>
-          </div>
         </form>
 
         <div class="auth-footer">
@@ -166,25 +162,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .link-orange:hover {
       text-decoration: underline;
     }
-    .auth-hints {
-      margin-top: 12px;
-      display: flex;
-      justify-content: center;
-    }
-    .btn-fill-hint {
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      color: #38bdf8;
-      font-size: 0.78rem;
-      padding: 6px 12px;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-    .btn-fill-hint:hover {
-      background: rgba(56, 189, 248, 0.2);
-      border-color: #38bdf8;
-    }
   `]
 })
 export class LoginComponent {
@@ -202,12 +179,6 @@ export class LoginComponent {
     if (this.authService.isAuthenticated()) {
       this.router.navigate(['/finance/accounting']);
     }
-  }
-
-  fillAdmin(): void {
-    this.username = 'admin';
-    this.password = 'Admin123*!';
-    this.errorMessage = '';
   }
 
   onLogin(): void {

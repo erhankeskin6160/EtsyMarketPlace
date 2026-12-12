@@ -509,7 +509,9 @@ app.UseAuthorization();
 // 6. Controller Rotalarını Eşle
 app.MapControllers();
 app.MapPost("/api/system/migrate-postgres", async (EtsyMarketPlace.Infrastructure.Database.Postgres.PostgreSqlDataMigrator migrator) => Results.Ok(await migrator.MigrateAndSeedAsync()))
-    .AllowAnonymous();
+    .RequireAuthorization(policy => policy.RequireRole(
+        EtsyMarketPlace.Application.Auth.UserRoles.Admin,
+        EtsyMarketPlace.Application.Auth.UserRoles.SuperAdmin));
 
 // 7. Angular Web Kokpiti SPA Fallback
 app.MapFallbackToFile("index.html", staticFileOptions).AllowAnonymous();

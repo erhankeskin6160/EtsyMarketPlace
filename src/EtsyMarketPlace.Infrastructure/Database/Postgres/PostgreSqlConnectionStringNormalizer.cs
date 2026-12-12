@@ -10,7 +10,7 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres;
 public static class PostgreSqlConnectionStringNormalizer
 {
     public const string DefaultFallbackConnectionString =
-        "Host=127.0.0.1;Port=5432;Database=etsy_marketplace_db;Username=admin;Password=admin123";
+        "Host=127.0.0.1;Port=5432;Database=etsy_marketplace_db;Username=admin";
 
     public const int DefaultTimeoutSeconds = 5;
 

@@ -61,9 +61,17 @@ public class SystemApiTests : IClassFixture<ApiTestFactory>
     {
         // Swagger koruması nedeniyle X-API-KEY veya Basic auth gereklidir
         var request = new HttpRequestMessage(HttpMethod.Get, "/swagger/v1/swagger.json");
-        request.Headers.Add("X-API-KEY", "etsy-vds-sync-key-2026");
+        request.Headers.Add("X-API-KEY", ApiTestFactory.TestApiKey);
 
         var response = await _client.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PostMigratePostgres_RequiresAdministratorAuthentication()
+    {
+        var response = await _client.PostAsync("/api/system/migrate-postgres", content: null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 }

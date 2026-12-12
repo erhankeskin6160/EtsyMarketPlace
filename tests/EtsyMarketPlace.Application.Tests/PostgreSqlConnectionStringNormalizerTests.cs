@@ -44,6 +44,7 @@ public class PostgreSqlConnectionStringNormalizerTests
         Assert.Equal("etsy_marketplace_db", builder.Database);
         Assert.Equal("admin", builder.Username);
         Assert.Equal(PostgreSqlConnectionStringNormalizer.DefaultTimeoutSeconds, builder.Timeout);
+        Assert.Null(builder.Password);
     }
 
     [Fact]

@@ -12,7 +12,7 @@ export const STORAGE_KEYS = Object.freeze({
 export const DEFAULT_SETTINGS = Object.freeze({
   apiUrl: 'http://localhost:5263',
   fallbackApiUrl: 'http://5.180.81.148:5263',
-  apiKey: 'etsy-vds-sync-key-2026',
+  apiKey: '',
   shopId: '53236321',
   autoSyncFinance: false,
   autoExpandAddresses: false
