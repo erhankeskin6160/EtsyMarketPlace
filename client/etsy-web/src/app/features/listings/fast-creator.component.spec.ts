@@ -385,6 +385,36 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
     expect(component.title).toBe('Corrected RC Dump Truck');
   });
 
+  it('loads a saved listing with a compact pointer when its full snapshot exceeds autosave quota', () => {
+    component.title = 'Large-image listing';
+    component.galleryImages = [{
+      id: 'large-local-image',
+      url: `data:image/png;base64,${'a'.repeat(2048)}`,
+      isCover: true,
+      name: 'Large photo'
+    }];
+    component.saveDraftAndStartNew();
+    const savedDrafts = JSON.parse(localStorage.getItem('etsy_fast_creator_saved_drafts_v1') || '[]');
+
+    component.title = 'Current unsaved listing';
+    component.saveDraftToStorage();
+
+    const originalSetItem = localStorage.setItem.bind(localStorage);
+    spyOn(localStorage, 'setItem').and.callFake((key: string, value: string) => {
+      if (key === 'etsy_fast_creator_draft_v1' && value.length > 1024) {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      }
+      originalSetItem(key, value);
+    });
+
+    component.loadSavedDraft(savedDrafts[0].id);
+
+    expect(component.title).toBe('Large-image listing');
+    expect(component.galleryImages[0].name).toBe('Large photo');
+    expect(JSON.parse(localStorage.getItem('etsy_fast_creator_draft_v1') || '{}').savedDraftId).toBe(savedDrafts[0].id);
+    expect(component.draftStorageError).toBe('');
+  });
+
   it('formats the existing description without losing details and keeps an original backup', () => {
     const original = 'Handmade from cedar. Measures 18 cm. Includes a 2.5 cm stand. Ships in 2–3 days.';
     component.description = original;

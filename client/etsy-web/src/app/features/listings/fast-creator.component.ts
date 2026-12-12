@@ -771,9 +771,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     }
 
     this.resetForm();
-    const restoredDraft = { ...savedDraft.draft, savedDraftId: id };
     try {
-      localStorage.setItem(this.DRAFT_STORAGE_KEY, JSON.stringify(restoredDraft));
+      localStorage.setItem(this.DRAFT_STORAGE_KEY, JSON.stringify({ savedDraftId: id, savedAt: savedDraft.savedAt }));
     } catch (error) {
       console.warn('FastCreator saved draft restore failed:', error);
       this.draftStorageError = this.transloco.translate('listings.fastCreator.savedDrafts.loadFailed');
