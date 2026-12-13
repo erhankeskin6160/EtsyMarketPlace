@@ -121,9 +121,15 @@ jobs:
               } finally {
                   $ErrorActionPreference = $prevEap;
               }
-              if ($LASTEXITCODE -ne 0) { Write-Warning ('efbundle cikis kodu: ' + $LASTEXITCODE + ' (mevcut sema olabilir; API idempotent bootstrapper ile devam edilecek).') } else { Write-Host 'EF Core PostgreSQL migration basariyla uygulandi.' }
+              if ($LASTEXITCODE -ne 0) {
+                  Write-Warning ('efbundle cikis kodu: ' + $LASTEXITCODE + ' (mevcut sema olabilir; API idempotent bootstrapper ile devam edilecek).');
+                  $global:LASTEXITCODE = 0;
+              } else {
+                  Write-Host 'EF Core PostgreSQL migration basariyla uygulandi.'
+              }
           } catch {
-              Write-Warning ('efbundle hatasi (API idempotent bootstrapper ile devam edilecek): ' + $_.Exception.Message)
+              Write-Warning ('efbundle hatasi (API idempotent bootstrapper ile devam edilecek): ' + $_.Exception.Message);
+              $global:LASTEXITCODE = 0;
           } finally {
               Remove-Item Env:\ConnectionStrings__PostgreSql -ErrorAction SilentlyContinue
           }
