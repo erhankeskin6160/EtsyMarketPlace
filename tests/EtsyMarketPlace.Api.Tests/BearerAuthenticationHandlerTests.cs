@@ -142,6 +142,8 @@ public class BearerAuthenticationHandlerTests
             => Task.FromResult(IdentityOperationResult<AppUser>.Fail("unused", System.Net.HttpStatusCode.BadRequest));
         public Task<bool> LogoutAsync(string userId, System.Threading.CancellationToken cancellationToken = default)
             => Task.FromResult(true);
+        public Task<IdentityOperationResult<bool>> ResetPasswordAsync(string userId, string newPassword, System.Threading.CancellationToken cancellationToken = default)
+            => Task.FromResult(IdentityOperationResult<bool>.Ok(true));
         public Task<bool> ValidateSecurityStampAsync(string userId, string? securityStamp, System.Threading.CancellationToken cancellationToken = default)
             => Task.FromResult(stampIsValid && !string.IsNullOrWhiteSpace(securityStamp));
         public void InvalidateSecurityStampCache(string userId) { }

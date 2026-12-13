@@ -36,6 +36,11 @@ public interface IIdentityAuthService
 
     Task<bool> LogoutAsync(string userId, CancellationToken cancellationToken = default);
 
+    Task<IdentityOperationResult<bool>> ResetPasswordAsync(
+        string userId,
+        string newPassword,
+        CancellationToken cancellationToken = default);
+
     Task<bool> ValidateSecurityStampAsync(string userId, string? securityStamp, CancellationToken cancellationToken = default);
 
     void InvalidateSecurityStampCache(string userId);

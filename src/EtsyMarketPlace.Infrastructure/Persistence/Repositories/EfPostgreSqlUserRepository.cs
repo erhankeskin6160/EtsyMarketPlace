@@ -228,6 +228,31 @@ public sealed class EfPostgreSqlUserRepository : IUserRepository
             $"UpdateUser({user.Id})");
     }
 
+    public Task UpdatePasswordAsync(string id, string passwordHash, string passwordSalt, CancellationToken cancellationToken = default)
+    {
+        return ExecuteWithFallbackAsync(
+            async () =>
+            {
+                var entity = await _userManager.FindByIdAsync(id);
+                if (entity is null) return true;
+
+                entity.LegacyPasswordHash = passwordHash;
+                entity.LegacyPasswordSalt = passwordSalt;
+                entity.AccessFailedCount = 0;
+                entity.LockoutEnd = null;
+                await _userManager.UpdateAsync(entity);
+                await _userManager.UpdateSecurityStampAsync(entity);
+                _cache.Remove(IdentityUserMapper.GetStampCacheKey(entity.Id));
+                return true;
+            },
+            async store =>
+            {
+                await store.UpdatePasswordAsync(id, passwordHash, passwordSalt, cancellationToken);
+                return true;
+            },
+            $"UpdatePassword({id})");
+    }
+
     public Task UpdateLastLoginAsync(string id, DateTimeOffset lastLoginAt, CancellationToken cancellationToken = default)
     {
         return ExecuteWithFallbackAsync(

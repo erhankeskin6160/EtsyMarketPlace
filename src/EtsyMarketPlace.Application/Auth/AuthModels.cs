@@ -70,6 +70,9 @@ public sealed record UpdateUserRequest(
     bool IsActive,
     string? SubscriptionPlanId = null);
 
+public sealed record AdminResetPasswordRequest(
+    string NewPassword);
+
 public sealed record AuditLogDto(
     long Id,
     string UserId,

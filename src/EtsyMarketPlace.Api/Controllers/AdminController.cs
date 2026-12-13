@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MediatR;
 using EtsyMarketPlace.Application.Auth;
+using EtsyMarketPlace.Application.Features.Admin.Commands.ResetUserPassword;
 using EtsyMarketPlace.Application.Features.Admin.Commands.ToggleUserStatus;
 using EtsyMarketPlace.Application.Features.Admin.Commands.UpdateUser;
 using EtsyMarketPlace.Application.Features.Admin.Queries.GetAllUsers;
@@ -68,6 +69,26 @@ public class AdminController : ControllerBase
         {
             Id = id,
             Request = request,
+            AdminId = adminId,
+            AdminName = adminName,
+            RemoteIpAddress = HttpContext.Connection.RemoteIpAddress?.ToString()
+        };
+
+        var response = await _mediator.Send(cmd, cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
+    [HttpPut("users/{id}/password")]
+    [EndpointSummary("Kullanıcı Şifresini Güncelle / Sıfırla")]
+    public async Task<IActionResult> ResetUserPassword(string id, [FromBody] AdminResetPasswordRequest request, CancellationToken cancellationToken)
+    {
+        var (isAdmin, adminId, adminName) = ValidateAdmin();
+        if (!isAdmin) return StatusCode(StatusCodes.Status403Forbidden);
+
+        var cmd = new ResetUserPasswordCommandRequest
+        {
+            Id = id,
+            NewPassword = request?.NewPassword ?? string.Empty,
             AdminId = adminId,
             AdminName = adminName,
             RemoteIpAddress = HttpContext.Connection.RemoteIpAddress?.ToString()

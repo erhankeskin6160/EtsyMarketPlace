@@ -48,6 +48,12 @@ public sealed class InMemoryTestIdentityAuthService : IIdentityAuthService
         return Task.FromResult(true);
     }
 
+    public Task<IdentityOperationResult<bool>> ResetPasswordAsync(string userId, string newPassword, CancellationToken cancellationToken = default)
+    {
+        _stamps[userId] = Guid.NewGuid().ToString("N");
+        return Task.FromResult(IdentityOperationResult<bool>.Ok(true));
+    }
+
     public Task<bool> ValidateSecurityStampAsync(string userId, string? securityStamp, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(securityStamp))

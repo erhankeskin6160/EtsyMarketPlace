@@ -292,6 +292,50 @@ public sealed class IdentityAuthService : IIdentityAuthService
         }
     }
 
+    public async Task<IdentityOperationResult<bool>> ResetPasswordAsync(
+        string userId,
+        string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(newPassword))
+        {
+            return IdentityOperationResult<bool>.Fail("Kullanıcı ID ve yeni şifre zorunludur.", HttpStatusCode.BadRequest);
+        }
+
+        try
+        {
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user is null)
+            {
+                return IdentityOperationResult<bool>.Fail("Kullanıcı bulunamadı.", HttpStatusCode.NotFound);
+            }
+
+            var resetToken = await _userManager.GeneratePasswordResetTokenAsync(user);
+            var resetRes = await _userManager.ResetPasswordAsync(user, resetToken, newPassword);
+            if (!resetRes.Succeeded)
+            {
+                var errors = string.Join(", ", resetRes.Errors.Select(e => e.Description));
+                return IdentityOperationResult<bool>.Fail($"Şifre güncellenemedi: {errors}", HttpStatusCode.BadRequest);
+            }
+
+            user.LegacyPasswordHash = null;
+            user.LegacyPasswordSalt = null;
+            user.AccessFailedCount = 0;
+            user.LockoutEnd = null;
+            await _userManager.UpdateAsync(user);
+            InvalidateSecurityStampCache(userId);
+            return IdentityOperationResult<bool>.Ok(true);
+        }
+        catch (Exception ex) when (_fallbackStore is not null && IsDatabaseUnavailableException(ex))
+        {
+            _logger.LogWarning(ex, "PostgreSQL Identity şifre sıfırlama sırasında erişilemez; SQLite yedeğine düşülüyor: {Message}", ex.Message);
+            var (hash, salt) = PasswordHasher.HashPassword(newPassword);
+            await _fallbackStore.UpdatePasswordAsync(userId, hash, salt, cancellationToken);
+            InvalidateSecurityStampCache(userId);
+            return IdentityOperationResult<bool>.Ok(true);
+        }
+    }
+
     public async Task<bool> ValidateSecurityStampAsync(
         string userId,
         string? securityStamp,

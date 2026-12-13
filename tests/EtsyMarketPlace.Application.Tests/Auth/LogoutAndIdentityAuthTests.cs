@@ -42,6 +42,8 @@ public sealed class LogoutAndIdentityAuthTests
 
         public Task UpdateUserAsync(AppUser user, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+        public Task UpdatePasswordAsync(string id, string passwordHash, string passwordSalt, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
         public Task UpdateLastLoginAsync(string id, DateTimeOffset lastLoginAt, CancellationToken cancellationToken = default)
         {
             LastLoginUpdatedAt = lastLoginAt;
@@ -88,6 +90,9 @@ public sealed class LogoutAndIdentityAuthTests
             ActiveStamps[userId] = Guid.NewGuid().ToString("N");
             return Task.FromResult(true);
         }
+
+        public Task<IdentityOperationResult<bool>> ResetPasswordAsync(string userId, string newPassword, CancellationToken cancellationToken = default)
+            => Task.FromResult(IdentityOperationResult<bool>.Ok(true));
 
         public Task<bool> ValidateSecurityStampAsync(string userId, string? securityStamp, CancellationToken cancellationToken = default)
             => Task.FromResult(

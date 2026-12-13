@@ -847,6 +847,18 @@ public sealed class SqliteEtsyIntegrationStore : IEtsyTokenStore, IEtsyIntegrati
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public async Task UpdatePasswordAsync(string id, string passwordHash, string passwordSalt, CancellationToken cancellationToken = default)
+    {
+        await EnsureInitializedAsync(cancellationToken);
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE app_users SET password_hash = $hash, password_salt = $salt WHERE id = $id;";
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$hash", passwordHash);
+        command.Parameters.AddWithValue("$salt", passwordSalt);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     public async Task UpdateLastLoginAsync(string id, DateTimeOffset lastLoginAt, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken);
