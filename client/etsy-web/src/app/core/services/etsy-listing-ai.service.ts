@@ -651,6 +651,7 @@ export class EtsyListingAiService {
       return callObs.pipe(
         map(payload => {
           const description = this.removeUnansweredSellerFaq(this.sanitizeEtsyPlainText(payload.description));
+          const usedVision = hasImages && this.providerSupportsVision(provider);
           return {
             value: this.competitorIntelSvc.stripForbiddenShopNames(description, ctx.competitorIntel?.forbiddenShopNames),
             geoBuyerPersonas: payload.geoBuyerPersonas,
@@ -658,8 +659,8 @@ export class EtsyListingAiService {
             riskWarnings: payload.riskWarnings,
             sellerQuestions: payload.sellerQuestions,
             isLive: true,
-            provider: `${provider} (${activeModel})${hasImages ? ' • 📷 Vision' : ''}${this.competitorBadge(ctx.competitorIntel)}`,
-            message: hasImages
+            provider: `${provider} (${activeModel})${usedVision ? ' • 📷 Vision' : ''}${this.competitorBadge(ctx.competitorIntel)}`,
+            message: usedVision
               ? this.tr('core.listingAi.descVisionSuccess', `✨ ${provider} inspected your product photos, title, and notes to craft an SEO & GEO optimized description!`, { provider })
               : this.tr('core.listingAi.descLiveSuccess', `✨ ${provider} generated a live description!`, { provider })
           };
@@ -790,6 +791,7 @@ export class EtsyListingAiService {
           const safeSuggestions = titleSuggestions
             .map(t => ({ ...t, title: this.normalizeTitleLength(strip(t.title)) }))
             .filter(t => t.title.length > 0);
+          const usedVision = hasImages && this.providerSupportsVision(provider);
           return {
             title: primaryTitle,
             titleSuggestions: safeSuggestions,
@@ -802,8 +804,8 @@ export class EtsyListingAiService {
             riskWarnings: rawRisk,
             sellerQuestions,
             isLive: true,
-            provider: `${provider} (${activeModel})${hasImages ? ' • 📷 Vision' : ''}${this.competitorBadge(options?.competitorIntel)}`,
-            summaryMessage: hasImages
+            provider: `${provider} (${activeModel})${usedVision ? ' • 📷 Vision' : ''}${this.competitorBadge(options?.competitorIntel)}`,
+            summaryMessage: usedVision
               ? this.tr('core.listingAi.completeVisionSuccess', `🎉 ${provider} inspected your product photos, title, and notes to craft the complete SEO & GEO Etsy listing!`, { provider })
               : this.tr('core.listingAi.completeLiveSuccess', `🎉 ${provider} prepared the full Etsy listing!`, { provider, product: cleanInput || this.tr('core.listingAi.defaultProduct', 'Product') })
           };
@@ -1778,6 +1780,10 @@ Return ONLY the JSON object with exactly ${images.length} unique English SEO alt
     }
   }
 
+  private providerSupportsVision(provider: string): boolean {
+    return provider !== 'DeepSeek' && provider !== 'Evren' && provider !== 'Offline';
+  }
+
   private isEvrenActive(apiKey: string): boolean {
     return this.aiSettings.settings().provider === 'Evren' ||
       (apiKey || '').trim().toLowerCase().startsWith('evren_llm_');
@@ -1982,8 +1988,8 @@ Return ONLY the JSON object with exactly ${images.length} unique English SEO alt
     return block ? `${userPrompt}\n\n${block}` : userPrompt;
   }
 
-  private buildTitlePrompts(ctx: AiTitleContext): { systemInstruction: string; userPrompt: string } {
-    const hasAttachedImages = Array.isArray(ctx.images) && ctx.images.some(img => typeof img === 'string' && img.trim().length > 0);
+  private buildTitlePrompts(ctx: AiTitleContext, visionEnabled = true): { systemInstruction: string; userPrompt: string } {
+    const hasAttachedImages = visionEnabled && Array.isArray(ctx.images) && ctx.images.some(img => typeof img === 'string' && img.trim().length > 0);
     const [angleSeo, angleGift, angleLifestyle] = this.getDefaultTitleAngles();
     const systemInstruction = `You are a Senior Etsy E-Commerce Strategist, SEO Specialist, and GEO (Generative Engine Optimization) Copywriter.
 Your mission is NOT to literally translate the seller's input — transform raw Turkish or English product notes (and attached photos if provided) into high-converting, search-dominant, native US/Global Etsy titles.
@@ -2001,15 +2007,22 @@ STRICT ETSY SEO & API RULES:
 - 100% NATIVE ENGLISH in every title (NEVER output Turkish words).
 - LENGTH: Target 130–139 characters (STRICT MAX: 140 chars). Never stop short at 70-100 chars.
 - MOBILE FRONT-LOAD (FIRST 40-55 CHARS): Put the exact product identity and highest-intent buyer keyword first so mobile shoppers immediately recognize what it is. Never start with generic fluff like "Unique Gift" or "Awesome Present".
+- CORE PRODUCT IDENTITY ANCHOR: Preserve the exact physical product type stated in the seller's title/notes (e.g., wearable mask, helmet, figurine, mug, wall art). NEVER reclassify or convert a non-lighting product into a desk lamp, LED light, or unrelated category unless explicitly stated by the seller or clearly visible in an attached photo.
 - ZERO '&' CHARACTER: NEVER use '&' anywhere in any title (Etsy API v3 rejects multiple '&'). Always use "and", commas, or hyphens.
 - NATURAL HUMAN READABILITY: Never output robotic pipe-separated tag chains (e.g., NEVER "Lamp | Gift | Decor | Art | Cute").
 - GEO & GIFT DISCOVERY: Anchor clear entity, material/craft, room placement, and recipient/occasion so Etsy Search, Etsy Gift Mode, ChatGPT Search, and Google AI Overviews confidently rank and recommend this product.
 - TRADEMARK SAFETY: Remove copyrighted brand names (Disney, Marvel, Nike, Harry Potter, etc.) from titles.`;
 
+    const photoStatusLine = hasAttachedImages
+      ? 'YES — inspect visual form, craftsmanship, style, and function!'
+      : (visionEnabled
+        ? 'NO'
+        : 'NO (text-only model — deduce the exact product identity strictly from the Product Title/Concept and Seller Notes; NEVER invent visual or electronic features)');
+
     const userPrompt = `PRODUCT CONCEPT / DRAFT TITLE: "${ctx.input || '(Infer product identity from attached photo(s) and seller notes)'}"
 CATEGORY: "${ctx.category || 'Handmade'}"
 MATERIALS: "${(ctx.materials || '').trim() || '(Not specified)'}"
-${ctx.variationsSummary ? `VARIATIONS: "${ctx.variationsSummary}"\n` : ''}${ctx.preliminaryNotes ? `SELLER NOTES:\n"""\n${ctx.preliminaryNotes.slice(0, 1000)}\n"""\n` : ''}PRODUCT PHOTOS ATTACHED: ${hasAttachedImages ? 'YES — inspect visual form, craftsmanship, style, and function!' : 'NO'}
+${ctx.variationsSummary ? `VARIATIONS: "${ctx.variationsSummary}"\n` : ''}${ctx.preliminaryNotes ? `SELLER NOTES:\n"""\n${ctx.preliminaryNotes.slice(0, 1000)}\n"""\n` : ''}PRODUCT PHOTOS ATTACHED: ${photoStatusLine}
 
 Return the JSON object with 3 strategic 130-139 char English Etsy titles (zero '&').`;
 
@@ -2044,7 +2057,7 @@ ${ctx.preliminaryNotes ? `SELLER NOTES: "${ctx.preliminaryNotes.slice(0, 800)}"\
   }
 
   private callDeepSeekForTitle(ctx: AiTitleContext, apiKey: string, model: string): Observable<{ title: string; titleSuggestions: AiTitleSuggestionOption[] }> {
-    const { systemInstruction, userPrompt } = this.buildTitlePrompts(ctx);
+    const { systemInstruction, userPrompt } = this.buildTitlePrompts(ctx, false);
 
     return this.postDeepSeekOrEvren$(apiKey, model, [
       { role: 'system', content: systemInstruction },
@@ -2322,7 +2335,7 @@ ${lines.join('\n')}`
     };
   }
 
-  private buildDescriptionPrompts(ctx: AiDescriptionContext): { systemInstruction: string; userPrompt: string } {
+  private buildDescriptionPrompts(ctx: AiDescriptionContext, visionEnabled = true): { systemInstruction: string; userPrompt: string } {
     const tone = ctx.toneStyle || 'artisan';
     const materials = (ctx.materials || '').trim();
     const shippingPrompt = this.buildShippingPromptBlock(ctx.shippingInfo);
@@ -2330,7 +2343,7 @@ ${lines.join('\n')}`
     const sellerLang = this.sellerOutputLangLabel();
     const missingPrefix = this.tr('core.listingAi.missingInfoPrefix', 'Missing Customer Info:');
 
-    const hasAttachedImages = Array.isArray(ctx.images) && ctx.images.some(img => typeof img === 'string' && img.trim().length > 0);
+    const hasAttachedImages = visionEnabled && Array.isArray(ctx.images) && ctx.images.some(img => typeof img === 'string' && img.trim().length > 0);
 
     const systemInstruction = `You are a Senior Multimodal Etsy E-Commerce Strategist, Conversion Copywriter, GEO (Generative Engine Optimization) Specialist, and Buyer-Clarity Expert for the global Etsy marketplace.
 Your mission is NOT to literally translate the seller's input — transform raw Turkish or English product notes (and attached product photos) into a persuasive, search-dominant, trust-building global Etsy listing description that makes international buyers click "Add to Cart" with zero doubts.
@@ -2383,14 +2396,15 @@ ${isDigital
 
 STRICT ANTI-HALLUCINATION & INTERACTIVE SELLER QUESTION RULE:
 - NEVER invent technical data that the seller did not enter (never guess cm/inch measurements, battery type, USB cable type, shipping carrier company, processing day counts, or whether a stand shown in the photo is included if the seller did not confirm it!).
+- CORE PRODUCT IDENTITY ANCHOR: Always preserve the exact physical product type named in the seller's title/notes (e.g., wearable mask, helmet, figurine, mug, wall art). NEVER reclassify the item as a desk lamp, LED light, electronic device, or stand-mounted decor unless explicitly stated by the seller or clearly visible in an attached photo.
  - Treat each "question -> answer" entry in seller notes as confirmed; do not ask for that detail again in "seller_questions" or "risk_warnings".
- - YOU decide semantically whether a proposed seller question repeats an answered question. Do not repeat or rephrase the same request, but do ask a genuinely new, unanswered follow-up that the answer makes relevant. Example: if notes say "Is the light source LED? -> Yes", do not ask whether it is LED again; if its power source is still unknown, ask whether it is USB/wired or battery-powered. An LED answer does NOT answer the power-source question.
+ - YOU decide semantically whether a proposed seller question repeats an answered question. Do not repeat or rephrase the same request, but do ask a genuinely new, unanswered follow-up that the answer makes relevant. Example: if notes say "Material -> PLA", do not ask about the material again; if exact dimensions are still unknown, ask for cm/inch measurements. Knowing the material does NOT answer the sizing question.
  - A follow-up may concern the same product feature but must request a distinct missing fact. Ask only for details not already stated in the notes; do not guess the answer from a related fact or image.
  - "seller_questions" and "risk_warnings" are seller-only metadata; NEVER copy them into the buyer-facing description.
  - If a detail is unanswered, omit its question and answer from the description entirely. Never include bracketed placeholders, "Seller to provide", "TBD", or an unanswered FAQ entry.
  - Whenever a buyer would naturally ask a critical question based on the title, notes, or photo and the answer is NOT confirmed in the seller's notes:
   1. DO NOT guess or fabricate it in "description_draft".
-  2. Add a direct, specific ${sellerLang} question to "seller_questions" asking the seller so they can type the answer in the Notes box (e.g. stand/base inclusion and detachability, LED/battery vs. USB cable vs. static non-electronic build, or exact cm/inch dimensions and what they measure).
+  2. Add a direct, specific ${sellerLang} question to "seller_questions" asking the seller so they can type the answer in the Notes box (e.g. exact cm/inch dimensions and what they measure, material/finish details, wearable fit/sizing if applicable, or package contents).
   3. Also add a summary warning in "risk_warnings" prefixed with "${missingPrefix} ".
 - TRADEMARK SAFETY: Flag any copyrighted/trademarked brand/character names in "risk_warnings" (${sellerLang}) and keep buyer-facing copy policy-safe.
 
@@ -2401,14 +2415,23 @@ ETSY PLAIN-TEXT FORMAT RULE (ZERO MARKDOWN):
 ${shippingPrompt.ruleInstruction}
 - Tone: ${tone === 'specs' ? 'Specs-First & Clear Bullet Points' : (tone === 'gift' ? 'Gift & Keepsake Focus with Clear Specs' : 'Artisan Craftsmanship, Emotional Storytelling & Pre-Purchase Clarity')}.`;
 
+    const descPhotoStatusLine = hasAttachedImages
+      ? 'YES — Inspect attached product image(s) carefully for stand/base, LED/light glow, moving parts, wearable structure, and material/surface finish!'
+      : (visionEnabled
+        ? 'NO'
+        : 'NO (text-only model — derive all details strictly from the Product Title, Category, and Seller Notes. NEVER claim "as shown in the photo" or invent lighting, LEDs, electronics, or stands not explicitly written by the seller.)');
+    const emptyNotesFallback = hasAttachedImages
+      ? '(No seller notes entered yet. Inspect the attached photo(s) and title, write an honest SEO & GEO optimized plain-text description without inventing specs, and ask the seller in seller_questions for every missing buyer detail!)'
+      : '(No seller notes entered yet. Rely strictly on the Product Title and Category, write an honest SEO & GEO optimized plain-text description without inventing specs or visual claims, and ask the seller in seller_questions for missing buyer details!)';
+
     const userPrompt = `PRODUCT TITLE: "${ctx.productTitle || '(Title not entered yet — infer product identity from attached product photo(s) and seller notes)'}"
 CATEGORY: "${ctx.category || 'Handmade Crafts'}"
-PRODUCT PHOTOS ATTACHED: ${hasAttachedImages ? 'YES — Inspect attached product image(s) carefully for stand/base, LED/light glow, moving parts, wearable structure, and material/surface finish!' : 'NO'}
+PRODUCT PHOTOS ATTACHED: ${descPhotoStatusLine}
 MATERIALS PROVIDED BY SELLER: "${materials || '(Not specified by seller)'}"
 ${ctx.variationsSummary ? `AVAILABLE OPTIONS & VARIATIONS: "${ctx.variationsSummary}"\n` : ''}${ctx.tags && ctx.tags.length > 0 ? `SEO KEYWORDS: "${ctx.tags.join(', ')}"\n` : ''}${shippingPrompt.contextBlock ? `${shippingPrompt.contextBlock}\n` : ''}
 SELLER NOTES & ANSWERS TO QUESTIONS:
 """
-${ctx.preliminaryNotes || '(No seller notes entered yet. Inspect the attached photo(s) and title, write an honest SEO & GEO optimized plain-text description without inventing specs, and ask the seller in seller_questions for every missing buyer detail!)'}
+${ctx.preliminaryNotes || emptyNotesFallback}
 """`;
 
     return { systemInstruction, userPrompt: this.appendCompetitorBlock(userPrompt, ctx.competitorIntel) };
@@ -2417,14 +2440,15 @@ ${ctx.preliminaryNotes || '(No seller notes entered yet. Inspect the attached ph
   private buildCompleteListingPrompts(
     input: string,
     materials?: string,
-    options?: CompleteListingOptions
+    options?: CompleteListingOptions,
+    visionEnabled = true
   ): { systemInstruction: string; userPrompt: string } {
     const shippingPrompt = this.buildShippingPromptBlock(options?.shippingInfo);
     const isDigital = !!options?.shippingInfo?.isDigital;
     const sellerLang = this.sellerOutputLangLabel();
     const missingPrefix = this.tr('core.listingAi.missingInfoPrefix', 'Missing Customer Info:');
     const [angleSeo, angleGift, angleLifestyle] = this.getDefaultTitleAngles();
-    const hasAttachedImages = Array.isArray(options?.images) && options!.images!.some(img => typeof img === 'string' && img.trim().length > 0);
+    const hasAttachedImages = visionEnabled && Array.isArray(options?.images) && options!.images!.some(img => typeof img === 'string' && img.trim().length > 0);
 
     const systemInstruction = `You are a Senior Multimodal Etsy E-Commerce Strategist, SEO & GEO (Generative Engine Optimization) Architect, and Conversion Copywriter.
 Your mission is NOT to literally translate the seller's input — transform raw Turkish or English product ideas, seller notes, and attached photos into a complete, search-dominant, high-converting global Etsy listing package.
@@ -2454,22 +2478,25 @@ GEO (GENERATIVE ENGINE OPTIMIZATION) & AI DISCOVERY MANDATE:
   • Start with a compelling 2-sentence above-the-fold emotional hook before "Read More".
 
 MULTIMODAL VISUAL + TEXT INSPECTION & ANTICIPATORY BUYER Q&A MANDATE:
-- When product photo(s) are attached, inspect them carefully alongside the title and seller notes to identify the exact item, visible stand/base, LED/lighting or non-electronic static build, moving/articulated parts, wearable fit structure, and surface craftsmanship (3D print, resin, hand-painted acrylic, wood, leather, etc.).
+- ${hasAttachedImages
+    ? 'When product photo(s) are attached, inspect them carefully alongside the title and seller notes to identify the exact item, visible stand/base, LED/lighting or non-electronic static build, moving/articulated parts, wearable fit structure, and surface craftsmanship (3D print, resin, hand-painted acrylic, wood, leather, etc.).'
+    : 'You do NOT have access to any product photo. Deduce the exact product identity, primary physical form, intended use, and Etsy category STRICTLY from the Product Title / Concept and Seller Notes.'}
+- CORE PRODUCT IDENTITY ANCHOR: Always anchor "title", "title_suggestions", "category", "tags", and "description_draft" to the exact physical object named in the seller's title/notes (e.g., wearable mask, helmet, figurine, mug, wall art). NEVER reclassify or transform the item into a different product type (such as desk lamp, LED light, or electronics) unless explicitly stated by the seller or clearly visible in an attached photo.
 ${isDigital
   ? `- Digital download product: clarify file formats, resolution, usage terms, and instant digital delivery.`
   : `- Put yourself in the shoes of a skeptical international Etsy buyer paying $30-$160+ for this item. Anticipate the 4-6 most critical questions a buyer will ask before clicking "Add to Cart" and answer every CONFIRMED question honestly in "description_draft" (include a concise plain-text FREQUENTLY ASKED QUESTIONS block when multiple questions are confirmed):
   1. Exact Sizing & How to Measure (what dimensions represent + imperial equivalents in parentheses; for wearables like bracelets, watches, crowns, masks, rings, explain how to measure circumference with a flexible tape and use sizing/Personalization).
-  2. Mechanism, Electronics & Power (static vs. moving parts; if LED/light, state battery vs. USB power, switch type, light color/mode; if purely mechanical/decorative with NO battery, NO light, and NO sound effects, state this explicitly).
-  3. What Is in the Box (whether display stand/base is included, detachable from base, extra parts).
+  2. Mechanism, Electronics & Power (static vs. moving parts; ONLY if the seller explicitly mentions LED/light or it is visibly lit in an attached photo, clarify power source/switch; if purely mechanical/decorative with NO battery, NO light, and NO sound effects, keep it accurate without inventing electronics).
+  3. What Is in the Box (whether display stand/base or extra accessories are included, only when confirmed or visibly relevant).
   4. Material, Surface Craftsmanship & Handmade Reality (exact materials like PLA/PLA Plus, Resin, Wood, Acrylic Paint, and realistic expectations for hand-painted / 3D-printed texture).
   5. Protective Packaging, Assembly & Dispatch Readiness (protective packaging, detached/magnetic shipping for fragile parts if applicable, exact processing readiness).`}
 
 STRICT ANTI-HALLUCINATION & INTERACTIVE SELLER QUESTION RULE:
-- NEVER invent technical data not provided by the seller (never guess cm/inch dimensions, battery/USB power, carrier name, processing days, or whether a stand shown in the photo is included).
+- NEVER invent technical data not provided by the seller (never guess cm/inch dimensions, battery/USB power, carrier name, processing days, or claim "as shown in the photo" / "comes with a stand as shown" when no image is attached or confirmed).
 - Treat each "question -> answer" entry in seller notes as confirmed; do not ask for that detail again in "seller_questions" or "risk_warnings".
-- YOU decide semantically whether a proposed seller question repeats an answered question. Do not repeat or rephrase the same request, but do ask a genuinely new, unanswered follow-up that the answer makes relevant. Example: if notes say "Is the light source LED? -> Yes", do not ask whether it is LED again; if its power source is still unknown, ask whether it is USB/wired or battery-powered. An LED answer does NOT answer the power-source question.
+- YOU decide semantically whether a proposed seller question repeats an answered question. Do not repeat or rephrase the same request, but do ask a genuinely new, unanswered follow-up that the answer makes relevant. Example: if notes say "Material -> PLA", do not ask about material again; if exact dimensions are still unknown, ask for cm/inch measurements. Knowing the material does NOT answer the sizing question.
 - A follow-up may concern the same product feature but must request a distinct missing fact. Ask only for details not already stated in the notes; do not guess the answer from a related fact or image.
-- If a critical buyer detail is missing from seller notes (especially regarding features visible in the photo such as a stand, LED glow, wearable fit, or exact size), DO NOT fabricate it in "description_draft" — ask a direct ${sellerLang} question in "seller_questions" so the seller can answer in the Notes box, AND add a ${sellerLang} warning in "risk_warnings" prefixed with "${missingPrefix} ".
+- If a critical buyer detail is missing from seller notes${hasAttachedImages ? ' (especially regarding features visible in the photo such as a stand, LED glow, wearable fit, or exact size)' : ' (such as exact dimensions, materials, wearable fit/sizing, or package contents)'}, DO NOT fabricate it in "description_draft" — ask a direct ${sellerLang} question in "seller_questions" so the seller can answer in the Notes box, AND add a ${sellerLang} warning in "risk_warnings" prefixed with "${missingPrefix} ".
 - "seller_questions" and "risk_warnings" are seller-only metadata; NEVER copy them into the buyer-facing description. If a detail is unanswered, omit its question and answer entirely: do not add FAQ entries, bracketed placeholders, "Seller to provide", or "TBD".
 
 ETSY PLAIN-TEXT FORMAT RULE (ZERO MARKDOWN):
@@ -2495,12 +2522,18 @@ Fields schema:
   "risk_warnings": ["Array of ${sellerLang} warnings for missing critical customer specs ('${missingPrefix} ...') or trademark/IP risks"]
 }`;
 
+    const completePhotoStatusLine = hasAttachedImages
+      ? 'YES — Inspect attached product image(s) carefully!'
+      : (visionEnabled
+        ? 'NO'
+        : 'NO (text-only model — deduce the exact product identity and Etsy category strictly from the Product Title/Concept and Seller Notes. NEVER claim "as shown in the photo" or invent lighting, LED, or stand features.)');
+
     const userPrompt = `PRODUCT TITLE / CONCEPT: "${input || '(Title not entered yet — infer product identity from attached product photo(s) and seller notes)'}"
-PRODUCT PHOTOS ATTACHED: ${hasAttachedImages ? 'YES — Inspect attached product image(s) carefully!' : 'NO'}
+PRODUCT PHOTOS ATTACHED: ${completePhotoStatusLine}
 MATERIALS PROVIDED BY SELLER: "${(materials || '').trim() || '(Not specified by seller)'}"
 ${options?.category ? `CATEGORY: "${options.category}"\n` : ''}${options?.variationsSummary ? `AVAILABLE OPTIONS & VARIATIONS: "${options.variationsSummary}"\n` : ''}${shippingPrompt.contextBlock ? `${shippingPrompt.contextBlock}\n` : ''}SELLER NOTES & ANSWERS TO QUESTIONS:
 """
-${options?.preliminaryNotes || '(No seller notes entered yet. Do NOT invent dimensions, battery specs, or stand inclusion — ask the seller in seller_questions and flag in risk_warnings.)'}
+${options?.preliminaryNotes || '(No seller notes entered yet. Do NOT invent dimensions, battery specs, lighting/LED features, or stand inclusion — ask the seller in seller_questions and flag in risk_warnings.)'}
 """
 
 Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category, 13 Long-Tail Tags, GEO & CRO Description, Materials, GEO Personas, Marketing Angle, Seller Questions, Risk Warnings) strictly obeying the plain-text and anti-hallucination rules!`;
@@ -2746,7 +2779,7 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
   }
 
   private callDeepSeekForDescription(ctx: AiDescriptionContext, apiKey: string, model: string): Observable<{ description: string; riskWarnings: string[]; sellerQuestions: string[]; geoBuyerPersonas?: string[]; marketingAngle?: string }> {
-    const { systemInstruction, userPrompt } = this.buildDescriptionPrompts(ctx);
+    const { systemInstruction, userPrompt } = this.buildDescriptionPrompts(ctx, false);
 
     return this.postDeepSeekOrEvren$(apiKey, model, [
       { role: 'system', content: systemInstruction },
@@ -2762,7 +2795,7 @@ Optimize this complete Etsy listing (Title + 3 Strategic Title Angles, Category,
   }
 
   private callDeepSeekForComplete(input: string, apiKey: string, model: string, materials?: string, options?: CompleteListingOptions): Observable<any> {
-    const { systemInstruction, userPrompt } = this.buildCompleteListingPrompts(input, materials, options);
+    const { systemInstruction, userPrompt } = this.buildCompleteListingPrompts(input, materials, options, false);
 
     return this.postDeepSeekOrEvren$(apiKey, model, [
       { role: 'system', content: systemInstruction },
@@ -3163,7 +3196,7 @@ CRITICAL INSTRUCTIONS:
    When this list is present, taxonomy_id and every alternative MUST be copied EXACTLY (id and path) from that list. NEVER invent or recall IDs from memory.
 2. If no candidate list is present, return the best official category_path you know; set taxonomy_id to 0 if you are not certain of the exact official ID.
 3. Examine the actual physical item and its primary function (e.g. a headphone stand with LED lights is a headphone stand, not a lamp).
-4. If an image is provided, carefully inspect the visual shape, form, textures, and function.
+4. If an image is provided, carefully inspect the visual shape, form, textures, and function. If NO image is provided (or you are a text-only model), determine the product strictly from the Product Title (primary signal) and Product Description, and choose the closest matching official leaf category for the named item — NEVER invent an unrelated category (such as Lamps or Lighting) that is not explicitly supported by the title.
 5. Provide a clear 'reasoning' explaining why this Etsy taxonomy was selected (always consistent with the chosen taxonomy_id).
 6. Suggest 2-3 realistic alternatives in 'alternatives' array (from the candidate list when present).`;
 
@@ -3193,6 +3226,8 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
     }
     if (hasImage) {
       p += `[Product Photo Provided]: Inspect the visual shape, materials, craft details, and primary function to choose the best leaf category.\n`;
+    } else {
+      p += `[No Product Photo Provided]: Determine the exact product identity strictly from the Product Title (primary signal) and Product Description, then pick the matching official leaf category from the candidates below.\n`;
     }
     if (candidates.length > 0) {
       p += '\nOFFICIAL ETSY CATEGORY CANDIDATES (live from Etsy Seller Taxonomy API, "id: path"):\n';
@@ -3502,7 +3537,8 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
     }).pipe(
       map(rawText => {
         const parsed = this.parseTaxonomyJsonResponse(rawText || '{}');
-        const sourcesText = this.formatInputSourcesDescription(sources);
+        const effectiveSources = { ...sources, hasImage: false };
+        const sourcesText = this.formatInputSourcesDescription(effectiveSources);
         return {
           taxonomyId: Number(parsed.taxonomy_id) || 0,
           categoryPath: String(parsed.category_path || ''),
@@ -3511,7 +3547,7 @@ You MUST respond ONLY with a single valid JSON object matching this schema:
           providerUsed: `${providerLabel} (${model})`,
           isLive: true,
           message: this.tr('core.listingAi.categoryLiveSuccess', `✨ ${providerLabel} (${model}) inspected ${sourcesText} and selected Etsy category: #${parsed.taxonomy_id} ${parsed.category_path}`, { provider: `${providerLabel} (${model})`, sources: sourcesText, id: parsed.taxonomy_id, path: parsed.category_path }),
-          inputSources: sources,
+          inputSources: effectiveSources,
           alternatives: (parsed.alternatives || []).map((a: any) => ({
             taxonomyId: Number(a.taxonomy_id) || 0,
             categoryPath: String(a.category_path || ''),

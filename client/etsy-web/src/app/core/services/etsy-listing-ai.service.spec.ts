@@ -723,9 +723,9 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
     expect(descPromptsEn.systemInstruction).toContain('MUST be in ENGLISH');
     expect(descPromptsEn.systemInstruction).toContain('Missing Customer Info:');
     expect(descPromptsEn.systemInstruction).toContain('YOU decide semantically');
-    expect(descPromptsEn.systemInstruction).toContain('An LED answer does NOT answer the power-source question');
+    expect(descPromptsEn.systemInstruction).toContain('Knowing the material does NOT answer the sizing question');
     expect(completePromptsEn.systemInstruction).toContain('MUST be in ENGLISH.');
-    expect(completePromptsEn.systemInstruction).toContain('An LED answer does NOT answer the power-source question');
+    expect(completePromptsEn.systemInstruction).toContain('Knowing the material does NOT answer the sizing question');
     expect(auditPromptsEn.systemInstruction).toContain('output ONLY valid JSON in ENGLISH');
 
     // Simulate active UI switched to Turkish
@@ -745,5 +745,129 @@ describe('EtsyListingAiService (SEO + GEO + Multi-Provider)', () => {
     expect(questions.length).toBe(2);
     expect(questions[0]).toContain('Exact height in cm');
     expect(questions[1]).toBe('Kablo uzunluğu nedir?');
+  });
+
+  it('tells text-only DeepSeek that no photos are attached, anchors identity to the title, and omits the Vision badge', (done) => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'DeepSeek',
+      deepSeekApiKey: 'sk-ds-test-key-123456',
+      deepSeekModel: 'deepseek-chat',
+      strictNeverOffline: true
+    });
+
+    service.generateCompleteListing('Sub Zero yüz maskesi', '', {
+      images: ['data:image/jpeg;base64,/9j/4AAQSkZJRg==']
+    }).subscribe(res => {
+      expect(res.isLive).toBeTrue();
+      expect(res.provider).not.toContain('📷 Vision');
+      expect(res.summaryMessage).not.toContain('inspected your product photos');
+      done();
+    });
+
+    const req = httpMock.expectOne('https://api.deepseek.com/chat/completions');
+    const systemContent = req.request.body.messages[0].content as string;
+    const userContent = req.request.body.messages[1].content as string;
+
+    expect(systemContent).toContain('CORE PRODUCT IDENTITY ANCHOR');
+    expect(systemContent).toContain('You do NOT have access to any product photo');
+    expect(systemContent).not.toContain('Is the light source LED? -> Yes');
+    expect(userContent).toContain('PRODUCT PHOTOS ATTACHED: NO (text-only model');
+    expect(userContent).not.toContain('PRODUCT PHOTOS ATTACHED: YES');
+
+    req.flush({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            title: 'Sub Zero Costume Face Mask, 3D Printed Cosplay Prop Mask for Gamers, Handcrafted Martial Arts Mask',
+            category: 'Clothing > Costumes > Costume Accessories > Costume Masks',
+            tags: ['sub zero mask', 'cosplay face mask', '3d printed mask', 'gaming cosplay prop', 'costume mask gift', 'ninja mask prop', 'martial arts mask', 'halloween costume', 'gamer gift for him', 'collectible mask', 'custom cosplay mask', 'blue ninja mask', 'fan art costume'],
+            description_draft: 'Wearable Sub Zero inspired costume face mask crafted for cosplay and display.'
+          })
+        }
+      }]
+    });
+  });
+
+  it('sends PRODUCT PHOTOS ATTACHED: NO and omits Vision badge for DeepSeek suggestDescription', (done) => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'DeepSeek',
+      deepSeekApiKey: 'sk-ds-test-key-123456',
+      deepSeekModel: 'deepseek-chat',
+      strictNeverOffline: true
+    });
+
+    service.suggestDescription({
+      productTitle: 'El Yapımı Ahşap Duvar Saati',
+      images: ['data:image/jpeg;base64,/9j/4AAQSkZJRg==']
+    }).subscribe(res => {
+      expect(res.isLive).toBeTrue();
+      expect(res.provider).not.toContain('📷 Vision');
+      done();
+    });
+
+    const req = httpMock.expectOne('https://api.deepseek.com/chat/completions');
+    const userContent = req.request.body.messages[1].content as string;
+    expect(userContent).toContain('PRODUCT PHOTOS ATTACHED: NO (text-only model');
+    expect(userContent).not.toContain('PRODUCT PHOTOS ATTACHED: YES');
+
+    req.flush({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            description_draft: 'Handcrafted wooden wall clock designed for modern living spaces.',
+            risk_warnings: [],
+            seller_questions: []
+          })
+        }
+      }]
+    });
+  });
+
+  it('marks inputSources.hasImage false and instructs title-first taxonomy selection for DeepSeek category detection', (done) => {
+    aiSettings.settings.set({
+      ...aiSettings.settings(),
+      provider: 'DeepSeek',
+      deepSeekApiKey: 'sk-ds-test-key-123456',
+      deepSeekModel: 'deepseek-chat',
+      strictNeverOffline: true
+    });
+
+    service.suggestCategoryMultimodal(
+      'Sub Zero Yüz Maskesi',
+      'Cosplay ve koleksiyon için yüz maskesi',
+      ['data:image/jpeg;base64,/9j/4AAQSkZJRg=='],
+      [
+        { id: 101, name: 'Costume Masks', path: 'Clothing > Costumes > Costume Accessories > Costume Masks' },
+        { id: 2012, name: 'Desk Lamps', path: 'Home & Living > Lighting > Lamps, Shades & Bases > Lamps > Desk Lamps' }
+      ]
+    ).subscribe(res => {
+      expect(res.isLive).toBeTrue();
+      expect(res.taxonomyId).toBe(101);
+      expect(res.inputSources.hasImage).toBeFalse();
+      expect(res.inputSources.hasTitle).toBeTrue();
+      expect(res.message).not.toContain('📷');
+      done();
+    });
+
+    const req = httpMock.expectOne('https://api.deepseek.com/chat/completions');
+    const userContent = req.request.body.messages[1].content as string;
+    expect(userContent).toContain('[No Product Photo Provided]: Determine the exact product identity strictly from the Product Title');
+    expect(userContent).not.toContain('[Product Photo Provided]');
+
+    req.flush({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            taxonomy_id: 101,
+            category_path: 'Clothing > Costumes > Costume Accessories > Costume Masks',
+            confidence_score: 96,
+            reasoning: 'Başlık açıkça bir yüz maskesini ifade etmektedir.',
+            alternatives: []
+          })
+        }
+      }]
+    });
   });
 });

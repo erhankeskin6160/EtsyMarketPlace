@@ -1280,7 +1280,18 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     'kart': ['greeting cards', 'invitations'],
     'dijital': ['digital', 'digital prints', 'craft machine files'],
     '3d': ['3d printer files', 'figurines', 'sculpture', 'monsters & fantasy'],
-    'stl': ['3d printer files', 'digital']
+    'stl': ['3d printer files', 'digital'],
+    'maske': ['masks', 'costume masks', 'face masks', 'masquerade masks', 'costumes'],
+    'yüz maskesi': ['face masks', 'costume masks', 'masks'],
+    'cosplay': ['costumes', 'costume masks', 'costume accessories', 'props'],
+    'kostüm': ['costumes', 'costume accessories', 'costume masks'],
+    'kask': ['helmets', 'costume hats & headpieces', 'costumes'],
+    'büst': ['busts', 'sculpture', 'figurines', 'statues'],
+    'stand': ['stands', 'holders', 'display stands', 'organizers'],
+    'tutucu': ['holders', 'stands', 'organizers'],
+    'saat': ['clocks', 'watches', 'wall clocks'],
+    'kutu': ['boxes', 'storage', 'jewelry boxes', 'gift boxes'],
+    'raf': ['shelves', 'wall shelves', 'storage']
   };
   // i18n-allow-tr-end
 

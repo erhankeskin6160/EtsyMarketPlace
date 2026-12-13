@@ -6,6 +6,7 @@ import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/translo
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { FastCreatorComponent } from './fast-creator.component';
 import { StagedListingVideo } from '../../core/utils/listing-video-media.util';
+import { buildTaxonomyShortlist } from '../../core/utils/taxonomy-shortlist';
 
 @Injectable()
 class StubTranslocoLoader implements TranslocoLoader {
@@ -1254,6 +1255,25 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
     expect(component.competitorSearchManuallyEdited).toBeFalse();
     expect(component.competitorSearchKeyword).toBe('');
     expect(component.competitorSnapshot).toBeNull();
+  });
+
+  it('maps Turkish titles like maske, kask, and saat to matching Etsy taxonomy shortlist candidates', () => {
+    const trMap = (component as any).TR_TO_EN_TAXONOMY_MAP as Record<string, string[]>;
+    const taxonomy = [
+      { id: 2012, name: 'Desk Lamps', path: 'Home & Living > Lighting > Lamps, Shades & Bases > Lamps > Desk Lamps' },
+      { id: 101, name: 'Costume Masks', path: 'Clothing > Costumes > Costume Accessories > Costume Masks' },
+      { id: 102, name: 'Face Masks', path: 'Accessories > Costume Accessories > Masks > Face Masks' },
+      { id: 103, name: 'Wall Clocks', path: 'Home & Living > Home Decor > Clocks > Wall Clocks' },
+      { id: 104, name: 'Costume Hats & Headpieces', path: 'Clothing > Costumes > Costume Hats & Headpieces' }
+    ];
+
+    const maskCandidates = buildTaxonomyShortlist(taxonomy, 'Sub Zero yüz maskesi', '', trMap, 10);
+    expect(maskCandidates.length).toBeGreaterThan(0);
+    expect([101, 102]).toContain(maskCandidates[0].id);
+    expect(maskCandidates[0].id).not.toBe(2012);
+
+    const clockCandidates = buildTaxonomyShortlist(taxonomy, 'El yapımı ahşap saat', '', trMap, 10);
+    expect(clockCandidates[0].id).toBe(103);
   });
 });
 
