@@ -32,10 +32,15 @@ public sealed class EtsyOAuthService(HttpClient httpClient, IOptions<EtsyApiOpti
     public async Task<EtsyOAuthConnectUrlResult> CreatePkceConnectUrlAsync(string shopId, string? redirectUri = null, CancellationToken cancellationToken = default)
     {
         var (keystring, _) = await ResolveCredentialsAsync(shopId, cancellationToken);
-        var raw = await settingsRepository.GetRawEtsyAppCredentialsAsync(shopId, cancellationToken);
         var targetRedirectUri = !string.IsNullOrWhiteSpace(redirectUri)
             ? redirectUri.Trim()
-            : (!string.IsNullOrWhiteSpace(raw.RedirectUri) ? raw.RedirectUri : _options.RedirectUri);
+            : _options.RedirectUri?.Trim() ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(targetRedirectUri))
+        {
+            var raw = await settingsRepository.GetRawEtsyAppCredentialsAsync(shopId, cancellationToken);
+            targetRedirectUri = raw.RedirectUri?.Trim() ?? string.Empty;
+        }
 
         var verifierBytes = RandomNumberGenerator.GetBytes(64);
         var codeVerifier = Base64Url(verifierBytes);

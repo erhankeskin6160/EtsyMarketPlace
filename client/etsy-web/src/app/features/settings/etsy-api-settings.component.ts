@@ -732,7 +732,7 @@ export class EtsyApiSettingsComponent implements OnInit {
 
   connectWithEtsy(): void {
     this.isConnecting = true;
-    this.etsyApi.getEtsyConnectUrl(this.currentShopId, this.redirectUri || undefined).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getEtsyConnectUrl(this.currentShopId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.isConnecting = false;
         this.showToast(this.transloco.translate('settings.etsyApi.toasts.redirectingToEtsy'), 'success');
@@ -773,8 +773,7 @@ export class EtsyApiSettingsComponent implements OnInit {
     this.etsyApi.exchangeEtsyCode({
       shopId: this.currentShopId,
       code,
-      state: state || undefined,
-      redirectUri: this.redirectUri
+      state: state || undefined
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.isExchangingCode = false;
