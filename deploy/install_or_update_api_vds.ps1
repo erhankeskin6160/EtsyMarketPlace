@@ -6,7 +6,10 @@ param(
 	[int]$Port = 5263,
 	[string]$ApiKey = $env:ETSYMARKETPLACE_API_KEY,
 	[string]$PostgresConnectionString = $env:ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING,
-	[string]$PostgresPassword = $env:ETSYMARKETPLACE_POSTGRES_PASSWORD
+	[string]$PostgresPassword = $env:ETSYMARKETPLACE_POSTGRES_PASSWORD,
+	[string]$EtsyApiKey = $env:ETSY_API_KEY,
+	[string]$EtsySharedSecret = $env:ETSY_SHARED_SECRET,
+	[string]$EtsyRedirectUri = $env:ETSY_REDIRECT_URI
 )
 
 $ErrorActionPreference = "Continue"
@@ -258,6 +261,22 @@ $hasEffectivePgPassword = (Test-PgConnectionStringHasPassword $existingProdPgCon
 
 if (-not $hasEffectivePgPassword) {
 	throw "PostgreSQL bağlantı parolası bulunamadı! GitHub 'production' ortamında ETSYMARKETPLACE_POSTGRES_PASSWORD (veya ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING) secret'ını tanımlayın ya da VDS üzerindeki '$appSettings' / '$localSettingsPath' dosyasına parolalı ConnectionStrings:PostgreSql ekleyin."
+}
+
+if (-not [string]::IsNullOrWhiteSpace($EtsyApiKey) -or -not [string]::IsNullOrWhiteSpace($EtsySharedSecret) -or -not [string]::IsNullOrWhiteSpace($EtsyRedirectUri)) {
+	if (-not $jsonObj.PSObject.Properties["Etsy"] -or -not $jsonObj.Etsy) {
+		$jsonObj | Add-Member -MemberType NoteProperty -Name "Etsy" -Value ([PSCustomObject]@{}) -Force
+	}
+	if (-not [string]::IsNullOrWhiteSpace($EtsyApiKey)) {
+		$jsonObj.Etsy | Add-Member -MemberType NoteProperty -Name "ApiKey" -Value $EtsyApiKey.Trim() -Force
+	}
+	if (-not [string]::IsNullOrWhiteSpace($EtsySharedSecret)) {
+		$jsonObj.Etsy | Add-Member -MemberType NoteProperty -Name "SharedSecret" -Value $EtsySharedSecret.Trim() -Force
+	}
+	if (-not [string]::IsNullOrWhiteSpace($EtsyRedirectUri)) {
+		$jsonObj.Etsy | Add-Member -MemberType NoteProperty -Name "RedirectUri" -Value $EtsyRedirectUri.Trim() -Force
+	}
+	Write-Host "   ✅ Etsy Developer uygulama anahtarları dağıtım gizli değişkenlerinden (ETSY_API_KEY / ETSY_SHARED_SECRET) yapılandırıldı." -ForegroundColor Green
 }
 
 $savedProdSettings = $jsonObj | ConvertTo-Json -Depth 5

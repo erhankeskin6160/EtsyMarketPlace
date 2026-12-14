@@ -105,6 +105,9 @@ jobs:
           ETSYMARKETPLACE_API_KEY: ${{ secrets.ETSYMARKETPLACE_API_KEY }}
           ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING: ${{ secrets.ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING }}
           ETSYMARKETPLACE_POSTGRES_PASSWORD: ${{ secrets.ETSYMARKETPLACE_POSTGRES_PASSWORD }}
+          ETSY_API_KEY: ${{ secrets.ETSY_API_KEY }}
+          ETSY_SHARED_SECRET: ${{ secrets.ETSY_SHARED_SECRET }}
+          ETSY_REDIRECT_URI: ${{ secrets.ETSY_REDIRECT_URI }}
         run: |
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%GITHUB_WORKSPACE%\deploy\install_or_update_api_vds.ps1" -PackagePath "%GITHUB_WORKSPACE%\publish-api-vds" -InstallPath "C:\Users\Administrator\Desktop\EtsyM\Api" -Port 5263
 

@@ -239,29 +239,30 @@ public sealed class EtsyApiClient(
     }
 
     /// <summary>
-    /// Etsy istekleri icin x-api-key degerini cozer: once magaza ayarlari (DPAPI sifreli kayit),
-    /// yoksa yapilandirma (appsettings) kullanilir. Token uclariyla ayni kalip (EtsyOAuthService.ResolveCredentialsAsync).
+    /// Etsy istekleri icin x-api-key degerini cozer: once sunucu yapilandirmasi (GitHub Secrets / appsettings.Production.json),
+    /// yoksa magaza ayarlari (DPAPI sifreli kayit) kullanilir. Token uclariyla ayni kalip (EtsyOAuthService.ResolveCredentialsAsync).
     /// </summary>
     private async Task<string> ResolveApiKeyHeaderAsync(string shopId, CancellationToken cancellationToken)
     {
-        var keystring = string.Empty;
-        var sharedSecret = string.Empty;
-        try
-        {
-            var raw = await settingsRepository.GetRawEtsyAppCredentialsAsync(shopId, cancellationToken);
-            keystring = raw.Keystring;
-            sharedSecret = raw.SharedSecret;
-        }
-        catch
-        {
-            // Magaza ayarlari okunamazsa yapilandirmaya dusulur.
-        }
+        var keystring = _options.ApiKey ?? string.Empty;
+        var sharedSecret = _options.SharedSecret ?? string.Empty;
 
-        if (string.IsNullOrWhiteSpace(keystring)) keystring = _options.ApiKey;
-        if (string.IsNullOrWhiteSpace(sharedSecret)) sharedSecret = _options.SharedSecret;
+        if (string.IsNullOrWhiteSpace(keystring) || string.IsNullOrWhiteSpace(sharedSecret))
+        {
+            try
+            {
+                var raw = await settingsRepository.GetRawEtsyAppCredentialsAsync(shopId, cancellationToken);
+                if (string.IsNullOrWhiteSpace(keystring)) keystring = raw.Keystring;
+                if (string.IsNullOrWhiteSpace(sharedSecret)) sharedSecret = raw.SharedSecret;
+            }
+            catch
+            {
+                // Magaza ayarlari okunamazsa sunucu yapilandirmasi kullanilir.
+            }
+        }
 
         if (string.IsNullOrWhiteSpace(keystring))
-            throw new InvalidOperationException("Etsy API keystring (Client ID) yapilandirilmamis. Lutfen Ayarlar > Etsy API sayfasindan kaydedin.");
+            throw new InvalidOperationException("Etsy API keystring (Client ID) sunucuda yapilandirilmamis. Lutfen ETSY_API_KEY / Etsy:ApiKey gizli ayarini tanimlayin.");
 
         return !string.IsNullOrWhiteSpace(sharedSecret) ? $"{keystring.Trim()}:{sharedSecret.Trim()}" : keystring.Trim();
     }

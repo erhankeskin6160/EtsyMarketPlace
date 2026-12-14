@@ -148,49 +148,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
           </button>
         </div>
 
-        <!-- CARD 3: ETSY DEVELOPER API CREDENTIALS -->
-        <div class="glass-card full-width">
-          <div class="card-head">
-            <span class="card-label">{{ t('settings.etsyApi.credentialsCard.title') }}</span>
-            <span class="status-pill active-pill">{{ t('settings.etsyApi.credentialsCard.vaultBadge') }}</span>
-          </div>
-
-          <p class="card-desc">
-            {{ t('settings.etsyApi.credentialsCard.desc') }}
-          </p>
-
-          <div class="credentials-grid">
-            <div class="form-group">
-              <label>{{ t('settings.etsyApi.credentialsCard.keystringLabel') }}</label>
-              <input type="text" [(ngModel)]="keystring" class="form-input font-mono" [placeholder]="t('settings.etsyApi.credentialsCard.keystringPlaceholder')" />
-            </div>
-
-            <div class="form-group">
-              <label>{{ t('settings.etsyApi.credentialsCard.secretLabel') }}</label>
-              <div class="secret-wrapper">
-                <input [type]="showSecret ? 'text' : 'password'" [(ngModel)]="sharedSecret" class="form-input font-mono" [placeholder]="t('settings.etsyApi.credentialsCard.secretPlaceholder')" />
-                <button type="button" class="btn-eye" (click)="showSecret = !showSecret">
-                  {{ showSecret ? '👁️' : '🔒' }}
-                </button>
-              </div>
-            </div>
-
-            <div class="form-group">
-              <label>{{ t('settings.etsyApi.credentialsCard.redirectUriLabel') }}</label>
-              <input type="text" [(ngModel)]="redirectUri" class="form-input font-mono" placeholder="http://localhost:4200/settings/etsy-api" />
-              <small class="hint-text">{{ t('settings.etsyApi.credentialsCard.redirectUriHint') }}</small>
-            </div>
-          </div>
-
-          <div class="credentials-actions">
-            <button class="btn-primary-lg" [disabled]="isSavingCredentials" (click)="saveCredentials()">
-              {{ isSavingCredentials ? t('settings.etsyApi.credentialsCard.savingBtn') : t('settings.etsyApi.credentialsCard.saveBtn') }}
-            </button>
-            <a href="https://developers.etsy.com/your-apps" target="_blank" class="btn-secondary-link">
-              {{ t('settings.etsyApi.credentialsCard.portalLink') }}
-            </a>
-          </div>
-        </div>
+        <!-- CARD 3: ETSY DEVELOPER API CREDENTIALS (SUNUCU TARAFINDAN GIZLI YONETILIR - KULLANICI ARAYUZUNDE GOSTERILMEZ) -->
 
       </div>
 
@@ -773,13 +731,8 @@ export class EtsyApiSettingsComponent implements OnInit {
   }
 
   connectWithEtsy(): void {
-    if (!this.keystring.trim()) {
-      this.showToast(this.transloco.translate('settings.etsyApi.toasts.saveKeystringFirst'), 'error');
-      return;
-    }
-
     this.isConnecting = true;
-    this.etsyApi.getEtsyConnectUrl(this.currentShopId, this.redirectUri).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getEtsyConnectUrl(this.currentShopId, this.redirectUri || undefined).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.isConnecting = false;
         this.showToast(this.transloco.translate('settings.etsyApi.toasts.redirectingToEtsy'), 'success');

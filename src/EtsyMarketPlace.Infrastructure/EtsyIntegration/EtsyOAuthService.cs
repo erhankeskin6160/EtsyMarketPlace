@@ -147,24 +147,25 @@ public sealed class EtsyOAuthService(HttpClient httpClient, IOptions<EtsyApiOpti
 
     private async Task<(string Keystring, string SharedSecret)> ResolveCredentialsAsync(string shopId, CancellationToken cancellationToken)
     {
-        string keystring = string.Empty;
-        string sharedSecret = string.Empty;
-        try
-        {
-            var raw = await settingsRepository.GetRawEtsyAppCredentialsAsync(shopId, cancellationToken);
-            keystring = raw.Keystring;
-            sharedSecret = raw.SharedSecret;
-        }
-        catch
-        {
-            // Mağaza ayarları okunamazsa yapılandırmaya düşülür.
-        }
+        string keystring = _options.ApiKey ?? string.Empty;
+        string sharedSecret = _options.SharedSecret ?? string.Empty;
 
-        if (string.IsNullOrWhiteSpace(keystring)) keystring = _options.ApiKey;
-        if (string.IsNullOrWhiteSpace(sharedSecret)) sharedSecret = _options.SharedSecret;
+        if (string.IsNullOrWhiteSpace(keystring) || string.IsNullOrWhiteSpace(sharedSecret))
+        {
+            try
+            {
+                var raw = await settingsRepository.GetRawEtsyAppCredentialsAsync(shopId, cancellationToken);
+                if (string.IsNullOrWhiteSpace(keystring)) keystring = raw.Keystring;
+                if (string.IsNullOrWhiteSpace(sharedSecret)) sharedSecret = raw.SharedSecret;
+            }
+            catch
+            {
+                // Mağaza ayarları okunamazsa sunucu yapılandırması kullanılır.
+            }
+        }
 
         if (string.IsNullOrWhiteSpace(keystring))
-            throw new InvalidOperationException("Etsy API keystring (Client ID) yapılandırılmamış. Lütfen Ayarlar > Etsy API sayfasından kaydedin.");
+            throw new InvalidOperationException("Etsy API keystring (Client ID) sunucuda yapılandırılmamış. Lütfen ETSY_API_KEY / Etsy:ApiKey gizli ayarını tanımlayın.");
 
         return (keystring, sharedSecret);
     }

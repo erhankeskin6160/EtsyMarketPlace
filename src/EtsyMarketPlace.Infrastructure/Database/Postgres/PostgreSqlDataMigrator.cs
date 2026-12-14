@@ -545,19 +545,7 @@ public sealed class PostgreSqlDataMigrator
             }
             seededTablesCount++;
 
-            // 5.2. EtsyAppCredentials
-            if (!await _db.EtsyAppCredentials.AnyAsync(c => c.ShopId == defaultShopId, cancellationToken))
-            {
-                _db.EtsyAppCredentials.Add(new EtsyAppCredential
-                {
-                    ShopId = defaultShopId,
-                    EncryptedKeystring = "etsy_live_keystring_39x0293kd9",
-                    EncryptedSharedSecret = "etsy_live_secret_482910",
-                    RedirectUri = "http://localhost:4200/settings/etsy-api",
-                    UpdatedAt = DateTime.UtcNow
-                });
-                await _db.SaveChangesAsync(cancellationToken);
-            }
+            // 5.2. EtsyAppCredentials — Proje geliştirici anahtarları kaynak koddan tohumlanmaz (GitHub Secrets / Etsy:ApiKey & SharedSecret üzerinden yönetilir).
             seededTablesCount++;
 
             // 5.3. ShopAiSettings

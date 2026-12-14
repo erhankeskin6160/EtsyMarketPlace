@@ -1,6 +1,7 @@
 namespace EtsyMarketPlace.Api.Controllers;
 
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MediatR;
 using EtsyMarketPlace.Api.Models;
@@ -59,7 +60,8 @@ public class SettingsController : BaseApiController
     }
 
     [HttpPost("etsy/settings/credentials")]
-    [EndpointSummary("Etsy App Geliştirici Anahtarlarını Kaydet (Şifreli)")]
+    [Authorize(Roles = EtsyMarketPlace.Application.Auth.UserRoles.SuperAdmin)]
+    [EndpointSummary("Etsy App Geliştirici Anahtarlarını Kaydet (Sadece SuperAdmin)")]
     public async Task<IActionResult> SaveEtsyAppCredentials([FromBody] SaveEtsyAppCredentialsRequest request, CancellationToken cancellationToken = default)
     {
         var response = await _mediator.Send(new SaveEtsyCredentialsCommandRequest(request), cancellationToken);
