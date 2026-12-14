@@ -16,7 +16,7 @@ function Test-PgConnectionStringHasPassword {
 	if ([string]::IsNullOrWhiteSpace($ConnectionString)) { return $false }
 	try {
 		$csb = New-Object System.Data.Common.DbConnectionStringBuilder
-		$csb.ConnectionString = $ConnectionString
+		$csb.psbase.ConnectionString = $ConnectionString
 		foreach ($key in @("Password", "Pwd")) {
 			if ($csb.ContainsKey($key) -and -not [string]::IsNullOrWhiteSpace([string]$csb[$key])) {
 				return $true
@@ -39,9 +39,9 @@ function Merge-PgConnectionStringPassword {
 		$BaseConnectionString
 	}
 	$csb = New-Object System.Data.Common.DbConnectionStringBuilder
-	$csb.ConnectionString = $effectiveBase
+	$csb.psbase.ConnectionString = $effectiveBase
 	$csb["Password"] = $Password
-	return $csb.ConnectionString
+	return $csb.psbase.ConnectionString
 }
 
 if ([string]::IsNullOrWhiteSpace($ApiKey)) {

@@ -40,7 +40,7 @@ if (-not [string]::IsNullOrWhiteSpace($env:ETSYMARKETPLACE_POSTGRES_CONNECTION_S
     if (-not [string]::IsNullOrWhiteSpace($env:ETSYMARKETPLACE_POSTGRES_PASSWORD)) {
         try {
             $csb = New-Object System.Data.Common.DbConnectionStringBuilder
-            $csb.ConnectionString = if ([string]::IsNullOrWhiteSpace($conn)) {
+            $csb.psbase.ConnectionString = if ([string]::IsNullOrWhiteSpace($conn)) {
                 'Host=127.0.0.1;Port=5432;Database=etsy_marketplace_db;Username=admin'
             } else {
                 $conn
@@ -49,7 +49,7 @@ if (-not [string]::IsNullOrWhiteSpace($env:ETSYMARKETPLACE_POSTGRES_CONNECTION_S
                               ($csb.ContainsKey('Pwd') -and -not [string]::IsNullOrWhiteSpace([string]$csb['Pwd']))
             if (-not $hasExistingPwd) {
                 $csb['Password'] = $env:ETSYMARKETPLACE_POSTGRES_PASSWORD
-                $conn = $csb.ConnectionString
+                $conn = $csb.psbase.ConnectionString
                 Write-Host 'PostgreSQL parolasi ortam degiskeninden (ETSYMARKETPLACE_POSTGRES_PASSWORD) eklendi.'
             }
         } catch { }
