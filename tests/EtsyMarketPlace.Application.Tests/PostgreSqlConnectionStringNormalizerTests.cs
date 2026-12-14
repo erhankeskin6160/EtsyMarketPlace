@@ -58,4 +58,53 @@ public class PostgreSqlConnectionStringNormalizerTests
         Assert.Contains("***", sanitized);
         Assert.Contains("127.0.0.1", sanitized);
     }
+
+    [Fact]
+    public void HasPassword_ShouldReturnFalseWhenPasswordMissingOrEmpty()
+    {
+        Assert.False(PostgreSqlConnectionStringNormalizer.HasPassword(null));
+        Assert.False(PostgreSqlConnectionStringNormalizer.HasPassword("   "));
+        Assert.False(PostgreSqlConnectionStringNormalizer.HasPassword("Host=127.0.0.1;Port=5432;Database=etsy_marketplace_db;Username=admin"));
+        Assert.False(PostgreSqlConnectionStringNormalizer.HasPassword("Host=127.0.0.1;Username=admin;Password="));
+    }
+
+    [Fact]
+    public void HasPassword_ShouldReturnTrueWhenPasswordPresent()
+    {
+        Assert.True(PostgreSqlConnectionStringNormalizer.HasPassword("Host=127.0.0.1;Port=5432;Database=etsy_marketplace_db;Username=admin;Password=my-secret"));
+    }
+
+    [Fact]
+    public void ApplyPasswordIfMissing_ShouldInjectPasswordWhenMissing()
+    {
+        var raw = "Host=localhost;Port=5432;Database=etsy_marketplace_db;Username=admin";
+
+        var result = PostgreSqlConnectionStringNormalizer.ApplyPasswordIfMissing(raw, "s3cr3t;pass");
+        var builder = new NpgsqlConnectionStringBuilder(result);
+
+        Assert.Equal("127.0.0.1", builder.Host);
+        Assert.Equal("s3cr3t;pass", builder.Password);
+    }
+
+    [Fact]
+    public void ApplyPasswordIfMissing_ShouldNotOverwriteExistingPassword()
+    {
+        var raw = "Host=127.0.0.1;Port=5432;Database=etsy_marketplace_db;Username=admin;Password=existing-pw";
+
+        var result = PostgreSqlConnectionStringNormalizer.ApplyPasswordIfMissing(raw, "new-pw");
+        var builder = new NpgsqlConnectionStringBuilder(result);
+
+        Assert.Equal("existing-pw", builder.Password);
+    }
+
+    [Fact]
+    public void ApplyPasswordIfMissing_ShouldLeavePasswordNullWhenFallbackPasswordIsEmpty()
+    {
+        var raw = "Host=127.0.0.1;Port=5432;Database=etsy_marketplace_db;Username=admin";
+
+        var result = PostgreSqlConnectionStringNormalizer.ApplyPasswordIfMissing(raw, "   ");
+        var builder = new NpgsqlConnectionStringBuilder(result);
+
+        Assert.Null(builder.Password);
+    }
 }

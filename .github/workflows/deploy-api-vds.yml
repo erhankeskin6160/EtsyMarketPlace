@@ -92,6 +92,9 @@ jobs:
 
       - name: Apply EF Core PostgreSQL Migrations (Update-Database)
         shell: cmd
+        env:
+          ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING: ${{ secrets.ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING }}
+          ETSYMARKETPLACE_POSTGRES_PASSWORD: ${{ secrets.ETSYMARKETPLACE_POSTGRES_PASSWORD }}
         run: |
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%GITHUB_WORKSPACE%\deploy\apply_ef_migrations_vds.ps1" -Workspace "%GITHUB_WORKSPACE%"
 
@@ -100,13 +103,15 @@ jobs:
         env:
           RUNNER_TRACKING_ID: ""
           ETSYMARKETPLACE_API_KEY: ${{ secrets.ETSYMARKETPLACE_API_KEY }}
+          ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING: ${{ secrets.ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING }}
+          ETSYMARKETPLACE_POSTGRES_PASSWORD: ${{ secrets.ETSYMARKETPLACE_POSTGRES_PASSWORD }}
         run: |
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%GITHUB_WORKSPACE%\deploy\install_or_update_api_vds.ps1" -PackagePath "%GITHUB_WORKSPACE%\publish-api-vds" -InstallPath "C:\Users\Administrator\Desktop\EtsyM\Api" -Port 5263
 
       - name: Verify API health
         shell: cmd
         run: |
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "for ($v = 1; $v -le 15; $v++) { try { $h = Invoke-RestMethod 'http://127.0.0.1:5263/health' -TimeoutSec 3; if ($h.status -in @('Healthy', 'Degraded')) { Write-Host ('API basariyla dogrulandi: ' + $h.status); exit 0 } } catch { Start-Sleep -Seconds 1 } }; throw 'API health kontrolu basarisiz'"
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "for ($v = 1; $v -le 15; $v++) { try { $h = Invoke-RestMethod 'http://127.0.0.1:5263/health' -TimeoutSec 3; if ($h.status -in @('Healthy', 'Degraded')) { Write-Host ('API basariyla dogrulandi: ' + $h.status); if ($h.components -and $h.components.database -and $h.components.database.status -ne 'Healthy') { Write-Warning ('PostgreSQL saglik uyarisi: ' + $h.components.database.status + ' - ' + $h.components.database.summary) }; exit 0 } } catch { Start-Sleep -Seconds 1 } }; throw 'API health kontrolu basarisiz'"
 
       - name: Trigger PostgreSQL Schema Bootstrap & Data Migration
         shell: cmd

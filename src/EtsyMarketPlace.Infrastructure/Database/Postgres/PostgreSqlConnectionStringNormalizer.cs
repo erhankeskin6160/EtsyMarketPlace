@@ -44,6 +44,44 @@ public static class PostgreSqlConnectionStringNormalizer
     }
 
     /// <summary>
+    /// Bağlantı dizesinde boş olmayan bir parola (Password) tanımlı olup olmadığını kontrol eder.
+    /// </summary>
+    public static bool HasPassword(string? rawConnectionString)
+    {
+        if (string.IsNullOrWhiteSpace(rawConnectionString))
+            return false;
+
+        try
+        {
+            var builder = new NpgsqlConnectionStringBuilder(rawConnectionString);
+            return !string.IsNullOrWhiteSpace(builder.Password);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Bağlantı dizesinde parola yoksa ve harici bir parola sağlanmışsa parolayı güvenle ekler.
+    /// Bağlantı dizesinde zaten parola varsa mevcut parolayı korur.
+    /// </summary>
+    public static string ApplyPasswordIfMissing(string? rawConnectionString, string? password)
+    {
+        var normalized = Normalize(rawConnectionString);
+        if (string.IsNullOrWhiteSpace(password))
+            return normalized;
+
+        var builder = new NpgsqlConnectionStringBuilder(normalized);
+        if (string.IsNullOrWhiteSpace(builder.Password))
+        {
+            builder.Password = password;
+        }
+
+        return builder.ConnectionString;
+    }
+
+    /// <summary>
     /// Log çıktılarında şifre sızıntısını önlemek için parolayı maskeler.
     /// </summary>
     public static string SanitizeForLogging(string? rawConnectionString)

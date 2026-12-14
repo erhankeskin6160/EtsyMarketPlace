@@ -126,7 +126,9 @@ builder.Services.AddScoped<IConfigurationStatusService, ConfigurationStatusServi
 
 // 2.1. PostgreSQL Entity Framework Core DbContext Kaydı
 var rawPgConnectionString = builder.Configuration.GetConnectionString("PostgreSql");
-var pgConnectionString = PostgreSqlConnectionStringNormalizer.Normalize(rawPgConnectionString);
+var pgPasswordFallback = builder.Configuration["Database:PostgreSqlPassword"]
+    ?? Environment.GetEnvironmentVariable("ETSYMARKETPLACE_POSTGRES_PASSWORD");
+var pgConnectionString = PostgreSqlConnectionStringNormalizer.ApplyPasswordIfMissing(rawPgConnectionString, pgPasswordFallback);
 
 builder.Services.AddDbContextFactory<EtsyMarketPlaceDbContext>(options =>
 {
@@ -404,6 +406,13 @@ builder.Services.AddSwaggerGen(c =>
 var app = builder.Build();
 
 // 4.1. PostgreSQL Otomatik Tablo Başlatıcı
+if (!PostgreSqlConnectionStringNormalizer.HasPassword(pgConnectionString))
+{
+    app.Logger.LogWarning(
+        "PostgreSQL bağlantı dizesinde parola tanımlı değil ({ConnectionString}). SCRAM-SHA-256 doğrulaması aktifse veritabanı sorguları başarısız olacaktır. appsettings.Production.json / appsettings.Local.json veya ETSYMARKETPLACE_POSTGRES_PASSWORD ortam değişkeni ile parola sağlayın.",
+        PostgreSqlConnectionStringNormalizer.SanitizeForLogging(pgConnectionString));
+}
+
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<EtsyMarketPlaceDbContext>();

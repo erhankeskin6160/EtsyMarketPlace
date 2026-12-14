@@ -4,10 +4,45 @@ param(
 	[string]$PackagePath,
 	[string]$InstallPath = "C:\Users\Administrator\Desktop\EtsyM\Api",
 	[int]$Port = 5263,
-	[string]$ApiKey = $env:ETSYMARKETPLACE_API_KEY
+	[string]$ApiKey = $env:ETSYMARKETPLACE_API_KEY,
+	[string]$PostgresConnectionString = $env:ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING,
+	[string]$PostgresPassword = $env:ETSYMARKETPLACE_POSTGRES_PASSWORD
 )
 
 $ErrorActionPreference = "Continue"
+
+function Test-PgConnectionStringHasPassword {
+	param([string]$ConnectionString)
+	if ([string]::IsNullOrWhiteSpace($ConnectionString)) { return $false }
+	try {
+		$csb = New-Object System.Data.Common.DbConnectionStringBuilder
+		$csb.ConnectionString = $ConnectionString
+		foreach ($key in @("Password", "Pwd")) {
+			if ($csb.ContainsKey($key) -and -not [string]::IsNullOrWhiteSpace([string]$csb[$key])) {
+				return $true
+			}
+		}
+		return $false
+	} catch {
+		return $false
+	}
+}
+
+function Merge-PgConnectionStringPassword {
+	param(
+		[string]$BaseConnectionString,
+		[string]$Password
+	)
+	$effectiveBase = if ([string]::IsNullOrWhiteSpace($BaseConnectionString)) {
+		"Host=127.0.0.1;Port=5432;Database=etsy_marketplace_db;Username=admin"
+	} else {
+		$BaseConnectionString
+	}
+	$csb = New-Object System.Data.Common.DbConnectionStringBuilder
+	$csb.ConnectionString = $effectiveBase
+	$csb["Password"] = $Password
+	return $csb.ConnectionString
+}
 
 if ([string]::IsNullOrWhiteSpace($ApiKey)) {
 	throw "ETSYMARKETPLACE_API_KEY ortam değişkenini ayarlayın veya -ApiKey parametresi sağlayın."
@@ -134,30 +169,99 @@ if ((Test-Path (Join-Path $sourceWwwroot "index.html")) -and (Test-Path $targetW
 	}
 }
 
-# 5. Ayarları geri yükle
+# 5. Ayarları geri yükle ve PostgreSQL bağlantı dizesini doğrula
+$localSettingsPath = Join-Path $InstallPath "appsettings.Local.json"
+$baseSettingsPath = Join-Path $InstallPath "appsettings.json"
+
+$existingLocalPgConn = $null
+if (Test-Path $localSettingsPath) {
+	try {
+		$localObj = Get-Content $localSettingsPath -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+		if ($localObj.ConnectionStrings -and $localObj.ConnectionStrings.PostgreSql) {
+			$existingLocalPgConn = [string]$localObj.ConnectionStrings.PostgreSql
+		}
+	} catch { }
+}
+
+$basePgConn = $null
+if (Test-Path $baseSettingsPath) {
+	try {
+		$baseObj = Get-Content $baseSettingsPath -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+		if ($baseObj.ConnectionStrings -and $baseObj.ConnectionStrings.PostgreSql) {
+			$basePgConn = [string]$baseObj.ConnectionStrings.PostgreSql
+		}
+	} catch { }
+}
+
+$jsonObj = $null
 if ($savedProdSettings) {
 	try {
 		$jsonObj = $savedProdSettings | ConvertFrom-Json
-		if (-not $jsonObj.Security) { $jsonObj | Add-Member -MemberType NoteProperty -Name "Security" -Value ([PSCustomObject]@{}) }
-		$jsonObj.Security.ApiKey = $ApiKey
-		if ($jsonObj.Security.PSObject.Properties["AllowedShopIds"] -and $jsonObj.Security.AllowedShopIds) {
-			$healedShops = @(
-				$jsonObj.Security.AllowedShopIds |
-				ForEach-Object { if ("$_".Trim() -eq "523236321") { "53236321" } else { "$_".Trim() } } |
-				Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
-				Select-Object -Unique
-			)
-			$jsonObj.Security.AllowedShopIds = @($healedShops)
-		}
-		$savedProdSettings = $jsonObj | ConvertTo-Json -Depth 5
-	} catch { }
-	Set-Content $appSettings -Value $savedProdSettings -Encoding UTF8 -ErrorAction SilentlyContinue
-} elseif (-not (Test-Path $appSettings)) {
-	@{
-		EtsyIntegration = @{ DatabasePath = "%ProgramData%\\EtsyMarketPlace\\etsy-finance.db" }
-		Security = @{ ApiKey = $ApiKey; AllowedShopIds = @() }
-	} | ConvertTo-Json -Depth 5 | Set-Content $appSettings -Encoding UTF8 -ErrorAction SilentlyContinue
+	} catch {
+		$jsonObj = $null
+	}
 }
+if (-not $jsonObj) {
+	$jsonObj = [PSCustomObject]@{
+		EtsyIntegration = [PSCustomObject]@{ DatabasePath = "%ProgramData%\\EtsyMarketPlace\\etsy-finance.db" }
+		Security = [PSCustomObject]@{ ApiKey = $ApiKey; AllowedShopIds = @() }
+	}
+}
+
+if (-not $jsonObj.Security) { $jsonObj | Add-Member -MemberType NoteProperty -Name "Security" -Value ([PSCustomObject]@{}) }
+$jsonObj.Security.ApiKey = $ApiKey
+if ($jsonObj.Security.PSObject.Properties["AllowedShopIds"] -and $jsonObj.Security.AllowedShopIds) {
+	$healedShops = @(
+		$jsonObj.Security.AllowedShopIds |
+		ForEach-Object { if ("$_".Trim() -eq "523236321") { "53236321" } else { "$_".Trim() } } |
+		Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+		Select-Object -Unique
+	)
+	$jsonObj.Security.AllowedShopIds = @($healedShops)
+}
+
+$existingProdPgConn = $null
+if ($jsonObj.PSObject.Properties["ConnectionStrings"] -and $jsonObj.ConnectionStrings -and $jsonObj.ConnectionStrings.PSObject.Properties["PostgreSql"]) {
+	$existingProdPgConn = [string]$jsonObj.ConnectionStrings.PostgreSql
+}
+
+$resolvedPgConn = $null
+if (-not [string]::IsNullOrWhiteSpace($PostgresConnectionString)) {
+	$resolvedPgConn = $PostgresConnectionString.Trim()
+	Write-Host "   ✅ PostgreSQL bağlantı dizesi dağıtım gizli değişkeninden (ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING) yapılandırılıyor." -ForegroundColor Green
+} elseif (-not [string]::IsNullOrWhiteSpace($PostgresPassword)) {
+	$templateConn = if (-not [string]::IsNullOrWhiteSpace($existingProdPgConn)) {
+		$existingProdPgConn
+	} elseif (-not [string]::IsNullOrWhiteSpace($existingLocalPgConn)) {
+		$existingLocalPgConn
+	} else {
+		$basePgConn
+	}
+	$resolvedPgConn = Merge-PgConnectionStringPassword -BaseConnectionString $templateConn -Password $PostgresPassword
+	Write-Host "   ✅ PostgreSQL parolası dağıtım gizli değişkeninden (ETSYMARKETPLACE_POSTGRES_PASSWORD) yapılandırılıyor." -ForegroundColor Green
+}
+
+if (-not [string]::IsNullOrWhiteSpace($resolvedPgConn)) {
+	if (-not $jsonObj.PSObject.Properties["ConnectionStrings"] -or -not $jsonObj.ConnectionStrings) {
+		$jsonObj | Add-Member -MemberType NoteProperty -Name "ConnectionStrings" -Value ([PSCustomObject]@{}) -Force
+	}
+	$jsonObj.ConnectionStrings | Add-Member -MemberType NoteProperty -Name "PostgreSql" -Value $resolvedPgConn -Force
+	$existingProdPgConn = $resolvedPgConn
+}
+
+$machinePgConn = [Environment]::GetEnvironmentVariable("ConnectionStrings__PostgreSql", "Machine")
+$machinePgPass = [Environment]::GetEnvironmentVariable("ETSYMARKETPLACE_POSTGRES_PASSWORD", "Machine")
+$hasEffectivePgPassword = (Test-PgConnectionStringHasPassword $existingProdPgConn) -or
+	(Test-PgConnectionStringHasPassword $existingLocalPgConn) -or
+	(Test-PgConnectionStringHasPassword $machinePgConn) -or
+	(-not [string]::IsNullOrWhiteSpace($machinePgPass))
+
+if (-not $hasEffectivePgPassword) {
+	throw "PostgreSQL bağlantı parolası bulunamadı! GitHub 'production' ortamında ETSYMARKETPLACE_POSTGRES_PASSWORD (veya ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING) secret'ını tanımlayın ya da VDS üzerindeki '$appSettings' / '$localSettingsPath' dosyasına parolalı ConnectionStrings:PostgreSql ekleyin."
+}
+
+$savedProdSettings = $jsonObj | ConvertTo-Json -Depth 5
+Set-Content $appSettings -Value $savedProdSettings -Encoding UTF8 -ErrorAction SilentlyContinue
 
 # 6. Güvenlik duvarı kuralı
 try {

@@ -177,16 +177,22 @@ public sealed class ConfigurationStatusService : IConfigurationStatusService
                 var dbEx = FindDbException(ex);
                 var isPgHbaReject = dbEx is not null && string.Equals(dbEx.SqlState, "28000", StringComparison.OrdinalIgnoreCase);
                 var isAuthFailed = dbEx is not null && string.Equals(dbEx.SqlState, "28P01", StringComparison.OrdinalIgnoreCase);
+                var isMissingPassword = ex.Message.Contains("No password has been provided", StringComparison.OrdinalIgnoreCase) ||
+                    (ex.InnerException?.Message.Contains("No password has been provided", StringComparison.OrdinalIgnoreCase) ?? false);
 
-                var summary = isPgHbaReject
-                    ? "PostgreSQL bağlantısı pg_hba.conf tarafından reddedildi (SQLSTATE 28000). Sipariş adresleri ve veritabanı yazma işlemleri başarısız olacaktır."
-                    : isAuthFailed
-                        ? "PostgreSQL kullanıcı adı/parola doğrulaması başarısız (SQLSTATE 28P01)."
-                        : $"PostgreSQL canlı bağlantı hatası: {ex.Message}";
+                var summary = isMissingPassword
+                    ? "PostgreSQL bağlantı dizesinde parola tanımlı değil (SASL/SCRAM-SHA-256). Veritabanı işlemleri başarısız olacaktır."
+                    : isPgHbaReject
+                        ? "PostgreSQL bağlantısı pg_hba.conf tarafından reddedildi (SQLSTATE 28000). Sipariş adresleri ve veritabanı yazma işlemleri başarısız olacaktır."
+                        : isAuthFailed
+                            ? "PostgreSQL kullanıcı adı/parola doğrulaması başarısız (SQLSTATE 28P01)."
+                            : $"PostgreSQL canlı bağlantı hatası: {ex.Message}";
 
-                var action = isPgHbaReject
-                    ? "VDS üzerindeki pg_hba.conf dosyasına 'host all all 127.0.0.1/32 scram-sha-256' kuralını ekleyip PostgreSQL servisini yeniden başlatın (deploy/ensure_postgres_pg_hba.ps1)."
-                    : "PostgreSQL servisini ve ConnectionStrings:PostgreSql ayarını kontrol edin.";
+                var action = isMissingPassword
+                    ? "VDS üzerindeki appsettings.Production.json / appsettings.Local.json dosyasına parolalı ConnectionStrings:PostgreSql ekleyin veya GitHub 'production' ortamında ETSYMARKETPLACE_POSTGRES_PASSWORD / ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING secret'ını tanımlayın."
+                    : isPgHbaReject
+                        ? "VDS üzerindeki pg_hba.conf dosyasına 'host all all 127.0.0.1/32 scram-sha-256' kuralını ekleyip PostgreSQL servisini yeniden başlatın (deploy/ensure_postgres_pg_hba.ps1)."
+                        : "PostgreSQL servisini ve ConnectionStrings:PostgreSql ayarını kontrol edin.";
 
                 components["database"] = new ConfigComponentStatus
                 {

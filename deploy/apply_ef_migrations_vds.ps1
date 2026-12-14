@@ -20,14 +20,37 @@ $candidates = @(
 )
 
 $conn = $null
-foreach ($f in $candidates) {
-    if (Test-Path $f) {
+if (-not [string]::IsNullOrWhiteSpace($env:ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING)) {
+    $conn = $env:ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING.Trim()
+    Write-Host 'PostgreSQL baglantisi ortam degiskeninden (ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING) okundu.'
+} else {
+    foreach ($f in $candidates) {
+        if (Test-Path $f) {
+            try {
+                $j = Get-Content $f -Raw | ConvertFrom-Json
+                if ($j.ConnectionStrings -and $j.ConnectionStrings.PostgreSql) {
+                    $conn = [string]$j.ConnectionStrings.PostgreSql
+                    Write-Host ('PostgreSQL baglantisi okudu: ' + $f)
+                    break
+                }
+            } catch { }
+        }
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($env:ETSYMARKETPLACE_POSTGRES_PASSWORD)) {
         try {
-            $j = Get-Content $f -Raw | ConvertFrom-Json
-            if ($j.ConnectionStrings -and $j.ConnectionStrings.PostgreSql) {
-                $conn = $j.ConnectionStrings.PostgreSql
-                Write-Host ('PostgreSQL baglantisi okudu: ' + $f)
-                break
+            $csb = New-Object System.Data.Common.DbConnectionStringBuilder
+            $csb.ConnectionString = if ([string]::IsNullOrWhiteSpace($conn)) {
+                'Host=127.0.0.1;Port=5432;Database=etsy_marketplace_db;Username=admin'
+            } else {
+                $conn
+            }
+            $hasExistingPwd = ($csb.ContainsKey('Password') -and -not [string]::IsNullOrWhiteSpace([string]$csb['Password'])) -or
+                              ($csb.ContainsKey('Pwd') -and -not [string]::IsNullOrWhiteSpace([string]$csb['Pwd']))
+            if (-not $hasExistingPwd) {
+                $csb['Password'] = $env:ETSYMARKETPLACE_POSTGRES_PASSWORD
+                $conn = $csb.ConnectionString
+                Write-Host 'PostgreSQL parolasi ortam degiskeninden (ETSYMARKETPLACE_POSTGRES_PASSWORD) eklendi.'
             }
         } catch { }
     }
