@@ -119,25 +119,36 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
             : (order.Items.Count > 0 && !string.IsNullOrWhiteSpace(order.Items[0].HsCode) ? order.Items[0].HsCode! : "0302530000");
 
         var products = new List<ShipEntegraOrderProduct>();
-        foreach (var itm in order.Items)
+        for (int idx = 0; idx < order.Items.Count; idx++)
         {
+            var itm = order.Items[idx];
+            var pid = ShipEntegraEuPidResolver.Resolve(order.CountryCode, itm.ListingId, order.ReceiptId, idx);
             products.Add(new ShipEntegraOrderProduct
             {
                 Name = !string.IsNullOrWhiteSpace(itm.Title) ? itm.Title : "Etsy Order Item",
                 Quantity = itm.Quantity > 0 ? itm.Quantity : 1,
                 UnitPrice = itm.Price > 0 ? itm.Price : (order.TotalPrice > 0 ? order.TotalPrice : 11.0m),
-                HsCode = string.IsNullOrWhiteSpace(itm.HsCode) ? hsCode : itm.HsCode!
+                HsCode = string.IsNullOrWhiteSpace(itm.HsCode) ? hsCode : itm.HsCode!,
+                Sku = pid.Sku,
+                MerchantPid = pid.MerchantPid,
+                ManufacturerPid = pid.ManufacturerPid,
+                StandardizedPid = pid.StandardizedPid
             });
         }
 
         if (products.Count == 0)
         {
+            var pid = ShipEntegraEuPidResolver.Resolve(order.CountryCode, 0, order.ReceiptId, 0);
             products.Add(new ShipEntegraOrderProduct
             {
                 Name = "Etsy Order Item",
                 Quantity = 1,
                 UnitPrice = order.TotalPrice > 0 ? order.TotalPrice : 11.0m,
-                HsCode = hsCode
+                HsCode = hsCode,
+                Sku = pid.Sku,
+                MerchantPid = pid.MerchantPid,
+                ManufacturerPid = pid.ManufacturerPid,
+                StandardizedPid = pid.StandardizedPid
             });
         }
 
@@ -248,7 +259,10 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
                 DeclaredPrice = products[i].UnitPrice,
                 DeclaredQuantity = products[i].Quantity,
                 OrderId = orderResult.OrderId,
-                Gtip = products[i].HsCode
+                Gtip = products[i].HsCode,
+                MerchantPid = products[i].MerchantPid,
+                ManufacturerPid = products[i].ManufacturerPid,
+                StandardizedPid = products[i].StandardizedPid
             });
         }
 

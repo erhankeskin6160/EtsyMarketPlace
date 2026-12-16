@@ -226,6 +226,22 @@ public sealed class ShipEntegraOrderProduct
     [JsonPropertyName("quantity")] public int Quantity { get; set; } = 1;
     [JsonPropertyName("unitPrice")] public decimal UnitPrice { get; set; }
     [JsonPropertyName("hsCode")] public string HsCode { get; set; } = string.Empty;
+
+    [JsonPropertyName("sku")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Sku { get; set; }
+
+    [JsonPropertyName("merchantPid")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MerchantPid { get; set; }
+
+    [JsonPropertyName("manufacturerPid")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ManufacturerPid { get; set; }
+
+    [JsonPropertyName("standardizedPid")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StandardizedPid { get; set; }
 }
 
 /// <summary>ShipEntegra koli bilgisi (cm / kg).</summary>
@@ -274,6 +290,18 @@ public sealed class ShipEntegraLabelItem
     [JsonPropertyName("orderId")] public long OrderId { get; set; }
     [JsonPropertyName("errorMessage")] public Dictionary<string, object> ErrorMessage { get; set; } = new();
     [JsonPropertyName("gtip")] public string Gtip { get; set; } = string.Empty;
+
+    [JsonPropertyName("merchantPid")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MerchantPid { get; set; }
+
+    [JsonPropertyName("manufacturerPid")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ManufacturerPid { get; set; }
+
+    [JsonPropertyName("standardizedPid")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StandardizedPid { get; set; }
 }
 
 /// <summary>
