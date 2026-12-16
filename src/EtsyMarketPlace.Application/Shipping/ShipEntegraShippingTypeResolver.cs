@@ -14,10 +14,36 @@ public static class ShipEntegraShippingTypeResolver
 {
     /// <summary>Ülkeye göre shippingType döndürür; null ise alan istekte yer almaz.</summary>
     public static int? Resolve(string? countryCode)
+        => Resolve(countryCode, null);
+
+    /// <summary>
+    /// Ülke ve IOSS/HMRC/VOEC numarasına göre ShipEntegra shippingType döndürür:
+    /// 1 = DDP (ABD), 3 = IOSS (AB + IOSS), 5 = HMRC (UK + VAT), 7 = VOEC (NO + VOEC).
+    /// </summary>
+    public static int? Resolve(string? countryCode, string? iossNumber)
     {
-        if (string.Equals(countryCode?.Trim(), "US", StringComparison.OrdinalIgnoreCase))
+        string code = (countryCode ?? string.Empty).Trim().ToUpperInvariant();
+        if (code == "US")
         {
             return 1;
+        }
+
+        if (!string.IsNullOrWhiteSpace(iossNumber))
+        {
+            if (ShipEntegraEuPidResolver.IsEuCountry(code))
+            {
+                return 3;
+            }
+
+            if (code is "GB" or "UK")
+            {
+                return 5;
+            }
+
+            if (code == "NO")
+            {
+                return 7;
+            }
         }
 
         return null;

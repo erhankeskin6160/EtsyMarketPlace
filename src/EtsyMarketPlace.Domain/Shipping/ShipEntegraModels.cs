@@ -186,6 +186,9 @@ public sealed class ShipEntegraCreateOrderRequest
     [JsonPropertyName("shippingType")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ShippingType { get; set; }
+    [JsonPropertyName("iossNumber")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? IossNumber { get; set; }
     [JsonPropertyName("description")] public string Description { get; set; } = string.Empty;
     [JsonPropertyName("products")] public List<ShipEntegraOrderProduct> Products { get; set; } = new();
     [JsonPropertyName("packages")] public List<ShipEntegraOrderPackage> Packages { get; set; } = new();

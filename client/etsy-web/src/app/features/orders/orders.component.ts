@@ -932,7 +932,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
         country_iso: this.selectedOrder.countryCode || 'US',
         phone: this.selectedOrder.phone || '',
         buyerEmail: this.selectedOrder.buyerEmail || '',
-        email: this.selectedOrder.buyerEmail || ''
+        email: this.selectedOrder.buyerEmail || '',
+        iossNumber: (this.selectedOrder.iossNumber || '').trim()
       }
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res: any) => {

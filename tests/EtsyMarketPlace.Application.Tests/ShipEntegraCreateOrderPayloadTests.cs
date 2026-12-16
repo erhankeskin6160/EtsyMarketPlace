@@ -140,6 +140,8 @@ public sealed class ShipEntegraCreateOrderPayloadTests
             },
             Currency = "USD",
             Reference = "4279827950",
+            ShippingType = 3,
+            IossNumber = "IM3720000224",
             Description = "Cloud Strife Figurine",
             Products =
             {
@@ -163,6 +165,8 @@ public sealed class ShipEntegraCreateOrderPayloadTests
         Assert.Contains("\"merchantPid\":\"ETSY-4279827950-1\"", orderJson);
         Assert.Contains("\"manufacturerPid\":\"MP-4279827950-1\"", orderJson);
         Assert.Contains("\"standardizedPid\":\"Y081\"", orderJson);
+        Assert.Contains("\"iossNumber\":\"IM3720000224\"", orderJson);
+        Assert.Contains("\"shippingType\":3", orderJson);
 
         var labelRequest = new ShipEntegraCreateLabelRequest
         {
