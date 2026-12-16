@@ -121,5 +121,78 @@ public sealed class ShipEntegraCreateOrderPayloadTests
         Assert.Contains("\"errorMessage\":{}", json);
         Assert.Contains("\"insurance\":false", json);
         Assert.Contains("\"noTracking\":false", json);
+        Assert.DoesNotContain("\"manufacturerPid\"", json);
+    }
+
+    [Fact]
+    public void CreateOrderAndLabelPayloads_SerializeEuPidFields_WhenPopulated()
+    {
+        var orderRequest = new ShipEntegraCreateOrderRequest
+        {
+            ShipTo = new ShipEntegraShipTo
+            {
+                Name = "Giulia Impellizzeri",
+                Address1 = "Viale Tirreno 10",
+                City = "Catania",
+                State = "CT",
+                ZipCode = "95123",
+                Country = "IT"
+            },
+            Currency = "USD",
+            Reference = "4279827950",
+            Description = "Cloud Strife Figurine",
+            Products =
+            {
+                new ShipEntegraOrderProduct
+                {
+                    Name = "Cloud Strife Figurine",
+                    Quantity = 1,
+                    UnitPrice = 24m,
+                    HsCode = "3926400000",
+                    Sku = "ETSY-4279827950-1",
+                    MerchantPid = "ETSY-4279827950-1",
+                    ManufacturerPid = "MP-4279827950-1",
+                    StandardizedPid = "Y081"
+                }
+            },
+            Packages = { new ShipEntegraOrderPackage { PackageQuantity = 1, Weight = 0.4, Width = 15, Length = 20, Height = 10 } }
+        };
+
+        string orderJson = JsonSerializer.Serialize(orderRequest);
+        Assert.Contains("\"sku\":\"ETSY-4279827950-1\"", orderJson);
+        Assert.Contains("\"merchantPid\":\"ETSY-4279827950-1\"", orderJson);
+        Assert.Contains("\"manufacturerPid\":\"MP-4279827950-1\"", orderJson);
+        Assert.Contains("\"standardizedPid\":\"Y081\"", orderJson);
+
+        var labelRequest = new ShipEntegraCreateLabelRequest
+        {
+            SpecialService = "shipentegra-worldwide-standard",
+            Content = "Cloud Strife Figurine",
+            Weight = 0.4,
+            IossNumber = "IM3720000224",
+            Currency = "USD",
+            OrderId = 592003769,
+            ServiceType = 1,
+            Country = "IT",
+            Items =
+            {
+                new ShipEntegraLabelItem
+                {
+                    ItemId = 761193992,
+                    DeclaredPrice = 24m,
+                    DeclaredQuantity = 1,
+                    OrderId = 592003769,
+                    Gtip = "3926400000",
+                    MerchantPid = "ETSY-4279827950-1",
+                    ManufacturerPid = "MP-4279827950-1",
+                    StandardizedPid = "Y081"
+                }
+            }
+        };
+
+        string labelJson = JsonSerializer.Serialize(labelRequest);
+        Assert.Contains("\"merchantPid\":\"ETSY-4279827950-1\"", labelJson);
+        Assert.Contains("\"manufacturerPid\":\"MP-4279827950-1\"", labelJson);
+        Assert.Contains("\"standardizedPid\":\"Y081\"", labelJson);
     }
 }
