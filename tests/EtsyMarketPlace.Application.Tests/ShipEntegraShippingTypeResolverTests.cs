@@ -21,4 +21,17 @@ public sealed class ShipEntegraShippingTypeResolverTests
     [InlineData(null, null)]
     public void Resolve_UsIcinDdp_DigerlerindeNull(string? country, int? expected)
         => Assert.Equal(expected, ShipEntegraShippingTypeResolver.Resolve(country));
+
+    [Theory]
+    [InlineData("IT", "IM3720000224", 3)]
+    [InlineData("DE", "IM3720000224", 3)]
+    [InlineData("FR", "IM3720000224", 3)]
+    [InlineData("GB", "370 6004 28", 5)]
+    [InlineData("UK", "370 6004 28", 5)]
+    [InlineData("NO", "2024926", 7)]
+    [InlineData("IT", "", null)]
+    [InlineData("IT", null, null)]
+    [InlineData("US", "IM3720000224", 1)]
+    public void Resolve_WithIoss_MapsIossHmrcVoecCorrectly(string? country, string? ioss, int? expected)
+        => Assert.Equal(expected, ShipEntegraShippingTypeResolver.Resolve(country, ioss));
 }

@@ -190,6 +190,10 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
             description = description.Substring(0, 60);
         }
 
+        string? normalizedIoss = string.IsNullOrWhiteSpace(order.IossNumber)
+            ? null
+            : order.IossNumber.Trim();
+
         var request = new ShipEntegraCreateOrderRequest
         {
             RememberSenderAddress = false,
@@ -206,7 +210,8 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
             },
             Currency = currency,
             Reference = order.ReceiptId.ToString(),
-            ShippingType = ShipEntegraShippingTypeResolver.Resolve(order.CountryCode),
+            ShippingType = ShipEntegraShippingTypeResolver.Resolve(order.CountryCode, normalizedIoss),
+            IossNumber = normalizedIoss,
             Description = description,
             Products = products,
             Packages = new List<ShipEntegraOrderPackage>
@@ -273,7 +278,7 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
             SpecialService = specialServiceCode,
             Content = description,
             Weight = weight,
-            IossNumber = order.IossNumber ?? string.Empty,
+            IossNumber = normalizedIoss ?? string.Empty,
             Currency = currency,
             Items = labelItems,
             OrderId = orderResult.OrderId,
