@@ -282,8 +282,8 @@ public sealed class EtsyOrderFulfillmentService : IEtsyOrderFulfillmentService
             updatedAddress.City ?? string.Empty,
             updatedAddress.State ?? string.Empty,
             updatedAddress.PostalCode ?? string.Empty,
-            updatedAddress.CountryCode ?? string.Empty,
-            updatedAddress.CountryName ?? string.Empty,
+            (updatedAddress.CountryCode ?? string.Empty).Trim().ToUpperInvariant(),
+            (updatedAddress.CountryName ?? string.Empty).Trim(),
             "WebManual",
             DateTime.UtcNow)
         {

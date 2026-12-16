@@ -16,11 +16,17 @@ import {
   GtipCodeItem
 } from '../../core/models/orders.models';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { CountrySelectComponent } from '../../core/components/country-select.component';
+import {
+  WorldCountry,
+  findCountryByCode,
+  findCountryByNameOrCode
+} from '../../core/data/world-countries.data';
 
 @Component({
   selector: 'app-orders',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoDirective],
+  imports: [CommonModule, FormsModule, TranslocoDirective, CountrySelectComponent],
   providers: [provideTranslocoScope('orders')],
   templateUrl: './orders.component.html',
   styleUrl: './orders.component.css'
@@ -1102,6 +1108,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
     this.aiParseErrorMessage = null;
 
     const cleanBuyer = this.sanitizeBuyerName(order.buyerName);
+    const resolvedInitialCode = (order.countryCode || 'US').trim().toUpperCase();
+    const matchedInitialCountry = findCountryByCode(resolvedInitialCode) || findCountryByNameOrCode(order.country, resolvedInitialCode);
     this.editAddressModel = {
       buyerName: cleanBuyer,
       buyerEmail: order.buyerEmail || '',
@@ -1111,8 +1119,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
       city: order.city || '',
       state: order.state || '',
       postalCode: order.postalCode || '',
-      country: order.country || 'Amerika Birleşik Devletleri',
-      countryCode: order.countryCode || 'US',
+      country: matchedInitialCountry?.nameEn || order.country || 'United States',
+      countryCode: matchedInitialCountry?.code || resolvedInitialCode,
       iossNumber: order.iossNumber || ''
     };
     // Eğer sokak adresi boşsa ama rawAddressInput içinde satırlar varsa formu anında otomatik ayrıştır
@@ -1171,8 +1179,14 @@ export class OrdersComponent implements OnInit, OnDestroy {
               if (db.city) this.editAddressModel.city = db.city;
               if (db.state) this.editAddressModel.state = db.state;
               if (db.postalCode) this.editAddressModel.postalCode = db.postalCode;
-              if (db.countryName) this.editAddressModel.country = db.countryName;
-              if (db.countryCode) this.editAddressModel.countryCode = db.countryCode;
+              if (db.countryCode) this.editAddressModel.countryCode = String(db.countryCode).trim().toUpperCase();
+              const dbMatchedCountry = findCountryByCode(this.editAddressModel.countryCode) || findCountryByNameOrCode(db.countryName, db.countryCode);
+              if (dbMatchedCountry) {
+                this.editAddressModel.country = dbMatchedCountry.nameEn;
+                this.editAddressModel.countryCode = dbMatchedCountry.code;
+              } else if (db.countryName) {
+                this.editAddressModel.country = db.countryName;
+              }
               if (db.phone) this.editAddressModel.phone = db.phone;
               if (db.iossNumber) this.editAddressModel.iossNumber = db.iossNumber;
 
@@ -1234,7 +1248,12 @@ export class OrdersComponent implements OnInit, OnDestroy {
         if (res.state) this.editAddressModel.state = res.state;
         if (res.postalCode) this.editAddressModel.postalCode = res.postalCode;
         if (res.country) this.editAddressModel.country = res.country;
-        if (res.countryCode) this.editAddressModel.countryCode = res.countryCode;
+        if (res.countryCode) this.editAddressModel.countryCode = String(res.countryCode).trim().toUpperCase();
+        const aiMatchedCountry = findCountryByCode(this.editAddressModel.countryCode) || findCountryByNameOrCode(res.country, res.countryCode);
+        if (aiMatchedCountry) {
+          this.editAddressModel.country = aiMatchedCountry.nameEn;
+          this.editAddressModel.countryCode = aiMatchedCountry.code;
+        }
         if (res.iossNumber) this.editAddressModel.iossNumber = res.iossNumber;
 
         this.aiParseSuccessMessage = this.transloco.translate('orders.messages.aiParseSuccess', {
@@ -1253,6 +1272,22 @@ export class OrdersComponent implements OnInit, OnDestroy {
 
   setEtsyIoss(val: string): void {
     this.editAddressModel.iossNumber = val;
+  }
+
+  onAddressCountrySelected(country: WorldCountry): void {
+    this.editAddressModel.country = country.nameEn;
+    this.editAddressModel.countryCode = country.code;
+  }
+
+  onAddressCountryCodeManualChange(rawCode: string): void {
+    const normalized = (rawCode || '').replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 2);
+    this.editAddressModel.countryCode = normalized;
+    if (normalized.length === 2) {
+      const matched = findCountryByCode(normalized);
+      if (matched) {
+        this.editAddressModel.country = matched.nameEn;
+      }
+    }
   }
 
   isEuCountry(code: string | undefined): boolean {
@@ -1298,6 +1333,16 @@ export class OrdersComponent implements OnInit, OnDestroy {
       this.toastr.warning(this.transloco.translate('orders.messages.alertInvalidOrderId'));
       return;
     }
+    this.editAddressModel.countryCode = (this.editAddressModel.countryCode || '').trim().toUpperCase();
+    const matchedBeforeSave = findCountryByCode(this.editAddressModel.countryCode)
+      || findCountryByNameOrCode(this.editAddressModel.country, this.editAddressModel.countryCode);
+    if (matchedBeforeSave) {
+      this.editAddressModel.country = matchedBeforeSave.nameEn;
+      this.editAddressModel.countryCode = matchedBeforeSave.code;
+    } else {
+      this.editAddressModel.country = (this.editAddressModel.country || '').trim();
+    }
+
     this.ordersService.updateOrderAddress(rId, this.editAddressModel).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         if (this.selectedOrder) {
