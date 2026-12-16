@@ -5,6 +5,7 @@ import { BehaviorSubject, Observable, of } from 'rxjs';
 import { EtsyApiService } from './etsy-api.service';
 import { LocaleFormatService } from '../i18n/locale-format.service';
 import { OrderFulfillmentItem, CarrierQuote, PackageSpecs, CarrierAccountSession, GtipCodeItem } from '../models/orders.models';
+import { findCountryByCode } from '../data/world-countries.data';
 
 const STORAGE_KEY_CARRIER_SESSIONS = 'etsy_carrier_sessions_v2';
 
@@ -615,6 +616,14 @@ export class OrdersService {
             const cleanBuyerName = !isInvalidBuyer ? rawBuyer : this.t('core.orders.defaultBuyerName', 'Etsy Alıcısı');
 
 
+            const resolvedCode = (item.countryCode || 'US').trim().toUpperCase();
+            const matchedCountry = findCountryByCode(resolvedCode);
+            const rawCountryName = (item.countryName || '').trim();
+            const isStaleUsMismatch = resolvedCode !== 'US' && /^(united states|amerika birleşik devletleri|usa|us)$/i.test(rawCountryName);
+            const resolvedCountryName = (isStaleUsMismatch || !rawCountryName)
+              ? (matchedCountry?.nameEn || rawCountryName || resolvedCode)
+              : rawCountryName;
+
             return {
               orderId: String(item.receiptId),
               orderNumber: `#${item.receiptId}`,
@@ -627,8 +636,8 @@ export class OrdersService {
               city: item.city || '',
               state: item.state || '',
               postalCode: item.postalCode || '',
-              country: item.countryName || item.countryCode || this.t('core.orders.defaultCountryUs', 'Amerika Birleşik Devletleri'),
-              countryCode: item.countryCode || 'US',
+              country: resolvedCountryName || this.t('core.orders.defaultCountryUs', 'Amerika Birleşik Devletleri'),
+              countryCode: resolvedCode,
               formattedAddress: addressParts.join(', '),
               addressSnippet: addressParts.join(', '),
               isAddressMissing: !hasAddress,
@@ -913,11 +922,34 @@ export class OrdersService {
     const selected = list.find(o => String(o.orderId) === String(receiptId));
     if (selected) this.selectedOrderSubject.next(selected);
 
+    const finalCountry = resolvedCountry || selected?.country || '';
+    const finalCountryCode = resolvedCountryCode || selected?.countryCode || '';
+
     const payload = {
-      ...(selected || address),
-      country: resolvedCountry || selected?.country || '',
-      countryName: resolvedCountry || selected?.country || '',
-      countryCode: resolvedCountryCode || selected?.countryCode || ''
+      receiptId,
+      buyerName: (address.buyerName ?? selected?.buyerName ?? '').trim(),
+      buyerEmail: (address.buyerEmail ?? selected?.buyerEmail ?? '').trim(),
+      phone: (address.phone ?? selected?.phone ?? '').trim(),
+      streetAddress: (address.streetAddress ?? selected?.streetAddress ?? '').trim(),
+      secondAddress: (address.secondAddress ?? selected?.secondAddress ?? '').trim(),
+      city: (address.city ?? selected?.city ?? '').trim(),
+      state: (address.state ?? selected?.state ?? '').trim(),
+      postalCode: (address.postalCode ?? selected?.postalCode ?? '').trim(),
+      country: finalCountry,
+      countryName: finalCountry,
+      countryCode: finalCountryCode,
+      iossNumber: (address.iossNumber ?? selected?.iossNumber ?? '').trim(),
+      gtipCode: selected?.gtipCode || '',
+      selectedCarrier: selected?.selectedCarrier || '',
+      carrierServiceName: selected?.carrierServiceName || '',
+      trackingCode: selected?.trackingCode || '',
+      labelUrl: selected?.labelUrl || '',
+      productCostUsd: selected?.productCost ?? 0,
+      shippingCostUsd: selected?.shippingCost ?? 0,
+      weightKg: selected?.packageSpecs?.weightKg ?? 0.4,
+      widthCm: selected?.packageSpecs?.widthCm ?? 15,
+      lengthCm: selected?.packageSpecs?.lengthCm ?? 20,
+      heightCm: selected?.packageSpecs?.heightCm ?? 10
     };
 
     return this.etsyApi.saveOrderAddress(receiptId, payload);

@@ -136,8 +136,9 @@ public sealed class EtsyOrderService
             target.HasState = true;
         }
         if (!string.IsNullOrWhiteSpace(record.PostalCode)) target.PostalCode = record.PostalCode;
-        if (!string.IsNullOrWhiteSpace(record.CountryCode)) target.CountryCode = record.CountryCode;
-        if (!string.IsNullOrWhiteSpace(record.CountryName)) target.CountryName = record.CountryName;
+        if (!string.IsNullOrWhiteSpace(record.CountryCode)) target.CountryCode = record.CountryCode.Trim().ToUpperInvariant();
+        var resolvedCountryName = EtsyFulfillmentQueuePolicy.ResolveCountryName(target.CountryCode, record.CountryName);
+        if (!string.IsNullOrWhiteSpace(resolvedCountryName)) target.CountryName = resolvedCountryName;
         if (!string.IsNullOrWhiteSpace(record.IossNumber)) target.IossNumber = record.IossNumber;
         if (record.ProductCostUsd > 0) target.ProductCostUsd = record.ProductCostUsd;
         if (record.ShippingCostUsd > 0) target.ShippingCostUsd = record.ShippingCostUsd;

@@ -143,6 +143,38 @@ public sealed class OrdersHandlerTests
     }
 
     [Fact]
+    public void ApplyRecord_HealsStaleUnitedStatesCountryName_WhenCountryCodeIsNonUs()
+    {
+        var target = new EtsyOrderFulfillmentItem
+        {
+            ReceiptId = 4279827950,
+            BuyerName = "Giulia Impellizzeri",
+            CountryCode = "IT",
+            CountryName = "Italy"
+        };
+
+        var staleDbRecord = new OrderAddressRecord(
+            4279827950,
+            "Giulia Impellizzeri",
+            "giuliaimpellizzeri@hotmail.it",
+            "",
+            "Viale Tirreno 10",
+            "95123 Catania CT",
+            "Catania",
+            "CT",
+            "95123",
+            "IT",
+            "United States",
+            "WebManual",
+            DateTime.UtcNow);
+
+        EtsyOrderService.ApplyRecord(target, staleDbRecord);
+
+        Assert.Equal("IT", target.CountryCode);
+        Assert.Equal("Italy", target.CountryName);
+    }
+
+    [Fact]
     public void EtsyOrderFulfillmentItem_DeserializesCountryAlias_IntoCountryName()
     {
         const string json = """

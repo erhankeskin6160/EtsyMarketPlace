@@ -1047,6 +1047,11 @@ export class OrdersComponent implements OnInit, OnDestroy {
             if (db.streetAddress || db.city || db.phone) {
               const cleanDbBuyer = this.sanitizeBuyerName(db.buyerName) || cleanBuyer;
 
+              const dbCode = (db.countryCode || order.countryCode || '').trim().toUpperCase();
+              const dbMatched = findCountryByCode(dbCode) || findCountryByNameOrCode(db.countryName, dbCode);
+              const resolvedDbCountry = dbMatched?.nameEn || db.countryName || order.country;
+              const resolvedDbCode = dbMatched?.code || dbCode;
+
               // Form modelini doğrudan doldur
               if (this.editAddressModel) {
                 if (cleanDbBuyer) this.editAddressModel.buyerName = cleanDbBuyer;
@@ -1055,8 +1060,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
                 if (db.city) this.editAddressModel.city = db.city;
                 if (db.state) this.editAddressModel.state = db.state;
                 if (db.postalCode) this.editAddressModel.postalCode = db.postalCode;
-                if (db.countryName) this.editAddressModel.country = db.countryName;
-                if (db.countryCode) this.editAddressModel.countryCode = db.countryCode;
+                if (resolvedDbCountry) this.editAddressModel.country = resolvedDbCountry;
+                if (resolvedDbCode) this.editAddressModel.countryCode = resolvedDbCode;
                 if (db.phone) this.editAddressModel.phone = db.phone;
                 if (db.iossNumber) this.editAddressModel.iossNumber = db.iossNumber;
               }
@@ -1067,8 +1072,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
               order.city = db.city || order.city;
               order.state = db.state || order.state;
               order.postalCode = db.postalCode || order.postalCode;
-              order.country = db.countryName || order.country;
-              order.countryCode = db.countryCode || order.countryCode;
+              order.country = resolvedDbCountry || order.country;
+              order.countryCode = resolvedDbCode || order.countryCode;
               order.phone = db.phone || order.phone;
               order.iossNumber = db.iossNumber || order.iossNumber;
               order.hasAddress = Boolean(order.streetAddress && order.city);
@@ -1368,11 +1373,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
         setTimeout(() => this.saveSuccessMessage = null, 4000);
       },
       error: (err: any) => {
-        if (!err?.status) {
-          this.toastr.error(this.transloco.translate('orders.messages.addressSaveError', {
-            error: err?.error?.message || err?.message || ''
-          }));
-        }
+        this.toastr.error(this.transloco.translate('orders.messages.addressSaveError', {
+          error: err?.error?.message || err?.error?.title || err?.message || ''
+        }));
       }
     });
   }
