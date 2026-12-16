@@ -3,6 +3,7 @@ namespace EtsyMarketPlace.Application.Tests.Features.Orders;
 using System;
 using System.Collections.Generic;
 using System.Net;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using EtsyMarketPlace.Application.Common.Models;
@@ -141,9 +142,78 @@ public sealed class OrdersHandlerTests
         Assert.Equal("156 Deerfield Ave NE", target.StreetAddress);
     }
 
+    [Fact]
+    public void EtsyOrderFulfillmentItem_DeserializesCountryAlias_IntoCountryName()
+    {
+        const string json = """
+            {
+              "buyerName": "Giulia Impellizzeri",
+              "streetAddress": "Viale Tirreno 10",
+              "city": "Catania",
+              "state": "CT",
+              "postalCode": "95123",
+              "country": "Italy",
+              "countryCode": "IT"
+            }
+            """;
+
+        var item = JsonSerializer.Deserialize<EtsyOrderFulfillmentItem>(json);
+
+        Assert.NotNull(item);
+        Assert.Equal("Italy", item!.CountryName);
+        Assert.Equal("IT", item.CountryCode);
+    }
+
+    [Fact]
+    public void EtsyOrderFulfillmentItem_PrefersExplicitCountryName_OverCountryAlias()
+    {
+        const string json = """
+            {
+              "countryName": "Italy",
+              "country": "United States",
+              "countryCode": "IT"
+            }
+            """;
+
+        var item = JsonSerializer.Deserialize<EtsyOrderFulfillmentItem>(json);
+
+        Assert.NotNull(item);
+        Assert.Equal("Italy", item!.CountryName);
+        Assert.Equal("IT", item.CountryCode);
+    }
+
+    [Fact]
+    public async Task SaveOrderAddressHandler_PersistsNormalizedCountryNameAndCode()
+    {
+        var fakeFulfillment = new FakeFulfillmentService();
+        var handler = new SaveOrderAddressHandler(fakeFulfillment);
+        var payload = new EtsyOrderFulfillmentItem
+        {
+            BuyerName = "Giulia Impellizzeri",
+            StreetAddress = "Viale Tirreno 10",
+            City = "Catania",
+            CountryName = "Italy",
+            CountryCode = "IT"
+        };
+
+        var response = await handler.Handle(new SaveOrderAddressRequest
+        {
+            ReceiptId = 4279827950,
+            UpdatedAddress = payload
+        }, CancellationToken.None);
+
+        Assert.True(response.Success);
+        Assert.NotNull(fakeFulfillment.LastSavedAddress);
+        Assert.Equal(4279827950, fakeFulfillment.LastSavedReceiptId);
+        Assert.Equal("Italy", fakeFulfillment.LastSavedAddress!.CountryName);
+        Assert.Equal("IT", fakeFulfillment.LastSavedAddress.CountryCode);
+    }
+
     private sealed class FakeFulfillmentService : IEtsyOrderFulfillmentService
     {
         public List<EtsyOrderFulfillmentItem> Items { get; set; } = [];
+        public long LastSavedReceiptId { get; private set; }
+        public EtsyOrderFulfillmentItem? LastSavedAddress { get; private set; }
 
         public Task<IReadOnlyList<EtsyOrderFulfillmentItem>> GetFulfillmentQueueAsync(string shopId, int lookbackDays = 45, bool? wasShipped = null, CancellationToken cancellationToken = default)
         {
@@ -157,6 +227,8 @@ public sealed class OrdersHandlerTests
 
         public Task SaveOrderAddressAsync(long receiptId, EtsyOrderFulfillmentItem updatedAddress, CancellationToken cancellationToken = default)
         {
+            LastSavedReceiptId = receiptId;
+            LastSavedAddress = updatedAddress;
             return Task.CompletedTask;
         }
     }

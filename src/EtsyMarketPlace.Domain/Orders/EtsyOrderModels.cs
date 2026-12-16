@@ -110,7 +110,21 @@ public sealed class EtsyOrderFulfillmentItem
         set { if (!string.IsNullOrWhiteSpace(value)) CountryCode = value.Trim().ToUpperInvariant(); }
     }
 
+    [JsonPropertyName("countryName")]
     public string CountryName { get; set; } = string.Empty;
+
+    [JsonPropertyName("country")]
+    public string? CountryAlias
+    {
+        get => CountryName;
+        set
+        {
+            if (!string.IsNullOrWhiteSpace(value) && string.IsNullOrWhiteSpace(CountryName))
+            {
+                CountryName = value.Trim();
+            }
+        }
+    }
     [JsonPropertyName("hasState")]
     public bool HasState
     {

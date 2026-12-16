@@ -872,9 +872,20 @@ export class OrdersService {
   }
 
   public updateOrderAddress(receiptId: number, address: Partial<OrderFulfillmentItem>): Observable<any> {
+    const resolvedCountry = (address.country || (address as any).countryName || '').trim();
+    const resolvedCountryCode = (address.countryCode || '').trim().toUpperCase();
+
     const list = this.ordersSubject.value.map(o => {
       if (String(o.orderId) === String(receiptId)) {
-        const updated = { ...o, ...address };
+        const finalCountry = resolvedCountry || o.country || '';
+        const finalCountryCode = resolvedCountryCode || o.countryCode || '';
+        const updated: any = {
+          ...o,
+          ...address,
+          country: finalCountry,
+          countryName: finalCountry,
+          countryCode: finalCountryCode
+        };
         const hasAddress = Boolean(
           updated.streetAddress && updated.streetAddress.trim().length > 0 &&
           updated.city && updated.city.trim().length > 0
@@ -889,7 +900,7 @@ export class OrdersService {
           updated.city,
           updated.state,
           updated.postalCode,
-          updated.countryName || updated.countryCode || updated.country
+          finalCountry || finalCountryCode
         ].filter(p => Boolean(p && String(p).trim().length > 0));
         updated.formattedAddress = addressParts.join(', ');
         updated.addressSnippet = addressParts.join(', ');
@@ -902,7 +913,14 @@ export class OrdersService {
     const selected = list.find(o => String(o.orderId) === String(receiptId));
     if (selected) this.selectedOrderSubject.next(selected);
 
-    return this.etsyApi.saveOrderAddress(receiptId, selected || address);
+    const payload = {
+      ...(selected || address),
+      country: resolvedCountry || selected?.country || '',
+      countryName: resolvedCountry || selected?.country || '',
+      countryCode: resolvedCountryCode || selected?.countryCode || ''
+    };
+
+    return this.etsyApi.saveOrderAddress(receiptId, payload);
   }
 
   public aiParseAddress(rawAddress: string): Observable<any> {
