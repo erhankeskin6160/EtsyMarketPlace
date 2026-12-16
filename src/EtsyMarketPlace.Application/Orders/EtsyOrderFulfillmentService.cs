@@ -272,6 +272,9 @@ public sealed class EtsyOrderFulfillmentService : IEtsyOrderFulfillmentService
             }
         }
 
+        string normalizedCountryCode = (updatedAddress.CountryCode ?? string.Empty).Trim().ToUpperInvariant();
+        string normalizedCountryName = EtsyFulfillmentQueuePolicy.ResolveCountryName(normalizedCountryCode, updatedAddress.CountryName);
+
         var record = new OrderAddressRecord(
             receiptId,
             buyerName,
@@ -282,8 +285,8 @@ public sealed class EtsyOrderFulfillmentService : IEtsyOrderFulfillmentService
             updatedAddress.City ?? string.Empty,
             updatedAddress.State ?? string.Empty,
             updatedAddress.PostalCode ?? string.Empty,
-            (updatedAddress.CountryCode ?? string.Empty).Trim().ToUpperInvariant(),
-            (updatedAddress.CountryName ?? string.Empty).Trim(),
+            normalizedCountryCode,
+            normalizedCountryName,
             "WebManual",
             DateTime.UtcNow)
         {

@@ -96,4 +96,43 @@ public static class EtsyFulfillmentQueuePolicy
             return code;
         }
     }
+
+    /// <summary>
+    /// ISO-2 ülke kodu ile ülke adı çelişiyorsa (ör. kod IT iken ad eski hatadan United States kaldıysa)
+    /// veya ülke adı boşsa ISO-2 kodundan doğru İngilizce ülke adını çözümler.
+    /// </summary>
+    public static string ResolveCountryName(string? isoCode, string? countryName)
+    {
+        string code = (isoCode ?? string.Empty).Trim().ToUpperInvariant();
+        string rawName = (countryName ?? string.Empty).Trim();
+
+        if (code.Length == 2)
+        {
+            string canonical = CountryDisplayName(code);
+            bool hasCanonical = !string.IsNullOrWhiteSpace(canonical) &&
+                                !string.Equals(canonical, code, StringComparison.OrdinalIgnoreCase);
+
+            if (hasCanonical)
+            {
+                if (string.IsNullOrWhiteSpace(rawName) ||
+                    string.Equals(rawName, code, StringComparison.OrdinalIgnoreCase))
+                {
+                    return canonical;
+                }
+
+                bool isUsFallbackName =
+                    string.Equals(rawName, "United States", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(rawName, "Amerika Birleşik Devletleri", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(rawName, "USA", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(rawName, "US", StringComparison.OrdinalIgnoreCase);
+
+                if (isUsFallbackName && !string.Equals(code, "US", StringComparison.OrdinalIgnoreCase))
+                {
+                    return canonical;
+                }
+            }
+        }
+
+        return rawName;
+    }
 }
