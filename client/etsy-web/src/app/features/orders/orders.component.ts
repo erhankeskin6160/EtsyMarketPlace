@@ -675,7 +675,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
     const customsOpts = {
       hsCode: this.getActiveHsCode(),
       declaredValueUsd: this.customsDeclaredValueUsd,
-      quantity: this.customsQuantity
+      quantity: this.customsQuantity,
+      iossNumber: this.selectedOrder.iossNumber || undefined
     };
 
     this.carrierQuotes = this.ordersService.calculateCarrierQuotes(
@@ -723,7 +724,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
     const customsOpts = {
       hsCode: this.getActiveHsCode(),
       declaredValueUsd: this.customsDeclaredValueUsd > 0 ? this.customsDeclaredValueUsd : 1.00,
-      quantity: this.customsQuantity > 0 ? this.customsQuantity : 1
+      quantity: this.customsQuantity > 0 ? this.customsQuantity : 1,
+      iossNumber: this.selectedOrder.iossNumber || undefined
     };
 
     this.carrierQuotes = this.ordersService.calculateCarrierQuotes(

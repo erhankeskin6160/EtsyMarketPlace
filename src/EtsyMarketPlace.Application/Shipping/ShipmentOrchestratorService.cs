@@ -1387,12 +1387,17 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             string sku = query.ReceiptId.HasValue && query.ReceiptId.Value > 0 ? $"ETSY-{query.ReceiptId.Value}" : "ETSY-QUOTE-1";
             var (phoneCode, phoneNum) = NavlungoShippingFormatHelper.SplitPhone(null, country);
 
+            string? validIoss = NavlungoEuPidCompliancePolicy.IsValidIossNumber(query.IossNumber)
+                ? query.IossNumber!.Trim().ToUpperInvariant()
+                : null;
+
             var req = new NavlungoShippingRatesRequest
             {
                 ShipmentType = "sales",
                 Currency = "USD",
                 WeightUnit = "kg",
                 DimensionUnit = "cm",
+                IossNumber = validIoss,
                 SenderShippingAddress = creds.SenderAddress!,
                 SenderInvoiceAddress = creds.SenderAddress!,
                 ReceiverAddress = new NavlungoShippingReceiverAddress
@@ -1443,12 +1448,19 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             foreach (var r in res.Data.Rates)
             {
                 decimal ddpFee = r.Services?
-                    .Where(s => string.Equals(s.Code, "ddp", StringComparison.OrdinalIgnoreCase) ||
-                                string.Equals(s.Code, "customs-tax-duty", StringComparison.OrdinalIgnoreCase))
+                    .Where(s =>
+                    {
+                        string code = (s.Code ?? string.Empty).Trim();
+                        if (string.Equals(code, "premium-tracking", StringComparison.OrdinalIgnoreCase))
+                            return false;
+                        return s.IsRequired ||
+                               string.Equals(code, "ddp", StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(code, "customs-tax-duty", StringComparison.OrdinalIgnoreCase);
+                    })
                     .Sum(s => s.Price) ?? 0m;
                 bool ddpReq = r.Services?.Any(s =>
-                    (string.Equals(s.Code, "ddp", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(s.Code, "customs-tax-duty", StringComparison.OrdinalIgnoreCase)) && s.IsRequired) == true;
+                    !string.Equals((s.Code ?? string.Empty).Trim(), "premium-tracking", StringComparison.OrdinalIgnoreCase) &&
+                    s.IsRequired) == true;
                 string days = r.MinTransitTime.HasValue && r.MaxTransitTime.HasValue
                     ? $"{r.MinTransitTime}-{r.MaxTransitTime} iş günü"
                     : "2-5 iş günü";

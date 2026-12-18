@@ -802,6 +802,7 @@ export class EtsyApiService {
     hsCode?: string;
     declaredValueUsd?: number;
     quantity?: number;
+    iossNumber?: string;
   }): Observable<any> {
     return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping/quotes`, payload);
   }
