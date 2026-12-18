@@ -1324,8 +1324,8 @@
               </div>
             </div>
 
-            <!-- RESMÎ NAVLUNGO SHIPPING API v1 (CLIENT ID + CLIENT SECRET — ÖNERİLEN) -->
-            <div *ngIf="activeModalCarrier?.id === 'navlungo'" style="margin-bottom: 14px; padding: 16px; border-radius: 12px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35);">
+            <!-- RESMÎ NAVLUNGO SHIPPING API v1 (CLIENT ID + CLIENT SECRET — YALNIZCA YÖNETİCİ) -->
+            <div *ngIf="activeModalCarrier?.id === 'navlungo' && isAdmin()" style="margin-bottom: 14px; padding: 16px; border-radius: 12px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35);">
               <div class="guide-title" style="margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
                 <span style="display: inline-flex; align-items: center; gap: 6px;">
                   <span>🔑</span>
@@ -1346,7 +1346,7 @@
 
               <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px;">
                 <select [(ngModel)]="navlungoShippingForm.environment" class="form-control" style="flex: 1; min-width: 170px;">
-                  <option value="Qa">QA Test (ship.qa.navlungo.com)</option>
+                  <option value="Qa">QA Test (ship-qa.navlungo.com)</option>
                   <option value="Production">Canlı Production (ship.navlungo.com)</option>
                 </select>
                 <button type="button" class="btn-test-session" style="font-size: 0.76rem;" (click)="openNavlungoApiKeysPortal()">
@@ -1462,7 +1462,7 @@
                   <span>🔗</span>
                   <strong>Resmî Navlungo Store API (OAuth2)</strong>
                   <span
-                    *ngIf="navlungoStoreStatus"
+                    *ngIf="navlungoStoreStatus && isAdmin()"
                     [style.background]="navlungoStoreStatus.environment === 'Production' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)'"
                     [style.color]="navlungoStoreStatus.environment === 'Production' ? '#6ee7b7' : '#fcd34d'"
                     style="font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 6px;">
@@ -1478,10 +1478,13 @@
               </div>
 
               <!-- Platform Admin Yapılandırması Eksik Uyarısı -->
-              <div *ngIf="navlungoStoreStatus && !navlungoStoreStatus.isAppConfigured" style="margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); font-size: 0.78rem; color: #fde68a; line-height: 1.5;">
+              <div *ngIf="navlungoStoreStatus && !navlungoStoreStatus.isAppConfigured && isAdmin()" style="margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); font-size: 0.78rem; color: #fde68a; line-height: 1.5;">
                 <strong>ℹ️ Tek Seferlik Platform Kurulumu Bekleniyor:</strong>
                 Navlungo Store API uygulama anahtarları (<code>Client ID</code> / <code>Client Secret</code>) henüz tanımlanmamış.
                 Yönetici iseniz <strong>Yönetim &amp; Admin Paneli → Resmî Navlungo Store API</strong> kartından anahtarları kaydederek tüm satıcılar için 1-tıkla bağlantıyı aktif edebilirsiniz.
+              </div>
+              <div *ngIf="navlungoStoreStatus && !navlungoStoreStatus.isAppConfigured && !isAdmin()" style="margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.32); font-size: 0.8rem; color: #bfdbfe; line-height: 1.5;">
+                ℹ️ Navlungo tek tıkla bağlantı kurulumu devam ediyor. Aktif olduğunda buradan Navlungo hesabınızı bağlayabilirsiniz.
               </div>
 
               <!-- Reauth Required Uyarısı -->
@@ -1653,8 +1656,8 @@
                 </div>
               </div>
 
-              <!-- Daraltılmış Gelişmiş / Acil Manuel Portal Yedeği -->
-              <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(148, 163, 184, 0.18);">
+              <!-- Daraltılmış Gelişmiş / Acil Manuel Portal Yedeği (Yalnızca Yönetici) -->
+              <div *ngIf="isAdmin()" style="margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(148, 163, 184, 0.18);">
                 <button
                   type="button"
                   style="background: transparent; border: none; color: #94a3b8; font-size: 0.74rem; cursor: pointer; padding: 0; display: inline-flex; align-items: center; gap: 5px;"
@@ -1680,8 +1683,8 @@
               </div>
             </div>
 
-            <!-- OTHER CARRIERS TOKEN INPUT (Navlungo için yalnızca gelişmiş yedek açıksa görünür) -->
-            <div *ngIf="activeModalCarrier?.id !== 'shipentegra' && (activeModalCarrier?.id !== 'navlungo' || showLegacyNavlungoPortalFallback)" class="form-group">
+            <!-- OTHER CARRIERS TOKEN INPUT (Navlungo için yalnızca yönetici gelişmiş yedeği açtıysa görünür) -->
+            <div *ngIf="activeModalCarrier?.id !== 'shipentegra' && (activeModalCarrier?.id !== 'navlungo' || (isAdmin() && showLegacyNavlungoPortalFallback))" class="form-group">
               <label class="form-label">{{ t('orders.sessionModal.tokenInputLabel') }}</label>
               <textarea 
                 [(ngModel)]="modalTokenInput" 
@@ -1691,7 +1694,7 @@
               <span class="form-hint">{{ t('orders.sessionModal.tokenInputHint') }}</span>
             </div>
 
-            <div *ngIf="activeModalCarrier?.id !== 'navlungo' || showLegacyNavlungoPortalFallback" class="modal-actions-row">
+            <div *ngIf="activeModalCarrier?.id !== 'navlungo' || (isAdmin() && showLegacyNavlungoPortalFallback)" class="modal-actions-row">
               <button type="button" class="btn-test-session" [disabled]="isConnectingCarrier" (click)="testCarrierConnection()">
                 <span *ngIf="!isConnectingCarrier">{{ t('orders.sessionModal.testBtn') }}</span>
                 <span *ngIf="isConnectingCarrier">{{ t('orders.sessionModal.testingBtn') }}</span>

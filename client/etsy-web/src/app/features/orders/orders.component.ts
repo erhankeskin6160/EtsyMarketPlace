@@ -8,6 +8,7 @@ import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@js
 import { ToastrService } from 'ngx-toastr';
 import { OrdersService } from '../../core/services/orders.service';
 import { EtsyApiService } from '../../core/services/etsy-api.service';
+import { AuthService } from '../../core/services/auth.service';
 import {
   OrderFulfillmentItem,
   CarrierQuote,
@@ -36,6 +37,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
   private transloco = inject(TranslocoService);
   private toastr = inject(ToastrService);
   private sanitizer = inject(DomSanitizer);
+  private authService = inject(AuthService);
+
+  readonly isAdmin = this.authService.isAdmin;
 
   readonly navlungoBookmarkletUrl: SafeUrl = this.buildNavlungoBookmarkletUrl();
   readonly arasBookmarkletUrl: SafeUrl = this.buildArasBookmarkletUrl();
@@ -1444,7 +1448,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
   openNavlungoApiKeysPortal(): void {
     const url = this.navlungoShippingForm.environment === 'Production'
       ? 'https://ship.navlungo.com/ship/integrations/api-keys'
-      : 'https://ship.qa.navlungo.com/ship/integrations/api-keys';
+      : 'https://ship-qa.navlungo.com/ship/integrations/api-keys';
     window.open(url, '_blank', 'noopener');
   }
 
