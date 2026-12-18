@@ -1,6 +1,5 @@
 namespace SimilarProductsWinForms.Services;
 
-using System.IO;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -20,34 +19,9 @@ internal sealed class OpenAiListingOptimizer(
         CancellationToken cancellationToken = default)
     {
         var settings = loadSettings();
-
-        // STRICT NEVER OFFLINE KURALI: Ne olursa olsun offline motorun çalışmasını engelle
-        if (settings.StrictNeverOffline)
-        {
-            if (settings.IsOffline)
-            {
-                throw new InvalidOperationException(
-                    "🚨 'Asla Offline Motoru Kullanma' kuralı devrede!\n\n" +
-                    "Offline kural motorunun çalıştırılması kesin olarak engellendi.\n" +
-                    "İşleme devam edebilmek için lütfen AI Ayarları ekranından canlı bir AI sağlayıcısı (Gemini, OpenAI vb.) ve geçerli bir API anahtarı belirleyin.");
-            }
-            if (!settings.HasAnyAiProvider)
-            {
-                throw new InvalidOperationException(
-                    $"🚨 'Asla Offline Motoru Kullanma' kuralı devrede!\n\n" +
-                    $"{settings.Provider} için geçerli bir API anahtarı girilmediğinden ve offline fallback tamamen yasaklandığından işlem durduruldu.\n" +
-                    "Lütfen AI Ayarları ekranından geçerli bir API anahtarı girin.");
-            }
-        }
-
         if (settings.IsOffline)
         {
-            var res = localOptimizer.Optimize(input);
-            return res with
-            {
-                ExecutedProvider = "Offline",
-                ExecutedModel = "Kural Tabanlı"
-            };
+            return localOptimizer.Optimize(input);
         }
 
         if (settings.UseGemini)
@@ -60,70 +34,12 @@ internal sealed class OpenAiListingOptimizer(
             throw new InvalidOperationException("Gemini API key girilmemis. AI Ayarlari ekraninda Gemini key alanini doldurun.");
         }
 
-        if (settings.UseOpenAi)
+        if (!settings.UseOpenAi)
         {
-            return await OptimizeWithOpenAiAsync(settings, input, cancellationToken);
+            throw new InvalidOperationException($"{settings.Provider} adapteri henuz aktif degil. Simdilik Offline veya OpenAI kullanin.");
         }
 
-        if (settings.Provider.Equals("OpenAI", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("OpenAI API key girilmemis. AI Ayarlari ekraninda OpenAI key alanini doldurun.");
-        }
-
-        bool canFallbackToOffline = settings.AllowSilentOfflineFallback && !settings.StrictNeverOffline;
-
-        if (settings.UseClaude)
-        {
-            return await OptimizeWithProviderAsync(
-                "Claude", settings.ClaudeModel, canFallbackToOffline, input,
-                (sys, usr, ct) => AiProviderCaller.CallClaudeAsync(sys, usr, settings.ClaudeApiKey, settings.ClaudeModel, 4096, 0.4, ct),
-                cancellationToken);
-        }
-
-        if (settings.Provider.Equals("Claude", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("Claude API key girilmemis. AI Ayarlari ekraninda Claude key alanini doldurun.");
-        }
-
-        if (settings.UseDeepSeek)
-        {
-            return await OptimizeWithProviderAsync(
-                "DeepSeek", settings.DeepSeekModel, canFallbackToOffline, input,
-                (sys, usr, ct) => AiProviderCaller.CallDeepSeekAsync(sys, usr, settings.DeepSeekApiKey, settings.DeepSeekModel, 4096, 0.3, ct),
-                cancellationToken);
-        }
-
-        if (settings.Provider.Equals("DeepSeek", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("DeepSeek API key girilmemis. AI Ayarlari ekraninda DeepSeek key alanini doldurun.");
-        }
-
-        if (settings.UseGrok)
-        {
-            return await OptimizeWithProviderAsync(
-                "Grok", settings.GrokModel, canFallbackToOffline, input,
-                (sys, usr, ct) => AiProviderCaller.CallGrokAsync(sys, usr, settings.GrokApiKey, settings.GrokModel, 4096, 0.4, ct),
-                cancellationToken);
-        }
-
-        if (settings.Provider.Equals("Grok", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("Grok API key girilmemis. AI Ayarlari ekraninda Grok key alanini doldurun.");
-        }
-
-        if (settings.StrictNeverOffline)
-        {
-            throw new InvalidOperationException(
-                "🚨 'Asla Offline Motoru Kullanma' kuralı devrede!\n\n" +
-                "Canlı AI sağlayıcısından yanıt alınamadı ve offline motorun çalıştırılması kesin olarak engellendi.");
-        }
-
-        var fallbackLocal = localOptimizer.Optimize(input);
-        return fallbackLocal with
-        {
-            ExecutedProvider = "Offline",
-            ExecutedModel = "Kural Tabanlı"
-        };
+        return await OptimizeWithOpenAiAsync(settings, input, cancellationToken);
     }
 
     private async Task<ListingOptimizationResult> OptimizeWithOpenAiAsync(
@@ -132,55 +48,36 @@ internal sealed class OpenAiListingOptimizer(
         CancellationToken cancellationToken)
     {
         var local = localOptimizer.Optimize(input);
-        try
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/responses");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.OpenAiApiKey.Trim());
+        request.Content = new StringContent(
+            JsonSerializer.Serialize(CreateOpenAiPayload(settings.OpenAiModel, input)),
+            Encoding.UTF8,
+            "application/json");
+
+        using var response = await HttpClient.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/responses");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.OpenAiApiKey.Trim());
-            request.Content = new StringContent(
-                JsonSerializer.Serialize(CreateOpenAiPayload(settings.OpenAiModel, input)),
-                Encoding.UTF8,
-                "application/json");
-
-            using var response = await HttpClient.SendAsync(request, cancellationToken);
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new InvalidOperationException($"OpenAI istegi basarisiz. HTTP {(int)response.StatusCode}: {body}");
-            }
-
-            var outputText = StripJsonFences(ExtractOutputText(body));
-            var ai = JsonSerializer.Deserialize<AiListingOptimizationResponse>(
-                outputText,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-                ?? throw new InvalidOperationException("OpenAI yaniti JSON olarak okunamadi.");
-
-            var (currentScore, optimizedScore) = ResolveAiSeoScores(ai, local);
-
-            var sanitizedOpenAiDesc = EtsyDescriptionFormatter.SanitizePlainTextDraft(ai.DescriptionDraft);
-            return new ListingOptimizationResult(
-                currentScore,
-                optimizedScore,
-                NormalizeTitles(ai.TitleSuggestions, local.TitleSuggestions),
-                NormalizeTags(ai.TagSuggestions, local.TagSuggestions),
-                NormalizeMaterials(ai.MaterialSuggestions, local.MaterialSuggestions),
-                string.IsNullOrWhiteSpace(sanitizedOpenAiDesc) ? local.DescriptionDraft : sanitizedOpenAiDesc,
-                local.MissingTerms,
-                MergeRiskWarnings(ai.RiskWarnings, local.RiskWarnings),
-                local.ActionChecklist.Concat(["AI onerisi yayinlanmadan once marka/telif ve Etsy politika kontrolunden gecir."]).Distinct().ToList(),
-                ExecutedProvider: "OpenAI",
-                ExecutedModel: settings.OpenAiModel,
-                IsFallback: false,
-                FallbackReason: null,
-                SeoCritique: ai.SeoCritique);
+            throw new InvalidOperationException($"OpenAI istegi basarisiz. HTTP {(int)response.StatusCode}: {body}");
         }
-        catch (Exception ex)
-        {
-            if (settings.StrictNeverOffline || !settings.AllowSilentOfflineFallback)
-            {
-                throw new InvalidOperationException($"🚨 Seçtiğiniz OpenAI modeli ({settings.OpenAiModel}) yanıt veremedi: {ex.Message}\n\n'Asla Offline Motoru Kullanma' kuralı devrede olduğu için işlem durduruldu.");
-            }
-            return CreateLocalFallbackResult(local, ex.Message, "OpenAI", settings.OpenAiModel);
-        }
+
+        var outputText = StripJsonFences(ExtractOutputText(body));
+        var ai = JsonSerializer.Deserialize<AiListingOptimizationResponse>(
+            outputText,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("OpenAI yaniti okunamadi.");
+
+        return new ListingOptimizationResult(
+            local.CurrentSeoScore,
+            Math.Max(local.OptimizedSeoScore, Math.Min(100, local.CurrentSeoScore + 12)),
+            NormalizeTitles(ai.TitleSuggestions, local.TitleSuggestions),
+            NormalizeTags(ai.TagSuggestions, local.TagSuggestions),
+            NormalizeMaterials(ai.MaterialSuggestions, local.MaterialSuggestions),
+            string.IsNullOrWhiteSpace(ai.DescriptionDraft) ? local.DescriptionDraft : ai.DescriptionDraft.Trim(),
+            local.MissingTerms,
+            NormalizeList(ai.RiskWarnings, local.RiskWarnings),
+            local.ActionChecklist.Concat(["AI onerisi yayinlanmadan once marka/telif ve Etsy politika kontrolunden gecir."]).Distinct().ToList());
     }
 
     private async Task<ListingOptimizationResult> OptimizeWithGeminiAsync(
@@ -200,147 +97,38 @@ internal sealed class OpenAiListingOptimizer(
         }
         catch (Exception ex)
         {
-            if (settings.StrictNeverOffline || !settings.AllowSilentOfflineFallback)
-            {
-                throw new InvalidOperationException($"🚨 Seçtiğiniz Gemini modeli ({settings.GeminiModel}) yanıt veremedi: {ex.Message}\n\n'Asla Offline Motoru Kullanma' kuralı devrede olduğu için işlem durduruldu.");
-            }
-            return CreateLocalFallbackResult(local, ex.Message, "Gemini", settings.GeminiModel);
+            return CreateLocalFallbackResult(local, ex.Message);
         }
 
         if (ai is null)
         {
-            if (settings.StrictNeverOffline || !settings.AllowSilentOfflineFallback)
-            {
-                throw new InvalidOperationException($"🚨 Gemini ({settings.GeminiModel}) yanıtı JSON olarak okunamadı. 'Asla Offline Motoru Kullanma' kuralı devrede olduğu için işlem durduruldu.");
-            }
-            return CreateLocalFallbackResult(local, "Gemini yaniti JSON olarak okunamadi.", "Gemini", settings.GeminiModel);
+            return CreateLocalFallbackResult(local, "Gemini yaniti JSON olarak okunamadi.");
         }
 
-        var (currentScore, optimizedScore) = ResolveAiSeoScores(ai, local);
-
-        var sanitizedGeminiDesc = EtsyDescriptionFormatter.SanitizePlainTextDraft(ai.DescriptionDraft);
         return new ListingOptimizationResult(
-            currentScore,
-            optimizedScore,
+            local.CurrentSeoScore,
+            Math.Max(local.OptimizedSeoScore, Math.Min(100, local.CurrentSeoScore + 12)),
             NormalizeTitles(ai.TitleSuggestions, local.TitleSuggestions),
             NormalizeTags(ai.TagSuggestions, local.TagSuggestions),
             NormalizeMaterials(ai.MaterialSuggestions, local.MaterialSuggestions),
-            string.IsNullOrWhiteSpace(sanitizedGeminiDesc) ? local.DescriptionDraft : sanitizedGeminiDesc,
+            string.IsNullOrWhiteSpace(ai.DescriptionDraft) ? local.DescriptionDraft : ai.DescriptionDraft.Trim(),
             local.MissingTerms,
-            MergeRiskWarnings(ai.RiskWarnings, local.RiskWarnings),
-            local.ActionChecklist.Concat(["Gemini onerisi yayinlanmadan once marka/telif ve Etsy politika kontrolunden gecir."]).Distinct().ToList(),
-            ExecutedProvider: "Gemini",
-            ExecutedModel: settings.GeminiModel,
-            IsFallback: false,
-            FallbackReason: null,
-            SeoCritique: ai.SeoCritique);
-    }
-
-    private async Task<ListingOptimizationResult> OptimizeWithProviderAsync(
-        string providerName,
-        string modelName,
-        bool allowSilentFallback,
-        ListingOptimizationInput input,
-        Func<string, string, CancellationToken, Task<string>> callApi,
-        CancellationToken cancellationToken)
-    {
-        var local = localOptimizer.Optimize(input);
-        try
-        {
-            var system = ListingDraftInstructionBuilder.BuildSystemInstruction();
-            var prompt = ListingDraftInstructionBuilder.BuildOptimizationPrompt(input);
-            var rawText = await callApi(system, prompt, cancellationToken);
-
-            if (string.IsNullOrWhiteSpace(rawText) || rawText.StartsWith("⚠️"))
-            {
-                var err = rawText ?? $"{providerName} ({modelName}) yanıt döndürmedi.";
-                if (!allowSilentFallback)
-                {
-                    throw new InvalidOperationException(err);
-                }
-                return CreateLocalFallbackResult(local, err, providerName, modelName);
-            }
-
-            var outputText = StripJsonFences(rawText);
-            var ai = JsonSerializer.Deserialize<AiListingOptimizationResponse>(
-                outputText,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-
-            if (ai is null)
-            {
-                var err = $"{providerName} ({modelName}) yanıtı JSON olarak okunamadı.";
-                if (!allowSilentFallback)
-                {
-                    throw new InvalidOperationException(err);
-                }
-                return CreateLocalFallbackResult(local, err, providerName, modelName);
-            }
-
-            var (currentScore, optimizedScore) = ResolveAiSeoScores(ai, local);
-
-            var sanitizedProviderDesc = EtsyDescriptionFormatter.SanitizePlainTextDraft(ai.DescriptionDraft);
-            return new ListingOptimizationResult(
-                currentScore,
-                optimizedScore,
-                NormalizeTitles(ai.TitleSuggestions, local.TitleSuggestions),
-                NormalizeTags(ai.TagSuggestions, local.TagSuggestions),
-                NormalizeMaterials(ai.MaterialSuggestions, local.MaterialSuggestions),
-                string.IsNullOrWhiteSpace(sanitizedProviderDesc) ? local.DescriptionDraft : sanitizedProviderDesc,
-                local.MissingTerms,
-                MergeRiskWarnings(ai.RiskWarnings, local.RiskWarnings),
-                local.ActionChecklist.Concat([$"{providerName} önerisi yayınlanmadan önce marka/telif ve Etsy politika kontrolünden geçir."]).Distinct().ToList(),
-                ExecutedProvider: providerName,
-                ExecutedModel: modelName,
-                IsFallback: false,
-                FallbackReason: null,
-                SeoCritique: ai.SeoCritique);
-        }
-        catch (Exception ex)
-        {
-            if (!allowSilentFallback)
-            {
-                throw new InvalidOperationException($"Seçtiğiniz {providerName} modeli ({modelName}) yanıt veremedi: {ex.Message}\n\nLütfen tekrar deneyin veya başka bir model seçin.");
-            }
-            return CreateLocalFallbackResult(local, ex.Message, providerName, modelName);
-        }
-    }
-
-    private static (int currentScore, int optimizedScore) ResolveAiSeoScores(
-        AiListingOptimizationResponse ai,
-        ListingOptimizationResult local)
-    {
-        int currentScore = (ai.CurrentSeoScore.HasValue && ai.CurrentSeoScore.Value is >= 1 and <= 100)
-            ? ai.CurrentSeoScore.Value
-            : local.CurrentSeoScore;
-
-        int optimizedScore = (ai.OptimizedSeoScore.HasValue && ai.OptimizedSeoScore.Value is >= 1 and <= 100)
-            ? ai.OptimizedSeoScore.Value
-            : Math.Max(local.OptimizedSeoScore, Math.Min(100, currentScore + 15));
-
-        // Optimized score must always be at least current score
-        optimizedScore = Math.Max(currentScore, optimizedScore);
-        return (currentScore, optimizedScore);
+            NormalizeList(ai.RiskWarnings, local.RiskWarnings),
+            local.ActionChecklist.Concat(["Gemini onerisi yayinlanmadan once marka/telif ve Etsy politika kontrolunden gecir."]).Distinct().ToList());
     }
 
     private static ListingOptimizationResult CreateLocalFallbackResult(
         ListingOptimizationResult local,
-        string reason,
-        string providerName = "Gemini",
-        string modelName = "")
+        string reason)
     {
-        var modelInfo = string.IsNullOrWhiteSpace(modelName) ? providerName : $"{providerName} ({modelName})";
-        var warning = $"{modelInfo} kullanilamadi; offline kural motoru onerileri gosterildi. Neden: {reason}";
+        var warning = $"Gemini kullanilamadi; offline oneriler gosterildi. Neden: {reason}";
         return local with
         {
             RiskWarnings = local.RiskWarnings.Concat([warning]).Distinct().ToList(),
             ActionChecklist = local.ActionChecklist.Concat([
-                $"{modelInfo} gecici olarak yanit veremedigi icin sonuc offline kural motorundan aninda uretildi.",
+                "Gemini gecici olarak yanit veremedigi icin sonuc offline kural motorundan aninda uretildi.",
                 "AI Ayarlari ekraninda baska bir model (ornegin gemini-1.5-flash veya gpt-4o) secebilirsiniz.",
             ]).Distinct().ToList(),
-            ExecutedProvider = "Offline",
-            ExecutedModel = "Kural Tabanlı (Fallback)",
-            IsFallback = true,
-            FallbackReason = $"{modelInfo} yanıt veremedi: {reason}"
         };
     }
 
@@ -373,13 +161,12 @@ internal sealed class OpenAiListingOptimizer(
                 lastBody = await response.Content.ReadAsStringAsync(cancellationToken);
                 if (response.IsSuccessStatusCode)
                 {
-                    TrackGeminiUsage(lastBody, currentModel, "Listing Optimization");
                     return lastBody;
                 }
 
-                if ((lastStatusCode == HttpStatusCode.NotFound || lastStatusCode == (HttpStatusCode)429) && currentModel != "gemini-2.5-flash")
+                if (lastStatusCode == HttpStatusCode.NotFound && currentModel != "gemini-1.5-flash")
                 {
-                    currentModel = "gemini-2.5-flash";
+                    currentModel = "gemini-1.5-flash";
                     continue;
                 }
 
@@ -390,19 +177,19 @@ internal sealed class OpenAiListingOptimizer(
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                // Timeout -> fallback to 2.5-flash
-                if (currentModel != "gemini-2.5-flash")
+                // Timeout on 3.7 -> instantly fallback to 1.5-flash
+                if (currentModel != "gemini-1.5-flash")
                 {
-                    currentModel = "gemini-2.5-flash";
+                    currentModel = "gemini-1.5-flash";
                     continue;
                 }
                 break;
             }
             catch when (attempt < maxAttempts)
             {
-                if (currentModel != "gemini-2.5-flash")
+                if (currentModel != "gemini-1.5-flash")
                 {
-                    currentModel = "gemini-2.5-flash";
+                    currentModel = "gemini-1.5-flash";
                     continue;
                 }
             }
@@ -414,64 +201,15 @@ internal sealed class OpenAiListingOptimizer(
         throw new InvalidOperationException(CreateGeminiErrorMessage(lastStatusCode, lastBody));
     }
 
-    private static object CreateOpenAiPayload(string model, ListingOptimizationInput input)
+    private static object CreateOpenAiPayload(string model, ListingOptimizationInput input) => new
     {
-        var promptText = ListingDraftInstructionBuilder.BuildOptimizationPrompt(input);
-        var validImages = LoadInlineImages(input.ImagePaths);
-        if (validImages.Count == 0)
-        {
-            return new
-            {
-                model = AiModelNormalizer.NormalizeOpenAiTextModel(model),
-                instructions = ListingDraftInstructionBuilder.BuildSystemInstruction(),
-                input = promptText,
-            };
-        }
-
-        var contentItems = new List<object>
-        {
-            new { type = "input_text", text = promptText }
-        };
-        foreach (var (mimeType, base64Data) in validImages)
-        {
-            contentItems.Add(new
-            {
-                type = "input_image",
-                image_url = $"data:{mimeType};base64,{base64Data}"
-            });
-        }
-
-        return new
-        {
-            model = AiModelNormalizer.NormalizeOpenAiTextModel(model),
-            instructions = ListingDraftInstructionBuilder.BuildSystemInstruction(),
-            input = new object[]
-            {
-                new
-                {
-                    role = "user",
-                    content = contentItems
-                }
-            }
-        };
-    }
+        model = AiModelNormalizer.NormalizeOpenAiTextModel(model),
+        instructions = ListingDraftInstructionBuilder.BuildSystemInstruction(),
+        input = ListingDraftInstructionBuilder.BuildOptimizationPrompt(input),
+    };
 
     private static object CreateGeminiPayload(ListingOptimizationInput input, string model)
     {
-        var promptText = ListingDraftInstructionBuilder.BuildOptimizationPrompt(input);
-        var partsList = new List<object> { new { text = promptText } };
-        foreach (var (mimeType, base64Data) in LoadInlineImages(input.ImagePaths))
-        {
-            partsList.Add(new
-            {
-                inline_data = new
-                {
-                    mime_type = mimeType,
-                    data = base64Data
-                }
-            });
-        }
-
         if (model.Contains("3.7") || model.Contains("3-7"))
         {
             return new
@@ -484,7 +222,7 @@ internal sealed class OpenAiListingOptimizer(
                 {
                     new
                     {
-                        parts = partsList.ToArray()
+                        parts = new[] { new { text = ListingDraftInstructionBuilder.BuildOptimizationPrompt(input) } }
                     }
                 },
                 generationConfig = new
@@ -509,7 +247,7 @@ internal sealed class OpenAiListingOptimizer(
             {
                 new
                 {
-                    parts = partsList.ToArray()
+                    parts = new[] { new { text = ListingDraftInstructionBuilder.BuildOptimizationPrompt(input) } }
                 }
             },
             generationConfig = new
@@ -518,36 +256,6 @@ internal sealed class OpenAiListingOptimizer(
                 response_mime_type = "application/json"
             }
         };
-    }
-
-    private static List<(string MimeType, string Base64Data)> LoadInlineImages(IReadOnlyList<string>? imagePaths)
-    {
-        var result = new List<(string, string)>();
-        if (imagePaths is null || imagePaths.Count == 0) return result;
-
-        foreach (var path in imagePaths.Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p)).Take(3))
-        {
-            try
-            {
-                var bytes = File.ReadAllBytes(path);
-                if (bytes.Length == 0 || bytes.Length > 10 * 1024 * 1024) continue;
-                var ext = Path.GetExtension(path).ToLowerInvariant();
-                var mime = ext switch
-                {
-                    ".png" => "image/png",
-                    ".webp" => "image/webp",
-                    ".gif" => "image/gif",
-                    _ => "image/jpeg"
-                };
-                result.Add((mime, Convert.ToBase64String(bytes)));
-            }
-            catch
-            {
-                // Bozuk/erişilemeyen görseli sessizce atla
-            }
-        }
-
-        return result;
     }
 
     private static bool IsTransientGeminiStatus(HttpStatusCode statusCode) =>
@@ -665,30 +373,18 @@ internal sealed class OpenAiListingOptimizer(
     private static string StripJsonFences(string value)
     {
         var text = value.Trim();
-        if (text.StartsWith("```", StringComparison.Ordinal))
-        {
-            var firstLineEnd = text.IndexOf('\n');
-            if (firstLineEnd >= 0) text = text[(firstLineEnd + 1)..];
-            var fenceIndex = text.LastIndexOf("```", StringComparison.Ordinal);
-            if (fenceIndex >= 0) text = text[..fenceIndex].Trim();
-        }
-
-        var startIdx = text.IndexOf('{');
-        var endIdx = text.LastIndexOf('}');
-        if (startIdx >= 0 && endIdx > startIdx)
-        {
-            return text[startIdx..(endIdx + 1)].Trim();
-        }
-
-        return text;
+        if (!text.StartsWith("```", StringComparison.Ordinal)) return text;
+        var firstLineEnd = text.IndexOf('\n');
+        if (firstLineEnd >= 0) text = text[(firstLineEnd + 1)..];
+        var fenceIndex = text.LastIndexOf("```", StringComparison.Ordinal);
+        return fenceIndex >= 0 ? text[..fenceIndex].Trim() : text.Trim();
     }
 
     private static IReadOnlyList<string> NormalizeTitles(
         IReadOnlyList<string>? values,
         IReadOnlyList<string> fallback) =>
         NormalizeList(values, fallback)
-            .Select(value => EtsyMarketPlace.Application.ListingOptimization.EtsyTitleFormatter.NormalizeForEtsy(value))
-            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value.Length <= 140 ? value : value[..140].TrimEnd())
             .Take(3)
             .ToList();
 
@@ -722,30 +418,6 @@ internal sealed class OpenAiListingOptimizer(
         return list is { Count: > 0 } ? list : fallback;
     }
 
-    private static IReadOnlyList<string> MergeRiskWarnings(
-        IReadOnlyList<string>? aiWarnings,
-        IReadOnlyList<string> localWarnings)
-    {
-        var merged = new List<string>();
-        if (aiWarnings is not null)
-        {
-            merged.AddRange(aiWarnings.Select(w => w.Trim()).Where(w => w.Length > 0));
-        }
-
-        var aiHasMissingInfo = merged.Any(w => w.Contains("Eksik Müşteri Bilgisi", StringComparison.OrdinalIgnoreCase));
-        foreach (var localWarning in localWarnings)
-        {
-            if (string.IsNullOrWhiteSpace(localWarning)) continue;
-            if (aiHasMissingInfo && localWarning.StartsWith("Eksik Müşteri Bilgisi:", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-            merged.Add(localWarning.Trim());
-        }
-
-        return merged.Distinct(StringComparer.OrdinalIgnoreCase).Take(12).ToList();
-    }
-
     private sealed class AiListingOptimizationResponse
     {
         [JsonPropertyName("title_suggestions")]
@@ -762,33 +434,5 @@ internal sealed class OpenAiListingOptimizer(
 
         [JsonPropertyName("risk_warnings")]
         public List<string> RiskWarnings { get; set; } = [];
-
-        [JsonPropertyName("current_seo_score")]
-        public int? CurrentSeoScore { get; set; }
-
-        [JsonPropertyName("optimized_seo_score")]
-        public int? OptimizedSeoScore { get; set; }
-
-        [JsonPropertyName("seo_critique")]
-        public string? SeoCritique { get; set; }
-    }
-
-    private static void TrackGeminiUsage(string responseBody, string model, string moduleName)
-    {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(responseBody)) return;
-            using var doc = JsonDocument.Parse(responseBody);
-            if (doc.RootElement.TryGetProperty("usageMetadata", out var meta))
-            {
-                int pTokens = meta.TryGetProperty("promptTokenCount", out var p) ? p.GetInt32() : 0;
-                int cTokens = meta.TryGetProperty("candidatesTokenCount", out var c) ? c.GetInt32() : 0;
-                if (pTokens > 0 || cTokens > 0)
-                {
-                    AiTokenUsageTrackerService.TrackUsage(moduleName, "Google Gemini", model, pTokens, cTokens);
-                }
-            }
-        }
-        catch (Exception caught) { AppLog.Swallowed(caught); }
     }
 }

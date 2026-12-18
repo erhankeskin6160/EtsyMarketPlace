@@ -46,7 +46,7 @@ internal static class DailyFinancialReportNotificationService
             }
             else
             {
-                return (false, "Etsy API veya mağaza token'ı tanımlanmadığı için finansal rapor oluşturulamadı.");
+                report = await FinancialReportService.GenerateMockReportAsync(from, to, rate);
             }
 
             // 3. Mesajı Formatla

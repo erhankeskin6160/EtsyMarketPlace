@@ -159,7 +159,9 @@ public static class FastListingTemplateStore
             var json = JsonSerializer.Serialize(customList, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(FilePath, json);
         }
-        catch (Exception caught) { AppLog.Swallowed(caught); }
+        catch
+        {
+        }
     }
 
     public static IReadOnlyList<FastListingTemplate> GetBuiltInTemplates() => BuiltInTemplates;

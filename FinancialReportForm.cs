@@ -9,16 +9,12 @@ using SimilarProductsWinForms.Models;
 using SimilarProductsWinForms.Services;
 using SimilarProductsWinForms.Controls;
 using System.Globalization;
-using EtsyMarketPlace.Application.Banking;
-using EtsyMarketPlace.Domain.Banking;
 
 internal sealed class FinancialReportForm : Form
 {
     // ── State ──────────────────────────────────────────────────────────────────
     private FinancialReport _report = FinancialReport.Empty;
     private readonly FinancialReportService _service = new();
-    private readonly EtsyApiClient _apiClient = new();
-    private readonly IBankDepositService _bankDepositService = new BankDepositService();
     private CancellationTokenSource _cts = new();
 
     // ── UI: KPI Labels ─────────────────────────────────────────────────────────
@@ -42,14 +38,13 @@ internal sealed class FinancialReportForm : Form
     private ToolTipDataPayload? _costsTooltipPayload = null;
     private ToolTipDataPayload? _netIncomeTooltipPayload = null;
     private ToolTipDataPayload? _realProfitTooltipPayload = null;
-    private ToolTipDataPayload? _depositsTooltipPayload = null;
 
     // ── UI: Filters & Currency ────────────────────────────────────────────────
-    private readonly ModernComboBox _cboDateRange     = new();
-    private readonly ModernDateTimePicker _dtpFrom    = new();
-    private readonly ModernDateTimePicker _dtpTo      = new();
-    private readonly ModernCheckBox _chkUseTry        = new();
-    private readonly ModernNumericUpDown _numExchangeRate = new();
+    private readonly ComboBox _cboDateRange     = new();
+    private readonly DateTimePicker _dtpFrom    = new();
+    private readonly DateTimePicker _dtpTo      = new();
+    private readonly CheckBox _chkUseTry        = new();
+    private readonly NumericUpDown _numExchangeRate = new();
     private readonly Label _lblMode             = new();
 
     // ── UI: Charts & Grids ─────────────────────────────────────────────────────
@@ -65,7 +60,6 @@ internal sealed class FinancialReportForm : Form
     private Label _lblForecastOrders = null!;
     private Label _lblForecastStock  = null!;
     private FlowLayoutPanel _pnlAiRecommendations = null!;
-    private ModernScrollPanel? _aiRecScroll;
     private readonly Label _lblForecastAiBadge = new()
     {
         AutoSize = true,
@@ -93,10 +87,10 @@ internal sealed class FinancialReportForm : Form
     private readonly DataGridView _gridPeriod  = new();
     private readonly DataGridView _gridEntries = new();
     private readonly DataGridView _gridOrders  = new();
-    private readonly ModernComboBox _cboPeriodType   = new();
+    private readonly ComboBox _cboPeriodType   = new();
 
     private readonly TextBox _txtOrderSearch   = new();
-    private readonly ModernComboBox _cboCostFilter   = new();
+    private readonly ComboBox _cboCostFilter   = new();
     private readonly Label _lblOrderSummary    = new();
 
     private string _periodSortColumn = "Period";
@@ -169,30 +163,6 @@ internal sealed class FinancialReportForm : Form
             LegendPosition = LiveChartsCore.Measure.LegendPosition.Right,
             BackColor = Color.Transparent,
         };
-    }
-
-    private List<(string ChartType, string ImageBase64)> CaptureChartsAsBase64()
-    {
-        var list = new List<(string ChartType, string ImageBase64)>();
-        void TryCapture(Control? control, string type)
-        {
-            if (control == null || control.Width <= 10 || control.Height <= 10) return;
-            try
-            {
-                using var bmp = new Bitmap(control.Width, control.Height);
-                control.DrawToBitmap(bmp, new Rectangle(0, 0, control.Width, control.Height));
-                using var ms = new MemoryStream();
-                bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
-                list.Add((type, Convert.ToBase64String(ms.ToArray())));
-            }
-            catch { }
-        }
-
-        TryCapture(_barChart, "profit_bar");
-        TryCapture(_lineChart, "cashflow_line");
-        TryCapture(_pieChart, "cost_pie");
-        TryCapture(_forecastChart, "forecast");
-        return list;
     }
 
     // ── Layout Builder ─────────────────────────────────────────────────────────
@@ -331,22 +301,21 @@ internal sealed class FinancialReportForm : Form
         var bar = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 13,
+            ColumnCount = 11,
             Padding = new Padding(0, 2, 0, 2),
         };
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130)); // 0: ComboBox
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 115)); // 1: DtpFrom
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 115)); // 2: DtpTo
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 135)); // 3: Yenile
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160)); // 4: Maliyet Yönetimi
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 135)); // 5: API Ayarları
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120)); // 6: TL Kur Checkbox
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));  // 7: Kur Tutar
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110)); // 8: Excel
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 155)); // 9: Telegram
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 135)); // 10: VDS'e Aktar
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));  // 11: Boşluk
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170)); // 12: Mode etiketi
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130)); // ComboBox
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 105)); // DtpFrom
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 105)); // DtpTo
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 135)); // Yenile
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160)); // Maliyet Yönetimi
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 135)); // API Ayarları
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120)); // TL Kur Checkbox
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));  // Kur Tutar
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110)); // Excel
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 155)); // Telegram
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));  // Boşluk
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170)); // Mode etiketi
 
         // Tarih ön-ayarları
         _cboDateRange.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -491,77 +460,13 @@ internal sealed class FinancialReportForm : Form
         };
         bar.Controls.Add(btnTelegram, 9, 0);
 
-        // VDS'e Aktar Butonu
-        var btnSyncVds = new ModernButtonControl
-        {
-            Dock = DockStyle.Fill,
-            Text = "🌐 VDS'e Aktar",
-            NormalColor = Color.FromArgb(16, 185, 129), // Emerald #10B981
-            HoverColor = Color.FromArgb(5, 150, 105),
-            ForeColor = Color.White,
-            Margin = new Padding(0, 0, 4, 0),
-        };
-        btnSyncVds.Click += async (_, _) =>
-        {
-            if (_report == FinancialReport.Empty || _report.DailySummaries.Count == 0)
-            {
-                MessageBox.Show(this, "Aktarılacak finansal rapor verisi bulunamadı. Lütfen önce 'Etsy'den Yenile' yapın.", "VDS Senkronizasyonu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            btnSyncVds.Enabled = false;
-            try
-            {
-                var settings = EtsyApiSettingsStore.Load();
-                SetStatus("🌐 Tüm mağaza verileri ve grafik resimleri VDS API'ye aktarılıyor...", UiStyle.PrimaryColor);
-
-                var charts = CaptureChartsAsBase64();
-                IReadOnlyList<MarketListingResult>? activeListings = null;
-                try
-                {
-                    activeListings = await _apiClient.GetOwnShopActiveListingsAsync(settings);
-                }
-                catch { }
-
-                var (trans, payouts, alerts, monthlyOrders, traffic, chartsCount) = await _service.ExportAllDataToIntegrationApiAsync(
-                    settings,
-                    _report,
-                    charts,
-                    activeListings);
-
-                SetStatus($"✅ VDS tam senkronizasyonu tamamlandı: {trans} günlük kayıt, {monthlyOrders} ay, {traffic} ürün trafiği, {chartsCount} grafik aktarıldı.", UiStyle.SuccessColor);
-                MessageBox.Show(this,
-                    $"Finansal raporlar, sipariş dökümleri, ürün ziyaretleri ve grafik resimleri VDS API'ye başarıyla aktarıldı!\n\n" +
-                    $"• Günlük Finans İşlemleri: {trans}\n" +
-                    $"• Banka Ödemeleri: {payouts}\n" +
-                    $"• Sipariş / Maliyet Uyarıları: {alerts}\n" +
-                    $"• Aylık Sipariş Dökümü: {monthlyOrders}\n" +
-                    $"• Ürün Ziyaret / Trafik Metriği: {traffic}\n" +
-                    $"• PNG Grafik Resimleri: {chartsCount}\n\n" +
-                    $"Artık Gemini Spark veya MCP araçları aylık siparişleri, ürün ziyaretlerini ve grafik resimlerini doğrudan inceleyebilir!",
-                    "🌐 VDS Tam Senkronizasyon Başarılı",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-            }
-            catch (Exception ex)
-            {
-                SetStatus($"❌ VDS Aktarım Hatası: {ex.Message}", UiStyle.DangerColor);
-                MessageBox.Show(this, $"VDS API'ye aktarım sırasında hata oluştu:\n{ex.Message}", "VDS Aktarım Hatası", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-            finally
-            {
-                btnSyncVds.Enabled = true;
-            }
-        };
-        bar.Controls.Add(btnSyncVds, 10, 0);
-
         // Mod Etiketi
         _lblMode.Dock = DockStyle.Fill;
         _lblMode.Text = "🎮 Demo Modu";
         _lblMode.TextAlign = ContentAlignment.MiddleRight;
         _lblMode.ForeColor = UiStyle.WarningColor;
         _lblMode.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-        bar.Controls.Add(_lblMode, 12, 0);
+        bar.Controls.Add(_lblMode, 11, 0);
 
         return bar;
     }
@@ -648,38 +553,6 @@ internal sealed class FinancialReportForm : Form
                         tt.ShowStructuredTooltip(_realProfitTooltipPayload, pt, 2000);
                 });
             }
-
-            var depositsCard = strip.GetControlFromPosition(8, 0);
-            if (depositsCard != null && depositsCard.Tag == null)
-            {
-                depositsCard.Tag = "attached";
-                
-                // Standart Windows ToolTip'ini bu kart ve tüm alt elemanlarından temizle
-                _toolTip.SetToolTip(depositsCard, null);
-                foreach (Control c in depositsCard.Controls)
-                {
-                    _toolTip.SetToolTip(c, null);
-                    foreach (Control cc in c.Controls)
-                        _toolTip.SetToolTip(cc, null);
-                }
-
-                AttachAnimatedHover(depositsCard, depositsCard, (tt, pt) => 
-                {
-                    if (_depositsTooltipPayload != null)
-                        tt.ShowStructuredTooltip(_depositsTooltipPayload, pt, 2000);
-                });
-
-                // Çift tıklandığında beklemeden hemen aç
-                Action openInstantly = () =>
-                {
-                    if (_depositsTooltipPayload != null)
-                    {
-                        var rect = depositsCard.RectangleToScreen(depositsCard.ClientRectangle);
-                        _customToolTipForm.ShowStructuredTooltip(_depositsTooltipPayload, new Point(rect.Left + rect.Width / 2, rect.Bottom + 4), 100);
-                    }
-                };
-                depositsCard.DoubleClick += (s, e) => openInstantly();
-            }
         };
 
         return strip;
@@ -756,18 +629,13 @@ internal sealed class FinancialReportForm : Form
 
         var cms = new ContextMenuStrip();
         cms.Items.Add("📋 Değeri Kopyala", null, (s, e) => copyAction());
-        UiStyle.ApplyContextMenuTheme(cms);
         card.ContextMenuStrip = cms;
         layout.ContextMenuStrip = cms;
         titleLabel.ContextMenuStrip = cms;
         valueLabel.ContextMenuStrip = cms;
 
-        // Yalnızca animasyonsuz kartlara standart metin tooltip'i koy (animasyonlu kartlarda Windows tooltip çakışmasını engelle)
-        if (col != 0 && col != 4 && col != 5 && col != 6 && col != 7 && col != 8)
-        {
-            _toolTip.SetToolTip(card, $"Tıklayarak '{title}' tutarını panoya kopyalayın");
-            _toolTip.SetToolTip(valueLabel, $"Tıklayarak '{title}' tutarını panoya kopyalayın");
-        }
+        _toolTip.SetToolTip(card, $"Tıklayarak '{title}' tutarını panoya kopyalayın");
+        _toolTip.SetToolTip(valueLabel, $"Tıklayarak '{title}' tutarını panoya kopyalayın");
 
         card.Controls.Add(layout);
         parent.Controls.Add(card, col, 0);
@@ -922,22 +790,13 @@ internal sealed class FinancialReportForm : Form
         adviceHeader.Controls.Add(rightPanel, 1, 0);
         adviceLayout.Controls.Add(adviceHeader, 0, 0);
 
-        _aiRecScroll = new ModernScrollPanel
-        {
-            Dock = DockStyle.Fill,
-            Margin = Padding.Empty,
-            Padding = new Padding(0, 0, 2, 0)
-        };
-
         _pnlAiRecommendations = new FlowLayoutPanel
         {
-            Dock = DockStyle.Top,
-            AutoScroll = false,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
-            BackColor = UiStyle.CardBackground,
+            BackColor = Color.Transparent,
             Padding = new Padding(0, 4, 4, 0)
         };
         _pnlAiRecommendations.SizeChanged += (_, _) =>
@@ -964,11 +823,9 @@ internal sealed class FinancialReportForm : Form
                     }
                 }
             }
-            _aiRecScroll?.RecalculateScroll();
         };
 
-        _aiRecScroll.SetContent(_pnlAiRecommendations);
-        adviceLayout.Controls.Add(_aiRecScroll, 0, 1);
+        adviceLayout.Controls.Add(_pnlAiRecommendations, 0, 1);
         adviceCard.Controls.Add(adviceLayout);
         split.Controls.Add(adviceCard, 1, 0);
 
@@ -1253,29 +1110,7 @@ internal sealed class FinancialReportForm : Form
                 }
                 else
                 {
-                    MessageBox.Show(this, "Bu sipariş için yüklenmiş bir fatura bulunamadı.\n'Otomatik Fatura Oluştur' veya 'Kargo Faturası Yükle' seçeneğiyle fatura ekleyebilirsiniz.", "Fatura Bulunamadı", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                }
-            }
-        });
-
-        var mnuUploadInvoice = new ToolStripMenuItem("📎 Kargo Faturası Yükle...", null, async (s, e) =>
-        {
-            if (_gridOrders.SelectedRows.Count == 0) return;
-            var row = _gridOrders.SelectedRows[0];
-            if (row.Tag is OrderFinancialSummary order)
-            {
-                using var ofd = new OpenFileDialog
-                {
-                    Title = $"Sipariş #{order.ReceiptId} İçin Kargo Faturası Seçin",
-                    Filter = "Kargo Faturaları (*.pdf;*.png;*.jpg;*.jpeg;*.webp)|*.pdf;*.png;*.jpg;*.jpeg;*.webp|Tüm Dosyalar (*.*)|*.*"
-                };
-                if (ofd.ShowDialog(this) == DialogResult.OK)
-                {
-                    string? savedPath = InvoiceStorageService.SaveInvoiceFile(ofd.FileName, order.ReceiptId.ToString());
-                    var repo = new SqliteOrderCostRepository();
-                    await repo.SaveInvoicePathAsync(order.ReceiptId.ToString(), savedPath ?? ofd.FileName);
-                    _ = LoadReportAsync();
-                    SetStatus($"📎 Kargo faturası sipariş #{order.ReceiptId} ile eşleştirildi.", UiStyle.SuccessColor);
+                    MessageBox.Show(this, "Bu sipariş için yüklenmiş bir fatura bulunamadı.\n'Otomatik Fatura Oluştur' seçeneğiyle tek tıkla resmi PDF fatura üretebilirsiniz.", "Fatura Bulunamadı", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             }
         });
@@ -1366,7 +1201,7 @@ internal sealed class FinancialReportForm : Form
                     string url = $"https://www.etsy.com/your/orders/sold?order_id={o.ReceiptId}";
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
                 }
-                catch (Exception caught) { AppLog.Swallowed(caught); }
+                catch { }
             }
         });
 
@@ -1398,7 +1233,6 @@ internal sealed class FinancialReportForm : Form
         
         ctxMenu.Items.Add(mnuAutoInvoice);
         ctxMenu.Items.Add(mnuOpenInvoice);
-        ctxMenu.Items.Add(mnuUploadInvoice);
         ctxMenu.Items.Add(new ToolStripSeparator());
         ctxMenu.Items.Add(mnuDetails);
         ctxMenu.Items.Add(mnuQuickCost);
@@ -1408,7 +1242,6 @@ internal sealed class FinancialReportForm : Form
         ctxMenu.Items.Add(mnuCopyCustomer);
         ctxMenu.Items.Add(mnuCopyCell);
         ctxMenu.Items.Add(mnuCopyRow);
-        UiStyle.ApplyContextMenuTheme(ctxMenu);
         _gridOrders.ContextMenuStrip = ctxMenu;
         _gridOrders.ClipboardCopyMode = DataGridViewClipboardCopyMode.EnableWithoutHeaderText;
 
@@ -1490,30 +1323,6 @@ internal sealed class FinancialReportForm : Form
             UpdateGrid();
             UpdatePeriodGrid();
             UpdateOrdersGrid();
-
-            // İşlenmiş muhasebe verilerini, sipariş dökümlerini, ürün trafiğini ve grafik resimlerini arka planda VDS API'ye otomatik aktar
-            if (canAttemptApi && !string.IsNullOrWhiteSpace(settings.IntegrationApiBaseUrl) && _report.DailySummaries.Count > 0)
-            {
-                var capturedCharts = CaptureChartsAsBase64();
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        IReadOnlyList<MarketListingResult>? activeListings = null;
-                        try
-                        {
-                            activeListings = await _apiClient.GetOwnShopActiveListingsAsync(settings);
-                        }
-                        catch { }
-
-                        await _service.ExportAllDataToIntegrationApiAsync(settings, _report, capturedCharts, activeListings);
-                    }
-                    catch (Exception ex)
-                    {
-                        SimilarProductsWinForms.Diagnostics.AppLog.Warn($"Otomatik VDS senkronizasyonu atlandı: {ex.Message}");
-                    }
-                });
-            }
         }
         catch (OperationCanceledException) { /* ignore */ }
         catch (Exception ex)
@@ -1579,7 +1388,6 @@ internal sealed class FinancialReportForm : Form
         UpdateCostsToolTip(showTry);
         UpdateNetIncomeToolTip(showTry);
         UpdateRealProfitToolTip(showTry);
-        UpdateDepositsToolTip(showTry);
     }
 
     private void UpdateRefundsToolTip(bool showTry)
@@ -1622,19 +1430,6 @@ internal sealed class FinancialReportForm : Form
                     title = order.ProductTitle;
                 }
             }
-            else if (r.ReferenceId > 0)
-            {
-                var order = _report.OrderSummaries.FirstOrDefault(o => o.ReceiptId == r.ReferenceId);
-                if (order != null)
-                {
-                    orderNo = $"#{order.ReceiptId}";
-                    title = order.ProductTitle;
-                }
-                else
-                {
-                    orderNo = $"#{r.ReferenceId}";
-                }
-            }
             else
             {
                 // 2. Proximity match with orders by date and amount
@@ -1648,8 +1443,7 @@ internal sealed class FinancialReportForm : Form
                 }
             }
 
-            string refundStatus = "İade Edildi";
-            rows.Add(new ToolTipTableRow(dateStr, orderNo, "1 Ad", $"-{cur}{displayAmt:N2}", false, refundStatus, title));
+            rows.Add(new ToolTipTableRow(dateStr, orderNo, "1 Ad", $"-{cur}{displayAmt:N2}", false, "", title));
         }
 
         _refundsTooltipPayload = new ToolTipDataPayload(
@@ -1907,183 +1701,6 @@ internal sealed class FinancialReportForm : Form
         );
     }
 
-    private void UpdateDepositsToolTip(bool showTry)
-    {
-        string cur = showTry ? "₺" : "$";
-
-        // Clean Architecture Application servisine aktar
-        var rawInputs = _report.Entries.Select(e => new RawDepositEntryInput(
-            e.EntryId,
-            e.ReferenceId,
-            e.Type,
-            e.Amount,
-            e.NetAmount,
-            e.Currency,
-            e.Description,
-            e.CreatedAt,
-            e.ExchangeRate
-        ));
-
-        var summary = _bankDepositService.CalculateMonthlyDeposits(
-            rawInputs,
-            _report.PeriodStart,
-            _report.PeriodEnd,
-            date => HistoricalExchangeRateProvider.GetRateForDate(date, _report.ExchangeRate),
-            _report.ExchangeRate
-        );
-
-        decimal totalAmt = showTry ? summary.TotalAmountTRY : summary.TotalAmount;
-
-        // 1. Eğer münferit deposit kaydı yoksa ancak DailySummaries içinde depozito varsa (negatif veya pozitif)
-        if (summary.DepositCount == 0 && (Math.Abs(_report.TotalDeposits) > 0 || _report.DailySummaries.Any(d => Math.Abs(d.Deposits) > 0)))
-        {
-            var fallbackDeposits = new List<BankDepositRecord>();
-            long fallbackId = 1000;
-            foreach (var d in _report.DailySummaries.Where(x => Math.Abs(x.Deposits) > 0))
-            {
-                decimal exRate = d.AverageExchangeRate > 0 ? d.AverageExchangeRate : _report.ExchangeRate;
-                decimal amt = Math.Abs(d.Deposits);
-                decimal amtTRY = Math.Round(amt * exRate, 2);
-                DateTime dt = DateTime.TryParse(d.PeriodLabel, out var parsedDt) ? parsedDt : d.SortDate;
-
-                fallbackDeposits.Add(new BankDepositRecord(
-                    fallbackId++,
-                    fallbackId,
-                    new DateTimeOffset(dt, TimeSpan.Zero),
-                    amt,
-                    "USD",
-                    exRate,
-                    amtTRY,
-                    "Yatırıldı",
-                    "Etsy Payout (Banka Transferi)",
-                    $"Etsy Banka Aktarımı ({d.PeriodLabel})"
-                ));
-            }
-
-            fallbackDeposits.Sort((a, b) => b.DepositDate.CompareTo(a.DepositDate));
-            decimal fTotal = fallbackDeposits.Sum(x => x.Amount);
-            decimal fTotalTRY = fallbackDeposits.Sum(x => x.AmountTRY);
-            summary = new MonthlyDepositSummary(
-                _report.PeriodStart,
-                _report.PeriodEnd,
-                fTotal,
-                fTotalTRY,
-                fallbackDeposits.Count,
-                fallbackDeposits.Count > 0 ? fTotal / fallbackDeposits.Count : 0m,
-                fallbackDeposits.Count > 0 ? fTotalTRY / fallbackDeposits.Count : 0m,
-                fallbackDeposits.FirstOrDefault(),
-                fallbackDeposits
-            );
-            totalAmt = showTry ? summary.TotalAmountTRY : summary.TotalAmount;
-        }
-
-        // 2. Eğer hala 0 ama TotalDeposits dolu ise (tek satırlık genel hakediş dökümü)
-        if (totalAmt == 0 && Math.Abs(_report.TotalDeposits) > 0)
-        {
-            decimal rawTotal = Math.Abs(_report.TotalDeposits);
-            decimal rawTotalTRY = _report.DailySummaries.Sum(d => Math.Abs(d.Deposits) * d.AverageExchangeRate);
-            if (rawTotalTRY <= 0) rawTotalTRY = Math.Round(rawTotal * _report.ExchangeRate, 2);
-
-            var singleDeposit = new BankDepositRecord(
-                1001,
-                1001,
-                _report.PeriodEnd,
-                rawTotal,
-                "USD",
-                _report.ExchangeRate,
-                rawTotalTRY,
-                "Yatırıldı",
-                "Etsy Payout (Banka Transferi)",
-                "Dönem Sonu Toplu Banka Aktarımı"
-            );
-
-            summary = new MonthlyDepositSummary(
-                _report.PeriodStart,
-                _report.PeriodEnd,
-                rawTotal,
-                rawTotalTRY,
-                1,
-                rawTotal,
-                rawTotalTRY,
-                singleDeposit,
-                new List<BankDepositRecord> { singleDeposit }
-            );
-            totalAmt = showTry ? summary.TotalAmountTRY : summary.TotalAmount;
-        }
-
-        decimal netRevenue = showTry 
-            ? _report.DailySummaries.Sum(d => d.EtsyNetRevenue * d.AverageExchangeRate) 
-            : _report.TotalNet;
-        double payoutRatio = netRevenue > 0 ? (double)(totalAmt / netRevenue * 100) : 0;
-
-        string lastDateStr = summary.LastDeposit?.DepositDate.ToString("dd.MM.yyyy") 
-            ?? (_report.DailySummaries.LastOrDefault(d => Math.Abs(d.Deposits) > 0)?.SortDate.ToString("dd.MM.yyyy") ?? "—");
-
-        string? lastSubText = summary.LastDeposit != null 
-            ? $"Son: {cur}{(showTry ? summary.LastDeposit.AmountTRY : summary.LastDeposit.Amount):N2}"
-            : null;
-
-        var kpiCards = new List<ToolTipKpiCard>
-        {
-            new("🏦 Toplam Banka Yatırımı", $"{cur}{totalAmt:N2}", $"{summary.DepositCount} Transfer", UiStyle.AccentColor),
-            new("📅 En Son Yatırılan Tarih", lastDateStr, lastSubText, Color.FromArgb(16, 185, 129)),
-            new("⚖️ Ortalama Transfer", $"{cur}{(showTry ? summary.AverageAmountTRY : summary.AverageAmount):N2}", payoutRatio > 0 ? $"Net Gelirin %{payoutRatio:N1}'i" : null, Color.FromArgb(99, 102, 241))
-        };
-
-        var rows = new List<ToolTipTableRow>();
-        if (summary.Deposits.Count > 0)
-        {
-            foreach (var dep in summary.Deposits.Take(15))
-            {
-                decimal displayAmt = showTry ? dep.AmountTRY : dep.Amount;
-                string dateStr = dep.DepositDate.ToString("dd.MM.yy HH:mm");
-                string refNo = dep.ReferenceDisplay;
-                string itemType = "Banka Transferi";
-                string amtStr = $"+{cur}{displayAmt:N2}";
-                string status = "✅ Yatırıldı";
-                string desc = $"{dep.Description} (Kur: 1$ = {dep.ExchangeRate:N2}₺)";
-
-                rows.Add(new ToolTipTableRow(
-                    dateStr,
-                    refNo,
-                    itemType,
-                    amtStr,
-                    true,
-                    status,
-                    desc
-                ));
-            }
-        }
-        else
-        {
-            rows.Add(new ToolTipTableRow(
-                DateTime.Now.ToString("dd.MM.yy"),
-                "—",
-                "Bilgi",
-                $"{cur}0,00",
-                false,
-                "",
-                "Seçilen dönemde henüz banka transfer hareketi gerçekleşmemiştir."
-            ));
-        }
-
-        string footer = summary.DepositCount > 15
-            ? $"ℹ️ Bu dönem toplam {summary.DepositCount} adet banka transferi yapıldı. İlk 15 işlem listeleniyor."
-            : (summary.DepositCount > 0 
-                ? "💡 İpucu: Etsy ödemeleri bankanıza gönderildikten sonra bankanızın işleme alma hızına göre 1-3 iş günü içinde hesabınıza geçer." 
-                : "ℹ️ Seçilen tarih aralığında banka transfer kaydı bulunamadı.");
-
-        _depositsTooltipPayload = new ToolTipDataPayload(
-            "🏦 Etsy Banka Yatırımı & Transfer Analizi (Payouts)",
-            $"Seçilen dönemde Etsy tarafından banka hesabınıza yatırılan net toplam para: {cur}{totalAmt:N2}",
-            kpiCards,
-            new[] { "Tarih", "İşlem / Ref No", "Tür", "Yatırılan Tutar", "Durum", "Açıklama / Kur Bilgisi" },
-            new[] { 0.16f, 0.16f, 0.15f, 0.16f, 0.10f, 0.27f },
-            rows,
-            footer
-        );
-    }
-
     // ── Dönemsel Muhasebe Grid Güncellemesi ───────────────────────────────────
 
     private void OnPeriodGridColumnHeaderClick(object? sender, DataGridViewCellMouseEventArgs e)
@@ -2237,8 +1854,7 @@ internal sealed class FinancialReportForm : Form
         AddOrderCol("Net Kâr ($)", "OProfitUSD", 105);
         AddOrderCol("Kur (₺)", "ORate", 80);
         AddOrderCol("Net Kâr (₺)", "OProfitTRY", 110);
-        AddOrderCol("Maliyet", "OCostFlag", 65);
-        AddOrderCol("Kargo Faturası", "OInvoiceFlag", 95);
+        AddOrderCol("Maliyet", "OCostFlag", 70);
 
         void AddOrderCol(string headerText, string name, int width, bool fill = false)
         {
@@ -2340,7 +1956,6 @@ internal sealed class FinancialReportForm : Form
             "ORate" => _orderSortAscending ? orderList.OrderBy(o => o.ExchangeRate) : orderList.OrderByDescending(o => o.ExchangeRate),
             "OProfitTRY" => _orderSortAscending ? orderList.OrderBy(o => o.NetProfitTRY) : orderList.OrderByDescending(o => o.NetProfitTRY),
             "OCostFlag" => _orderSortAscending ? orderList.OrderBy(o => o.HasCostData) : orderList.OrderByDescending(o => o.HasCostData),
-            "OInvoiceFlag" => _orderSortAscending ? orderList.OrderBy(o => o.HasInvoice) : orderList.OrderByDescending(o => o.HasInvoice),
             _ => _orderSortAscending ? orderList.OrderBy(o => o.OrderDate) : orderList.OrderByDescending(o => o.OrderDate)
         };
 
@@ -2360,8 +1975,7 @@ internal sealed class FinancialReportForm : Form
                 o.IsCanceled ? "$0.00" : $"${o.NetProfitUSD:N2}",
                 $"₺{o.ExchangeRate:N2}",
                 o.IsCanceled ? "₺0.00" : $"₺{o.NetProfitTRY:N2}",
-                o.IsCanceled ? "🔴 İptal" : (o.HasCostData ? "✅ Girildi" : "⚠️ Eksik"),
-                o.IsCanceled ? "—" : (o.HasInvoice ? "📄 Aç" : "📎 Yükle"));
+                o.IsCanceled ? "🔴 İptal" : (o.HasCostData ? (o.HasInvoice ? "✅ 📎" : "✅") : "⚠️ Gir"));
 
             var row = _gridOrders.Rows[idx];
             row.Tag = o;
@@ -2389,16 +2003,6 @@ internal sealed class FinancialReportForm : Form
 
                 if (!o.HasCostData)
                     row.Cells["OCostFlag"].Style.ForeColor = UiStyle.WarningColor;
-
-                if (o.HasInvoice)
-                {
-                    row.Cells["OInvoiceFlag"].Style.ForeColor = Color.FromArgb(52, 211, 153); // Emerald
-                    row.Cells["OInvoiceFlag"].Style.Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold);
-                }
-                else
-                {
-                    row.Cells["OInvoiceFlag"].Style.ForeColor = Color.FromArgb(129, 140, 248); // Indigo/Blue
-                }
             }
         }
     }
@@ -2435,76 +2039,60 @@ internal sealed class FinancialReportForm : Form
 
     private async void OnOrderGridDoubleClick(object? sender, DataGridViewCellEventArgs e)
     {
-        try
+        if (e.RowIndex < 0 || e.RowIndex >= _gridOrders.Rows.Count) return;
+        if (_gridOrders.Rows[e.RowIndex].Tag is not OrderFinancialSummary order) return;
+
+        // Maliyet sütununa veya bayrağına tıklandıysa doğrudan Maliyet Giriş Penceresini aç
+        bool isCostColumn = e.ColumnIndex >= 0 && 
+            (_gridOrders.Columns[e.ColumnIndex].Name == "OCost" || _gridOrders.Columns[e.ColumnIndex].Name == "OCostFlag");
+
+        if (isCostColumn || !order.HasCostData)
         {
-            if (e.RowIndex < 0 || e.RowIndex >= _gridOrders.Rows.Count) return;
-            if (_gridOrders.Rows[e.RowIndex].Tag is not OrderFinancialSummary order) return;
+            var orderRepo = new SqliteOrderCostRepository();
+            var currentCost = await orderRepo.GetByReceiptIdAsync(order.ReceiptId.ToString());
 
-            bool isInvoiceColumn = e.ColumnIndex >= 0 && _gridOrders.Columns[e.ColumnIndex].Name == "OInvoiceFlag";
-            if (isInvoiceColumn && order.HasInvoice)
+            using var popup = new CostDetailsPopupForm(order, currentCost);
+            if (popup.ShowDialog(this) == DialogResult.OK)
             {
-                if (!InvoiceStorageService.OpenInvoice(order.InvoiceFilePath))
+                var newEntry = new OrderCostEntry(
+                    order.ReceiptId.ToString(),
+                    order.ListingId.ToString(),
+                    order.ProductTitle,
+                    popup.UnitCost,
+                    popup.UnitShippingCost,
+                    popup.UnitPackagingCost,
+                    DateTimeOffset.UtcNow,
+                    popup.InvoiceFilePath,
+                    order.BuyerUserId,
+                    order.BuyerName,
+                    order.BuyerEmail);
+
+                await orderRepo.SaveAsync(newEntry);
+
+                if (popup.ApplyToAllOrdersOfListing && order.ListingId > 0)
                 {
-                    MessageBox.Show(this, "Fatura dosyası açılamadı veya silinmiş.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-                return;
-            }
-
-            // Maliyet sütununa veya fatura bayrağına tıklandıysa doğrudan Maliyet & Kargo Faturası Düzenleme Penceresini aç
-            bool isCostColumn = e.ColumnIndex >= 0 && 
-                (_gridOrders.Columns[e.ColumnIndex].Name == "OCost" || 
-                 _gridOrders.Columns[e.ColumnIndex].Name == "OCostFlag" ||
-                 _gridOrders.Columns[e.ColumnIndex].Name == "OInvoiceFlag");
-
-            if (isCostColumn || !order.HasCostData)
-            {
-                var orderRepo = new SqliteOrderCostRepository();
-                var currentCost = await orderRepo.GetByReceiptIdAsync(order.ReceiptId.ToString());
-
-                using var popup = new CostDetailsPopupForm(order, currentCost);
-                if (popup.ShowDialog(this) == DialogResult.OK)
-                {
-                    var newEntry = new OrderCostEntry(
-                        order.ReceiptId.ToString(),
-                        order.ListingId.ToString(),
-                        order.ProductTitle,
-                        popup.UnitCost,
-                        popup.UnitShippingCost,
-                        popup.UnitPackagingCost,
-                        DateTimeOffset.UtcNow,
-                        popup.InvoiceFilePath,
-                        order.BuyerUserId,
-                        order.BuyerName,
-                        order.BuyerEmail);
-
-                    await orderRepo.SaveAsync(newEntry);
-
-                    if (popup.ApplyToAllOrdersOfListing && order.ListingId > 0)
+                    int count = await orderRepo.BulkApplyCostToListingOrdersAsync(
+                        order.ListingId.ToString(), 
+                        popup.UnitCost, 
+                        popup.UnitShippingCost, 
+                        popup.UnitPackagingCost);
+                    if (count > 0)
                     {
-                        int count = await orderRepo.BulkApplyCostToListingOrdersAsync(
-                            order.ListingId.ToString(), 
-                            popup.UnitCost, 
-                            popup.UnitShippingCost, 
-                            popup.UnitPackagingCost);
-                        if (count > 0)
-                        {
-                            MessageBox.Show(this, $"{count} adet eşleşen siparişin maliyeti otomatik olarak güncellendi!", "Toplu Maliyet Güncelleme", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                        }
+                        MessageBox.Show(this, $"{count} adet eşleşen siparişin maliyeti otomatik olarak güncellendi!", "Toplu Maliyet Güncelleme", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
+                }
 
-                    _ = LoadReportAsync();
-                }
-            }
-            else
-            {
-                using var form = new OrderDetailsForm(order);
-                if (form.ShowDialog(this) == DialogResult.OK)
-                {
-                    _ = LoadReportAsync();
-                }
+                _ = LoadReportAsync();
             }
         }
-        catch (Exception ex) { AppLog.Swallowed(ex, "FinancialReportForm.OnOrderGridDoubleClick"); }
+        else
+        {
+            using var form = new OrderDetailsForm(order);
+            if (form.ShowDialog(this) == DialogResult.OK)
+            {
+                _ = LoadReportAsync();
+            }
+        }
     }
 
     private void UpdateCharts()
@@ -2797,7 +2385,6 @@ internal sealed class FinancialReportForm : Form
             itemCard.Controls.Add(lblBody);
             _pnlAiRecommendations.Controls.Add(itemCard);
         }
-        _aiRecScroll?.RecalculateScroll();
     }
 
     // ── Defter Kayıtları Grid Güncellemesi ─────────────────────────────────────

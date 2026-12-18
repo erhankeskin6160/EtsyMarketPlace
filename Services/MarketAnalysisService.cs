@@ -128,7 +128,7 @@ internal sealed class MarketAnalysisService
                 var res = await FetchOpenAiMarketReportAsync(prompt, aiSettings.OpenAiApiKey, aiSettings.OpenAiModel, cancellationToken);
                 if (!string.IsNullOrWhiteSpace(res)) return res;
             }
-            catch (Exception caught) { AppLog.Swallowed(caught); }
+            catch { }
         }
         else if (aiSettings.UseGemini)
         {
@@ -137,7 +137,7 @@ internal sealed class MarketAnalysisService
                 var res = await FetchGeminiMarketReportAsync(prompt, aiSettings.GeminiApiKey, aiSettings.GeminiModel, cancellationToken);
                 if (!string.IsNullOrWhiteSpace(res)) return res;
             }
-            catch (Exception caught) { AppLog.Swallowed(caught); }
+            catch { }
         }
 
         // Fallback: Yerel Kural Tabanlı Pazar Raporu

@@ -6,10 +6,6 @@ on:
       - development
   workflow_dispatch:
 
-concurrency:
-  group: vds-release-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: write
 
@@ -17,98 +13,64 @@ jobs:
   build-and-release:
     name: Build Standalone EXE & Publish VDS Release
     runs-on: windows-latest
-    timeout-minutes: 10
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
-      - name: Setup .NET 8 SDK with Cache
+      - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-          cache: true
-          cache-dependency-path: 'SimilarProductsWinForms.sln'
 
       - name: Restore Dependencies
         run: dotnet restore SimilarProductsWinForms.sln
+
+      - name: Run Automated Tests
+        run: dotnet test SimilarProductsWinForms.sln --no-restore --verbosity normal
 
       - name: Build Standalone Win-x64 Executable
         run: |
           dotnet publish SimilarProductsWinForms.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true /p:EnableCompressionInSingleFile=true -o publish_vds_standalone
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Build Web Client (Angular 18)
-        run: |
-          cd client/etsy-web
-          npm ci
-          npm run i18n:check
-          npm run build
-
-      - name: Copy Web Client to API wwwroot
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path src/EtsyMarketPlace.Api/wwwroot
-          Copy-Item -Path client/etsy-web/dist/etsy-web/browser/* -Destination src/EtsyMarketPlace.Api/wwwroot/ -Recurse -Force
-
-      - name: Build Standalone Win-x64 API
-        shell: pwsh
-        run: |
-          dotnet publish .\src\EtsyMarketPlace.Api\EtsyMarketPlace.Api.csproj -c Release -r win-x64 --self-contained true -o publish_api_vds
-          Compress-Archive -Path publish_api_vds\* -DestinationPath publish_vds_standalone\EtsyMarketPlace.Api.zip -Force
-
-      - name: Verify Published Artifacts
+      - name: Verify Published Artifact
         shell: pwsh
         run: |
           if (-not (Test-Path "publish_vds_standalone\SimilarProductsWinForms.exe")) {
             Write-Error "SimilarProductsWinForms.exe dosyasi bulunamadi!"
             exit 1
           }
-          if (-not (Test-Path "publish_vds_standalone\EtsyMarketPlace.Api.zip")) {
-            Write-Error "EtsyMarketPlace.Api.zip dosyasi bulunamadi!"
-            exit 1
-          }
-          $itemExe = Get-Item "publish_vds_standalone\SimilarProductsWinForms.exe"
-          $itemApi = Get-Item "publish_vds_standalone\EtsyMarketPlace.Api.zip"
-          Write-Host "Uretilen EXE Boyutu: $($itemExe.Length) bayt ($([math]::Round($itemExe.Length / 1MB, 2)) MB)"
-          Write-Host "Uretilen API Zip Boyutu: $($itemApi.Length) bayt ($([math]::Round($itemApi.Length / 1MB, 2)) MB)"
+          $item = Get-Item "publish_vds_standalone\SimilarProductsWinForms.exe"
+          Write-Host "Uretilen EXE Boyutu: $($item.Length) bayt ($([math]::Round($item.Length / 1MB, 2)) MB)"
+
+      - name: Upload Build Artifact to GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: SimilarProductsWinForms-dev-win-x64
+          path: publish_vds_standalone/SimilarProductsWinForms.exe
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Publish or Update 'dev-latest' GitHub Release
-        shell: pwsh
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev-latest
+          name: "VDS Development Build (Son Geliştirme Sürümü)"
+          body: |
+            ## 🚀 Otomatik VDS Geliştirme Sürümü (development)
+            
+            Bu sürüm `development` dalına yapılan son push ile GitHub Actions tarafından otomatik derlenmiştir.
+            
+            - **Commit:** `${{ github.sha }}`
+            - **Tarih:** `${{ github.event.head_commit.timestamp }}`
+            - **Platform:** Windows x64 (Standalone - .NET Runtime GEREKTİRMEZ)
+            - **Hedef:** VDS Sunucusu Otomatik Güncelleme
+            
+            *VDS üzerindeki `Guncelle_Ve_Baslat.bat` bu dosyayı otomatik indirip çalıştırır.*
+          prerelease: true
+          make_latest: false
+          files: publish_vds_standalone/SimilarProductsWinForms.exe
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_PROMPT_DISABLED: "1"
-        run: |
-          $notes = @"
-          ## 🚀 Otomatik VDS Geliştirme Sürümü (development)
-          
-          Bu sürüm development dalına yapılan son push ile GitHub Actions tarafından otomatik derlenmiştir.
-          
-          - **Commit:** ${{ github.sha }}
-          - **Tarih:** ${{ github.event.head_commit.timestamp }}
-          - **Platform:** Windows x64 (Standalone - .NET Runtime GEREKTİRMEZ)
-          - **Hedef:** VDS Sunucusu Otomatik Güncelleme
-          
-          *VDS üzerindeki Guncelle_Ve_Baslat.bat masaüstü uygulamasını, API_Guncelle_Ve_Baslat.bat ise VDS API'sini otomatik indirip günceller.*
-          "@
-          $notes | Out-File -FilePath release_notes.md -Encoding utf8
-          
-          Write-Host "Force-updating Git tag 'dev-latest' to commit ${{ github.sha }}..."
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -f dev-latest ${{ github.sha }}
-          git push -f origin dev-latest
-          
-          Write-Host "Re-creating 'dev-latest' release pointing to commit ${{ github.sha }}..."
-          try {
-            gh release delete dev-latest -y 2>$null
-          } catch { }
-
-          gh release create dev-latest publish_vds_standalone/SimilarProductsWinForms.exe publish_vds_standalone/EtsyMarketPlace.Api.zip deploy/Client_Guncelle.bat deploy/vds_update.ps1 deploy/Guncelle_Ve_Baslat.bat deploy/API_Guncelle_Ve_Baslat.bat deploy/api_vds_update.ps1 --title "VDS Development Build (Son Geliştirme Sürümü)" --notes-file release_notes.md --prerelease --target ${{ github.sha }}
-          Write-Host "VDS release successfully published!"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

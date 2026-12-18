@@ -26,23 +26,23 @@ internal sealed class ProductDiscoveryListingCreatorForm(
     private readonly TextBox _includeTextBox = new();
     private readonly TextBox _excludeTextBox = new();
     private readonly TextBox _titleTextBox = new();
-    private readonly ModernMultilineTextBox _descriptionTextBox = new();
-    private readonly ModernMultilineTextBox _tagsTextBox = new();
-    private readonly ModernMultilineTextBox _materialsTextBox = new();
-    private readonly ModernMultilineTextBox _variationsTextBox = new();
-    private readonly ModernMultilineTextBox _imagePromptTextBox = new();
+    private readonly TextBox _descriptionTextBox = new();
+    private readonly TextBox _tagsTextBox = new();
+    private readonly TextBox _materialsTextBox = new();
+    private readonly TextBox _variationsTextBox = new();
+    private readonly TextBox _imagePromptTextBox = new();
     private readonly TextBox _imagePathTextBox = new();
-    private readonly ModernMultilineTextBox _notesTextBox = new();
+    private readonly TextBox _notesTextBox = new();
     private readonly ListingQualityReportControl _qualityReportControl = new();
-    private readonly ModernNumericUpDown _limitInput = new() { Minimum = 10, Maximum = 100, Increment = 10, Value = 30 };
-    private readonly ModernNumericUpDown _priceInput = new() { Minimum = 1, Maximum = 100000, DecimalPlaces = 2, Value = 35 };
-    private readonly ModernNumericUpDown _quantityInput = new() { Minimum = 1, Maximum = 999, Value = 1 };
-    private readonly ModernNumericUpDown _imageCountInput = new() { Minimum = 1, Maximum = 10, Value = 1 };
+    private readonly NumericUpDown _limitInput = new() { Minimum = 10, Maximum = 100, Increment = 10, Value = 30 };
+    private readonly NumericUpDown _priceInput = new() { Minimum = 1, Maximum = 100000, DecimalPlaces = 2, Value = 35 };
+    private readonly NumericUpDown _quantityInput = new() { Minimum = 1, Maximum = 999, Value = 1 };
+    private readonly NumericUpDown _imageCountInput = new() { Minimum = 1, Maximum = 10, Value = 1 };
     private readonly TextBox _taxonomyInput = new();
     private readonly TextBox _categoryTextBox = new() { ReadOnly = true };
-    private readonly ModernComboBox _listingTypeComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
-    private readonly ModernComboBox _shippingProfileComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
-    private readonly ModernComboBox _readinessStateComboBox = new() { DropDownStyle = ComboBoxStyle.DropDown, Dock = DockStyle.Fill };
+    private readonly ComboBox _listingTypeComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+    private readonly ComboBox _shippingProfileComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+    private readonly ComboBox _readinessStateComboBox = new() { DropDownStyle = ComboBoxStyle.DropDown, Dock = DockStyle.Fill };
     private readonly PictureBox _previewPictureBox = new() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White };
     private readonly Label _imageCounterLabel = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter };
     private readonly Panel _busyOverlay = new() { Dock = DockStyle.Fill, Visible = false, BackColor = Color.FromArgb(235, 247, 248, 250) };
@@ -409,7 +409,7 @@ internal sealed class ProductDiscoveryListingCreatorForm(
 
         var titleHeader = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
         titleHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        titleHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
+        titleHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
         titleHeader.Controls.Add(LabelFor("Etsy SEO Başlığı (Maks. 140 Karakter):"), 0, 0);
         _lblTitleCounter.Text = "0 / 140 Karakter";
         _lblTitleCounter.TextAlign = ContentAlignment.MiddleRight;
@@ -420,25 +420,17 @@ internal sealed class ProductDiscoveryListingCreatorForm(
         _titleTextBox.Multiline = true;
         panel.Controls.Add(_titleTextBox, 0, 1);
 
-        var descHeader = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3 };
+        var descHeader = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
         descHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        descHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 175));
-        descHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 155));
+        descHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
         descHeader.Controls.Add(LabelFor("Satış Odaklı Açıklama (Biçimlendirilmiş):"), 0, 0);
-
-        var btnFormatTemplate = CreateButton("📐 Şablonla Paragrafla");
-        btnFormatTemplate.BackColor = Color.FromArgb(79, 70, 229);
-        btnFormatTemplate.ForeColor = Color.White;
-        btnFormatTemplate.Font = UiStyle.SemiboldBaseFont;
-        btnFormatTemplate.Click += (_, _) => ApplyTemplateToDescription();
-        descHeader.Controls.Add(btnFormatTemplate, 1, 0);
 
         var btnAiDesc = CreateButton("✨ AI Açıklama Yenile");
         btnAiDesc.BackColor = UiStyle.AiColor;
         btnAiDesc.ForeColor = Color.White;
         btnAiDesc.Font = UiStyle.SemiboldBaseFont;
         btnAiDesc.Click += async (_, _) => await GenerateDescriptionWithAiAsync();
-        descHeader.Controls.Add(btnAiDesc, 2, 0);
+        descHeader.Controls.Add(btnAiDesc, 1, 0);
         panel.Controls.Add(descHeader, 0, 2);
 
         ConfigureMultiline(_descriptionTextBox);
@@ -614,31 +606,8 @@ internal sealed class ProductDiscoveryListingCreatorForm(
     private void UpdateTitleCounter()
     {
         int len = _titleTextBox.Text.Length;
-        if (len == 0)
-        {
-            _lblTitleCounter.Text = "0 / 140 Karakter";
-            _lblTitleCounter.ForeColor = UiStyle.TextMuted;
-        }
-        else if (len < 55)
-        {
-            _lblTitleCounter.Text = $"{len} / 140 (Mobil Vitrin: İlk 54 krk - Eksik)";
-            _lblTitleCounter.ForeColor = Color.FromArgb(245, 158, 11);
-        }
-        else if (len < 125)
-        {
-            _lblTitleCounter.Text = $"{len} / 140 (Orta - Hedef: 125-140)";
-            _lblTitleCounter.ForeColor = Color.FromArgb(59, 130, 246);
-        }
-        else if (len <= 140)
-        {
-            _lblTitleCounter.Text = $"{len} / 140 (SEO İdeal: Mobil Vitrin + Doygun)";
-            _lblTitleCounter.ForeColor = Color.FromArgb(16, 185, 129);
-        }
-        else
-        {
-            _lblTitleCounter.Text = $"{len} / 140 (Limit Aşıldı!)";
-            _lblTitleCounter.ForeColor = Color.FromArgb(239, 68, 68);
-        }
+        _lblTitleCounter.Text = $"{len} / 140 Karakter";
+        _lblTitleCounter.ForeColor = len > 140 ? UiStyle.DangerColor : (len >= 100 ? UiStyle.SuccessColor : UiStyle.TextMuted);
     }
 
     private void UpdateTagCounter()
@@ -954,8 +923,30 @@ internal sealed class ProductDiscoveryListingCreatorForm(
         }
     }
 
-    private static bool TryExtractListingId(string value, out long listingId) =>
-        EtsyListingUrlParser.TryExtractListingId(value, out listingId);
+    private static bool TryExtractListingId(string value, out long listingId)
+    {
+        listingId = 0;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var match = Regex.Match(value, @"/listing/(?<id>\d{6,})", RegexOptions.IgnoreCase);
+        if (!match.Success)
+        {
+            match = Regex.Match(value, @"(?:listing|copy)/(?<id>\d{6,})", RegexOptions.IgnoreCase);
+        }
+        if (!match.Success)
+        {
+            match = Regex.Match(value, @"listing_id=(?<id>\d{6,})", RegexOptions.IgnoreCase);
+        }
+        if (!match.Success)
+        {
+            match = Regex.Match(value, @"(?<id>\d{8,})");
+        }
+
+        return match.Success && long.TryParse(match.Groups["id"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out listingId);
+    }
 
     private void ClearDraftFields()
     {
@@ -998,12 +989,6 @@ internal sealed class ProductDiscoveryListingCreatorForm(
             UseWaitCursor = true;
             _statusLabel.Text = "AI taslak hazirlaniyor...";
             var listing = SelectedRow.Listing;
-            if (string.IsNullOrWhiteSpace(listing.Description) || listing.Materials.Count == 0)
-            {
-                _statusLabel.Text = "Urun detaylari ve ozellikleri aliniyor...";
-                await EnsureListingDetailsLoadedAsync(listing);
-            }
-
             var settings = AiOptimizationSettingsStore.Load();
             var input = new ListingOptimizationInput(
                 BuildDraftSourceTitle(listing),
@@ -1346,7 +1331,7 @@ internal sealed class ProductDiscoveryListingCreatorForm(
 
         if (!string.IsNullOrWhiteSpace(listing.Description))
         {
-            _descriptionTextBox.Text = EtsyDescriptionFormatter.NormalizeForEtsy(listing.Description);
+            _descriptionTextBox.Text = listing.Description;
         }
         else
         {
@@ -1385,11 +1370,6 @@ internal sealed class ProductDiscoveryListingCreatorForm(
 
     private async Task FetchAndSetDescriptionAsync(MarketListingResult listing)
     {
-        await EnsureListingDetailsLoadedAsync(listing);
-    }
-
-    private async Task EnsureListingDetailsLoadedAsync(MarketListingResult listing)
-    {
         if (listing.ListingId <= 0) return;
         try
         {
@@ -1400,35 +1380,18 @@ internal sealed class ProductDiscoveryListingCreatorForm(
             if (!string.IsNullOrWhiteSpace(fullListing.Description))
             {
                 listing.Description = fullListing.Description;
-            }
-            if (fullListing.Materials.Count > 0)
-            {
-                listing.Materials = fullListing.Materials;
-            }
-            if (fullListing.VariationOptions.Count > 0)
-            {
-                listing.VariationOptions = fullListing.VariationOptions;
-            }
-
-            if (SelectedRow?.Listing.ListingId == listing.ListingId)
-            {
-                if (IsHandleCreated)
+                if (SelectedRow?.Listing.ListingId == listing.ListingId)
                 {
-                    BeginInvoke(() =>
+                    if (IsHandleCreated)
                     {
-                        if (string.IsNullOrWhiteSpace(_descriptionTextBox.Text) && !string.IsNullOrWhiteSpace(listing.Description))
+                        BeginInvoke(() =>
                         {
-                            _descriptionTextBox.Text = EtsyDescriptionFormatter.NormalizeForEtsy(listing.Description);
-                        }
-                        if (string.IsNullOrWhiteSpace(_materialsTextBox.Text) && listing.Materials.Count > 0)
-                        {
-                            _materialsTextBox.Text = string.Join(", ", listing.Materials);
-                        }
-                        if (string.IsNullOrWhiteSpace(_variationsTextBox.Text) && listing.VariationOptions.Count > 0)
-                        {
-                            _variationsTextBox.Text = BuildVariationSuggestions(listing);
-                        }
-                    });
+                            if (string.IsNullOrWhiteSpace(_descriptionTextBox.Text))
+                            {
+                                _descriptionTextBox.Text = listing.Description;
+                            }
+                        });
+                    }
                 }
             }
         }
@@ -1452,16 +1415,8 @@ internal sealed class ProductDiscoveryListingCreatorForm(
             StartBusy("AI ile aciklama uretiliyor");
             _statusLabel.Text = "Yapay zeka ile aciklama uretiliyor...";
 
-            if (listing != null && (string.IsNullOrWhiteSpace(listing.Description) || listing.Materials.Count == 0))
-            {
-                _statusLabel.Text = "Urun detaylari ve ozellikleri aliniyor...";
-                await EnsureListingDetailsLoadedAsync(listing);
-            }
-
             var title = string.IsNullOrWhiteSpace(_titleTextBox.Text) ? listing?.Title ?? "" : _titleTextBox.Text;
-            var currentDesc = !string.IsNullOrWhiteSpace(_descriptionTextBox.Text)
-                ? _descriptionTextBox.Text
-                : (listing != null ? BuildDraftSourceDescription(listing) : "");
+            var currentDesc = string.IsNullOrWhiteSpace(_descriptionTextBox.Text) ? listing?.Description ?? "" : _descriptionTextBox.Text;
             var tags = string.IsNullOrWhiteSpace(_tagsTextBox.Text)
                 ? (listing?.Tags ?? [])
                 : _tagsTextBox.Text.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Trim()).ToList();
@@ -1475,8 +1430,8 @@ internal sealed class ProductDiscoveryListingCreatorForm(
 
             if (!string.IsNullOrWhiteSpace(generatedDesc))
             {
-                _descriptionTextBox.Text = EtsyDescriptionFormatter.NormalizeForEtsy(generatedDesc);
-                _statusLabel.Text = "Yapay zeka ile yeni ferah açıklama oluşturuldu";
+                _descriptionTextBox.Text = generatedDesc;
+                _statusLabel.Text = "Yapay zeka ile yeni aciklama olusturuldu";
             }
             else
             {
@@ -1492,28 +1447,6 @@ internal sealed class ProductDiscoveryListingCreatorForm(
         {
             StopBusy();
         }
-    }
-
-    private void ApplyTemplateToDescription()
-    {
-        var title = string.IsNullOrWhiteSpace(_titleTextBox.Text)
-            ? (SelectedRow?.Title ?? "Handcrafted Item")
-            : _titleTextBox.Text.Trim();
-
-        var currentDesc = _descriptionTextBox.Text;
-        var tags = SplitCommaList(_tagsTextBox.Text);
-        var materials = SplitCommaList(_materialsTextBox.Text);
-        var targetKeyword = PrimaryKeyword();
-
-        var formatted = EtsyDescriptionFormatter.FormatToStandardTemplate(
-            currentDesc,
-            title,
-            tags,
-            materials,
-            targetKeyword);
-
-        _descriptionTextBox.Text = EtsyDescriptionFormatter.NormalizeForEtsy(formatted);
-        _statusLabel.Text = "Açıklama standart Etsy ferah paragraf şablonuna dönüştürüldü! (Çift satır sonu garantilendi)";
     }
 
     private void StartBusy(string message)
@@ -1617,7 +1550,7 @@ internal sealed class ProductDiscoveryListingCreatorForm(
                             _bindingSource.ResetBindings(false);
                             _grid.Invalidate();
                         }
-                        catch (Exception caught) { AppLog.Swallowed(caught); }
+                        catch { }
                     });
                 }
             }
@@ -1642,7 +1575,7 @@ internal sealed class ProductDiscoveryListingCreatorForm(
                     _bindingSource.ResetBindings(false);
                     _grid.Refresh();
                 }
-                catch (Exception caught) { AppLog.Swallowed(caught); }
+                catch { }
             });
         }
     }
@@ -1700,7 +1633,7 @@ internal sealed class ProductDiscoveryListingCreatorForm(
                             _bindingSource.ResetBindings(false);
                             _grid.Invalidate();
                         }
-                        catch (Exception caught) { AppLog.Swallowed(caught); }
+                        catch { }
                     });
                 }
             }
@@ -1963,174 +1896,30 @@ internal sealed class ProductDiscoveryListingCreatorForm(
         return listing.Title.Trim();
     }
 
-    private string BuildDraftSourceDescription(MarketListingResult listing)
-    {
-        var baseDesc = !string.IsNullOrWhiteSpace(_descriptionTextBox.Text)
-            ? _descriptionTextBox.Text.Trim()
-            : listing.Description?.Trim() ?? "";
-
-        var extraDetails = new StringBuilder();
-        if (listing.Materials.Count > 0)
-        {
-            extraDetails.AppendLine($"Materials: {string.Join(", ", listing.Materials)}");
-        }
-        if (listing.VariationOptions.Count > 0)
-        {
-            extraDetails.AppendLine($"Variations: {string.Join(", ", listing.VariationOptions.Select(v => $"{v.Name} ({string.Join("/", v.Values.Take(4))})"))}");
-        }
-        if (!string.IsNullOrWhiteSpace(listing.TaxonomyDisplay))
-        {
-            extraDetails.AppendLine($"Category: {listing.TaxonomyDisplay}");
-        }
-
-        if (extraDetails.Length > 0 && !baseDesc.Contains("[EXTRACTED PRODUCT SPECIFICATIONS]", StringComparison.OrdinalIgnoreCase))
-        {
-            return $"{baseDesc}\r\n\r\n[EXTRACTED PRODUCT SPECIFICATIONS]\r\n{extraDetails}".Trim();
-        }
-
-        return baseDesc;
-    }
+    private static string BuildDraftSourceDescription(MarketListingResult listing) =>
+        listing.Description?.Trim() ?? "";
 
     private string SelectEnglishTitle(IReadOnlyList<string> suggestions, MarketListingResult listing)
     {
         var title = SelectRelevantTitle(suggestions, listing);
-        if (LooksLikeTurkish(title))
-        {
-            title = BuildSafeTitle(listing);
-        }
-
-        // If the selected title is shorter than 125 chars, enrich it intelligently up to 128-139 chars
-        // while strictly preserving the first 50-55 characters (mobile showcase zone)!
-        if (title.Length < 125)
-        {
-            title = EnrichTitleToTargetCapacity(title, listing);
-        }
-
-        return title.Length <= 140 ? title : title[..140].TrimEnd();
+        return LooksLikeTurkish(title) ? BuildSafeTitle(listing) : title;
     }
 
     private string SelectRelevantTitle(IReadOnlyList<string> suggestions, MarketListingResult listing)
     {
         var requiredTerms = ImportantTerms($"{PrimaryKeyword()} {listing.Title}");
-        var scoredCandidates = new List<(string Title, int Score)>();
-
         foreach (var suggestion in suggestions)
         {
             var title = SanitizeTitle(suggestion);
             if (title.Length == 0) continue;
             if (LooksLikePromptLeak(title)) continue;
-            if (title.Length > 140) title = title[..140].TrimEnd();
-
-            int score = 0;
-
-            // 1. Length Sweet Spot (125-140 chars is optimal, <110 penalized)
-            if (title.Length is >= 125 and <= 140)
+            if (requiredTerms.Count == 0 || requiredTerms.Any(term => title.Contains(term, StringComparison.OrdinalIgnoreCase)))
             {
-                score += 60;
+                return title.Length <= 140 ? title : title[..140].TrimEnd();
             }
-            else if (title.Length is >= 110 and < 125)
-            {
-                score += 35;
-            }
-            else if (title.Length is >= 75 and < 110)
-            {
-                score += 15;
-            }
-            else
-            {
-                score -= 20;
-            }
-
-            // 2. Mobile Zone (First 50-55 chars): Product identity front-loaded?
-            var mobileSnippet = title.Length > 55 ? title[..55] : title;
-            var mobileMatches = requiredTerms.Count(term => mobileSnippet.Contains(term, StringComparison.OrdinalIgnoreCase));
-            score += mobileMatches * 25;
-
-            // Penalize generic opening words in mobile zone
-            if (mobileSnippet.StartsWith("gift for", StringComparison.OrdinalIgnoreCase) ||
-                mobileSnippet.StartsWith("unique gift", StringComparison.OrdinalIgnoreCase) ||
-                mobileSnippet.StartsWith("personalized gift", StringComparison.OrdinalIgnoreCase))
-            {
-                score -= 30;
-            }
-
-            // 3. Overall keyword coverage across the full title
-            var fullMatches = requiredTerms.Count(term => title.Contains(term, StringComparison.OrdinalIgnoreCase));
-            score += fullMatches * 10;
-
-            scoredCandidates.Add((title, score));
-        }
-
-        var best = scoredCandidates.OrderByDescending(c => c.Score).FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(best.Title))
-        {
-            return best.Title;
         }
 
         return BuildSafeTitle(listing);
-    }
-
-    private string EnrichTitleToTargetCapacity(string baseTitle, MarketListingResult listing)
-    {
-        if (string.IsNullOrWhiteSpace(baseTitle))
-            return BuildSafeTitle(listing);
-
-        var current = baseTitle.Trim();
-        if (current.Length >= 125)
-            return current.Length <= 140 ? current : current[..140].TrimEnd();
-
-        // Candidates to append that don't already exist in the base title
-        var candidates = new List<string>();
-
-        // 1. Tags from original listing
-        foreach (var tag in listing.Tags)
-        {
-            if (string.IsNullOrWhiteSpace(tag)) continue;
-            var clean = tag.Trim();
-            if (clean.Length < 3) continue;
-            if (current.Contains(clean, StringComparison.OrdinalIgnoreCase)) continue;
-            if (candidates.Any(c => c.Contains(clean, StringComparison.OrdinalIgnoreCase))) continue;
-            candidates.Add(System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(clean));
-        }
-
-        // 2. High-converting contextual Etsy long-tails
-        candidates.Add("Handcrafted Collectible");
-        candidates.Add("Gaming Setup & Desk Display");
-        candidates.Add("Unique Gift for Him & Her");
-        candidates.Add("Shelf Prop & Home Decor");
-        candidates.Add("Fan Art Keepsake");
-
-        foreach (var candidate in candidates)
-        {
-            if (current.Contains(candidate, StringComparison.OrdinalIgnoreCase)) continue;
-
-            // Choose appropriate separator based on current ending
-            string test;
-            if (current.Contains('-') && !current.Contains('|'))
-            {
-                test = $"{current} | {candidate}";
-            }
-            else if (current.Contains('|'))
-            {
-                test = $"{current}, {candidate}";
-            }
-            else
-            {
-                test = $"{current} - {candidate}";
-            }
-
-            if (test.Length <= 139)
-            {
-                current = test;
-            }
-
-            if (current.Length >= 125)
-            {
-                break;
-            }
-        }
-
-        return current.Length <= 140 ? current : current[..140].TrimEnd();
     }
 
     private static string SanitizeTitle(string raw)
@@ -2166,26 +1955,12 @@ internal sealed class ProductDiscoveryListingCreatorForm(
 
     private string BuildSafeTitle(MarketListingResult listing)
     {
-        var rawBase = SanitizeTitle(listing.Title);
-        var primaryPart = rawBase.Split(['|', '-', ',', '–', '—', '/'], StringSplitOptions.RemoveEmptyEntries)
-            .FirstOrDefault()?.Trim();
-        if (string.IsNullOrWhiteSpace(primaryPart) || primaryPart.Length < 4)
-        {
-            primaryPart = rawBase.Length > 0 ? rawBase : PrimaryKeyword();
-        }
-
+        var primaryPart = listing.Title.Split(['|', '-', ',', '–', '—', '/'], StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault()?.Trim() ?? listing.Title.Trim();
         var keyword = PrimaryKeyword();
-        if (!string.IsNullOrWhiteSpace(keyword) && !primaryPart.Contains(keyword, StringComparison.OrdinalIgnoreCase))
-        {
-            var combined = $"{primaryPart} {keyword}";
-            if (combined.Length <= 55)
-            {
-                primaryPart = combined;
-            }
-        }
-
-        var result = primaryPart;
-        return EnrichTitleToTargetCapacity(result, listing);
+        var tag = listing.Tags.FirstOrDefault() ?? "Handcrafted Gift";
+        var candidate = $"{primaryPart} | {keyword} | {tag}";
+        return candidate.Length <= 140 ? candidate : candidate[..140].TrimEnd();
     }
 
     private string SelectEnglishDescription(
@@ -2196,10 +1971,10 @@ internal sealed class ProductDiscoveryListingCreatorForm(
         var cleanDescription = SanitizeDescription(description);
         if (cleanDescription.Length > 50 && !LooksLikeTurkish(cleanDescription))
         {
-            return EtsyDescriptionFormatter.NormalizeForEtsy(cleanDescription);
+            return cleanDescription;
         }
 
-        return EtsyDescriptionFormatter.NormalizeForEtsy(BuildDynamicEnglishDescription(listing, materialSuggestions));
+        return BuildDynamicEnglishDescription(listing, materialSuggestions);
     }
 
     private static string SanitizeDescription(string raw)
@@ -2232,17 +2007,56 @@ internal sealed class ProductDiscoveryListingCreatorForm(
         MarketListingResult listing,
         IReadOnlyList<string> materialSuggestions)
     {
+        var title = SelectRelevantTitle([listing.Title], listing);
+        var productName = ShortProductName(title);
+        var searchIntent = PrimaryKeyword();
         var materials = materialSuggestions.Count > 0
             ? materialSuggestions
-            : listing.Materials.Count > 0 ? listing.Materials : InferMaterials(listing);
+                .Where(item => item.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(5)
+                .ToList()
+            : InferMaterials(listing);
+        var materialText = string.Join(", ", materials);
+        var useCases = BuildUseCases($"{title} {listing.Description} {string.Join(' ', listing.Tags)}");
 
-        var title = SelectRelevantTitle([listing.Title], listing);
-        return EtsyDescriptionFormatter.FormatToStandardTemplate(
-            listing.Description,
-            title,
-            listing.Tags,
-            materials,
-            PrimaryKeyword());
+        var sb = new StringBuilder();
+
+        // 1. Google SEO Hook & Product Identity (First 160-200 chars)
+        sb.AppendLine($"Elevate your collection with this premium {productName}! Designed for enthusiasts searching for {searchIntent}, this handcrafted piece combines standout aesthetics with durable craftsmanship.");
+        sb.AppendLine();
+
+        // 2. Why You'll Love It
+        sb.AppendLine("✨ WHY YOU'LL LOVE IT:");
+        sb.AppendLine($"• Expertly crafted with high-grade {materialText} for a clean, premium finish.");
+        sb.AppendLine("• Ideal for enthusiasts, tabletop displays, cosplay setups, or daily fidget practice.");
+        sb.AppendLine("• Lightweight, durable, and balanced for effortless handling and display.");
+        sb.AppendLine();
+
+        // 3. Specifications & Materials
+        sb.AppendLine("📏 SPECIFICATIONS & DETAILS:");
+        sb.AppendLine($"• Material: {materialText}");
+        sb.AppendLine("• Production: Precision 3D printed & hand-inspected before dispatch");
+        sb.AppendLine("• Finish: Smooth, high-detail finish with rich color accuracy");
+        sb.AppendLine();
+
+        // 4. Perfect Gift & Audience
+        sb.AppendLine("🎁 PERFECT GIFT FOR:");
+        sb.AppendLine($"• Great for {string.Join(", ", useCases)}");
+        sb.AppendLine("• Unique gift idea for gamers, collectors, hobbyists, birthdays, and holidays.");
+        sb.AppendLine();
+
+        // 5. Packaging & Shipping
+        sb.AppendLine("📦 PACKAGING & SHIPPING:");
+        sb.AppendLine("• Securely wrapped in protective packaging to ensure 100% safe worldwide delivery.");
+        sb.AppendLine("• Tracking number provided immediately upon dispatch.");
+        sb.AppendLine();
+
+        // 6. Custom Requests
+        sb.AppendLine("💬 CUSTOM REQUESTS & QUESTIONS:");
+        sb.AppendLine("• Need custom colors, sizing, or have questions? Feel free to send us a message anytime!");
+
+        return sb.ToString().Trim();
     }
 
     private static string DraftSourceLabel(AiOptimizationSettings settings)
@@ -2746,9 +2560,11 @@ internal sealed class ProductDiscoveryListingCreatorForm(
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    private static void ConfigureMultiline(ModernMultilineTextBox textBox)
+    private static void ConfigureMultiline(TextBox textBox)
     {
         textBox.Dock = DockStyle.Fill;
+        textBox.Multiline = true;
+        textBox.ScrollBars = ScrollBars.Vertical;
     }
 
     private static Label LabelFor(string text) => new()

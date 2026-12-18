@@ -20,10 +20,6 @@ public sealed class ListingOptimizationService
 
     public ListingOptimizationResult Optimize(ListingOptimizationInput input)
     {
-        var sanitizedTitle = SanitizeSourceTitle(input.Title);
-        var sanitizedDescription = SanitizeSourceDescription(input.Description);
-        input = input with { Title = sanitizedTitle, Description = sanitizedDescription };
-
         var targetTerms = Tokenize(input.TargetKeyword).ToList();
         var titleTerms = Tokenize(input.Title).ToList();
         var descriptionTerms = Tokenize(input.Description).ToList();
@@ -44,24 +40,17 @@ public sealed class ListingOptimizationService
             descriptionDraft,
             suggestedTags,
             targetTerms);
-        var risks = BuildRiskWarnings(input);
-        var critique = BuildSeoCritique(input, currentScore, optimizedScore, missingTerms, suggestedTags, risks);
 
         return new ListingOptimizationResult(
             currentScore,
-            Math.Max(currentScore, Math.Max(85, optimizedScore)),
+            Math.Max(currentScore, optimizedScore),
             suggestedTitles,
             suggestedTags,
             suggestedMaterials,
             descriptionDraft,
             missingTerms,
-            risks,
-            BuildChecklist(input, currentScore, optimizedScore, suggestedTags, missingTerms),
-            ExecutedProvider: "Offline",
-            ExecutedModel: "RuleBased",
-            IsFallback: false,
-            FallbackReason: null,
-            SeoCritique: critique);
+            BuildRiskWarnings(input),
+            BuildChecklist(input, currentScore, optimizedScore, suggestedTags, missingTerms));
     }
 
     private static int Score(string title, string description, IReadOnlyList<string> tags, IReadOnlyList<string> targetTerms)
@@ -100,30 +89,27 @@ public sealed class ListingOptimizationService
 
     private static IReadOnlyList<string> BuildTagSuggestions(ListingOptimizationInput input, IReadOnlyList<string> strongTerms)
     {
-        // CRITICAL: Use ONLY title+keyword for theme detection — NOT the full blob including old tags/description.
-        // Old tags from Etsy may contain completely unrelated product keywords (e.g. "space", "astronaut", "gaming")
-        // from a previous mis-categorized listing, which would incorrectly trigger wrong theme buckets.
-        var fullBlob = $"{input.Title} {input.TargetKeyword} {string.Join(' ', input.Tags)} {input.Description}".ToLowerInvariant();
-        var themeBlob = $"{input.Title} {input.TargetKeyword}".ToLowerInvariant(); // Theme matching: title+keyword only
+        var rawText = $"{input.Title} {input.TargetKeyword} {string.Join(' ', input.Tags)} {input.Description}";
         var titleTerms = Tokenize(input.Title).ToList();
-        var candidateList = new List<string>();
 
-        // 1. Hedef anahtar kelime
+        var multiWordCandidates = new List<string>();
+
+        // 1. Kullanıcının mevcut 2+ kelimelik uygun tagleri
+        foreach (var tag in input.Tags)
+        {
+            var norm = NormalizeTag(tag);
+            if (norm.Length is >= 4 and <= 20 && norm.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2)
+            {
+                multiWordCandidates.Add(norm);
+            }
+        }
+
+        // 2. Hedef anahtar kelime
         var targetNorm = NormalizeTag(input.TargetKeyword);
         if (targetNorm.Length is >= 4 and <= 20 && targetNorm.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2)
         {
-            candidateList.Add(targetNorm);
+            multiWordCandidates.Add(targetNorm);
         }
-
-        // 2. Mevcut etiketlerden sadece en güçlü/alakalı en fazla 2 tanesini tohum (seed) olarak koru.
-        // Asla 13 etiketin tamamını kopyalama! Kalan boşlukları taze, yüksek aranma potansiyelli varyasyonlarla doldur.
-        var seedTags = input.Tags
-            .Select(NormalizeTag)
-            .Where(norm => norm.Length is >= 4 and <= 20 && norm.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2)
-            .Where(norm => !norm.Equals(targetNorm, StringComparison.OrdinalIgnoreCase))
-            .Take(2)
-            .ToList();
-        candidateList.AddRange(seedTags);
 
         // 3. Başlıktan 2'li ve 3'lü ardışık kelime öbekleri (N-gram)
         for (int i = 0; i < titleTerms.Count; i++)
@@ -131,326 +117,60 @@ public sealed class ListingOptimizationService
             if (i + 1 < titleTerms.Count)
             {
                 var twoWord = $"{titleTerms[i]} {titleTerms[i + 1]}";
-                if (twoWord.Length is >= 5 and <= 20) candidateList.Add(twoWord);
+                if (twoWord.Length is >= 5 and <= 20) multiWordCandidates.Add(twoWord);
             }
             if (i + 2 < titleTerms.Count)
             {
                 var threeWord = $"{titleTerms[i]} {titleTerms[i + 1]} {titleTerms[i + 2]}";
-                if (threeWord.Length is >= 8 and <= 20) candidateList.Add(threeWord);
+                if (threeWord.Length is >= 8 and <= 20) multiWordCandidates.Add(threeWord);
             }
         }
 
-        // 4. Ürün Temasına Özel Zengin Facet Tagleri (Uzay, Lamba, Çocuk Odası, Müzik, Mutfak, Takı, Dekor vb.)
-        // IMPORTANT: Uses themeBlob (title+keyword only) — not fullBlob — to avoid false positive theme matches
-        // from irrelevant words in old Etsy tags/description of unrelated products.
-        var themeTags = GetThemeSpecificTags(themeBlob);
-        candidateList.AddRange(themeTags);
-
-        // 5. Malzeme & İşçilik Facet Tagleri
-        var materials = BuildMaterialSuggestions(input);
-        foreach (var mat in materials)
-        {
-            candidateList.Add($"handmade {mat}");
-            candidateList.Add($"{mat} art piece");
-            candidateList.Add($"custom {mat} craft");
-        }
-
-        // 6. Ürünün kendi güçlü kelimelerinden 2'li kombinasyonlar (Ürüne %100 özgün SEO tagleri)
+        // 4. Güçlü kelimelerden 2'li ve 3'lü kombinasyonlar
         for (int i = 0; i < strongTerms.Count; i++)
         {
             for (int j = i + 1; j < strongTerms.Count; j++)
             {
-                var pair = $"{strongTerms[i]} {strongTerms[j]}";
-                if (pair.Length is >= 5 and <= 20) candidateList.Add(pair);
+                var pair1 = $"{strongTerms[i]} {strongTerms[j]}";
+                if (pair1.Length is >= 6 and <= 20) multiWordCandidates.Add(pair1);
+
+                if (j + 1 < strongTerms.Count)
+                {
+                    var triple = $"{strongTerms[i]} {strongTerms[j]} {strongTerms[j + 1]}";
+                    if (triple.Length is >= 8 and <= 20) multiWordCandidates.Add(triple);
+                }
             }
         }
 
-        // 7. Ürüne Özel Alıcı, Hediye ve Sergileme Facet Tagleri
-        var primaryKey = strongTerms.FirstOrDefault() ?? "artisan";
-        candidateList.Add($"{primaryKey} gift idea");
-        candidateList.Add($"{primaryKey} collector");
-        candidateList.Add($"{primaryKey} display");
-        candidateList.Add($"unique {primaryKey}");
-
-        // 9. Kalan mevcut etiketleri en sona yedek olarak ekle (eğer başka alternatif bulunamazsa devreye girer)
-        foreach (var tag in input.Tags.Skip(2))
+        // 5. Niche ve Kategoriye Özel Zengin Long-Tail Havuzu
+        var fallbackPool = new List<string>
         {
-            var norm = NormalizeTag(tag);
-            if (norm.Length is >= 4 and <= 20 && norm.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2)
-            {
-                candidateList.Add(norm);
-            }
+            "fantasy desk decor",
+            "hand painted statue",
+            "3d printed model",
+            "collectible figure",
+            "geeky boyfriend gift",
+            "nerdy room decor",
+            "tabletop miniature",
+            "custom display prop",
+            "movie fan gift",
+            "fantasy home art",
+            "unique gamer gift",
+            "handmade collector",
+            "shelf decor prop"
+        };
+
+        foreach (var fallback in fallbackPool)
+        {
+            multiWordCandidates.Add(fallback);
         }
 
-        // Frequency Cap & Diversity Algoritması (Tekrarları önleme)
-        return FilterByFrequencyCap(candidateList, 13);
-    }
-
-    private static IReadOnlyList<string> FilterByFrequencyCap(IEnumerable<string> candidates, int targetCount = 13)
-    {
-        var accepted = new List<string>();
-        var wordCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-
-        var cleanedCandidates = candidates
-            .Select(c => c.Trim().ToLowerInvariant())
-            .Where(c => c.Length is >= 4 and <= 20 && c.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2)
+        return multiWordCandidates
+            .Select(t => t.Trim().ToLowerInvariant())
+            .Where(t => t.Length is >= 4 and <= 20 && t.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2)
             .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(13)
             .ToList();
-
-        // 1. Geçiş: Her anlamlı kelimenin en fazla 2 kez geçmesine izin ver
-        foreach (var cand in cleanedCandidates)
-        {
-            var words = Tokenize(cand).ToList();
-            if (words.Any(w => wordCounts.TryGetValue(w, out var count) && count >= 2))
-            {
-                continue; // Kök kelime zaten 2 kez kullanılmış, çeşitlilik için atla!
-            }
-
-            accepted.Add(cand);
-            foreach (var w in words)
-            {
-                wordCounts[w] = wordCounts.GetValueOrDefault(w) + 1;
-            }
-
-            if (accepted.Count >= targetCount) break;
-        }
-
-        // 2. Geçiş: Eğer 13 tag dolmadıysa, sınırı 3'e esnet
-        if (accepted.Count < targetCount)
-        {
-            foreach (var cand in cleanedCandidates)
-            {
-                if (accepted.Contains(cand, StringComparer.OrdinalIgnoreCase)) continue;
-
-                var words = Tokenize(cand).ToList();
-                if (words.Any(w => wordCounts.TryGetValue(w, out var count) && count >= 3))
-                {
-                    continue;
-                }
-
-                accepted.Add(cand);
-                foreach (var w in words)
-                {
-                    wordCounts[w] = wordCounts.GetValueOrDefault(w) + 1;
-                }
-
-                if (accepted.Count >= targetCount) break;
-            }
-        }
-
-        // 3. Geçiş: Kalan boşlukları doldur
-        if (accepted.Count < targetCount)
-        {
-            foreach (var cand in cleanedCandidates)
-            {
-                if (!accepted.Contains(cand, StringComparer.OrdinalIgnoreCase))
-                {
-                    accepted.Add(cand);
-                    if (accepted.Count >= targetCount) break;
-                }
-            }
-        }
-
-        return accepted.Take(targetCount).ToList();
-    }
-
-    private static List<string> GetThemeSpecificTags(string themeBlob)
-    {
-        var list = new List<string>();
-
-        if (themeBlob.Contains("astronaut") || themeBlob.Contains("space") || themeBlob.Contains("galaxy") ||
-            themeBlob.Contains("nasa") || themeBlob.Contains("planet") || themeBlob.Contains("cosmic") ||
-            themeBlob.Contains("moon") || themeBlob.Contains("stargazer") || themeBlob.Contains("astronomy"))
-        {
-            list.AddRange([
-                "astronaut night lamp",
-                "space nursery lamp",
-                "spaceman night light",
-                "galaxy desk decor",
-                "outer space gift",
-                "cosmic room accent",
-                "astronomy fan gift",
-                "sci fi night light",
-                "stargazer room art",
-                "lunar bedside glow",
-                "spaceman desk lamp",
-                "kids space decor",
-                "space bedtime lamp"
-            ]);
-        }
-        else if (themeBlob.Contains("michael jackson") || themeBlob.Contains("singer") || themeBlob.Contains("musician") ||
-            themeBlob.Contains("king of pop") || themeBlob.Contains("music legend") || themeBlob.Contains("guitar") ||
-            themeBlob.Contains("vinyl") || themeBlob.Contains("pop star") || themeBlob.Contains("concert"))
-        {
-            list.AddRange([
-                "80s music icon",
-                "pop legend tribute",
-                "retro music art",
-                "vinyl lover gift",
-                "studio desk display",
-                "music room decor",
-                "vintage pop star",
-                "rock memorabilia",
-                "pop culture bust",
-                "iconic singer art"
-            ]);
-        }
-        else if (themeBlob.Contains("nursery") || themeBlob.Contains("baby") || themeBlob.Contains("toddler") || themeBlob.Contains("kids"))
-        {
-            list.AddRange([
-                "nursery room decor",
-                "baby shower gift",
-                "kids bedroom accent",
-                "comforting night lamp",
-                "toddler bedtime light",
-                "playroom shelf decor",
-                "newborn nursery gift"
-            ]);
-        }
-        else if (themeBlob.Contains("lamp") || themeBlob.Contains("light") || themeBlob.Contains("lantern") || themeBlob.Contains("glow"))
-        {
-            list.AddRange([
-                "ambient night light",
-                "aesthetic room lamp",
-                "cozy bedside light",
-                "modern table lamp",
-                "nursery night light",
-                "mood lighting lamp",
-                "warm ambient glow",
-                "housewarming lamp"
-            ]);
-        }
-        else if (themeBlob.Contains("mug") || themeBlob.Contains("cup") || themeBlob.Contains("kitchen") || themeBlob.Contains("coaster") || themeBlob.Contains("coffee") || themeBlob.Contains("tea"))
-        {
-            list.AddRange([
-                "artisan coffee mug",
-                "ceramic tea cup",
-                "kitchen counter art",
-                "coffee lover present",
-                "housewarming mug",
-                "handmade drinkware",
-                "cozy morning mug"
-            ]);
-        }
-        else if (themeBlob.Contains("cosplay") || themeBlob.Contains("prop") || themeBlob.Contains("helmet") || themeBlob.Contains("sword"))
-        {
-            list.AddRange([
-                "cosplay display prop",
-                "wearable prop replica",
-                "convention costume",
-                "theatrical prop art",
-                "detailed scale model",
-                "collector display prop"
-            ]);
-        }
-        else if (themeBlob.Contains("necklace") || themeBlob.Contains("jewelry") || themeBlob.Contains("ring") || themeBlob.Contains("pendant"))
-        {
-            list.AddRange([
-                "artisan jewelry",
-                "statement necklace",
-                "handcrafted pendant",
-                "delicate charm gift",
-                "everyday accessory",
-                "custom jewelry gift"
-            ]);
-        }
-        else if (themeBlob.Contains("gaming") || themeBlob.Contains("gamer") || themeBlob.Contains("anime") || themeBlob.Contains("manga"))
-        {
-            list.AddRange([
-                "battlestation decor",
-                "gamer room accessory",
-                "anime fan gift",
-                "geeky desk display",
-                "video game art prop",
-                "collector figure prop"
-            ]);
-        }
-        else if (themeBlob.Contains("dog collar") || themeBlob.Contains("cat collar") || themeBlob.Contains("pet collar") || themeBlob.Contains("tasma") || themeBlob.Contains("leash") || themeBlob.Contains("pet harness"))
-        {
-            list.AddRange([
-                "custom dog collar",
-                "leather dog collar",
-                "personalized collar",
-                "engraved pet collar",
-                "handmade dog leash",
-                "puppy adoption gift",
-                "durable pet collar"
-            ]);
-        }
-        else if (themeBlob.Contains("wallet") || themeBlob.Contains("cardholder") || themeBlob.Contains("card holder") || themeBlob.Contains("bifold") || themeBlob.Contains("cuzdan") || themeBlob.Contains("kartlik") || themeBlob.Contains("leather wallet") || themeBlob.Contains("leather card"))
-        {
-            list.AddRange([
-                "leather card wallet",
-                "slim bifold wallet",
-                "edc leather gear",
-                "minimalist card case",
-                "full grain accessory",
-                "mens pocket wallet",
-                "personalized wallet",
-                "artisan leather gift",
-                "classic leather gift"
-            ]);
-        }
-        else if (themeBlob.Contains("headphone") || themeBlob.Contains("headset") || themeBlob.Contains("kulaklik"))
-        {
-            list.AddRange([
-                "headphone desk stand",
-                "gaming headset stand",
-                "audio gear display",
-                "battlestation stand",
-                "headphone desk rest",
-                "desktop audio stand",
-                "streamer desk accent"
-            ]);
-        }
-        else if (themeBlob.Contains("candle") || themeBlob.Contains("mumluk") || themeBlob.Contains("tealight") || themeBlob.Contains("candlestick"))
-        {
-            list.AddRange([
-                "nordic candle holder",
-                "tealight candle base",
-                "ambient candle decor",
-                "concrete candle base",
-                "cozy candle stand",
-                "tabletop candle rest"
-            ]);
-        }
-        else if (themeBlob.Contains("chess") || themeBlob.Contains("board game") || themeBlob.Contains("puzzle") || themeBlob.Contains("satranc"))
-        {
-            list.AddRange([
-                "handcrafted chess",
-                "wooden chess set",
-                "artisan board game",
-                "tabletop game set",
-                "strategy board game",
-                "heirloom chess set",
-                "carved chess set",
-                "custom board game"
-            ]);
-        }
-        else if (themeBlob.Contains("wall art") || themeBlob.Contains("wall decor") || themeBlob.Contains("wall sign") || themeBlob.Contains("hanging") || themeBlob.Contains("duvar"))
-        {
-            list.AddRange([
-                "modern wall decor",
-                "wooden wall sign",
-                "geometric wall art",
-                "statement wall piece",
-                "living room wall art",
-                "minimalist wall piece"
-            ]);
-        }
-        else
-        {
-            list.AddRange([
-                "handcrafted sculpture",
-                "artisan shelf accent",
-                "living room art",
-                "modern home decor",
-                "unique desk display",
-                "aesthetic showpiece"
-            ]);
-        }
-
-        return list;
     }
 
     private static IReadOnlyList<string> BuildTitleSuggestions(
@@ -467,98 +187,46 @@ public sealed class ListingOptimizationService
             primaryPart = rawBaseTitle;
         }
 
-        var basePrimary = ToTitleCase(primaryPart);
-        var targetTitle = ToTitleCase(input.TargetKeyword);
-
-        var nonPrimaryTags = suggestedTags
+        var tagsTitleCased = suggestedTags
             .Select(ToTitleCase)
-            .Where(t => !basePrimary.Contains(t, StringComparison.OrdinalIgnoreCase))
+            .Where(t => !primaryPart.Contains(t, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var tagCraft = nonPrimaryTags.FirstOrDefault(t => t.Contains("Resin", StringComparison.OrdinalIgnoreCase) || t.Contains("Wood", StringComparison.OrdinalIgnoreCase) || t.Contains("Print", StringComparison.OrdinalIgnoreCase) || t.Contains("Craft", StringComparison.OrdinalIgnoreCase) || t.Contains("Hand", StringComparison.OrdinalIgnoreCase))
-            ?? nonPrimaryTags.ElementAtOrDefault(0) ?? "Handcrafted Design";
+        var tag1 = tagsTitleCased.ElementAtOrDefault(0) ?? "Handcrafted Design";
+        var tag2 = tagsTitleCased.ElementAtOrDefault(1) ?? "Unique Gift Idea";
+        var tag3 = tagsTitleCased.ElementAtOrDefault(2) ?? "Display Prop & Decor";
+        var tag4 = tagsTitleCased.ElementAtOrDefault(3) ?? "Collector Edition";
 
-        var tagDisplay = nonPrimaryTags.FirstOrDefault(t => t != tagCraft && (t.Contains("Decor", StringComparison.OrdinalIgnoreCase) || t.Contains("Desk", StringComparison.OrdinalIgnoreCase) || t.Contains("Display", StringComparison.OrdinalIgnoreCase) || t.Contains("Art", StringComparison.OrdinalIgnoreCase) || t.Contains("Room", StringComparison.OrdinalIgnoreCase) || t.Contains("Lamp", StringComparison.OrdinalIgnoreCase)))
-            ?? nonPrimaryTags.ElementAtOrDefault(1) ?? "Display Art and Decor";
+        var basePrimary = ToTitleCase(primaryPart);
 
-        var tagGift = nonPrimaryTags.FirstOrDefault(t => t != tagCraft && t != tagDisplay && (t.Contains("Gift", StringComparison.OrdinalIgnoreCase) || t.Contains("Fan", StringComparison.OrdinalIgnoreCase) || t.Contains("Collector", StringComparison.OrdinalIgnoreCase) || t.Contains("Present", StringComparison.OrdinalIgnoreCase) || t.Contains("Tribute", StringComparison.OrdinalIgnoreCase)))
-            ?? nonPrimaryTags.ElementAtOrDefault(2) ?? "Unique Collector Gift";
+        // 1. Altın Formül: [Ana Ürün Adı] | [Özellik/Kullanım] | [Kitle/Hediye]
+        var candidate1 = $"{basePrimary} | {tag1} | {tag2} & {tag3}";
+        if (candidate1.Length > 138) candidate1 = $"{basePrimary} | {tag1} | {tag2}";
+        if (candidate1.Length > 138) candidate1 = $"{basePrimary} | {tag1}";
+        var title1 = LimitTitle(candidate1);
 
-        var tagStyle = nonPrimaryTags.FirstOrDefault(t => t != tagCraft && t != tagDisplay && t != tagGift)
-            ?? nonPrimaryTags.ElementAtOrDefault(3) ?? "Premium Finish";
-
-        var title1Words = Tokenize(basePrimary).Where(w => w.Length > 3).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var tagCraftWords = Tokenize(tagCraft).Where(w => w.Length > 3).ToList();
-        bool craftOverlaps = tagCraftWords.Any(w => title1Words.Contains(w));
-
-        // BAŞLIK 1: Arama & Yüksek Dönüşüm Odaklı (Mobil Öncelikli Hook + Zengin Niteleyiciler)
-        var title1Hook = basePrimary.Length <= 45 && !craftOverlaps
-            ? $"{basePrimary} - {tagCraft}"
-            : basePrimary;
-        var title1Candidates = new List<string> { tagDisplay, tagGift, tagStyle, "Unique Fan Present", "Artisan Collectible" };
-        foreach (var t in nonPrimaryTags) if (!title1Candidates.Contains(t)) title1Candidates.Add(t);
-        var title1 = AssembleFluidTitle(title1Hook, title1Candidates, 138);
-
-        // BAŞLIK 2: Estetik, Tasarım & Sergileme Odaklı Akıcı Başlık
-        var title2Hook = basePrimary.StartsWith("Handcrafted", StringComparison.OrdinalIgnoreCase) || basePrimary.StartsWith("Custom", StringComparison.OrdinalIgnoreCase)
+        // 2. Arama & Anahtar Kelime Odaklı 2. Başlık
+        var targetTitle = ToTitleCase(input.TargetKeyword);
+        var baseWithKeyword = basePrimary.Contains(targetTitle, StringComparison.OrdinalIgnoreCase)
             ? basePrimary
-            : $"Handcrafted {basePrimary}";
-        var title2Candidates = new List<string> { tagStyle, $"{tagDisplay} Accent", tagGift, "Detailed Craft Art", "Aesthetic Showpiece" };
-        foreach (var t in nonPrimaryTags) if (!title2Candidates.Contains(t)) title2Candidates.Add(t);
-        var title2 = AssembleFluidTitle(title2Hook, title2Candidates, 138);
+            : $"{targetTitle} - {basePrimary}";
+        var candidate2 = $"{baseWithKeyword} | {tag2} | {tag4} for Fans";
+        if (candidate2.Length > 138) candidate2 = $"{baseWithKeyword} | {tag2} | {tag4}";
+        if (candidate2.Length > 138) candidate2 = $"{baseWithKeyword} | {tag2}";
+        var title2 = LimitTitle(candidate2);
 
-        // BAŞLIK 3: Hediye & Hayran/Koleksiyoncu Odaklı Başlık
-        var tagGiftWords = Tokenize(tagGift).Where(w => w.Length > 3).ToList();
-        bool giftOverlaps = tagGiftWords.Any(w => title1Words.Contains(w));
-        var title3Hook = !giftOverlaps && basePrimary.Length <= 60
-            ? $"{basePrimary} - {tagGift}"
-            : basePrimary;
-        var title3Candidates = new List<string> { tagCraft, tagDisplay, "Limited Collector Edition", "Memorable Keepsake Gift" };
-        foreach (var t in nonPrimaryTags) if (!title3Candidates.Contains(t)) title3Candidates.Add(t);
-        var title3 = AssembleFluidTitle(title3Hook, title3Candidates, 138);
+        // 3. Hediye & Niche Kullanım Odaklı 3. Başlık
+        var candidate3 = $"{basePrimary} | {tag3} | Perfect Gift for Collectors & Gamers";
+        if (candidate3.Length > 138) candidate3 = $"{basePrimary} | {tag3} | Gift for Collectors";
+        if (candidate3.Length > 138) candidate3 = $"{basePrimary} | {tag3}";
+        var title3 = LimitTitle(candidate3);
 
         return new[] { title1, title2, title3 }
-            .Select(EtsyTitleFormatter.NormalizeForEtsy)
             .Where(title => !string.IsNullOrWhiteSpace(title))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(3)
             .ToList();
-    }
-
-    private static string AssembleFluidTitle(string hook, IReadOnlyList<string> segments, int maxLen = 138)
-    {
-        var result = hook.Trim();
-        var wordCounts = Tokenize(result)
-            .Where(w => w.Length > 3)
-            .GroupBy(w => w, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
-
-        bool firstSeparator = true;
-        foreach (var seg in segments)
-        {
-            if (string.IsNullOrWhiteSpace(seg)) continue;
-            var trimmed = seg.Trim();
-            if (result.Contains(trimmed, StringComparison.OrdinalIgnoreCase)) continue;
-
-            var segWords = Tokenize(trimmed).Where(w => w.Length > 3).ToList();
-            if (segWords.Any(w => wordCounts.TryGetValue(w, out var c) && c >= 2))
-            {
-                continue;
-            }
-
-            var sep = firstSeparator && !result.Contains(" - ") ? " - " : ", ";
-            var test = $"{result}{sep}{trimmed}";
-            if (test.Length <= maxLen)
-            {
-                result = test;
-                firstSeparator = false;
-                foreach (var w in segWords)
-                {
-                    wordCounts[w] = wordCounts.GetValueOrDefault(w) + 1;
-                }
-            }
-        }
-        return LimitTitle(result);
     }
 
     private static string SanitizeSourceTitle(string raw)
@@ -571,13 +239,9 @@ public sealed class ListingOptimizationService
             "OUTPUT LANGUAGE: English only.",
             "OUTPUT LANGUAGE:",
             "English only.",
-            "English only",
             "Do not write Turkish.",
-            "Do not write Turkish",
             "Selected marketplace listing:",
-            "Competitor description:",
             "Etsy search keyword:",
-            "Target keyword:",
             "Use the selected listing as the product reference",
             "Infer the best Etsy product category",
         };
@@ -590,7 +254,7 @@ public sealed class ListingOptimizationService
             }
         }
 
-        clean = clean.Trim().TrimStart('|', '-', ':', ' ', '.').TrimEnd('|', '-', ':', ' ', '.');
+        clean = clean.Trim().TrimStart('|', '-', ':', ' ').TrimEnd('|', '-', ':', ' ');
         return clean.Length > 0 ? clean : "Etsy Handmade Product";
     }
 
@@ -599,33 +263,13 @@ public sealed class ListingOptimizationService
         var blob = $"{input.Title} {input.Description} {string.Join(' ', input.Tags)}";
         var candidates = new List<string>();
         AddIfMentioned(blob, candidates, "resin", "resin");
-        AddIfMentioned(blob, candidates, "pla", "pla plastic");
+        AddIfMentioned(blob, candidates, "pla", "pla");
         AddIfMentioned(blob, candidates, "plastic", "plastic");
         AddIfMentioned(blob, candidates, "wood", "wood");
-        AddIfMentioned(blob, candidates, "ahsap", "wood");
         AddIfMentioned(blob, candidates, "metal", "metal");
         AddIfMentioned(blob, candidates, "acrylic", "acrylic");
         AddIfMentioned(blob, candidates, "filament", "filament");
         AddIfMentioned(blob, candidates, "paint", "paint");
-        AddIfMentioned(blob, candidates, "ceramic", "ceramic");
-        AddIfMentioned(blob, candidates, "seramik", "ceramic");
-        AddIfMentioned(blob, candidates, "clay", "clay");
-        AddIfMentioned(blob, candidates, "leather", "leather");
-        AddIfMentioned(blob, candidates, "deri", "leather");
-        AddIfMentioned(blob, candidates, "concrete", "concrete");
-        AddIfMentioned(blob, candidates, "beton", "concrete");
-        AddIfMentioned(blob, candidates, "glass", "glass");
-        AddIfMentioned(blob, candidates, "cam", "glass");
-        AddIfMentioned(blob, candidates, "cotton", "cotton");
-        AddIfMentioned(blob, candidates, "pamuk", "cotton");
-        AddIfMentioned(blob, candidates, "linen", "linen");
-        AddIfMentioned(blob, candidates, "keten", "linen");
-        AddIfMentioned(blob, candidates, "silver", "sterling silver");
-        AddIfMentioned(blob, candidates, "gumus", "sterling silver");
-        AddIfMentioned(blob, candidates, "gold", "gold");
-        AddIfMentioned(blob, candidates, "altin", "gold");
-        AddIfMentioned(blob, candidates, "brass", "brass");
-        AddIfMentioned(blob, candidates, "pirinc", "brass");
         AddIfMentioned(blob, candidates, "stl", "digital file");
         AddIfMentioned(blob, candidates, "svg", "digital file");
         AddIfMentioned(blob, candidates, "pdf", "digital file");
@@ -650,15 +294,59 @@ public sealed class ListingOptimizationService
         IReadOnlyList<string> strongTerms,
         IReadOnlyList<string> suggestedTags)
     {
-        var materials = BuildMaterialSuggestions(input);
-        var formatted = EtsyDescriptionFormatter.FormatToStandardTemplate(
-            input.Description,
-            input.Title,
-            suggestedTags,
-            materials,
-            input.TargetKeyword);
+        var target = CleanPhrase(input.TargetKeyword);
+        var cleanTitle = SanitizeSourceTitle(input.Title);
+        var productName = cleanTitle
+            .Split(['|', '-', ','], StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Trim())
+            .FirstOrDefault(part => part.Length > 0) ?? target;
+        var materials = string.Join(", ", BuildMaterialSuggestions(input).Take(5));
+        var materialText = materials.Length > 0 ? materials : "High-quality materials";
 
-        return $"{formatted}\r\n\r\nPublishing review: check dimensions, materials, and copyright policies before publishing.";
+        var cleanSourceDesc = SanitizeSourceDescription(input.Description);
+
+        var sb = new System.Text.StringBuilder();
+
+        // 1. Google Meta Hook & Target Keyword (First 160-200 Chars)
+        sb.AppendLine($"Elevate your collection with this premium {productName}! Tailored for shoppers searching for {target}, this handcrafted piece brings outstanding quality and unique character to any setup.");
+        sb.AppendLine();
+
+        // 2. Why You'll Love It
+        sb.AppendLine("✨ WHY YOU'LL LOVE IT:");
+        sb.AppendLine($"• Expertly crafted with high-grade {materialText} for a clean, premium finish.");
+        sb.AppendLine("• Ideal for hobbyists, collectors, tabletop display, or as a memorable gift.");
+        sb.AppendLine("• Carefully inspected and hand-finished with exceptional attention to detail.");
+        sb.AppendLine();
+
+        // 3. Specifications & Source Details
+        sb.AppendLine("📏 SPECIFICATIONS & DETAILS:");
+        sb.AppendLine($"• Materials: {materialText}");
+        sb.AppendLine("• Craftsmanship: Precision manufacturing & strict quality inspection before shipment");
+        if (!string.IsNullOrWhiteSpace(cleanSourceDesc) && cleanSourceDesc.Length > 20)
+        {
+            sb.AppendLine($"• Overview: {cleanSourceDesc}");
+        }
+        sb.AppendLine();
+
+        // 4. Perfect For
+        sb.AppendLine("🎁 PERFECT FOR:");
+        sb.AppendLine("• Everyday display, room styling, cosplay, and collector collections.");
+        sb.AppendLine("• Unique birthday or holiday gift for gaming fans and enthusiasts.");
+        sb.AppendLine();
+
+        // 5. Packaging & Shipping
+        sb.AppendLine("📦 PACKAGING & SHIPPING:");
+        sb.AppendLine("• Securely wrapped in protective packaging to guarantee 100% safe worldwide delivery.");
+        sb.AppendLine("• Tracked dispatch provided upon shipment.");
+        sb.AppendLine();
+
+        // 6. Custom Inquiries
+        sb.AppendLine("💬 CUSTOM REQUESTS & QUESTIONS:");
+        sb.AppendLine("• Looking for a custom color, size, or have any questions? Reach out anytime—we are happy to help!");
+        sb.AppendLine();
+        sb.AppendLine("Publishing review: check dimensions, materials, and copyright policies before publishing.");
+
+        return sb.ToString().Trim();
     }
 
     private static string SanitizeSourceDescription(string raw)
@@ -672,183 +360,30 @@ public sealed class ListingOptimizationService
             var trimmed = line.Trim();
             if (trimmed.StartsWith("Selected listing title:", StringComparison.OrdinalIgnoreCase) ||
                 trimmed.StartsWith("Etsy search keyword:", StringComparison.OrdinalIgnoreCase) ||
-                trimmed.StartsWith("Target keyword:", StringComparison.OrdinalIgnoreCase) ||
                 trimmed.StartsWith("Current competitor category:", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("Competitor description:", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("OUTPUT LANGUAGE:", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("Do not write Turkish", StringComparison.OrdinalIgnoreCase) ||
                 trimmed.StartsWith("Publishing review:", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            var cleanedLine = trimmed
-                .Replace("Selected marketplace listing:", "", StringComparison.OrdinalIgnoreCase)
-                .Replace("Competitor description:", "", StringComparison.OrdinalIgnoreCase)
-                .Replace("OUTPUT LANGUAGE: English only. Do not write Turkish.", "", StringComparison.OrdinalIgnoreCase)
-                .Replace("OUTPUT LANGUAGE:", "", StringComparison.OrdinalIgnoreCase)
-                .Replace("English only", "", StringComparison.OrdinalIgnoreCase)
-                .Replace("Do not write Turkish", "", StringComparison.OrdinalIgnoreCase)
-                .Trim();
-
-            if (!string.IsNullOrWhiteSpace(cleanedLine))
-            {
-                clean.Add(cleanedLine);
-            }
+            clean.Add(line);
         }
 
-        return string.Join(Environment.NewLine, clean).Trim();
+        return string.Join(" ", clean).Trim();
     }
 
     private static IReadOnlyList<string> BuildRiskWarnings(ListingOptimizationInput input)
     {
-        var blob = $"{input.Title} {input.Description} {string.Join(' ', input.Tags)} {input.TargetKeyword}".ToLowerInvariant();
-        var warnings = new List<string>();
-
-        var trademarkMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["ben 10"] = "🚨 Telif/Marka Riski: 'Ben 10' Cartoon Network tescilli ticari markasıdır. Etsy algoritması veya hak sahipleri tarafından telif ihlali (DMCA) bildirimi alma ve mağaza yaptırımı riski taşır.",
-            ["omnitrix"] = "🚨 Telif/Marka Riski: 'Omnitrix' tescilli kurgusal cihaz adıdır. Başlık ve etiketlerde ticari marka kullanımı risklidir.",
-            ["thor"] = "🚨 Telif/Marka Riski: 'Thor / Marvel' Disney/Marvel tescilli fikri mülkiyetidir.",
-            ["mjolnir"] = "🚨 Telif/Marka Riski: 'Mjolnir' Marvel film uyarlaması tasarımı lisans koruması altında olabilir.",
-            ["marvel"] = "🚨 Telif/Marka Riski: 'Marvel' tescilli markadır. Lisanssız ticari kullanım yasaktır.",
-            ["disney"] = "🚨 Telif/Marka Riski: 'Disney' küresel korunan tescilli markadır.",
-            ["valorant"] = "🚨 Telif/Marka Riski: 'Valorant' Riot Games tescilli video oyunu markasıdır.",
-            ["kratos"] = "🚨 Telif/Marka Riski: 'Kratos / God of War' Sony Interactive Entertainment tescilli markasıdır.",
-            ["god of war"] = "🚨 Telif/Marka Riski: 'God of War' Sony PlayStation tescilli markasıdır.",
-            ["demon slayer"] = "🚨 Telif/Marka Riski: 'Demon Slayer' anime serisi Shueisha/Aniplex lisanslı markasıdır.",
-            ["naruto"] = "🚨 Telif/Marka Riski: 'Naruto' TV Tokyo/Shueisha lisanslı anime markasıdır.",
-            ["pokemon"] = "🚨 Telif/Marka Riski: 'Pokemon' Nintendo / The Pokemon Company tescilli markasıdır.",
-            ["minecraft"] = "🚨 Telif/Marka Riski: 'Minecraft' Microsoft / Mojang tescilli markasıdır.",
-            ["star wars"] = "🚨 Telif/Marka Riski: 'Star Wars' Lucasfilm / Disney tescilli markasıdır.",
-            ["harry potter"] = "🚨 Telif/Marka Riski: 'Harry Potter' Warner Bros tescilli markasıdır.",
-            ["batman"] = "🚨 Telif/Marka Riski: 'Batman / DC Comics' Warner Bros Discovery tescilli markasıdır.",
-            ["spiderman"] = "🚨 Telif/Marka Riski: 'Spider-Man' Marvel / Sony tescilli markasıdır.",
-            ["spider-man"] = "🚨 Telif/Marka Riski: 'Spider-Man' Marvel / Sony tescilli markasıdır."
-        };
-
-        foreach (var kvp in trademarkMap)
-        {
-            if (blob.Contains(kvp.Key, StringComparison.OrdinalIgnoreCase))
-            {
-                warnings.Add(kvp.Value);
-            }
-        }
-
-        foreach (var term in RiskTerms)
-        {
-            if (blob.Contains(term, StringComparison.OrdinalIgnoreCase) && !trademarkMap.ContainsKey(term))
-            {
-                warnings.Add($"Marka/telif riski kontrol edilmeli: {term}");
-            }
-        }
-
-        AppendMissingCustomerInfoWarnings(input, blob, warnings);
-
-        return warnings.Distinct(StringComparer.OrdinalIgnoreCase).Take(12).ToList();
-    }
-
-    private static void AppendMissingCustomerInfoWarnings(
-        ListingOptimizationInput input,
-        string blob,
-        List<string> warnings)
-    {
-        // Dijital indirme ürünlerinde fiziksel ölçü/LED/stand uyarısı üretme
-        if (Regex.IsMatch(blob, @"\b(digital\s*download|instant\s*download|dijital\s*urun|dijital\s*ürün|printable)\b", RegexOptions.IgnoreCase))
-        {
-            return;
-        }
-
-        // 1. Net Ölçü Kontrolü
-        var hasMeasurement = Regex.IsMatch(
-            blob,
-            @"(\b\d+([.,]\d+)?\s*(cm|mm|inch|inches|in|ft|oz|ml|lt|gram|gr|kg)\b|\d+\s*""|\b(boyut|olcu|ölçü|ebat|height|width|length|depth|diameter|yukseklik|yükseklik|genislik|genişlik|derinlik|cap|çap|capacity|kapasite|hacim)\b)",
-            RegexOptions.IgnoreCase);
-
-        if (!hasMeasurement)
-        {
-            warnings.Add("Eksik Müşteri Bilgisi: Net ürün ölçüleri (cm/inch) ve ölçünün tam olarak neyi ifade ettiği açıklanmamış, yayınlamadan önce ekleyin.");
-        }
-
-        // 2. LED / Aydınlatma Güç ve Çalışma Şekli Kontrolü
-        var mentionsLighting = Regex.IsMatch(
-            blob,
-            @"\b(led|lamp|lamba|lambasi|lambası|night\s*light|isikli|ışıklı|light-up|light\s*up|aydinlatma|aydınlatma|neon)\b",
-            RegexOptions.IgnoreCase);
-
-        if (mentionsLighting)
-        {
-            var hasPowerInfo = Regex.IsMatch(
-                blob,
-                @"\b(usb|type-c|type\s*c|pil|pilli|battery|batteries|rechargeable|sarj|şarj|sarjli|şarjlı|adapter|adaptör|adaptor|plug|fis|fiş|fisli|fişli|aa|aaa|cr2032|solar)\b",
-                RegexOptions.IgnoreCase);
-
-            if (!hasPowerInfo)
-            {
-                warnings.Add("Eksik Müşteri Bilgisi: LED seçeneğinin pil/USB çalışma şekli açıklanmamış, yayınlamadan önce ekleyin.");
-            }
-        }
-
-        // 3. Giyilebilir / Takılabilir Ürünlerde Ölçü Alma ve Beden Kontrolü
-        var isWearable = Regex.IsMatch(
-            blob,
-            @"\b(bracelet|bileklik|watch|kol\s*saati|crown|tac|taç|tiara|mask|maske|helmet|kask|ring|yuzuk|yüzük|bangle|choker)\b",
-            RegexOptions.IgnoreCase);
-
-        if (isWearable)
-        {
-            var hasWearableSizingGuidance = Regex.IsMatch(
-                blob,
-                @"\b(circumference|cevre|çevre|mezura|measuring\s*tape|adjustable|ayarlanabilir|one\s*size\s*fits|ring\s*size|us\s*size|wrist\s*size|head\s*size|size\s*chart|beden\s*tablosu|personalization|kisisellestirme|kişiselleştirme)\b",
-                RegexOptions.IgnoreCase);
-
-            if (!hasWearableSizingGuidance)
-            {
-                warnings.Add("Eksik Müşteri Bilgisi: Giyilebilir/takılabilir ürün için müşterinin ölçüyü nasıl alacağı (esnek mezura ile çevre ölçümü) veya beden/kişiselleştirme kullanımı açıklanmamış, yayınlamadan önce ekleyin.");
-            }
-        }
-    }
-
-    private static string BuildSeoCritique(
-        ListingOptimizationInput input,
-        int currentScore,
-        int optimizedScore,
-        IReadOnlyList<string> missingTerms,
-        IReadOnlyList<string> suggestedTags,
-        IReadOnlyList<string> riskWarnings)
-    {
-        var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"Mevcut ilanın algoritmik SEO puanı {currentScore}/100 olarak hesaplanmıştır (Hedeflenen AI Skoru: {optimizedScore}/100).");
-        if (input.Tags.Count < 13)
-        {
-            sb.AppendLine($"• İlanda {input.Tags.Count}/13 etiket kullanılmış, {13 - input.Tags.Count} etiketlik arama hacmi israf edilmiştir. Yeni taslakta tam 13 adet 20 karakter altı long-tail etiket üretilmiştir.");
-        }
-        else
-        {
-            sb.AppendLine("• 13 etiket hakkı kullanılmış ancak kelime öbeklerinin arama hacmi ve alıcı arama niyetine göre çeşitlendirilmesi gerekmektedir.");
-        }
-
-        if (input.Title.Length < 60)
-        {
-            sb.AppendLine($"• İlan başlığı çok kısa ({input.Title.Length}/140 karakter). Etsy arama motorunun indeksleyebileceği 140 karakterlik alanın büyük kısmı boş bırakılmıştır.");
-        }
-        else if (input.Title.Length > 140)
-        {
-            sb.AppendLine($"• İlan başlığı Etsy'nin 140 karakter sınırını aşmaktadır ({input.Title.Length} karakter). Yayınlanabilmesi için kısaltılması zorunludur.");
-        }
-        else
-        {
-            sb.AppendLine("• Başlık uzunluğu makul olmakla birlikte, mobil görünürlük için en önemli anahtar kelimelerin ilk 45 karaktere taşınması sağlanmıştır.");
-        }
-
-        if (input.Description.Length < 500)
-        {
-            sb.AppendLine("• Ürün açıklaması kısa kalmış ve profesyonel mağaza bölümlerinden (Ölçüler, Kargo, Kişiselleştirme, Bakım) yoksundur. Satış odaklı hikaye anlatımı ve standart şablonla genişletilmiştir.");
-        }
-
-        if (riskWarnings.Count > 0)
-        {
-            sb.AppendLine("• DİKKAT: Ürün başlığı, açıklaması veya etiketlerinde telif/marka korumalı ifadeler tespit edilmiştir. Hak sahipleri tarafından şikayet edilme riskine karşı dikkatli olunmalıdır.");
-        }
-
-        return sb.ToString().Trim();
+        var blob = $"{input.Title} {input.Description} {string.Join(' ', input.Tags)} {input.TargetKeyword}";
+        return RiskTerms
+            .Where(term => blob.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .Select(term => $"Marka/telif riski kontrol edilmeli: {term}")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(10)
+            .ToList();
     }
 
     private static IReadOnlyList<string> BuildChecklist(
@@ -890,15 +425,8 @@ public sealed class ListingOptimizationService
     private static string NormalizeTag(string value)
     {
         var words = Tokenize(value).Take(4).ToList();
-        while (words.Count > 1)
-        {
-            var candidate = string.Join(' ', words);
-            if (candidate.Length <= 20) return candidate;
-            words.RemoveAt(words.Count - 1);
-        }
-        if (words.Count == 1 && words[0].Length <= 20) return words[0];
-        var text = string.Join(' ', Tokenize(value));
-        return text.Length <= 20 ? text : (text.Length > 20 ? text[..20].TrimEnd() : text);
+        var tag = string.Join(' ', words);
+        return tag.Length <= 20 ? tag : string.Join(' ', words.Take(3));
     }
 
     private static string CleanPhrase(string value)

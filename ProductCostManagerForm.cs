@@ -11,8 +11,8 @@ internal sealed class ProductCostManagerForm : Form
     private readonly DataGridView _grid = new();
     private readonly TextBox _txtListingId = new();
     private readonly TextBox _txtTitle = new();
-    private readonly ModernNumericUpDown _numUnitCost = new();
-    private readonly ModernNumericUpDown _numShippingCost = new();
+    private readonly NumericUpDown _numUnitCost = new();
+    private readonly NumericUpDown _numShippingCost = new();
     private readonly Button _btnSave = new();
     private readonly Button _btnDelete = new();
 
@@ -27,7 +27,7 @@ internal sealed class ProductCostManagerForm : Form
 
         BuildLayout();
         UiStyle.ApplyTheme(this);
-        _ = LoadDataAsync();
+        LoadData();
     }
 
     /// <summary>
@@ -174,7 +174,7 @@ internal sealed class ProductCostManagerForm : Form
         };
     }
 
-    private async Task LoadDataAsync()
+    private async void LoadData()
     {
         try
         {
@@ -194,7 +194,6 @@ internal sealed class ProductCostManagerForm : Form
         catch (Exception ex)
         {
             MessageBox.Show($"Maliyetler yüklenirken hata oluştu: {ex.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            AppLog.Swallowed(ex, "ProductCostManagerForm.LoadDataAsync");
         }
     }
 
@@ -215,41 +214,33 @@ internal sealed class ProductCostManagerForm : Form
 
     private async void OnSaveClicked(object? sender, EventArgs e)
     {
-        try
+        var id = _txtListingId.Text.Trim();
+        var title = _txtTitle.Text.Trim();
+
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(title))
         {
-            var id = _txtListingId.Text.Trim();
-            var title = _txtTitle.Text.Trim();
-
-            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(title))
-            {
-                MessageBox.Show("Lütfen İlan / Ürün ID ve Ürün Adını doldurun.", "Eksik Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            var entry = new ProductCostEntry(id, title, _numUnitCost.Value, _numShippingCost.Value, 0m, DateTimeOffset.UtcNow);
-            await _repository.SaveAsync(entry);
-            await LoadDataAsync();
+            MessageBox.Show("Lütfen İlan / Ürün ID ve Ürün Adını doldurun.", "Eksik Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
         }
-        catch (Exception ex) { AppLog.Swallowed(ex, "ProductCostManagerForm.OnSaveClicked"); }
+
+        var entry = new ProductCostEntry(id, title, _numUnitCost.Value, _numShippingCost.Value, 0m, DateTimeOffset.UtcNow);
+        await _repository.SaveAsync(entry);
+        LoadData();
     }
 
     private async void OnDeleteClicked(object? sender, EventArgs e)
     {
-        try
-        {
-            var id = _txtListingId.Text.Trim();
-            if (string.IsNullOrWhiteSpace(id)) return;
+        var id = _txtListingId.Text.Trim();
+        if (string.IsNullOrWhiteSpace(id)) return;
 
-            if (MessageBox.Show($"'{id}' kimlikli maliyet kaydını silmek istediğinize emin misiniz?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-            {
-                await _repository.DeleteAsync(id);
-                _txtListingId.Clear();
-                _txtTitle.Clear();
-                _numUnitCost.Value = 0;
-                _numShippingCost.Value = 0;
-                await LoadDataAsync();
-            }
+        if (MessageBox.Show($"'{id}' kimlikli maliyet kaydını silmek istediğinize emin misiniz?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+        {
+            await _repository.DeleteAsync(id);
+            _txtListingId.Clear();
+            _txtTitle.Clear();
+            _numUnitCost.Value = 0;
+            _numShippingCost.Value = 0;
+            LoadData();
         }
-        catch (Exception ex) { AppLog.Swallowed(ex, "ProductCostManagerForm.OnDeleteClicked"); }
     }
 }

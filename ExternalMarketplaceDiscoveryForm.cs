@@ -5,7 +5,6 @@ using System.Globalization;
 using EtsyMarketPlace.Application.ListingOptimization;
 using SimilarProductsWinForms.Models;
 using SimilarProductsWinForms.Services;
-using SimilarProductsWinForms.Controls;
 
 internal sealed class ExternalMarketplaceDiscoveryForm(IAiListingOptimizer aiOptimizer) : Form
 {
@@ -15,17 +14,17 @@ internal sealed class ExternalMarketplaceDiscoveryForm(IAiListingOptimizer aiOpt
     private readonly BindingSource _bindingSource = new();
     private readonly List<ExternalProductIdea> _allIdeas = [];
     private readonly DataGridView _grid = new();
-    private readonly ModernCheckedListBox _sourcesList = new();
+    private readonly CheckedListBox _sourcesList = new();
     private readonly TextBox _shopTypeTextBox = new();
     private readonly TextBox _keywordTextBox = new();
     private readonly TextBox _externalTitleTextBox = new();
     private readonly TextBox _externalUrlTextBox = new();
-    private readonly ModernMultilineTextBox _titleTextBox = new();
-    private readonly ModernMultilineTextBox _descriptionTextBox = new();
-    private readonly ModernMultilineTextBox _tagsTextBox = new();
-    private readonly ModernMultilineTextBox _materialsTextBox = new();
-    private readonly ModernMultilineTextBox _notesTextBox = new();
-    private readonly ModernMultilineTextBox _imagePromptTextBox = new();
+    private readonly TextBox _titleTextBox = new();
+    private readonly TextBox _descriptionTextBox = new();
+    private readonly TextBox _tagsTextBox = new();
+    private readonly TextBox _materialsTextBox = new();
+    private readonly TextBox _notesTextBox = new();
+    private readonly TextBox _imagePromptTextBox = new();
     private readonly TextBox _sourceImagePathTextBox = new();
     private readonly TextBox _generatedImagePathTextBox = new();
     private readonly Label _scoreDecisionLabel = new();
@@ -35,9 +34,9 @@ internal sealed class ExternalMarketplaceDiscoveryForm(IAiListingOptimizer aiOpt
     private readonly Label _seoGapScoreLabel = new();
     private readonly Label _priceScoreLabel = new();
     private readonly Label _riskScoreLabel = new();
-    private readonly ModernMultilineTextBox _scoreStrategyTextBox = new();
-    private readonly ModernNumericUpDown _priceInput = new() { Minimum = 1, Maximum = 100000, DecimalPlaces = 2, Value = 35 };
-    private readonly ModernNumericUpDown _quantityInput = new() { Minimum = 1, Maximum = 999, Value = 1 };
+    private readonly TextBox _scoreStrategyTextBox = new();
+    private readonly NumericUpDown _priceInput = new() { Minimum = 1, Maximum = 100000, DecimalPlaces = 2, Value = 35 };
+    private readonly NumericUpDown _quantityInput = new() { Minimum = 1, Maximum = 999, Value = 1 };
     private readonly TextBox _taxonomyInput = new();
     private readonly ComboBox _listingTypeComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly ComboBox _shippingProfileComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
@@ -248,7 +247,8 @@ internal sealed class ExternalMarketplaceDiscoveryForm(IAiListingOptimizer aiOpt
         _externalUrlTextBox.Dock = DockStyle.Fill;
         left.Controls.Add(_externalUrlTextBox, 0, 3);
         left.Controls.Add(LabelFor("Etsy basligi"), 0, 4);
-        ConfigureMultiline(_titleTextBox);
+        _titleTextBox.Dock = DockStyle.Fill;
+        _titleTextBox.Multiline = true;
         left.Controls.Add(_titleTextBox, 0, 5);
         left.Controls.Add(LabelFor("Etsy aciklamasi"), 0, 6);
         ConfigureMultiline(_descriptionTextBox);
@@ -282,24 +282,13 @@ internal sealed class ExternalMarketplaceDiscoveryForm(IAiListingOptimizer aiOpt
         middle.SetRowSpan(_notesTextBox, 2);
         layout.Controls.Add(middle, 1, 0);
 
-        var rightScroll = new ModernScrollPanel
-        {
-            Dock = DockStyle.Fill,
-            Margin = Padding.Empty,
-            Padding = new Padding(0, 0, 2, 0)
-        };
-        var right = new TableLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            RowCount = 28,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            AutoScroll = false
-        };
-        for (var index = 0; index < 28; index++)
+        var right = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 28, AutoScroll = true };
+        for (var index = 0; index < 27; index++)
         {
             right.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         }
+
+        right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         right.Controls.Add(LabelFor("Fiyat"), 0, 0);
         _priceInput.Dock = DockStyle.Fill;
         right.Controls.Add(_priceInput, 0, 1);
@@ -347,15 +336,20 @@ internal sealed class ExternalMarketplaceDiscoveryForm(IAiListingOptimizer aiOpt
         close.BackColor = Color.FromArgb(82, 93, 110);
         close.Click += (_, _) => Close();
         right.Controls.Add(close, 0, 23);
-
-        rightScroll.SetContent(right);
-        layout.Controls.Add(rightScroll, 2, 0);
+        layout.Controls.Add(right, 2, 0);
         return layout;
     }
 
     private void ConfigureGrid()
     {
-        UiStyle.ConfigureBaseGrid(_grid);
+        _grid.Dock = DockStyle.Fill;
+        _grid.AutoGenerateColumns = false;
+        _grid.AllowUserToAddRows = false;
+        _grid.AllowUserToDeleteRows = false;
+        _grid.ReadOnly = true;
+        _grid.RowHeadersVisible = false;
+        _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        _grid.BackgroundColor = Color.White;
         _grid.DataSource = _bindingSource;
         _grid.SelectionChanged += (_, _) => FillSelectedIdea();
         _grid.CellDoubleClick += (_, _) => OpenSelectedSource();
@@ -426,10 +420,12 @@ internal sealed class ExternalMarketplaceDiscoveryForm(IAiListingOptimizer aiOpt
         card.Controls.Add(metrics, 0, 1);
 
         _scoreStrategyTextBox.Dock = DockStyle.Fill;
+        _scoreStrategyTextBox.Multiline = true;
         _scoreStrategyTextBox.ReadOnly = true;
+        _scoreStrategyTextBox.ScrollBars = ScrollBars.Vertical;
+        _scoreStrategyTextBox.BorderStyle = BorderStyle.None;
         _scoreStrategyTextBox.BackColor = UiStyle.CardBackground;
-        _scoreStrategyTextBox.InnerTextBox.BackColor = UiStyle.CardBackground;
-        _scoreStrategyTextBox.InnerTextBox.ForeColor = UiStyle.TextMuted;
+        _scoreStrategyTextBox.ForeColor = UiStyle.TextMuted;
         card.Controls.Add(_scoreStrategyTextBox, 0, 2);
 
         UpdateScoreCard(null);
@@ -1017,9 +1013,11 @@ internal sealed class ExternalMarketplaceDiscoveryForm(IAiListingOptimizer aiOpt
         }
     }
 
-    private static void ConfigureMultiline(ModernMultilineTextBox textBox)
+    private static void ConfigureMultiline(TextBox textBox)
     {
         textBox.Dock = DockStyle.Fill;
+        textBox.Multiline = true;
+        textBox.ScrollBars = ScrollBars.Vertical;
     }
 
     private static Label LabelFor(string text) => new()

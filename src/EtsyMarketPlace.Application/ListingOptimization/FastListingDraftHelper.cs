@@ -17,94 +17,39 @@ public static class FastListingDraftHelper
 
     /// <summary>
     /// Parses variation type dropdown selection or text into Etsy canonical Property Name and Property ID.
-    /// In Etsy Open API v3, custom seller-defined variations use reserved property IDs:
-    /// Group 1 = 513, Group 2 = 514. Legacy property ID 100 is deprecated by Etsy.
+    /// Standard Etsy property IDs:
+    /// Size = 100, Primary Color = 506, Material = 507, Style = 514, Custom = 513.
     /// </summary>
-    public static (string Name, long PropertyId) ParseVariationType(string? selected, int groupIndex = 1)
+    public static (string Name, long PropertyId) ParseVariationType(string? selected)
     {
-        long targetPropertyId = groupIndex == 2 ? 514 : 513;
-
         if (string.IsNullOrWhiteSpace(selected))
         {
-            return ("Custom", targetPropertyId);
+            return ("Custom", 513);
         }
 
         var lower = selected.ToLowerInvariant();
-        if (lower.Contains("boyut") || lower.Contains("size") || lower.Contains("beden") || lower.Contains("ölçü"))
+        if (lower.Contains("boyut") || lower.Contains("size") || lower.Contains("100"))
         {
-            return ("Size", targetPropertyId);
+            return ("Size", 100);
         }
 
-        if (lower.Contains("renk") || lower.Contains("color"))
+        if (lower.Contains("renk") || lower.Contains("color") || lower.Contains("506"))
         {
-            return ("Color", targetPropertyId);
+            return ("Primary color", 506);
         }
 
-        if (lower.Contains("malzeme") || lower.Contains("material") || lower.Contains("materyal"))
+        if (lower.Contains("malzeme") || lower.Contains("material") || lower.Contains("507"))
         {
-            return ("Material", targetPropertyId);
+            return ("Material", 507);
         }
 
-        if (lower.Contains("stil") || lower.Contains("style"))
+        if (lower.Contains("stil") || lower.Contains("style") || lower.Contains("514"))
         {
-            return ("Style", targetPropertyId);
+            return ("Style", 514);
         }
 
-        if (lower.Contains("desen") || lower.Contains("pattern"))
-        {
-            return ("Pattern", targetPropertyId);
-        }
-
-        if (lower.Contains("paket") || lower.Contains("packaging"))
-        {
-            return ("Packaging", targetPropertyId);
-        }
-
-        if (lower.Contains("kapasite") || lower.Contains("capacity"))
-        {
-            return ("Capacity", targetPropertyId);
-        }
-
-        if (lower.Contains("tasarım") || lower.Contains("design") || lower.Contains("model"))
-        {
-            return ("Design", targetPropertyId);
-        }
-
-        if (lower.Contains("bitiş") || lower.Contains("finish"))
-        {
-            return ("Finish", targetPropertyId);
-        }
-
-        if (lower.Contains("özel") || lower.Contains("custom") || lower == "random text")
-        {
-            return ("Custom", targetPropertyId);
-        }
-
-        var cleanName = CleanVariationPropertyName(selected);
-        return string.IsNullOrWhiteSpace(cleanName) ? ("Custom", targetPropertyId) : (cleanName, targetPropertyId);
+        return ("Custom", 513);
     }
-
-    public static string CleanVariationPropertyName(string? raw, int maxChars = 45)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return "Custom";
-        var trimmed = raw.Trim();
-        if (trimmed.Contains('/'))
-        {
-            var parts = trimmed.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length > 1 && !string.IsNullOrWhiteSpace(parts[1]))
-            {
-                trimmed = parts[1].Trim();
-            }
-            else if (parts.Length > 0)
-            {
-                trimmed = parts[0].Trim();
-            }
-        }
-        return trimmed.Length <= maxChars ? trimmed : trimmed[..maxChars].Trim();
-    }
-
-    public const int MaxMaterialsCount = 13;
-    public const int MaxMaterialCharLength = 45;
 
     /// <summary>
     /// Splits raw tag string by commas and newlines, strips whitespace, removes duplicates,
@@ -117,216 +62,14 @@ public static class FastListingDraftHelper
             return [];
         }
 
-        var split = text.Split([',', '\n', '\r', ';'], StringSplitOptions.RemoveEmptyEntries);
-        return SanitizeTags(split, maxTags, maxCharsPerTag);
-    }
-
-    /// <summary>
-    /// Sanitizes an enumerable of tag strings for Etsy compliance (max 20 chars, max 13 tags, valid characters).
-    /// </summary>
-    public static List<string> SanitizeTags(
-        IEnumerable<string>? tags,
-        int maxTags = MaxTagsCount,
-        int maxCharsPerTag = MaxTagCharLength)
-    {
-        if (tags == null)
-        {
-            return [];
-        }
-
-        return tags
-            .Where(t => !string.IsNullOrWhiteSpace(t))
-            .Select(t => SanitizeSingleTag(t, maxCharsPerTag))
+        return text.Split([',', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.Trim())
             .Where(t => !string.IsNullOrEmpty(t))
             .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(t => t.Length > maxCharsPerTag ? t[..maxCharsPerTag].Trim() : t)
+            .Where(t => t.Length > 0)
             .Take(maxTags)
             .ToList();
-    }
-
-    /// <summary>
-    /// Sanitizes a single tag for Etsy API compliance (letters, digits, spaces, hyphens, max 20 chars).
-    /// </summary>
-    public static string SanitizeSingleTag(string? tag, int maxChars = MaxTagCharLength)
-    {
-        if (string.IsNullOrWhiteSpace(tag))
-        {
-            return string.Empty;
-        }
-
-        var mapped = tag.Trim()
-            .Replace('ı', 'i')
-            .Replace('İ', 'I')
-            .Replace('ş', 's')
-            .Replace('Ş', 'S')
-            .Replace('ç', 'c')
-            .Replace('Ç', 'C')
-            .Replace('ğ', 'g')
-            .Replace('Ğ', 'G')
-            .Replace('ü', 'u')
-            .Replace('Ü', 'U')
-            .Replace('ö', 'o')
-            .Replace('Ö', 'O')
-            .Replace('&', ' ')
-            .Replace('/', ' ')
-            .Replace('\\', ' ')
-            .Replace('|', ' ')
-            .Replace('+', ' ')
-            .Replace('–', '-')
-            .Replace('—', '-');
-
-        var normalized = mapped.Normalize(System.Text.NormalizationForm.FormD);
-        var builder = new System.Text.StringBuilder(normalized.Length);
-
-        foreach (var ch in normalized)
-        {
-            var category = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch);
-            if (category == System.Globalization.UnicodeCategory.NonSpacingMark)
-            {
-                continue;
-            }
-
-            if (char.IsLetterOrDigit(ch) || ch == ' ' || ch == '-')
-            {
-                builder.Append(ch);
-            }
-        }
-
-        var collapsed = string.Join(
-            ' ',
-            builder.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            .Trim('-', ' ');
-
-        return collapsed.Length <= maxChars
-            ? collapsed
-            : collapsed[..maxChars].TrimEnd('-', ' ');
-    }
-
-    /// <summary>
-    /// Sanitizes an enumerable of material strings for strict Etsy API v3 compliance.
-    /// Etsy strictly requires: only letters, digits, spaces, and hyphens [a-zA-Z0-9 -].
-    /// Any special characters (&amp;, /, \, |, (), [], etc.) cause HTTP 400 invalid_characters.
-    /// Converts Turkish characters, strips combining marks, collapses whitespace,
-    /// caps each material at 45 characters, removes duplicates, and takes maximum 13 items.
-    /// </summary>
-    public static List<string> SanitizeMaterials(
-        IEnumerable<string>? materials,
-        int maxMaterials = MaxMaterialsCount,
-        int maxCharsPerMaterial = MaxMaterialCharLength)
-    {
-        if (materials == null)
-        {
-            return [];
-        }
-
-        return materials
-            .Where(m => !string.IsNullOrWhiteSpace(m))
-            .Select(m => SanitizeSingleMaterial(m, maxCharsPerMaterial))
-            .Where(m => !string.IsNullOrEmpty(m))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(maxMaterials)
-            .ToList();
-    }
-
-    /// <summary>
-    /// Sanitizes a comma- or newline-delimited material text string into Etsy-compliant materials list.
-    /// </summary>
-    public static List<string> SanitizeMaterials(
-        string? text,
-        int maxMaterials = MaxMaterialsCount,
-        int maxCharsPerMaterial = MaxMaterialCharLength)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return [];
-        }
-
-        var split = text.Split([',', '\n', '\r', ';'], StringSplitOptions.RemoveEmptyEntries);
-        return SanitizeMaterials(split, maxMaterials, maxCharsPerMaterial);
-    }
-
-    /// <summary>
-    /// Sanitizes a single material string according to strict Etsy Open API v3 character constraints.
-    /// </summary>
-    public static string SanitizeSingleMaterial(string? material, int maxChars = MaxMaterialCharLength)
-    {
-        if (string.IsNullOrWhiteSpace(material))
-        {
-            return string.Empty;
-        }
-
-        // 1. Explicit Turkish character transliteration to ASCII
-        var mapped = material.Trim()
-            .Replace('ı', 'i')
-            .Replace('İ', 'I')
-            .Replace('ş', 's')
-            .Replace('Ş', 'S')
-            .Replace('ç', 'c')
-            .Replace('Ç', 'C')
-            .Replace('ğ', 'g')
-            .Replace('Ğ', 'G')
-            .Replace('ü', 'u')
-            .Replace('Ü', 'U')
-            .Replace('ö', 'o')
-            .Replace('Ö', 'O');
-
-        // 2. Pre-replace common separators and symbols
-        mapped = mapped
-            .Replace('&', ' ')
-            .Replace('/', ' ')
-            .Replace('\\', ' ')
-            .Replace('|', ' ')
-            .Replace('+', ' ')
-            .Replace('_', ' ')
-            .Replace('(', ' ')
-            .Replace(')', ' ')
-            .Replace('[', ' ')
-            .Replace(']', ' ')
-            .Replace('{', ' ')
-            .Replace('}', ' ')
-            .Replace('*', ' ')
-            .Replace('•', ' ')
-            .Replace('"', ' ')
-            .Replace('\'', ' ')
-            .Replace('`', ' ')
-            .Replace(':', ' ')
-            .Replace(';', ' ')
-            .Replace('.', ' ')
-            .Replace('!', ' ')
-            .Replace('?', ' ')
-            .Replace('-', ' ')
-            .Replace('–', ' ')
-            .Replace('—', ' ');
-
-        // 3. Normalize FormD to decompose any other accented characters
-        var normalized = mapped.Normalize(System.Text.NormalizationForm.FormD);
-        var builder = new System.Text.StringBuilder(normalized.Length);
-
-        foreach (var ch in normalized)
-        {
-            var category = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch);
-            if (category == System.Globalization.UnicodeCategory.NonSpacingMark)
-            {
-                continue;
-            }
-
-            // Etsy allows ONLY letters, digits, and spaces in materials (hyphens trigger 400 invalid_characters)
-            if (char.IsLetterOrDigit(ch) || ch == ' ')
-            {
-                builder.Append(ch);
-            }
-        }
-
-        // 4. Collapse multiple spaces and trim spaces
-        var collapsed = string.Join(
-            ' ',
-            builder
-                .ToString()
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            .Trim();
-
-        return collapsed.Length <= maxChars
-            ? collapsed
-            : collapsed[..maxChars].TrimEnd();
     }
 
     /// <summary>

@@ -87,7 +87,7 @@ internal static class AiResponseValidator
                 return prop.GetString() ?? defaultValue;
             }
         }
-        catch (Exception caught) { AppLog.Swallowed(caught); }
+        catch { }
         return defaultValue;
     }
 
@@ -106,7 +106,7 @@ internal static class AiResponseValidator
                     return val;
             }
         }
-        catch (Exception caught) { AppLog.Swallowed(caught); }
+        catch { }
         return defaultValue;
     }
 
@@ -127,7 +127,7 @@ internal static class AiResponseValidator
                 }
             }
         }
-        catch (Exception caught) { AppLog.Swallowed(caught); }
+        catch { }
         return result;
     }
 }

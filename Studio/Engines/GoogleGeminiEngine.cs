@@ -228,7 +228,7 @@ public sealed class GoogleGeminiEngine : IAiImageEngine
                 }
             }
         }
-        catch (Exception caught) { AppLog.Swallowed(caught); }
+        catch { }
 
         return $"Gemini API Hatası ({statusCode}): {body}";
     }

@@ -100,12 +100,12 @@ public partial class Form1 : Form
         filterPanel.Controls.Add(_searchTextBox, 1, 0);
 
         filterPanel.Controls.Add(CreateLabel("Kategori"), 2, 0);
-        _categoryComboBox = new SimilarProductsWinForms.Controls.ModernComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+        _categoryComboBox = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
         _categoryComboBox.SelectedIndexChanged += (_, _) => ApplyFilters();
         filterPanel.Controls.Add(_categoryComboBox, 3, 0);
 
         filterPanel.Controls.Add(CreateLabel("Sirala"), 4, 0);
-        _sortComboBox = new SimilarProductsWinForms.Controls.ModernComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+        _sortComboBox = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
         _sortComboBox.Items.AddRange(["Oncelik", "Dusuk fiyat", "Yuksek fiyat", "Kategori"]);
         _sortComboBox.SelectedIndexChanged += (_, _) => ApplyFilters();
         filterPanel.Controls.Add(_sortComboBox, 5, 0);
@@ -158,10 +158,22 @@ public partial class Form1 : Form
         commandPanel.Controls.Add(CreateCommandButton("Manuel Veri", (_, _) => OpenManualCompetitor()), 1, 2);
         root.Controls.Add(commandPanel, 0, 2);
 
-        _grid = new DataGridView();
-        UiStyle.ConfigureBaseGrid(_grid);
-        _grid.MultiSelect = false;
-        _grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
+        _grid = new DataGridView
+        {
+            Dock = DockStyle.Fill,
+            AutoGenerateColumns = false,
+            AllowUserToAddRows = false,
+            AllowUserToDeleteRows = false,
+            AllowUserToResizeRows = false,
+            ReadOnly = true,
+            MultiSelect = false,
+            SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+            RowHeadersVisible = false,
+            BackgroundColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+            AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells,
+        };
+        _grid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI Semibold", 9.5F);
         _grid.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         _grid.DataSource = _bindingSource;
         _grid.SelectionChanged += (_, _) => UpdateDetail();
@@ -198,7 +210,7 @@ public partial class Form1 : Form
         };
         detailPanel.Controls.Add(_detailTextBox, 0, 0);
 
-        _statusComboBox = new SimilarProductsWinForms.Controls.ModernComboBox
+        _statusComboBox = new ComboBox
         {
             Dock = DockStyle.Fill,
             DropDownStyle = ComboBoxStyle.DropDownList,

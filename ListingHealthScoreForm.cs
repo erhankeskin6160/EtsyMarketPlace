@@ -6,7 +6,6 @@ using System.Text.RegularExpressions;
 using EtsyMarketPlace.Application.ListingOptimization;
 using SimilarProductsWinForms.Models;
 using SimilarProductsWinForms.Services;
-using SimilarProductsWinForms.Controls;
 
 internal sealed class ListingHealthScoreForm : Form
 {
@@ -24,12 +23,11 @@ internal sealed class ListingHealthScoreForm : Form
     private readonly Label _scoreNumericLabel = new();
     private readonly Label _summaryLabel = new();
     private readonly FlowLayoutPanel _breakdownPanel = new();
-    private ModernScrollPanel? _breakdownScroll;
     
     // Details controls
-    private readonly ModernMultilineTextBox _strengthsTextBox = new();
-    private readonly ModernMultilineTextBox _warningsTextBox = new();
-    private readonly ModernMultilineTextBox _actionsTextBox = new();
+    private readonly TextBox _strengthsTextBox = new();
+    private readonly TextBox _warningsTextBox = new();
+    private readonly TextBox _actionsTextBox = new();
     private readonly TabControl _tabControl = new();
 
     public ListingHealthScoreForm(
@@ -188,22 +186,14 @@ internal sealed class ListingHealthScoreForm : Form
         leftPanel.Controls.Add(scoreCard, 0, 0);
 
         // Breakdown List
-        _breakdownScroll = new ModernScrollPanel
-        {
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0, 8, 8, 0),
-            Padding = new Padding(0, 0, 2, 0)
-        };
-        _breakdownPanel.Dock = DockStyle.Top;
-        _breakdownPanel.AutoSize = true;
-        _breakdownPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        _breakdownPanel.AutoScroll = false;
+        _breakdownPanel.Dock = DockStyle.Fill;
+        _breakdownPanel.AutoScroll = true;
         _breakdownPanel.FlowDirection = FlowDirection.TopDown;
         _breakdownPanel.WrapContents = false;
         _breakdownPanel.BackColor = UiStyle.CardBackground;
         _breakdownPanel.Padding = new Padding(12);
-        _breakdownScroll.SetContent(_breakdownPanel);
-        leftPanel.Controls.Add(_breakdownScroll, 0, 1);
+        _breakdownPanel.Margin = new Padding(0, 8, 8, 0);
+        leftPanel.Controls.Add(_breakdownPanel, 0, 1);
 
         contentPanel.Controls.Add(leftPanel, 0, 0);
 
@@ -308,7 +298,6 @@ internal sealed class ListingHealthScoreForm : Form
         {
             _breakdownPanel.Controls.Add(CreateBreakdownItem(item));
         }
-        _breakdownScroll?.RecalculateScroll();
 
         // Render Details Text
         _strengthsTextBox.Text = report.Strengths.Count > 0
@@ -418,13 +407,25 @@ internal sealed class ListingHealthScoreForm : Form
         _ => Color.FromArgb(239, 68, 68)
     };
 
-    private static bool TryExtractListingId(string value, out long listingId) =>
-        EtsyListingUrlParser.TryExtractListingId(value, out listingId);
+    private static bool TryExtractListingId(string value, out long listingId)
+    {
+        listingId = 0;
+        if (string.IsNullOrWhiteSpace(value)) return false;
 
-    private static void ConfigureTabBox(ModernMultilineTextBox tb)
+        var match = Regex.Match(value, @"(?:listing|copy)/(?<id>\d{6,})", RegexOptions.IgnoreCase);
+        if (!match.Success) match = Regex.Match(value, @"(?<id>\d{8,})");
+
+        return match.Success && long.TryParse(match.Groups["id"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out listingId);
+    }
+
+    private static void ConfigureTabBox(TextBox tb)
     {
         tb.Dock = DockStyle.Fill;
+        tb.Multiline = true;
         tb.ReadOnly = true;
+        tb.ScrollBars = ScrollBars.Vertical;
+        tb.BackColor = UiStyle.CardBackground;
+        tb.ForeColor = UiStyle.TextDark;
         tb.Font = new Font("Segoe UI", 10F);
         tb.Margin = new Padding(6);
     }

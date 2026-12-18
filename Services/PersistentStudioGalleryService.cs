@@ -68,7 +68,7 @@ internal sealed class PersistentStudioGalleryService
             await cmd.ExecuteNonQueryAsync(cancellationToken);
             _initialized = true;
         }
-        catch (Exception caught) { AppLog.Swallowed(caught); }
+        catch { }
     }
 
     public static async Task<StudioGalleryItem?> SaveItemAsync(
@@ -151,7 +151,7 @@ internal sealed class PersistentStudioGalleryService
                 }
             }
         }
-        catch (Exception caught) { AppLog.Swallowed(caught); }
+        catch { }
 
         return list;
     }

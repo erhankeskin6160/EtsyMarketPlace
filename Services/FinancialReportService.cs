@@ -2,7 +2,6 @@ namespace SimilarProductsWinForms.Services;
 
 using System.Globalization;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using EtsyMarketPlace.Application.ShopPerformance;
@@ -59,24 +58,9 @@ internal sealed class FinancialReportService
         }
         catch (Exception ex) when (ex.Message.Contains("403") || ex.Message.Contains("401") || ex.Message.Contains("billing_r"))
         {
-            try { File.WriteAllText("etsy_error_log.txt", ex.ToString()); } catch (Exception caught) { AppLog.Swallowed(caught); }
+            try { File.WriteAllText("etsy_error_log.txt", ex.ToString()); } catch { }
             // Payment Account (billing_r) yetkisi yoksa gerçek sipariş/satış (transactions_r) verilerini raporla
             return await BuildReportFromReceiptsAsync(receipts, from, to, exchangeRate, ct);
-        }
-    }
-
-    /// <summary>
-    /// Etsy mağazasındaki gerçek aktif ilan (listing) sayısını çeker.
-    /// </summary>
-    public async Task<int> GetActiveListingCountAsync(EtsyApiSettings settings, CancellationToken ct = default)
-    {
-        try
-        {
-            return await _apiClient.GetOwnShopActiveListingCountAsync(settings, ct);
-        }
-        catch
-        {
-            return 0;
         }
     }
 
@@ -285,28 +269,6 @@ internal sealed class FinancialReportService
         long tsSeconds = el.TryGetProperty("create_date", out var propDate) && propDate.ValueKind == JsonValueKind.Number ? propDate.GetInt64() : 0;
         var ts = tsSeconds > 0 ? DateTimeOffset.FromUnixTimeSeconds(tsSeconds) : DateTimeOffset.UtcNow;
 
-        long refId = 0;
-        if (el.TryGetProperty("reference_id", out var propRefId))
-        {
-            if (propRefId.ValueKind == JsonValueKind.Number)
-            {
-                refId = propRefId.GetInt64();
-            }
-            else if (propRefId.ValueKind == JsonValueKind.String && long.TryParse(propRefId.GetString(), out var parsedRef))
-            {
-                refId = parsedRef;
-            }
-        }
-
-        if (refId == 0 && !string.IsNullOrWhiteSpace(desc))
-        {
-            var match = System.Text.RegularExpressions.Regex.Match(desc, @"#?(\d{9,11})");
-            if (match.Success && long.TryParse(match.Groups[1].Value, out var parsedFromDesc))
-            {
-                refId = parsedFromDesc;
-            }
-        }
-
         decimal amount = 0m;
         decimal netAmount = 0m;
         string currency = "USD";
@@ -317,24 +279,15 @@ internal sealed class FinancialReportService
             netAmount = rawCents / 100m;
             amount = netAmount;
         }
-
-        if ((el.TryGetProperty("net", out var netProp) || el.TryGetProperty("net_amount", out netProp)) && netProp.ValueKind == JsonValueKind.Number)
-        {
-            netAmount = netProp.GetDecimal() / 100m;
-        }
         
-        if ((el.TryGetProperty("currency_code", out var curr) || el.TryGetProperty("currency", out curr)) && curr.ValueKind == JsonValueKind.String)
+        if (el.TryGetProperty("currency", out var curr) && curr.ValueKind == JsonValueKind.String)
         {
             currency = curr.GetString() ?? "USD";
-        }
-        else if (el.TryGetProperty("money", out var moneyEl) && moneyEl.TryGetProperty("currency_code", out var mCurr) && mCurr.ValueKind == JsonValueKind.String)
-        {
-            currency = mCurr.GetString() ?? "USD";
         }
         
         decimal exRate = HistoricalExchangeRateProvider.GetRateForDate(ts.DateTime, 48.25m);
         
-        if (currency.Equals("TRY", StringComparison.OrdinalIgnoreCase) || currency.Equals("TL", StringComparison.OrdinalIgnoreCase))
+        if (currency.Equals("TRY", StringComparison.OrdinalIgnoreCase))
         {
             amount /= exRate;
             netAmount /= exRate;
@@ -431,7 +384,7 @@ internal sealed class FinancialReportService
 
         return new LedgerEntry(entryId, type, amount, netAmount,
             currency, desc, ts,
-            exRate, refId);
+            exRate);
     }
 
     private static async Task<FinancialReport> BuildReportAsync(
@@ -529,7 +482,7 @@ internal sealed class FinancialReportService
                     totalFees += e.Amount;
                     break;
                 default:
-                    if (e.Amount < 0 || e.NetAmount < 0)
+                    if (e.Amount > 0 && e.NetAmount < 0)
                     {
                         totalFees += e.Amount;
                     }
@@ -564,7 +517,7 @@ internal sealed class FinancialReportService
             .ToList();
 
         // Sipariş bazında net kâr özetleri (mağaza fişleri üzerinden - RAM'deki kilitli kur sözlüğüyle 0 ms'de eşleşir)
-        var orderSummaries = BuildOrderSummaries(entries, receipts, orderCosts, productCosts, rateMap, exchangeRate);
+        var orderSummaries = BuildOrderSummaries(receipts, orderCosts, productCosts, rateMap, exchangeRate);
 
         // Sipariş maliyetlerini receipt'lerden topla (daha doğru)
         if (orderSummaries.Count > 0)
@@ -626,7 +579,6 @@ internal sealed class FinancialReportService
     /// Formül (Türkiye): GrandTotal - Tax - İşlem(%6.5) - Ödeme(%6.5+3TL) - Yasal(%1.5) - KDV(%20) - İlan - [Dış Reklam(%15)] - Sipariş Maliyeti
     /// </summary>
     private static List<OrderFinancialSummary> BuildOrderSummaries(
-        List<LedgerEntry>? entries,
         IReadOnlyList<OwnShopReceipt> receipts,
         List<OrderCostEntry> orderCosts,
         List<ProductCostEntry> productCosts,
@@ -641,32 +593,6 @@ internal sealed class FinancialReportService
         var productCostMap = productCosts
             .GroupBy(c => c.ListingId)
             .ToDictionary(g => g.Key, g => g.Last());
-
-        // Defterdeki (Ledger) gerçek dış reklam (Offsite Ads) kesintilerini sipariş bazında haritala
-        var offsiteAdsMap = new Dictionary<long, decimal>();
-        if (entries != null)
-        {
-            foreach (var e in entries)
-            {
-                if (e.Type == "offsite_ads")
-                {
-                    long rId = e.ReferenceId;
-                    if (rId <= 0 && !string.IsNullOrWhiteSpace(e.Description))
-                    {
-                        var m = System.Text.RegularExpressions.Regex.Match(e.Description, @"#?(\d{9,11})");
-                        if (m.Success && long.TryParse(m.Groups[1].Value, out var parsed))
-                        {
-                            rId = parsed;
-                        }
-                    }
-
-                    if (rId > 0)
-                    {
-                        offsiteAdsMap[rId] = Math.Abs(e.Amount);
-                    }
-                }
-            }
-        }
 
         foreach (var r in receipts)
         {
@@ -709,7 +635,7 @@ internal sealed class FinancialReportService
             decimal transactionFee = 0m;
             decimal paymentFee = 0m;
             decimal regulatoryFee = 0m;
-            decimal listingFee = 0m; // İlan yenileme sipariş fişinde değil, aylık mağaza faturasında yer alır
+            decimal listingFee = 0.20m;
             decimal offsiteAdFee = 0m;
             decimal vatOnFees = 0m;
             decimal etsyFees = 0m;
@@ -745,39 +671,26 @@ internal sealed class FinancialReportService
                 }
 
                 // 1. Vergi Düşülmesi (Etsy'nin alıp hemen kestiği müşteri satış vergisi)
-                // 2. İşlem Komisyonu (%6.5) - Ürün bedeli + kargo üzerinden (Müşteri satış vergisi HARİÇ)
-                decimal feeBase = subtotal > 0
-                    ? (subtotal + shippingCost)
-                    : Math.Max(0, grandTotal - tax);
-                transactionFee = Math.Round(feeBase * 0.065m, 2);
+                // 2. İşlem Komisyonu (%6.5) - Ürün bedeli + kargo üzerinden
+                decimal subtotalAndShipping = Math.Max(grandTotal, subtotal + shippingCost);
+                transactionFee = Math.Round(subtotalAndShipping * 0.065m, 2);
 
-                // 3. Ödeme İşleme Komisyonu (TR için %6.5 + Sabit İşlem Ücreti: USD hesaplar için $0.14 sabit / TRY için 3 TL)
-                decimal trPaymentFixedUsd = r.CurrencyCode.Equals("USD", StringComparison.OrdinalIgnoreCase) || grandTotal > 0
-                    ? 0.14m
-                    : Math.Round(3m / rate, 2);
+                // 3. Ödeme İşleme Komisyonu (TR için %6.5 + 3 TL sabit)
+                decimal trPaymentFixedUsd = Math.Round(3m / rate, 2);
                 paymentFee = Math.Round(grandTotal * 0.065m, 2) + trPaymentFixedUsd;
 
-                // 4. Yasal İşlem Ücreti (TR için %1.67) - Ürün bedeli + kargo üzerinden
-                regulatoryFee = Math.Round(feeBase * 0.0167m, 2);
+                // 4. Yasal İşlem Ücreti (TR için %1.5)
+                regulatoryFee = Math.Round(subtotalAndShipping * 0.015m, 2);
 
                 // 5. Dış Reklam (Offsite Ads) Kesimi (%15)
-                // Öncelik 1: Etsy defterindeki (Ledger) gerçek kesinti tutarı ($25.65 gibi)
-                // Öncelik 2: r.IsFromOffsiteAds bayrağı varsa vergi hariç matrah üzerinden %15
-                if (offsiteAdsMap.TryGetValue(r.ReceiptId, out var mappedOffsiteFee) && mappedOffsiteFee > 0)
-                {
-                    offsiteAdFee = mappedOffsiteFee;
-                }
-                else if (r.IsFromOffsiteAds)
-                {
-                    offsiteAdFee = Math.Round(feeBase * 0.15m, 2);
-                }
+                offsiteAdFee = r.IsFromOffsiteAds ? Math.Round(grandTotal * 0.15m, 2) : 0m;
 
-                // 6. Bilgilendirme KDV'si (Etsy sipariş anında KDV kesmez; TR 2 No'lu KDV beyannamesi için bilgilendirme amacıyla hesaplanır)
-                decimal totalFeesToTax = transactionFee + paymentFee + regulatoryFee + offsiteAdFee;
+                // 6. KDV (%20) - Etsy tüm komisyon ve ilan ücretlerinden %20 KDV keser
+                decimal totalFeesToTax = transactionFee + paymentFee + regulatoryFee + listingFee + offsiteAdFee;
                 vatOnFees = Math.Round(totalFeesToTax * 0.20m, 2);
 
-                // Toplam Etsy Kesintileri (Doğrudan sipariş fişinden kesilen tutar: İşlem + Ödeme + Yasal + Varsa Vergi)
-                etsyFees = transactionFee + paymentFee + regulatoryFee + tax;
+                // Toplam Etsy Kesintileri
+                etsyFees = transactionFee + paymentFee + regulatoryFee + listingFee + vatOnFees + tax;
 
                 // Maliyet: 1. Öncelik doğrudan Sipariş Numarasına (ReceiptId) ait kayıt, 2. Öncelik ürün varsayılanı
                 string receiptIdStr = r.ReceiptId.ToString(CultureInfo.InvariantCulture);
@@ -883,16 +796,14 @@ internal sealed class FinancialReportService
             var innerAds = periodEntries.Where(e => e.Type == "ad_fee").Sum(e => e.Amount);
             var offsiteAds = periodEntries.Where(e => e.Type == "offsite_ads").Sum(e => e.Amount);
             var deposits = periodEntries.Where(e => e.Type == "deposit").Sum(e => e.Amount);
-            var fees = periodEntries.Where(e => e.Type is "listing_fee" or "transaction_fee" or "payment_processing" or "regulatory_operating_fee" or "etsy_tax_fee"
-                || (e.Type is not ("sale" or "refund" or "ad_fee" or "offsite_ads" or "deposit" or "shipping") && (e.Amount < 0 || e.NetAmount < 0))).Sum(e => e.Amount);
+            var fees = periodEntries.Where(e => e.Type is "listing_fee" or "transaction_fee" or "payment_processing" or "regulatory_operating_fee" or "etsy_tax_fee").Sum(e => e.Amount);
 
             // Kuruş Kuruşuna Kesin TRY Toplamları
             var grossTRY = periodEntries.Where(e => e.Type == "sale").Sum(e => e.AmountTRY);
             var refundsTRY = periodEntries.Where(e => e.Type == "refund").Sum(e => e.AmountTRY);
             var innerAdsTRY = periodEntries.Where(e => e.Type == "ad_fee").Sum(e => e.AmountTRY);
             var offsiteAdsTRY = periodEntries.Where(e => e.Type == "offsite_ads").Sum(e => e.AmountTRY);
-            var feesTRY = periodEntries.Where(e => e.Type is "listing_fee" or "transaction_fee" or "payment_processing" or "regulatory_operating_fee" or "etsy_tax_fee"
-                || (e.Type is not ("sale" or "refund" or "ad_fee" or "offsite_ads" or "deposit" or "shipping") && (e.Amount < 0 || e.NetAmount < 0))).Sum(e => e.AmountTRY);
+            var feesTRY = periodEntries.Where(e => e.Type is "listing_fee" or "transaction_fee" or "payment_processing" or "regulatory_operating_fee" or "etsy_tax_fee").Sum(e => e.AmountTRY);
 
             decimal productCosts = periodOrders.Sum(o => o.ProductCost);
             decimal productCostsTRY = periodOrders.Sum(o => Math.Round(o.ProductCost * o.ExchangeRate, 2));
@@ -911,303 +822,5 @@ internal sealed class FinancialReportService
                 netRevenue, realProfitUSD, realProfitTRY, avgExchangeRate,
                 grossTRY, feesTRY, innerAdsTRY, offsiteAdsTRY, refundsTRY, productCostsTRY, netRevenueTRY);
         }).ToList();
-    }
-
-    /// <summary>
-    /// İşlenmiş finansal rapor verilerini, ürün maliyetlerini ve banka ödemelerini VDS API'ye aktarır.
-    /// </summary>
-    public async Task<(int transactions, int payouts, int alerts)> ExportReportToIntegrationApiAsync(
-        EtsyApiSettings settings,
-        FinancialReport report,
-        CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(settings.ShopId))
-            throw new InvalidOperationException("Shop ID girilmeden finansal veriler VDS API'ye aktarılamaz.");
-        if (string.IsNullOrWhiteSpace(settings.IntegrationApiBaseUrl))
-            throw new InvalidOperationException("Entegrasyon API adresi girilmelidir.");
-
-        var shopId = settings.ShopId.Trim();
-        var currency = string.IsNullOrWhiteSpace(report.Currency) ? "USD" : report.Currency.Trim();
-
-        // 1. Günlük muhasebe özetlerinden finansal işlemler üret (ciro, komisyon, reklam, ürün maliyeti, iadeler)
-        var transactions = new List<EtsyMarketPlace.Application.EtsyIntegration.EtsyFinancialTransaction>();
-        foreach (var daily in report.DailySummaries)
-        {
-            var refId = $"daily-{daily.SortDate:yyyyMMdd}";
-            var occurredAt = new DateTimeOffset(daily.SortDate.Date, TimeSpan.Zero);
-            transactions.Add(new EtsyMarketPlace.Application.EtsyIntegration.EtsyFinancialTransaction(
-                shopId,
-                refId,
-                occurredAt,
-                daily.GrossSales,
-                Math.Abs(daily.EtsyFees),
-                Math.Abs(daily.InnerAdFees),
-                Math.Abs(daily.OffsiteAdFees),
-                daily.ProductCosts,
-                0m,
-                Math.Abs(daily.Refunds),
-                currency));
-        }
-
-        // 2. Banka transferleri (Payouts)
-        var payouts = new List<EtsyMarketPlace.Application.EtsyIntegration.EtsyBankPayout>();
-        foreach (var entry in report.Entries)
-        {
-            var desc = entry.Description ?? "";
-            var isDeposit = entry.Type.Equals("deposit", StringComparison.OrdinalIgnoreCase) ||
-                            desc.Contains("deposit", StringComparison.OrdinalIgnoreCase) ||
-                            desc.Contains("payout", StringComparison.OrdinalIgnoreCase);
-
-            if (isDeposit && entry.Amount != 0)
-            {
-                var refId = entry.EntryId.ToString(CultureInfo.InvariantCulture);
-                payouts.Add(new EtsyMarketPlace.Application.EtsyIntegration.EtsyBankPayout(
-                    shopId,
-                    refId,
-                    entry.CreatedAt,
-                    Math.Abs(entry.Amount),
-                    currency,
-                    report.ExchangeRate,
-                    "completed",
-                    desc));
-            }
-        }
-
-        // 3. Sipariş bazlı maliyet uyarıları (Order Cost Alerts)
-        var alerts = new List<EtsyMarketPlace.Application.EtsyIntegration.EtsyOrderCostAlert>();
-        foreach (var order in report.OrderSummaries)
-        {
-            var totalCost = order.TotalOrderProductionCost + order.TotalOrderPackagingCost;
-            var shippingCost = order.TotalOrderShippingCost;
-            var isMissing = totalCost == 0m || shippingCost == 0m;
-            alerts.Add(new EtsyMarketPlace.Application.EtsyIntegration.EtsyOrderCostAlert(
-                shopId,
-                order.ReceiptId.ToString(CultureInfo.InvariantCulture),
-                order.OrderDate,
-                currency,
-                order.GrandTotal,
-                totalCost > 0 ? totalCost : null,
-                shippingCost > 0 ? shippingCost : null,
-                isMissing ? "Açık veya maliyeti eksik sipariş." : "Tamamlandı"));
-        }
-
-        var payload = new
-        {
-            shopId,
-            transactions,
-            payouts,
-            orderAlerts = alerts,
-            periodStart = report.PeriodStart,
-            periodEnd = report.PeriodEnd
-        };
-
-        using var request = new HttpRequestMessage(
-            HttpMethod.Post,
-            new Uri(new Uri(settings.IntegrationApiBaseUrl.TrimEnd('/') + "/"), "api/etsy/financial/import"));
-        request.Content = JsonContent.Create(payload);
-        if (!string.IsNullOrWhiteSpace(settings.IntegrationApiKey))
-            request.Headers.Add("X-Api-Key", settings.IntegrationApiKey.Trim());
-
-        using var response = await Http.SendAsync(request, ct);
-        var body = await response.Content.ReadAsStringAsync(ct);
-        if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException($"Finansal veriler VDS API'ye aktarılamadı. HTTP {(int)response.StatusCode}: {body}");
-
-        SimilarProductsWinForms.Diagnostics.AppLog.Info($"Etsy işlenmiş finansal verileri VDS API'ye aktarıldı. ShopId: {shopId}; Günlük İşlemler: {transactions.Count}; Ödemeler: {payouts.Count}; Sipariş Uyarıları: {alerts.Count}");
-
-        return (transactions.Count, payouts.Count, alerts.Count);
-    }
-
-    public async Task<(int transactions, int payouts, int alerts, int monthlyOrders, int traffic, int charts)> ExportAllDataToIntegrationApiAsync(
-        EtsyApiSettings settings,
-        FinancialReport report,
-        IReadOnlyList<(string ChartType, string ImageBase64)>? charts = null,
-        IReadOnlyList<MarketListingResult>? activeListings = null,
-        CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(settings.IntegrationApiBaseUrl))
-            throw new InvalidOperationException("Integration API URL yapılandırılmamış.");
-
-        var shopId = settings.ShopId?.Trim() ?? "";
-        if (string.IsNullOrWhiteSpace(shopId))
-            throw new InvalidOperationException("Etsy ShopId ayarlanmamış.");
-
-        var currency = string.IsNullOrWhiteSpace(report.Currency) ? "USD" : report.Currency.Trim();
-
-        // 1. Günlük muhasebe özetleri
-        var transactions = new List<EtsyMarketPlace.Application.EtsyIntegration.EtsyFinancialTransaction>();
-        foreach (var daily in report.DailySummaries)
-        {
-            var refId = $"daily-{daily.SortDate:yyyyMMdd}";
-            var occurredAt = new DateTimeOffset(daily.SortDate.Date, TimeSpan.Zero);
-            transactions.Add(new EtsyMarketPlace.Application.EtsyIntegration.EtsyFinancialTransaction(
-                shopId,
-                refId,
-                occurredAt,
-                daily.GrossSales,
-                Math.Abs(daily.EtsyFees),
-                Math.Abs(daily.InnerAdFees),
-                Math.Abs(daily.OffsiteAdFees),
-                daily.ProductCosts,
-                0m,
-                Math.Abs(daily.Refunds),
-                currency));
-        }
-
-        // 2. Banka transferleri (Fee satırları kesinlikle elenir, ReferenceDisplay ve tarihsel kilitli kur bağlanır)
-        var payouts = new List<EtsyMarketPlace.Application.EtsyIntegration.EtsyBankPayout>();
-        foreach (var entry in report.Entries)
-        {
-            var desc = entry.Description ?? "";
-            var isDeposit = (entry.Type.Equals("deposit", StringComparison.OrdinalIgnoreCase) ||
-                            desc.Contains("deposit", StringComparison.OrdinalIgnoreCase) ||
-                            desc.Contains("payout", StringComparison.OrdinalIgnoreCase)) &&
-                            !desc.Contains("fee", StringComparison.OrdinalIgnoreCase) &&
-                            !entry.Type.Contains("fee", StringComparison.OrdinalIgnoreCase);
-
-            if (isDeposit && entry.Amount != 0)
-            {
-                var refId = entry.EntryId.ToString(CultureInfo.InvariantCulture);
-
-                var rate = HistoricalExchangeRateProvider.GetRateForDate(entry.CreatedAt.DateTime);
-
-                payouts.Add(new EtsyMarketPlace.Application.EtsyIntegration.EtsyBankPayout(
-                    shopId,
-                    refId,
-                    entry.CreatedAt,
-                    Math.Abs(entry.Amount),
-                    currency,
-                    rate,
-                    "completed",
-                    desc));
-            }
-        }
-
-        // 3. Sipariş bazlı maliyet uyarıları
-        var alerts = new List<EtsyMarketPlace.Application.EtsyIntegration.EtsyOrderCostAlert>();
-        foreach (var order in report.OrderSummaries)
-        {
-            var totalCost = order.TotalOrderProductionCost + order.TotalOrderPackagingCost;
-            var shippingCost = order.TotalOrderShippingCost;
-            var isMissing = totalCost == 0m || shippingCost == 0m;
-            alerts.Add(new EtsyMarketPlace.Application.EtsyIntegration.EtsyOrderCostAlert(
-                shopId,
-                order.ReceiptId.ToString(CultureInfo.InvariantCulture),
-                order.OrderDate,
-                currency,
-                order.GrandTotal,
-                totalCost > 0 ? totalCost : null,
-                shippingCost > 0 ? shippingCost : null,
-                isMissing ? "Açık veya maliyeti eksik sipariş." : "Tamamlandı"));
-        }
-
-        // 4. Aylık Sipariş İstatistikleri
-        var monthlySummaries = new List<EtsyMarketPlace.Application.EtsyIntegration.EtsyMonthlyOrderSummary>();
-        var monthlyGroups = report.OrderSummaries
-            .GroupBy(o => o.OrderDate.ToString("yyyy-MM", CultureInfo.InvariantCulture))
-            .OrderByDescending(g => g.Key);
-
-        foreach (var g in monthlyGroups)
-        {
-            var orderCount = g.Count();
-            var unitsSold = g.Sum(o => o.Quantity);
-            var grossRevenue = g.Sum(o => o.GrandTotal);
-            var aov = orderCount > 0 ? Math.Round(grossRevenue / orderCount, 2) : 0m;
-            var shipped = g.Count(o => !o.IsCanceled && !o.OrderStatus.Equals("Canceled", StringComparison.OrdinalIgnoreCase));
-            var unfulfilled = Math.Max(0, orderCount - shipped);
-
-            monthlySummaries.Add(new EtsyMarketPlace.Application.EtsyIntegration.EtsyMonthlyOrderSummary(
-                shopId,
-                g.Key,
-                orderCount,
-                unitsSold,
-                grossRevenue,
-                aov,
-                shipped,
-                unfulfilled,
-                currency));
-        }
-
-        // 5. Ürün Bazlı Ziyaret ve Trafik
-        var trafficRecords = new List<EtsyMarketPlace.Application.EtsyIntegration.EtsyListingTrafficRecord>();
-        var todayStr = DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-        if (activeListings != null && activeListings.Count > 0)
-        {
-            foreach (var l in activeListings)
-            {
-                var unitsSold = report.OrderSummaries
-                    .Where(o => o.ListingId == l.ListingId && !o.IsCanceled)
-                    .Sum(o => o.Quantity);
-                var revenue = report.OrderSummaries
-                    .Where(o => o.ListingId == l.ListingId && !o.IsCanceled)
-                    .Sum(o => o.GrandTotal);
-                var convRate = l.Views > 0 ? Math.Round(((decimal)unitsSold / l.Views) * 100m, 2) : 0m;
-
-                trafficRecords.Add(new EtsyMarketPlace.Application.EtsyIntegration.EtsyListingTrafficRecord(
-                    shopId,
-                    l.ListingId,
-                    todayStr,
-                    l.Title ?? "",
-                    l.Views,
-                    l.Favorites,
-                    0,
-                    0,
-                    unitsSold,
-                    revenue,
-                    convRate,
-                    l.ImageUrl ?? "",
-                    l.ListingUrl ?? ""));
-            }
-        }
-
-        // 6. Grafik Resimleri
-        var chartPayloads = new List<object>();
-        if (charts != null && charts.Count > 0)
-        {
-            foreach (var (cType, cBase64) in charts)
-            {
-                if (!string.IsNullOrWhiteSpace(cBase64))
-                {
-                    chartPayloads.Add(new
-                    {
-                        shopId,
-                        chartType = cType.ToLowerInvariant(),
-                        periodStart = report.PeriodStart,
-                        periodEnd = report.PeriodEnd,
-                        imagePngBase64 = cBase64
-                    });
-                }
-            }
-        }
-
-        var payload = new
-        {
-            shopId,
-            transactions,
-            payouts,
-            orderAlerts = alerts,
-            monthlyOrders = monthlySummaries,
-            trafficRecords,
-            charts = chartPayloads,
-            periodStart = report.PeriodStart,
-            periodEnd = report.PeriodEnd
-        };
-
-        using var request = new HttpRequestMessage(
-            HttpMethod.Post,
-            new Uri(new Uri(settings.IntegrationApiBaseUrl.TrimEnd('/') + "/"), "api/etsy/sync-all"));
-        request.Content = JsonContent.Create(payload);
-        if (!string.IsNullOrWhiteSpace(settings.IntegrationApiKey))
-            request.Headers.Add("X-Api-Key", settings.IntegrationApiKey.Trim());
-
-        using var response = await Http.SendAsync(request, ct);
-        var body = await response.Content.ReadAsStringAsync(ct);
-        if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException($"VDS tam senkronizasyon başarısız oldu. HTTP {(int)response.StatusCode}: {body}");
-
-        SimilarProductsWinForms.Diagnostics.AppLog.Info($"Etsy tüm mağaza verileri ve grafikler VDS API'ye aktarıldı. ShopId: {shopId}; Günlük: {transactions.Count}; Ödeme: {payouts.Count}; Sipariş Uyarısı: {alerts.Count}; Aylık Sipariş: {monthlySummaries.Count}; Trafik: {trafficRecords.Count}; Grafik: {chartPayloads.Count}");
-
-        return (transactions.Count, payouts.Count, alerts.Count, monthlySummaries.Count, trafficRecords.Count, chartPayloads.Count);
     }
 }

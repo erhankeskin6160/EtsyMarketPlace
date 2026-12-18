@@ -32,39 +32,35 @@ internal sealed class OrderDetailsForm : Form
         Load += OrderDetailsForm_Load;
 
         BuildLayout();
-        UiStyle.ApplyResponsiveTheme(this, new Size(840, 620));
+        UiStyle.ApplyTheme(this);
     }
 
     private async void OrderDetailsForm_Load(object? sender, EventArgs e)
     {
-        try
+        var orderEntry = await _orderCostRepo.GetByReceiptIdAsync(_order.ReceiptId.ToString());
+        if (orderEntry != null)
         {
-            var orderEntry = await _orderCostRepo.GetByReceiptIdAsync(_order.ReceiptId.ToString());
-            if (orderEntry != null)
+            _productionCost = orderEntry.UnitCost;
+            _shippingCost = orderEntry.UnitShippingCost;
+            _packagingCost = orderEntry.UnitPackagingCost;
+        }
+        else
+        {
+            var prodEntry = await _productCostRepo.GetByIdAsync(_order.ListingId.ToString());
+            if (prodEntry != null)
             {
-                _productionCost = orderEntry.UnitCost;
-                _shippingCost = orderEntry.UnitShippingCost;
-                _packagingCost = orderEntry.UnitPackagingCost;
+                _productionCost = prodEntry.UnitCost;
+                _shippingCost = prodEntry.UnitShippingCost;
+                _packagingCost = prodEntry.UnitPackagingCost;
             }
             else
             {
-                var prodEntry = await _productCostRepo.GetByIdAsync(_order.ListingId.ToString());
-                if (prodEntry != null)
-                {
-                    _productionCost = prodEntry.UnitCost;
-                    _shippingCost = prodEntry.UnitShippingCost;
-                    _packagingCost = prodEntry.UnitPackagingCost;
-                }
-                else
-                {
-                    _productionCost = _order.UnitProductionCost;
-                    _shippingCost = _order.UnitShippingCost;
-                    _packagingCost = _order.UnitPackagingCost;
-                }
+                _productionCost = _order.UnitProductionCost;
+                _shippingCost = _order.UnitShippingCost;
+                _packagingCost = _order.UnitPackagingCost;
             }
-            UpdateProfitLabel();
         }
-        catch (Exception ex) { AppLog.Swallowed(ex, "OrderDetailsForm.OrderDetailsForm_Load"); }
+        UpdateProfitLabel();
     }
 
     private void BuildLayout()
@@ -75,7 +71,7 @@ internal sealed class OrderDetailsForm : Form
             RowCount = 2,
             ColumnCount = 1,
             Padding = new Padding(20),
-            BackColor = UiStyle.BackgroundColor
+            BackColor = Color.White
         };
         mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); // Main cards
         mainLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Bottom profit/cost section
@@ -86,8 +82,7 @@ internal sealed class OrderDetailsForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
-            RowCount = 1,
-            BackColor = Color.Transparent
+            RowCount = 1
         };
         topLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         topLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -100,7 +95,7 @@ internal sealed class OrderDetailsForm : Form
             Dock = DockStyle.Fill,
             Padding = new Padding(20),
             Margin = new Padding(0, 0, 10, 0),
-            CardColor = UiStyle.CardBackground,
+            CardColor = Color.White,
             BorderColor = UiStyle.BorderColor
         };
         BuildEarningsPanel(pnlEarnings);
@@ -112,7 +107,7 @@ internal sealed class OrderDetailsForm : Form
             Dock = DockStyle.Fill,
             Padding = new Padding(20),
             Margin = new Padding(10, 0, 0, 0),
-            CardColor = UiStyle.CardBackground,
+            CardColor = Color.White,
             BorderColor = UiStyle.BorderColor
         };
         BuildFeesPanel(pnlFees);
@@ -144,19 +139,15 @@ internal sealed class OrderDetailsForm : Form
         AddRow(layout, "Müşteri Ödemesi", $"${_order.GrandTotal:N2}", row++, true, UiStyle.TextDark);
         
         // Items
-        // Etsy API'deki Subtotal indirim düşülmüş tutardır. Ham ürün fiyatı = Subtotal + DiscountAmt
-        decimal originalItemPrice = _order.Subtotal + _order.DiscountAmt;
-        AddRow(layout, "Ürün Fiyatı", $"${originalItemPrice:N2}", row++, false, UiStyle.TextMuted);
-        
+        AddRow(layout, "Ürün Fiyatı", $"${_order.Subtotal:N2}", row++, false, UiStyle.TextMuted);
+        AddRow(layout, "Kargo Ücreti", $"${_order.ShippingPrice:N2}", row++, false, UiStyle.TextMuted);
         if (_order.DiscountAmt > 0)
         {
             AddRow(layout, "Mağaza İndirimi", $"-${_order.DiscountAmt:N2}", row++, false, UiStyle.TextMuted);
         }
-
-        AddRow(layout, "Kargo Ücreti", $"${_order.ShippingPrice:N2}", row++, false, UiStyle.TextMuted);
         
-        // Vergi Öncesi Ara Toplam = Ürün Fiyatı - İndirim + Kargo (Etsy Fişiyle tam eşleşen Subtotal + Shipping)
-        decimal calcSubtotal = _order.Subtotal + _order.ShippingPrice;
+        // Subtotal (Subtotal + Shipping - Discount)
+        decimal calcSubtotal = _order.Subtotal + _order.ShippingPrice - _order.DiscountAmt;
         AddRow(layout, "Vergi Öncesi Ara Toplam", $"${calcSubtotal:N2}", row++, false, UiStyle.TextDark);
         AddRow(layout, "Müşterinin Ödediği Vergi", $"${_order.TaxPaidByBuyer:N2}", row++, false, UiStyle.TextMuted);
 
@@ -195,16 +186,19 @@ internal sealed class OrderDetailsForm : Form
             AddRow(layout, "İşlem Komisyonu (%6.5)", $"-${_order.TransactionFee:N2}", row++, false, UiStyle.TextMuted);
             
         if (_order.PaymentProcessingFee > 0)
-            AddRow(layout, "Ödeme İşleme (%6.5 + Sabit Pay)", $"-${_order.PaymentProcessingFee:N2}", row++, false, UiStyle.TextMuted);
+            AddRow(layout, "Ödeme İşleme (%6.5 + 3 TL)", $"-${_order.PaymentProcessingFee:N2}", row++, false, UiStyle.TextMuted);
             
         if (_order.RegulatoryOperatingFee > 0)
-            AddRow(layout, "Yasal İşlem Ücreti (%1.67)", $"-${_order.RegulatoryOperatingFee:N2}", row++, false, UiStyle.TextMuted);
+            AddRow(layout, "Yasal İşlem Ücreti (%1.5)", $"-${_order.RegulatoryOperatingFee:N2}", row++, false, UiStyle.TextMuted);
+            
+        if (_order.VatOnFees > 0)
+            AddRow(layout, "Hizmet KDV'si (%20)", $"-${_order.VatOnFees:N2}", row++, false, UiStyle.TextMuted);
+            
+        if (_order.ListingFee > 0)
+            AddRow(layout, "İlan Yenileme", $"-${_order.ListingFee:N2}", row++, false, UiStyle.TextMuted);
             
         if (_order.OffsiteAdFee > 0)
             AddRow(layout, "Dış Reklam (Offsite Ads)", $"-${_order.OffsiteAdFee:N2}", row++, false, UiStyle.TextMuted);
-
-        if (_order.ListingFee > 0)
-            AddRow(layout, "İlan Yenileme", $"-${_order.ListingFee:N2}", row++, false, UiStyle.TextMuted);
 
         container.Controls.Add(layout);
     }

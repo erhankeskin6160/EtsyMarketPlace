@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using EtsyMarketPlace.Application.Profitability;
 using SimilarProductsWinForms.Services;
-using SimilarProductsWinForms.Controls;
 
 internal sealed class ProfitCalculatorForm : Form
 {
@@ -24,28 +23,25 @@ internal sealed class ProfitCalculatorForm : Form
 
     // Input Controls
     private readonly TextBox _productNameTextBox = new();
-    private readonly ModernNumericUpDown _salePriceInput = CreateMoneyInput(183.00m);
+    private readonly NumericUpDown _salePriceInput = CreateMoneyInput(183.00m);
     private readonly Label _salePriceTryLabel = new();
 
-    private readonly ModernNumericUpDown _buyerShippingInput = CreateMoneyInput(0m);
-    private readonly ModernNumericUpDown _giftWrapInput = CreateMoneyInput(0m);
+    private readonly NumericUpDown _buyerShippingInput = CreateMoneyInput(0m);
+    private readonly NumericUpDown _giftWrapInput = CreateMoneyInput(0m);
 
-    private readonly ModernNumericUpDown _materialCostInput = CreateMoneyInput(34.00m);
+    private readonly NumericUpDown _materialCostInput = CreateMoneyInput(34.00m);
     private readonly Label _materialCostTryLabel = new();
 
-    private readonly ModernNumericUpDown _sellerShippingCostInput = CreateMoneyInput(25.00m);
+    private readonly NumericUpDown _sellerShippingCostInput = CreateMoneyInput(25.00m);
     private readonly Label _sellerShippingCostTryLabel = new();
-    private readonly AnimatedShippingComparisonDrawer _shippingDrawer = new();
-    private readonly Button _btnHeaderShippingPanel = new();
-    private readonly Label _lblSelectedShippingOffer = new();
 
-    private readonly ModernNumericUpDown _packagingCostInput = CreateMoneyInput(0.00m);
-    private readonly ModernNumericUpDown _adCostInput = CreateMoneyInput(0.00m);
+    private readonly NumericUpDown _packagingCostInput = CreateMoneyInput(0.00m);
+    private readonly NumericUpDown _adCostInput = CreateMoneyInput(0.00m);
 
-    private readonly ModernComboBox _countryComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly ModernComboBox _offsiteAdsComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly ModernCheckBox _currencyConversionCheckBox = new() { Text = "Para birimi dönüştürme (%2.5)", AutoSize = true };
-    private readonly ModernNumericUpDown _targetMarginInput = CreatePercentInput(30.0m);
+    private readonly ComboBox _countryComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox _offsiteAdsComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly CheckBox _currencyConversionCheckBox = new() { Text = "Para birimi dönüştürme (%2.5)", AutoSize = true };
+    private readonly NumericUpDown _targetMarginInput = CreatePercentInput(30.0m);
 
     // KPI Cards Controls
     private readonly Label _netProfitUsdLabel = new();
@@ -70,7 +66,6 @@ internal sealed class ProfitCalculatorForm : Form
     private readonly Label _optimalPriceLabel = new();
     private readonly Label _offsiteComparisonLabel = new();
     private readonly Panel _recommendationsContainer = new();
-    private ModernScrollPanel? _recScroll;
 
     public ProfitCalculatorForm(ProductCandidate? product = null)
     {
@@ -96,7 +91,6 @@ internal sealed class ProfitCalculatorForm : Form
                 {
                     _liveExchangeRate = rate;
                     _rateBadge.Text = $"💱 1 USD = ₺{_liveExchangeRate:N2}";
-                    _shippingDrawer.UsdTryRate = rate;
                     Calculate();
                 });
             }
@@ -115,40 +109,23 @@ internal sealed class ProfitCalculatorForm : Form
         BackColor = UiStyle.BackgroundColor;
         Font = UiStyle.BaseFont;
         ForeColor = UiStyle.TextDark;
-        AutoScroll = false;
+        AutoScroll = true;
 
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            RowCount = 3,
+            RowCount = 2,
             Padding = new Padding(20),
             BackColor = UiStyle.BackgroundColor,
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 70)); // Row 0: Header
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));    // Row 1: Animated Shipping Drawer
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); // Row 2: Main Body
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 70)); // Header
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); // Main Body
         Controls.Add(root);
 
         // 1. Header
         root.Controls.Add(BuildHeaderPanel(), 0, 0);
 
-        // 2. Animated Shipping Comparison Drawer
-        _shippingDrawer.UsdTryRate = _liveExchangeRate;
-        _shippingDrawer.OnOfferSelected += (price, serviceName) =>
-        {
-            _sellerShippingCostInput.Value = price;
-            _lblSelectedShippingOffer.Text = $"✅ Seçilen: {serviceName} (${price:0.00})";
-            _lblSelectedShippingOffer.Visible = true;
-            Calculate();
-        };
-        _shippingDrawer.OnExpansionChanged += expanded =>
-        {
-            _btnHeaderShippingPanel.Text = expanded ? "📦 Kargo Paneli ▲" : "📦 Kargo Paneli ▼";
-            _btnHeaderShippingPanel.BackColor = expanded ? Color.FromArgb(16, 185, 129) : Color.FromArgb(30, 58, 138);
-        };
-        root.Controls.Add(_shippingDrawer, 0, 1);
-
-        // 3. Main Body: Left Inputs (42%) and Right Results (58%)
+        // 2. Main Body: Left Inputs (42%) and Right Results (58%)
         var mainContent = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -161,7 +138,7 @@ internal sealed class ProfitCalculatorForm : Form
         mainContent.Controls.Add(BuildScrollableInputCard(), 0, 0);
         mainContent.Controls.Add(BuildOutputAnalyticsCard(), 1, 0);
 
-        root.Controls.Add(mainContent, 0, 2);
+        root.Controls.Add(mainContent, 0, 1);
     }
 
     private Control BuildHeaderPanel()
@@ -198,7 +175,7 @@ internal sealed class ProfitCalculatorForm : Form
         titleBox.Controls.Add(_headerSubtitle);
         header.Controls.Add(titleBox, 0, 0);
 
-        // Right Badges (Live FX & Health Pill & Shipping Drawer Button)
+        // Right Badges (Live FX & Health Pill)
         var rightBadges = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -206,19 +183,6 @@ internal sealed class ProfitCalculatorForm : Form
             WrapContents = false,
             Anchor = AnchorStyles.Right | AnchorStyles.Top,
         };
-
-        _btnHeaderShippingPanel.AutoSize = true;
-        _btnHeaderShippingPanel.Text = "📦 Kargo Paneli ▼";
-        _btnHeaderShippingPanel.Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold);
-        _btnHeaderShippingPanel.ForeColor = Color.White;
-        _btnHeaderShippingPanel.BackColor = Color.FromArgb(30, 58, 138); // Royal Navy
-        _btnHeaderShippingPanel.FlatStyle = FlatStyle.Flat;
-        _btnHeaderShippingPanel.FlatAppearance.BorderSize = 0;
-        _btnHeaderShippingPanel.Cursor = Cursors.Hand;
-        _btnHeaderShippingPanel.Padding = new Padding(12, 8, 12, 8);
-        _btnHeaderShippingPanel.Margin = new Padding(0, 4, 10, 0);
-        _btnHeaderShippingPanel.Click += (_, _) => _shippingDrawer.ToggleDrawer();
-        rightBadges.Controls.Add(_btnHeaderShippingPanel);
 
         _rateBadge.AutoSize = true;
         _rateBadge.Text = $"💱 1 USD = ₺{_liveExchangeRate:N2}";
@@ -253,16 +217,28 @@ internal sealed class ProfitCalculatorForm : Form
             Dock = DockStyle.Fill,
             BackColor = UiStyle.CardBackground,
             Padding = new Padding(16),
+            Margin = new Padding(0, 0, 10, 0),
+        };
+        outerPanel.Paint += (s, e) =>
+        {
+            using var pen = new Pen(UiStyle.BorderColor, 1);
+            e.Graphics.DrawRectangle(pen, 0, 0, outerPanel.Width - 1, outerPanel.Height - 1);
         };
 
-        var scrollContainer = new ModernScrollPanel { Dock = DockStyle.Fill };
+        var scrollContainer = new Panel
+        {
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
+            BackColor = Color.Transparent,
+        };
+
         var flow = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
+            AutoSize = true,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
-            AutoSize = true,
-            Width = 350,
+            Width = 460,
         };
 
         // Section 1: Gelirler
@@ -276,104 +252,6 @@ internal sealed class ProfitCalculatorForm : Form
         flow.Controls.Add(CreateSectionHeader("📦 Ürün, Kargo & Reklam Maliyetleri"));
         flow.Controls.Add(CreateInputFieldWithTry("Ürün Üretim / Hammadde ($)", _materialCostInput, _materialCostTryLabel));
         flow.Controls.Add(CreateInputFieldWithTry("Satıcı Kargo Maliyeti ($)", _sellerShippingCostInput, _sellerShippingCostTryLabel));
-
-        var pnlShippingButtons = new FlowLayoutPanel
-        {
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            Width = 340,
-            AutoSize = true,
-            Margin = new Padding(4, 2, 4, 8)
-        };
-
-        var btnQuickShippingDrawer = new Button
-        {
-            Text = "📦 Canlı Kargo Karşılaştır & Seç ▼",
-            Height = 34,
-            Width = 332,
-            BackColor = Color.FromArgb(16, 185, 129), // Emerald
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold),
-            Margin = new Padding(0, 0, 0, 6)
-        };
-        btnQuickShippingDrawer.FlatAppearance.BorderSize = 0;
-        btnQuickShippingDrawer.Click += (_, _) => _shippingDrawer.ToggleDrawer();
-        pnlShippingButtons.Controls.Add(btnQuickShippingDrawer);
-
-        var subButtonsFlow = new FlowLayoutPanel
-        {
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            Width = 336,
-            Height = 32,
-            Margin = new Padding(0)
-        };
-
-        var btnArasShipping = new Button
-        {
-            Text = "🚚 Aras Global",
-            Height = 30,
-            Width = 162,
-            BackColor = Color.FromArgb(30, 58, 138),
-            ForeColor = Color.FromArgb(56, 189, 248),
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
-            Margin = new Padding(0, 0, 8, 0)
-        };
-        btnArasShipping.FlatAppearance.BorderColor = Color.FromArgb(56, 189, 248);
-        btnArasShipping.FlatAppearance.BorderSize = 1;
-        btnArasShipping.Click += (_, _) =>
-        {
-            using var arasForm = new ArasGlobalShippingCalculatorForm();
-            if (arasForm.ShowDialog(this) == DialogResult.OK && arasForm.SelectedOffer != null)
-            {
-                _sellerShippingCostInput.Value = arasForm.SelectedOffer.Price;
-                string sName = $"{arasForm.SelectedOffer.Cargo} {arasForm.SelectedOffer.ProviderServiceType}".Trim();
-                _lblSelectedShippingOffer.Text = $"✅ Seçilen: Aras Global - {sName} (${arasForm.SelectedOffer.Price:0.00})";
-                _lblSelectedShippingOffer.Visible = true;
-            }
-        };
-
-        var btnShipEntegra = new Button
-        {
-            Text = "📦 ShipEntegra",
-            Height = 30,
-            Width = 162,
-            BackColor = Color.FromArgb(20, 83, 45), // Forest green
-            ForeColor = Color.FromArgb(74, 222, 128), // Light emerald
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
-            Margin = new Padding(0)
-        };
-        btnShipEntegra.FlatAppearance.BorderColor = Color.FromArgb(74, 222, 128);
-        btnShipEntegra.FlatAppearance.BorderSize = 1;
-        btnShipEntegra.Click += (_, _) =>
-        {
-            using var seForm = new ShipEntegraShippingCalculatorForm();
-            if (seForm.ShowDialog(this) == DialogResult.OK && seForm.SelectedOffer != null)
-            {
-                _sellerShippingCostInput.Value = seForm.SelectedOffer.TotalPrice;
-                _lblSelectedShippingOffer.Text = $"✅ Seçilen: ShipEntegra - {seForm.SelectedOffer.ServiceName} (${seForm.SelectedOffer.TotalPrice:0.00})";
-                _lblSelectedShippingOffer.Visible = true;
-            }
-        };
-
-        subButtonsFlow.Controls.Add(btnArasShipping);
-        subButtonsFlow.Controls.Add(btnShipEntegra);
-        pnlShippingButtons.Controls.Add(subButtonsFlow);
-
-        _lblSelectedShippingOffer.ForeColor = Color.FromArgb(52, 211, 153);
-        _lblSelectedShippingOffer.Font = new Font("Segoe UI Semibold", 8F);
-        _lblSelectedShippingOffer.AutoSize = true;
-        _lblSelectedShippingOffer.Margin = new Padding(0, 4, 0, 0);
-        _lblSelectedShippingOffer.Visible = false;
-        pnlShippingButtons.Controls.Add(_lblSelectedShippingOffer);
-
-        flow.Controls.Add(pnlShippingButtons);
         flow.Controls.Add(CreateInputFieldWithTry("Ambalaj & Paketleme Maliyeti ($)", _packagingCostInput, null));
         flow.Controls.Add(CreateInputFieldWithTry("Etsy İçi Reklam / İlan Başı ($)", _adCostInput, null));
 
@@ -391,7 +269,7 @@ internal sealed class ProfitCalculatorForm : Form
         // Target Margin Stepper
         flow.Controls.Add(CreateInputFieldWithTry("Hedef Kâr Marjı (%)", _targetMarginInput, null));
 
-        scrollContainer.SetContent(flow);
+        scrollContainer.Controls.Add(flow);
         outerPanel.Controls.Add(scrollContainer);
 
         return outerPanel;
@@ -679,19 +557,11 @@ internal sealed class ProfitCalculatorForm : Form
         _offsiteComparisonLabel.ForeColor = UiStyle.TextMuted;
         layout.Controls.Add(_offsiteComparisonLabel, 0, 2);
 
-        _recScroll = new ModernScrollPanel
-        {
-            Dock = DockStyle.Fill,
-            Margin = Padding.Empty,
-            Padding = new Padding(0, 0, 2, 0)
-        };
-        _recommendationsContainer.Dock = DockStyle.Top;
-        _recommendationsContainer.AutoSize = true;
-        _recommendationsContainer.AutoScroll = false;
+        _recommendationsContainer.Dock = DockStyle.Fill;
+        _recommendationsContainer.AutoScroll = true;
         _recommendationsContainer.BackColor = Color.FromArgb(15, 23, 42);
         _recommendationsContainer.Padding = new Padding(8);
-        _recScroll.SetContent(_recommendationsContainer);
-        layout.Controls.Add(_recScroll, 0, 3);
+        layout.Controls.Add(_recommendationsContainer, 0, 3);
 
         group.Controls.Add(layout);
         return group;
@@ -930,7 +800,6 @@ internal sealed class ProfitCalculatorForm : Form
             };
             _recommendationsContainer.Controls.Add(lblRec);
         }
-        _recScroll?.RecalculateScroll();
     }
 
     private void AddFeeRow(string name, string rule, decimal usd, decimal rate)
@@ -961,7 +830,7 @@ internal sealed class ProfitCalculatorForm : Form
         };
         dialog.Controls.Add(lbl);
 
-        var num = new ModernNumericUpDown
+        var num = new NumericUpDown
         {
             Location = new Point(20, 55),
             Size = new Size(200, 30),
@@ -1005,7 +874,7 @@ internal sealed class ProfitCalculatorForm : Form
         }
     }
 
-    private static ModernNumericUpDown CreateMoneyInput(decimal defaultValue) => new()
+    private static NumericUpDown CreateMoneyInput(decimal defaultValue) => new()
     {
         Minimum = 0,
         Maximum = 100000,
@@ -1016,7 +885,7 @@ internal sealed class ProfitCalculatorForm : Form
         ForeColor = Color.White,
     };
 
-    private static ModernNumericUpDown CreatePercentInput(decimal defaultValue = 30.0m) => new()
+    private static NumericUpDown CreatePercentInput(decimal defaultValue = 30.0m) => new()
     {
         Minimum = 1,
         Maximum = 90,

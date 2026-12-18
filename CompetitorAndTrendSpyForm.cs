@@ -7,7 +7,6 @@ using EtsyMarketPlace.Application.ListingOptimization;
 using EtsyMarketPlace.Application.SeasonalTrends;
 using SimilarProductsWinForms.Models;
 using SimilarProductsWinForms.Services;
-using SimilarProductsWinForms.Controls;
 
 internal sealed class CompetitorAndTrendSpyForm : Form
 {
@@ -28,9 +27,9 @@ internal sealed class CompetitorAndTrendSpyForm : Form
     // Tab 1: Competitor Spy Controls
     private readonly Panel _competitorPanel = new();
     private readonly TextBox _shopInput = new();
-    private readonly ModernComboBox _watchlistComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox _watchlistComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly Button _saveWatchlistBtn = new();
-    private readonly ModernNumericUpDown _limitInput = new() { Minimum = 10, Maximum = 100, Increment = 10, Value = 50 };
+    private readonly NumericUpDown _limitInput = new() { Minimum = 10, Maximum = 100, Increment = 10, Value = 50 };
     private readonly Button _spyShopBtn = new();
     private readonly Button _openEtsyShopBtn = new();
     private readonly Button _exportCsvBtn = new();
@@ -38,8 +37,8 @@ internal sealed class CompetitorAndTrendSpyForm : Form
 
     // Listings Grid & Filter Controls
     private readonly TextBox _searchListingTextBox = new();
-    private readonly ModernComboBox _sortComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly ModernComboBox _priceFilterComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox _sortComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox _priceFilterComboBox = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly Label _listingCountLabel = new();
     private readonly DataGridView _competitorGrid = new();
 
@@ -52,7 +51,6 @@ internal sealed class CompetitorAndTrendSpyForm : Form
     private readonly Button _sendToImageStudioBtn = new();
     private readonly Button _copyItemTagsBtn = new();
     private readonly FlowLayoutPanel _selectedItemTagsContainer = new();
-    private ModernScrollPanel? _tagsScroll;
 
     // Bottom Intelligence Switch: Tags vs AI Gap vs eRank Audit
     private readonly Button _btnViewTags = new();
@@ -65,8 +63,8 @@ internal sealed class CompetitorAndTrendSpyForm : Form
     private readonly DataGridView _tagsGrid = new();
     private readonly TextBox _tagSearchTextBox = new();
     private readonly Button _copyTagsBtn = new();
-    private readonly ModernMultilineTextBox _gapAnalysisText = new();
-    private readonly ModernMultilineTextBox _auditAnalysisText = new();
+    private readonly TextBox _gapAnalysisText = new();
+    private readonly TextBox _auditAnalysisText = new();
 
     private CompetitorShopAnalysis? _currentAnalysis;
     private List<MarketListingResult> _filteredListings = [];
@@ -312,7 +310,7 @@ internal sealed class CompetitorAndTrendSpyForm : Form
                     mainSplit.SplitterDistance = Math.Clamp(target, minLeft, maxLeft);
                 }
             }
-            catch (Exception caught) { AppLog.Swallowed(caught); }
+            catch { }
         }
         Shown += (_, _) => AdjustSplitter();
         mainSplit.SizeChanged += (_, _) => { if (mainSplit.Width > 200) AdjustSplitter(); };
@@ -539,9 +537,27 @@ internal sealed class CompetitorAndTrendSpyForm : Form
 
     private void ConfigureCompetitorGrid()
     {
-        UiStyle.ConfigureBaseGrid(_competitorGrid);
+        _competitorGrid.Dock = DockStyle.Fill;
+        _competitorGrid.BackgroundColor = Color.FromArgb(20, 29, 47);
+        _competitorGrid.BorderStyle = BorderStyle.None;
+        _competitorGrid.RowHeadersVisible = false;
+        _competitorGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         _competitorGrid.MultiSelect = false;
+        _competitorGrid.ReadOnly = true;
+        _competitorGrid.AllowUserToAddRows = false;
+        _competitorGrid.EnableHeadersVisualStyles = false;
         _competitorGrid.RowTemplate.Height = 52;
+
+        _competitorGrid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(30, 41, 59);
+        _competitorGrid.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(226, 232, 240);
+        _competitorGrid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI Semibold", 8.5F);
+        _competitorGrid.ColumnHeadersHeight = 30;
+
+        _competitorGrid.DefaultCellStyle.BackColor = Color.FromArgb(20, 29, 47);
+        _competitorGrid.DefaultCellStyle.ForeColor = Color.FromArgb(241, 245, 249);
+        _competitorGrid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(37, 99, 235);
+        _competitorGrid.DefaultCellStyle.SelectionForeColor = Color.White;
+        _competitorGrid.DefaultCellStyle.Font = new Font("Segoe UI", 8.5F);
 
         _competitorGrid.Columns.Clear();
 
@@ -549,26 +565,26 @@ internal sealed class CompetitorAndTrendSpyForm : Form
         _competitorGrid.Columns.Add(new DataGridViewImageColumn
         {
             HeaderText = "Görsel",
-            Width = 56,
+            Width = 52,
             ImageLayout = DataGridViewImageCellLayout.Zoom,
         });
 
         // 1: Rank (#)
-        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "#", Width = 38 });
+        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "#", Width = 32 });
         // 2: Başlık
-        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Ürün Başlığı", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 180 });
+        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Ürün Başlığı", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill });
         // 3: Fiyat
-        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fiyat", Width = 85 });
+        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fiyat", Width = 75 });
         // 4: EverBee Tahmini Aylık Satış
-        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Aylık Satış", Width = 95 });
+        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Aylık Satış", Width = 85 });
         // 5: EverBee Tahmini Aylık Ciro
-        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Aylık Ciro", Width = 95 });
+        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Aylık Ciro", Width = 85 });
         // 6: Favori
-        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Favori", Width = 75 });
+        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Favori", Width = 60 });
         // 7: Görüntülenme
-        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Görüntüleme", Width = 95 });
+        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Görüntüleme", Width = 75 });
         // 8: eRank LQS Notu
-        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "LQS", Width = 55 });
+        _competitorGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "LQS", Width = 45 });
 
         _competitorGrid.SelectionChanged += (_, _) => OnListingSelected();
         _competitorGrid.CellDoubleClick += (_, e) =>
@@ -612,7 +628,7 @@ internal sealed class CompetitorAndTrendSpyForm : Form
                     split.SplitterDistance = Math.Clamp(target, minTop, maxTop);
                 }
             }
-            catch (Exception caught) { AppLog.Swallowed(caught); }
+            catch { }
         }
         Shown += (_, _) => AdjustSubSplitter();
         split.SizeChanged += (_, _) => { if (split.Height > 100) AdjustSubSplitter(); };
@@ -723,21 +739,12 @@ internal sealed class CompetitorAndTrendSpyForm : Form
         root.SetColumnSpan(btnBar, 2);
 
         // Product Tags Chips Container
-        _tagsScroll = new ModernScrollPanel
-        {
-            Dock = DockStyle.Fill,
-            Margin = Padding.Empty,
-            Padding = new Padding(0, 0, 2, 0)
-        };
-        _selectedItemTagsContainer.Dock = DockStyle.Top;
-        _selectedItemTagsContainer.AutoSize = true;
-        _selectedItemTagsContainer.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        _selectedItemTagsContainer.AutoScroll = false;
+        _selectedItemTagsContainer.Dock = DockStyle.Fill;
+        _selectedItemTagsContainer.AutoScroll = true;
         _selectedItemTagsContainer.FlowDirection = FlowDirection.LeftToRight;
         _selectedItemTagsContainer.Padding = new Padding(0, 2, 0, 0);
-        _tagsScroll.SetContent(_selectedItemTagsContainer);
-        root.Controls.Add(_tagsScroll, 0, 2);
-        root.SetColumnSpan(_tagsScroll, 2);
+        root.Controls.Add(_selectedItemTagsContainer, 0, 2);
+        root.SetColumnSpan(_selectedItemTagsContainer, 2);
 
         group.Controls.Add(root);
         return group;
@@ -870,7 +877,11 @@ internal sealed class CompetitorAndTrendSpyForm : Form
     {
         _auditPanel.Dock = DockStyle.Fill;
         _auditAnalysisText.Dock = DockStyle.Fill;
+        _auditAnalysisText.Multiline = true;
         _auditAnalysisText.ReadOnly = true;
+        _auditAnalysisText.ScrollBars = ScrollBars.Vertical;
+        _auditAnalysisText.BackColor = Color.FromArgb(20, 29, 47);
+        _auditAnalysisText.ForeColor = Color.FromArgb(226, 232, 240);
         _auditAnalysisText.Font = new Font("Consolas", 8.5F);
         _auditAnalysisText.Text = "eRank SEO Denetimi: Bir ürün seçtiğinizde başlık uzunluğu, 13 tag eksiksizliği ve long-tail kelime oranı burada detaylandırılacaktır.";
         _auditPanel.Controls.Add(_auditAnalysisText);
@@ -880,7 +891,11 @@ internal sealed class CompetitorAndTrendSpyForm : Form
     {
         _aiGapPanel.Dock = DockStyle.Fill;
         _gapAnalysisText.Dock = DockStyle.Fill;
+        _gapAnalysisText.Multiline = true;
         _gapAnalysisText.ReadOnly = true;
+        _gapAnalysisText.ScrollBars = ScrollBars.Vertical;
+        _gapAnalysisText.BackColor = Color.FromArgb(20, 29, 47);
+        _gapAnalysisText.ForeColor = Color.FromArgb(226, 232, 240);
         _gapAnalysisText.Font = new Font("Consolas", 8.5F);
         _gapAnalysisText.Text = "AI Rakip Açığı Raporu: Fiyat fırsatları ve zayıf SEO ürünleri burada listelenecektir.";
         _aiGapPanel.Controls.Add(_gapAnalysisText);
@@ -888,14 +903,31 @@ internal sealed class CompetitorAndTrendSpyForm : Form
 
     private void ConfigureTagsGrid()
     {
-        UiStyle.ConfigureBaseGrid(_tagsGrid);
+        _tagsGrid.Dock = DockStyle.Fill;
+        _tagsGrid.BackgroundColor = Color.FromArgb(20, 29, 47);
+        _tagsGrid.BorderStyle = BorderStyle.None;
+        _tagsGrid.RowHeadersVisible = false;
+        _tagsGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         _tagsGrid.MultiSelect = true;
-        _tagsGrid.RowTemplate.Height = 28;
+        _tagsGrid.ReadOnly = true;
+        _tagsGrid.AllowUserToAddRows = false;
+        _tagsGrid.EnableHeadersVisualStyles = false;
+        _tagsGrid.RowTemplate.Height = 24;
+
+        _tagsGrid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(30, 41, 59);
+        _tagsGrid.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(226, 232, 240);
+        _tagsGrid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI Semibold", 8F);
+        _tagsGrid.ColumnHeadersHeight = 26;
+
+        _tagsGrid.DefaultCellStyle.BackColor = Color.FromArgb(20, 29, 47);
+        _tagsGrid.DefaultCellStyle.ForeColor = Color.FromArgb(241, 245, 249);
+        _tagsGrid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(37, 99, 235);
+        _tagsGrid.DefaultCellStyle.Font = new Font("Segoe UI", 8F);
 
         _tagsGrid.Columns.Clear();
         _tagsGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "🏷️ Kazandıran Tag", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill });
-        _tagsGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Adet", Width = 55 });
-        _tagsGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Oran %", Width = 65 });
+        _tagsGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Adet", Width = 45 });
+        _tagsGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Oran %", Width = 55 });
     }
 
     private void ResetCompetitorKpis()
@@ -965,8 +997,8 @@ internal sealed class CompetitorAndTrendSpyForm : Form
         {
             if (_thumbnailCts != null)
             {
-                try { _thumbnailCts.Cancel(); } catch (Exception caught) { AppLog.Swallowed(caught); }
-                try { _thumbnailCts.Dispose(); } catch (Exception caught) { AppLog.Swallowed(caught); }
+                try { _thumbnailCts.Cancel(); } catch { }
+                try { _thumbnailCts.Dispose(); } catch { }
                 _thumbnailCts = null;
             }
             _thumbnailCts = new CancellationTokenSource();
@@ -1118,7 +1150,6 @@ internal sealed class CompetitorAndTrendSpyForm : Form
             };
             _selectedItemTagsContainer.Controls.Add(chip);
         }
-        _tagsScroll?.RecalculateScroll();
 
         // Render eRank Audit for this item
         var sbAudit = new StringBuilder();
@@ -1144,7 +1175,6 @@ internal sealed class CompetitorAndTrendSpyForm : Form
         _selectedSalesEstLabel.Text = "EverBee Projeksiyonu: —";
         _selectedProductPic.Image = null;
         _selectedItemTagsContainer.Controls.Clear();
-        _tagsScroll?.RecalculateScroll();
         _auditAnalysisText.Text = "Bir ürün seçtiğinizde eRank kalite ve SEO denetimi burada listelenir.";
     }
 
@@ -1182,7 +1212,7 @@ internal sealed class CompetitorAndTrendSpyForm : Form
                                 _imageUrlCache[listing.ListingId] = imageUrl;
                             }
                         }
-                        catch (Exception caught) { AppLog.Swallowed(caught); }
+                        catch { }
                     }
                 }
 
@@ -1230,7 +1260,7 @@ internal sealed class CompetitorAndTrendSpyForm : Form
         {
             await Task.WhenAll(tasks);
         }
-        catch (Exception caught) { AppLog.Swallowed(caught); }
+        catch { }
     }
 
     private void TransferToDraftCreator()
@@ -1270,7 +1300,7 @@ internal sealed class CompetitorAndTrendSpyForm : Form
                 tempImagePath = Path.Combine(Path.GetTempPath(), $"competitor_{_selectedListing.ListingId}.png");
                 _selectedListing.ThumbnailImage.Save(tempImagePath);
             }
-            catch (Exception caught) { AppLog.Swallowed(caught); }
+            catch { }
         }
 
         var form = new AiListingImageForm(_aiOptimizer, tempImagePath, _selectedListing.Title);
@@ -1769,14 +1799,14 @@ internal sealed class CompetitorAndTrendSpyForm : Form
             {
                 if (_thumbnailCts != null)
                 {
-                    try { _thumbnailCts.Cancel(); } catch (Exception caught) { AppLog.Swallowed(caught); }
-                    try { _thumbnailCts.Dispose(); } catch (Exception caught) { AppLog.Swallowed(caught); }
+                    try { _thumbnailCts.Cancel(); } catch { }
+                    try { _thumbnailCts.Dispose(); } catch { }
                     _thumbnailCts = null;
                 }
             }
-            catch (Exception caught) { AppLog.Swallowed(caught); }
+            catch { }
 
-            try { _imageHttpClient.Dispose(); } catch (Exception caught) { AppLog.Swallowed(caught); }
+            try { _imageHttpClient.Dispose(); } catch { }
         }
         _isDisposed = true;
         base.Dispose(disposing);

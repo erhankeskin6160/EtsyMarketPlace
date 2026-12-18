@@ -1,33 +1,59 @@
 namespace SimilarProductsWinForms.Services;
 
-using System;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
-using RealProvider = EtsyMarketPlace.Application.EtsyIntegration.HistoricalExchangeRateProvider;
+using System.Collections.Concurrent;
 
-/// <summary>
-/// WinForms geriye dönük uyumluluk adaptörü (Facade).
-/// Tüm kur çözümlemelerini Clean Architecture Application katmanındaki tekil sağlayıcıya (Single Source of Truth) delege eder.
-/// WinForms masaüstü ekranlarının canlı API kur tamamlama ve TCMB parite motorundan yararlanmasını sağlar.
-/// </summary>
 internal static class HistoricalExchangeRateProvider
 {
+    private static readonly ConcurrentDictionary<DateTime, decimal> RateCache = new();
+
+    // Örnek bilinen dönemsel Dolar/TL kurları (TCMB / Piyasa Kapanış)
+    private static readonly Dictionary<DateTime, decimal> KnownRates = new()
+    {
+        { new DateTime(2026, 1, 1),  46.80m },
+        { new DateTime(2026, 3, 1),  47.20m },
+        { new DateTime(2026, 5, 1),  47.65m },
+        { new DateTime(2026, 7, 1),  48.00m },
+        { new DateTime(2026, 8, 1),  48.20m },
+        { new DateTime(2026, 8, 15), 48.25m },
+        { new DateTime(2026, 8, 30), 48.26m },
+    };
+
     /// <summary>
-    /// Belirtilen sipariş/işlem gününe ait Dolar/TL kilitli kurunu döndürür.
+    /// Belirtilen sipariş/işlem gününe ait Dolar/TL kurunu döndürür.
     /// </summary>
     public static decimal GetRateForDate(DateTime date, decimal fallbackRate = 48.25m)
-        => RealProvider.GetRateForDate(date, fallbackRate);
+    {
+        var targetDate = date.Date;
 
-    /// <summary>
-    /// Belirli bir gün için özel kur ataması yapar.
-    /// </summary>
+        if (RateCache.TryGetValue(targetDate, out var cachedRate))
+        {
+            return cachedRate;
+        }
+
+        if (KnownRates.TryGetValue(targetDate, out var exactRate))
+        {
+            RateCache[targetDate] = exactRate;
+            return exactRate;
+        }
+
+        // En yakın geçmiş bilinen kuru bul
+        var pastRate = KnownRates
+            .Where(kvp => kvp.Key <= targetDate)
+            .OrderByDescending(kvp => kvp.Key)
+            .Select(kvp => (decimal?)kvp.Value)
+            .FirstOrDefault();
+
+        var resolved = pastRate ?? fallbackRate;
+        RateCache[targetDate] = resolved;
+        return resolved;
+    }
+
     public static void SetCustomRate(DateTime date, decimal rate)
-        => RealProvider.SetCustomRate(date, rate);
-
-    /// <summary>
-    /// Sipariş listesindeki tüm farklı tarihleri tek bir hamlede toplu olarak API'den çeker ve önbelleğe kilitler.
-    /// </summary>
-    public static Task HydrateRatesForDatesAsync(IEnumerable<DateTime> dates, CancellationToken ct = default)
-        => RealProvider.HydrateRatesForDatesAsync(dates, ct);
+    {
+        if (rate > 0)
+        {
+            RateCache[date.Date] = rate;
+            KnownRates[date.Date] = rate;
+        }
+    }
 }

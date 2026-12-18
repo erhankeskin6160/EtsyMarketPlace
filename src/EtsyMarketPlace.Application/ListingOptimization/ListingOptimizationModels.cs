@@ -4,9 +4,7 @@ public sealed record ListingOptimizationInput(
     string Title,
     string Description,
     IReadOnlyList<string> Tags,
-    string TargetKeyword,
-    string DescriptionStyle = "Storytelling",
-    IReadOnlyList<string>? ImagePaths = null);
+    string TargetKeyword);
 
 public sealed record ListingOptimizationResult(
     int CurrentSeoScore,
@@ -17,12 +15,7 @@ public sealed record ListingOptimizationResult(
     string DescriptionDraft,
     IReadOnlyList<string> MissingTerms,
     IReadOnlyList<string> RiskWarnings,
-    IReadOnlyList<string> ActionChecklist,
-    string ExecutedProvider = "Offline",
-    string ExecutedModel = "RuleBased",
-    bool IsFallback = false,
-    string? FallbackReason = null,
-    string? SeoCritique = null);
+    IReadOnlyList<string> ActionChecklist);
 
 public sealed record ListingOptimizationHistoryEntry(
     long Id,

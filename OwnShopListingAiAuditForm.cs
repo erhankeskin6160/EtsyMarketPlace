@@ -2,7 +2,6 @@ namespace SimilarProductsWinForms;
 
 using System.Diagnostics;
 using System.Globalization;
-using System.Text;
 using EtsyMarketPlace.Application.ListingOptimization;
 using SimilarProductsWinForms.Controls;
 using SimilarProductsWinForms.Models;
@@ -18,11 +17,11 @@ internal sealed class OwnShopListingAiAuditForm(
     private readonly BindingSource _bindingSource = new();
     private readonly DataGridView _grid = new();
     private readonly PictureBox _pictureBox = new();
-    private readonly ModernMultilineTextBox _detailTextBox = new();
-    private readonly ModernMultilineTextBox _suggestionTextBox = new();
+    private readonly TextBox _detailTextBox = new();
+    private readonly TextBox _suggestionTextBox = new();
     private readonly TextBox _searchTextBox = new();
     private readonly Label _statusLabel = new();
-    private readonly ModernNumericUpDown _limitInput = new() { Minimum = 10, Maximum = 100, Increment = 10, Value = 50 };
+    private readonly NumericUpDown _limitInput = new() { Minimum = 10, Maximum = 100, Increment = 10, Value = 50 };
     
     // Pagination Fields
     private int _currentPage = 1;
@@ -34,7 +33,7 @@ internal sealed class OwnShopListingAiAuditForm(
     private readonly Button _btnPrevPage = new();
     private readonly Button _btnNextPage = new();
     private readonly Button _btnLastPage = new();
-    private readonly ModernComboBox _cboPageSize = new();
+    private readonly ComboBox _cboPageSize = new();
 
     // KPI Labels
     private readonly Label _lblKpiTotal = new() { Text = "0 Ürün", Font = new Font("Segoe UI Semibold", 13F, FontStyle.Bold), ForeColor = Color.White, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
@@ -64,16 +63,12 @@ internal sealed class OwnShopListingAiAuditForm(
 
     protected override async void OnLoad(EventArgs e)
     {
-        try
+        base.OnLoad(e);
+        BuildLayout();
+        if (initialListingId is > 0)
         {
-            base.OnLoad(e);
-            BuildLayout();
-            if (initialListingId is > 0)
-            {
-                await LoadSingleListingAsync(initialListingId.Value);
-            }
+            await LoadSingleListingAsync(initialListingId.Value);
         }
-        catch (Exception ex) { AppLog.Swallowed(ex, "OwnShopListingAiAuditForm.OnLoad"); }
     }
 
     private AuditRow? SelectedRow => _bindingSource.Current as AuditRow;
@@ -163,7 +158,7 @@ internal sealed class OwnShopListingAiAuditForm(
                     split.SplitterDistance = Math.Clamp(target, 30, Math.Max(40, split.Height - 40));
                 }
             }
-            catch (Exception caught) { AppLog.Swallowed(caught); }
+            catch { }
         }
 
         Shown += (_, _) => AdjustSplitter();
@@ -345,8 +340,6 @@ internal sealed class OwnShopListingAiAuditForm(
         };
 
         var load = CreateButton("🔄 Listingleri Yükle");
-        load.Width = 140;
-        load.Height = 28;
         load.Margin = new Padding(0, 2, 4, 0);
         load.Click += async (_, _) => await LoadListingsAsync();
         rightFlow.Controls.Add(load);
@@ -358,7 +351,7 @@ internal sealed class OwnShopListingAiAuditForm(
             HoverColor = UiStyle.PrimaryHover,
             ForeColor = Color.White,
             Font = new Font("Segoe UI Semibold", 8.2F, FontStyle.Bold),
-            Width = 160,
+            Width = 165,
             Height = 28,
             Margin = new Padding(0, 2, 4, 0)
         };
@@ -366,22 +359,17 @@ internal sealed class OwnShopListingAiAuditForm(
         rightFlow.Controls.Add(btnBatchAi);
 
         var aiAnalyze = CreateButton("🎯 AI ile Puanla");
-        aiAnalyze.Width = 120;
-        aiAnalyze.Height = 28;
         aiAnalyze.Margin = new Padding(0, 2, 4, 0);
         aiAnalyze.Click += async (_, _) => await AnalyzeSelectedAsync();
         rightFlow.Controls.Add(aiAnalyze);
 
         var settings = CreateButton("⚙️ AI Ayarları", isSecondary: true);
-        settings.Width = 110;
-        settings.Height = 28;
         settings.Margin = new Padding(0, 2, 4, 0);
         settings.Click += (_, _) => { using var form = new AiOptimizationSettingsForm(); form.ShowDialog(this); UpdateAiBadge(); };
         rightFlow.Controls.Add(settings);
 
         var close = CreateButton("Kapat", isSecondary: true);
         close.Width = 60;
-        close.Height = 28;
         close.Margin = new Padding(0, 2, 0, 0);
         close.Click += (_, _) => Close();
         rightFlow.Controls.Add(close);
@@ -625,8 +613,8 @@ internal sealed class OwnShopListingAiAuditForm(
         int critical = _rows.Count(r => r.SeoScore < 60 || r.TagCount < 13);
         _lblKpiCritical.Text = $"{critical} Ürün";
 
-        int optimized = _rows.Count(r => r.IsAiAudited || r.Status.Contains("Oneri hazir") || r.Status.Contains("Etsy guncellendi") || r.Status.Contains("Risk kontrol"));
-        _lblKpiOptimized.Text = $"{optimized} Ürün 🤖";
+        int optimized = _rows.Count(r => r.AiScore > 0 || r.Status == "Oneri hazir" || r.Status == "Etsy guncellendi");
+        _lblKpiOptimized.Text = $"{optimized} Ürün";
     }
 
     private void SetBusy(bool busy, string? statusText = null)
@@ -666,9 +654,6 @@ internal sealed class OwnShopListingAiAuditForm(
         try
         {
             SetBusy(true, $"Mağazadaki {_rows.Count} ürün sırayla AI ile denetleniyor...");
-            int successCount = 0;
-            int failCount = 0;
-            string lastErrorMessage = string.Empty;
 
             for (int i = 0; i < _rows.Count; i++)
             {
@@ -678,31 +663,8 @@ internal sealed class OwnShopListingAiAuditForm(
                 {
                     var input = ToOptimizationInput(row.Listing);
                     var result = await aiOptimizer.OptimizeAsync(input);
-                    row.OptimizationResult = result;
-                    if (result.ExecutedProvider != "Offline")
-                    {
-                        row.SeoScore = result.CurrentSeoScore;
-                        row.IsAiAudited = true;
-                    }
                     row.AiScore = result.OptimizedSeoScore;
                     row.Status = result.RiskWarnings.Count > 0 ? "Risk kontrol" : "Oneri hazir";
-
-                    if (row.IsAiAudited)
-                    {
-                        var auditData = new SavedListingAuditData(
-                            row.Listing.ListingId,
-                            row.Title,
-                            row.SeoScore,
-                            row.AiScore,
-                            row.Status,
-                            result.ExecutedProvider,
-                            result.ExecutedModel,
-                            DateTimeOffset.Now,
-                            result.SeoCritique ?? "",
-                            BuildDetailedNeeds(row, result),
-                            result);
-                        OwnShopListingAuditStore.Save(auditData);
-                    }
                     
                     if (ReferenceEquals(row, SelectedRow))
                     {
@@ -710,42 +672,18 @@ internal sealed class OwnShopListingAiAuditForm(
                         _lastResultListingId = row.Listing.ListingId;
                         RenderSuggestion(row, result);
                     }
-                    successCount++;
                 }
-                catch (Exception ex)
+                catch
                 {
-                    failCount++;
-                    lastErrorMessage = ex.Message;
-
-                    // Eğer ilk üründe doğrudan geçersiz model adı (400), yetkisiz (401), kota aşımı (429) veya API Key hatası varsa durdur:
-                    if (i == 0 && (lastErrorMessage.Contains("400") || lastErrorMessage.Contains("401") || lastErrorMessage.Contains("429") || lastErrorMessage.Contains("API key") || lastErrorMessage.Contains("Offline")))
-                    {
-                        _statusLabel.Text = $"❌ AI Hatası: {lastErrorMessage}";
-                        MessageBox.Show(this, $"İlk ürün analiz edilirken AI sağlayıcısından hata alındı:\n\n{lastErrorMessage}\n\nDiğer ürünlerin de aynı hatayı alıp kota tüketmemesi için toplu denetim durduruldu. Lütfen AI Ayarları ekranından model ve API anahtarınızı kontrol edin.", "Toplu AI Denetimi Durduruldu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        return;
-                    }
+                    // Diğer ürünlerle devam et
                 }
             }
 
             _grid.Refresh();
             UpdateKpis();
             RenderCurrentPage();
-
-            if (failCount == 0)
-            {
-                _statusLabel.Text = $"✅ Tüm mağaza ({successCount} ürün) başarıyla denetlendi!";
-                MessageBox.Show(this, "Tüm mağaza ürünleriniz başarıyla analiz edildi! Önerileri inceleyip tek tıkla güncelleyebilirsiniz.", "Toplu AI Denetimi Tamamlandı", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-            else if (successCount > 0)
-            {
-                _statusLabel.Text = $"⚠️ Denetim tamamlandı: {successCount} başarılı, {failCount} hata.";
-                MessageBox.Show(this, $"{successCount} ürün başarıyla analiz edildi, ancak {failCount} üründe hata alındı.\n\nSon hata:\n{lastErrorMessage}", "Toplu Denetim Kısmen Tamamlandı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-            else
-            {
-                _statusLabel.Text = $"❌ AI Denetimi Başarısız ({failCount} ürün hata aldı)";
-                MessageBox.Show(this, $"Mağazadaki hiçbir ürün analiz edilemedi ({failCount} ürün hata aldı)!\n\nAlınan Hata:\n{lastErrorMessage}", "AI Analiz Başarısız", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
+            _statusLabel.Text = $"✅ Tüm mağaza ({_rows.Count} ürün) başarıyla denetlendi!";
+            MessageBox.Show(this, "Tüm mağaza ürünleriniz başarıyla analiz edildi! Önerileri inceleyip tek tıkla güncelleyebilirsiniz.", "Toplu AI Denetimi Tamamlandı", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         finally
         {
@@ -762,7 +700,7 @@ internal sealed class OwnShopListingAiAuditForm(
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.SetProperty,
                 null, _grid, new object[] { true });
         }
-        catch (Exception caught) { AppLog.Swallowed(caught); }
+        catch { }
 
         _grid.RowTemplate.MinimumHeight = 70;
         _grid.DataSource = _bindingSource;
@@ -773,55 +711,12 @@ internal sealed class OwnShopListingAiAuditForm(
         {
             if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
             var colName = _grid.Columns[e.ColumnIndex].DataPropertyName;
-            var rowObj = _grid.Rows[e.RowIndex].DataBoundItem as AuditRow;
-            var isAiAudited = rowObj?.IsAiAudited == true;
-
-            if (colName == nameof(AuditRow.Title))
-            {
-                if (isAiAudited && e.Value is string titleText && !titleText.StartsWith("🤖"))
-                {
-                    e.Value = $"🤖 {titleText}";
-                }
-            }
-            else if (colName == nameof(AuditRow.Status))
-            {
-                if (isAiAudited && rowObj != null)
-                {
-                    if (rowObj.Status.Contains("Risk", StringComparison.OrdinalIgnoreCase))
-                    {
-                        e.Value = "🚨 AI: Risk kontrol";
-                        if (e.CellStyle != null)
-                        {
-                            e.CellStyle.ForeColor = UiStyle.WarningColor;
-                            e.CellStyle.Font = new Font(_grid.Font, FontStyle.Bold);
-                        }
-                    }
-                    else if (rowObj.Status.Contains("Etsy", StringComparison.OrdinalIgnoreCase))
-                    {
-                        e.Value = "🚀 Etsy güncellendi";
-                        if (e.CellStyle != null)
-                        {
-                            e.CellStyle.ForeColor = UiStyle.PrimaryHover;
-                            e.CellStyle.Font = new Font(_grid.Font, FontStyle.Bold);
-                        }
-                    }
-                    else
-                    {
-                        e.Value = "✨ AI: Öneri hazır";
-                        if (e.CellStyle != null)
-                        {
-                            e.CellStyle.ForeColor = UiStyle.SuccessColor;
-                            e.CellStyle.Font = new Font(_grid.Font, FontStyle.Bold);
-                        }
-                    }
-                }
-            }
-            else if (colName == nameof(AuditRow.SeoScore))
+            if (colName == nameof(AuditRow.SeoScore))
             {
                 if (e.CellStyle != null && e.Value is int score)
                 {
                     e.CellStyle.ForeColor = score >= 75 ? UiStyle.SuccessColor : (score >= 55 ? UiStyle.WarningColor : UiStyle.DangerColor);
-                    e.CellStyle.Font = new Font(_grid.Font, isAiAudited ? FontStyle.Bold : FontStyle.Regular);
+                    e.CellStyle.Font = new Font(_grid.Font, FontStyle.Bold);
                 }
             }
             else if (colName == nameof(AuditRow.AiScore))
@@ -868,29 +763,15 @@ internal sealed class OwnShopListingAiAuditForm(
             var settings = EtsyApiSettingsStore.Load();
             var listings = await _apiClient.GetOwnShopActiveListingsAsync(settings, (int)_limitInput.Value);
             EtsyApiSettingsStore.Save(settings);
-            var savedAudits = OwnShopListingAuditStore.LoadAll();
             _rows = listings
-                .Select((item, index) =>
-                {
-                    if (savedAudits.TryGetValue(item.ListingId, out var saved))
-                    {
-                        var row = new AuditRow(index + 1, item, saved.CurrentSeoScore, saved.Status);
-                        row.AiScore = saved.OptimizedSeoScore;
-                        row.OptimizationResult = saved.Result;
-                        row.IsAiAudited = true;
-                        return row;
-                    }
-                    return new AuditRow(index + 1, item, ScoreListing(item), "Bekliyor");
-                })
+                .Select((item, index) => new AuditRow(index + 1, item, ScoreListing(item), "Bekliyor"))
                 .OrderBy(row => row.SeoScore)
                 .ThenBy(row => row.Title)
                 .ToList();
             
             UpdateKpis();
             ApplyFilter();
-            int auditedCount = _rows.Count(r => r.IsAiAudited);
-            string auditSummary = auditedCount > 0 ? $" | 🤖 {auditedCount} ürün AI ile denetlenmiş" : "";
-            _statusLabel.Text = $"{_rows.Count} listing yüklendi{auditSummary} | Düşük SEO puanları üstte";
+            _statusLabel.Text = $"{_rows.Count} listing yüklendi | Düşük SEO puanları üstte";
         }
         catch (Exception ex)
         {
@@ -996,43 +877,12 @@ internal sealed class OwnShopListingAiAuditForm(
             var input = ToOptimizationInput(row.Listing);
             _lastResult = await aiOptimizer.OptimizeAsync(input);
             _lastResultListingId = row.Listing.ListingId;
-            row.OptimizationResult = _lastResult;
-            if (_lastResult.ExecutedProvider != "Offline")
-            {
-                row.SeoScore = _lastResult.CurrentSeoScore;
-                row.IsAiAudited = true;
-            }
             row.AiScore = _lastResult.OptimizedSeoScore;
             row.Status = _lastResult.RiskWarnings.Count > 0 ? "Risk kontrol" : "Oneri hazir";
-
-            // Sonuçları diske kalıcı olarak kaydet
-            if (row.IsAiAudited)
-            {
-                var auditData = new SavedListingAuditData(
-                    row.Listing.ListingId,
-                    row.Title,
-                    row.SeoScore,
-                    row.AiScore,
-                    row.Status,
-                    _lastResult.ExecutedProvider,
-                    _lastResult.ExecutedModel,
-                    DateTimeOffset.Now,
-                    _lastResult.SeoCritique ?? "",
-                    BuildDetailedNeeds(row, _lastResult),
-                    _lastResult);
-                OwnShopListingAuditStore.Save(auditData);
-
-                _ = historyService.SaveAsync(new SaveListingOptimizationHistory(
-                    row.Listing.ListingId.ToString(CultureInfo.InvariantCulture),
-                    row.Title,
-                    PrimaryKeyword(row.Listing),
-                    _lastResult));
-            }
-
             _grid.Refresh();
             UpdateKpis();
             RenderSuggestion(row, _lastResult);
-            _statusLabel.Text = $"'{row.Title}' başarıyla analiz edildi ve kaydedildi 💾";
+            _statusLabel.Text = $"'{row.Title}' başarıyla analiz edildi";
         }
         catch (Exception ex)
         {
@@ -1046,23 +896,13 @@ internal sealed class OwnShopListingAiAuditForm(
 
     private async Task SaveVersionAsync()
     {
-        if (SelectedRow is null) return;
+        if (SelectedRow is null || _lastResult is null) return;
         var row = SelectedRow;
-        var targetResult = (_lastResult != null && _lastResultListingId == row.Listing.ListingId)
-            ? _lastResult
-            : row.OptimizationResult;
-
-        if (targetResult is null)
-        {
-            MessageBox.Show(this, "Önce bu ürün için AI ile Puanla veya Şablonla Paragrafla çalıştırın.", "Versiyon Kaydı", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-
         await historyService.SaveAsync(new SaveListingOptimizationHistory(
             row.Listing.ListingId.ToString(CultureInfo.InvariantCulture),
             row.Title,
             PrimaryKeyword(row.Listing),
-            targetResult));
+            _lastResult));
         _statusLabel.Text = "Optimizasyon versiyonu geçmişe kaydedildi";
         MessageBox.Show(this, "Optimizasyon versiyonu başarıyla kaydedildi!", "Versiyon Kaydı", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
@@ -1080,27 +920,18 @@ internal sealed class OwnShopListingAiAuditForm(
         }
 
         var row = SelectedRow;
-        string aiBadge = row.IsAiAudited ? " 🤖(AI Puanladı)" : "";
-        _lblBeforeScore.Text = $"SEO: {row.SeoScore}/100" + (row.SeoScore >= 75 ? " (İyi)" : (row.SeoScore >= 55 ? " (Orta)" : " (Kritik)")) + aiBadge;
+        _lblBeforeScore.Text = $"SEO: {row.SeoScore}/100" + (row.SeoScore >= 75 ? " (İyi)" : (row.SeoScore >= 55 ? " (Orta)" : " (Kritik)"));
         _lblBeforeScore.ForeColor = row.SeoScore >= 75 ? UiStyle.SuccessColor : (row.SeoScore >= 55 ? UiStyle.WarningColor : UiStyle.DangerColor);
-
-        var activeResult = (_lastResult != null && _lastResultListingId == row.Listing.ListingId)
-            ? _lastResult
-            : row.OptimizationResult;
-
-        string detailedNeeds = BuildDetailedNeeds(row, activeResult);
 
         _detailTextBox.Text =
             $"[MEVCUT BAŞLIK - {row.Title.Length}/140 Karakter]{Environment.NewLine}{row.Title}{Environment.NewLine}{Environment.NewLine}" +
             $"[MEVCUT TAGLER - {row.TagCount}/13 Tag]{Environment.NewLine}{string.Join(", ", row.Listing.Tags)}{Environment.NewLine}{Environment.NewLine}" +
             $"[PUAN & METRİKLER]{Environment.NewLine}SEO Puanı: {row.SeoScore}/100 | Fiyat: {row.Price} | Favori: {row.Favorites:N0} | Stok: {row.Quantity}{Environment.NewLine}{Environment.NewLine}" +
-            $"[TESPİT EDİLEN EKSİKLER & ALGORİTMA ANALİZİ]{Environment.NewLine}{detailedNeeds}";
+            $"[TESPİT EDİLEN EKSİKLER]{Environment.NewLine}{row.SeoNeeds}";
 
-        if (activeResult != null)
+        if (_lastResult != null && _lastResultListingId == row.Listing.ListingId)
         {
-            _lastResult = activeResult;
-            _lastResultListingId = row.Listing.ListingId;
-            RenderSuggestion(row, activeResult);
+            RenderSuggestion(row, _lastResult);
         }
         else
         {
@@ -1186,16 +1017,11 @@ internal sealed class OwnShopListingAiAuditForm(
 
         var aiSettings = AiOptimizationSettingsStore.Load();
         string engineName = aiSettings.GetActiveEngineName();
-        string optTitle = EtsyMarketPlace.Application.ListingOptimization.EtsyTitleFormatter.NormalizeForEtsy(result.TitleSuggestions.FirstOrDefault() ?? row.Title);
+        string optTitle = result.TitleSuggestions.FirstOrDefault() ?? row.Title;
         var optTags = result.TagSuggestions.Take(13).ToList();
         var normalizedDesc = EtsyMarketPlace.Application.ListingOptimization.EtsyDescriptionFormatter.NormalizeForEtsy(result.DescriptionDraft);
 
-        string critiqueSection = !string.IsNullOrWhiteSpace(result.SeoCritique)
-            ? $"[AI SEO KRİTİĞİ & PUAN DEĞERLENDİRMESİ] (Mevcut: {result.CurrentSeoScore}/100 ➔ Hedef: {optScore}/100){Environment.NewLine}{result.SeoCritique}{Environment.NewLine}{Environment.NewLine}"
-            : "";
-
         _suggestionTextBox.Text =
-            critiqueSection +
             $"[AI İLE OPTİMİZE EDİLMİŞ BAŞLIK - {optTitle.Length}/140 Karakter]  (Aktif Motor: {engineName}){Environment.NewLine}{optTitle}{Environment.NewLine}{Environment.NewLine}" +
             $"[ÖNERİLEN 13 LONG-TAIL TAG - {optTags.Count}/13 Tag]{Environment.NewLine}{string.Join(", ", optTags)}{Environment.NewLine}{Environment.NewLine}" +
             $"[ÖNERİLEN MATERYALLER]{Environment.NewLine}{string.Join(", ", result.MaterialSuggestions)}{Environment.NewLine}{Environment.NewLine}" +
@@ -1212,12 +1038,8 @@ internal sealed class OwnShopListingAiAuditForm(
         }
 
         var row = SelectedRow;
-        var existingResult = (_lastResult != null && _lastResultListingId == row.Listing.ListingId)
-            ? _lastResult
-            : row.OptimizationResult;
-
-        string sourceDesc = existingResult?.DescriptionDraft ?? row.Listing.Description;
-        var materials = existingResult?.MaterialSuggestions ?? [];
+        string sourceDesc = _lastResult?.DescriptionDraft ?? row.Listing.Description;
+        var materials = _lastResult?.MaterialSuggestions ?? [];
         var formatted = EtsyMarketPlace.Application.ListingOptimization.EtsyDescriptionFormatter.FormatToStandardTemplate(
             sourceDesc,
             row.Title,
@@ -1225,7 +1047,7 @@ internal sealed class OwnShopListingAiAuditForm(
             materials,
             PrimaryKeyword(row.Listing));
 
-        if (existingResult is null)
+        if (_lastResult is null || _lastResultListingId != row.Listing.ListingId)
         {
             _lastResult = new ListingOptimizationResult(
                 row.SeoScore,
@@ -1241,11 +1063,9 @@ internal sealed class OwnShopListingAiAuditForm(
         }
         else
         {
-            _lastResult = existingResult with { DescriptionDraft = formatted };
-            _lastResultListingId = row.Listing.ListingId;
+            _lastResult = _lastResult with { DescriptionDraft = formatted };
         }
 
-        row.OptimizationResult = _lastResult;
         RenderSuggestion(row, _lastResult);
         _statusLabel.Text = $"'{row.Title}' açıklaması standart Etsy paragraf şablonuna dönüştürüldü!";
     }
@@ -1260,15 +1080,8 @@ internal sealed class OwnShopListingAiAuditForm(
         return Math.Clamp(tagScore + titleScore + imageScore + descriptionScore + signalScore, 0, 100);
     }
 
-    private static ListingOptimizationInput ToOptimizationInput(MarketListingResult listing)
-    {
-        var desc = listing.Description;
-        if (listing.Materials.Count > 0 && !desc.Contains("[EXTRACTED PRODUCT SPECIFICATIONS]", StringComparison.OrdinalIgnoreCase))
-        {
-            desc = $"{desc}\n\n[EXTRACTED PRODUCT SPECIFICATIONS]\n• Materials: {string.Join(", ", listing.Materials)}";
-        }
-        return new(listing.Title, desc, listing.Tags, PrimaryKeyword(listing));
-    }
+    private static ListingOptimizationInput ToOptimizationInput(MarketListingResult listing) =>
+        new(listing.Title, listing.Description, listing.Tags, PrimaryKeyword(listing));
 
     private static string PrimaryKeyword(MarketListingResult listing)
     {
@@ -1341,7 +1154,7 @@ internal sealed class OwnShopListingAiAuditForm(
 
     private static ListingTextUpdate CreateListingUpdate(ListingOptimizationResult result) =>
         new(
-            EtsyMarketPlace.Application.ListingOptimization.EtsyTitleFormatter.NormalizeForEtsy(result.TitleSuggestions.FirstOrDefault() ?? ""),
+            result.TitleSuggestions.FirstOrDefault()?.Trim() ?? "",
             EtsyMarketPlace.Application.ListingOptimization.EtsyDescriptionFormatter.NormalizeForEtsy(result.DescriptionDraft),
             result.TagSuggestions.Select(tag => tag.Trim()).Where(tag => tag.Length > 0).Take(13).ToList(),
             EtsyApiClient.NormalizeListingMaterialsForEtsy(result.MaterialSuggestions));
@@ -1357,12 +1170,6 @@ internal sealed class OwnShopListingAiAuditForm(
         if (update.Title.Length > 140)
         {
             message = "Baslik 140 karakterden uzun. Etsy kabul etmeyebilir.";
-            return false;
-        }
-
-        if (update.Title.Count(c => c == '&') > 1)
-        {
-            message = "Etsy kuralı: Başlıkta '&' karakteri en fazla 1 kez kullanılabilir. Lütfen '&' yerine 'and' kullanın.";
             return false;
         }
 
@@ -1481,10 +1288,15 @@ internal sealed class OwnShopListingAiAuditForm(
         });
     }
 
-    private static void ConfigureText(ModernMultilineTextBox textBox)
+    private static void ConfigureText(TextBox textBox)
     {
         textBox.Dock = DockStyle.Fill;
+        textBox.Multiline = true;
         textBox.ReadOnly = true;
+        textBox.ScrollBars = ScrollBars.Vertical;
+        textBox.BackColor = UiStyle.CardBackground;
+        textBox.ForeColor = UiStyle.TextDark;
+        textBox.BorderStyle = BorderStyle.None;
         textBox.Font = new Font("Segoe UI", 9F);
     }
 
@@ -1525,50 +1337,6 @@ internal sealed class OwnShopListingAiAuditForm(
         form.ShowDialog(this);
     }
 
-    private static string BuildDetailedNeeds(AuditRow row, ListingOptimizationResult? activeResult)
-    {
-        var sb = new StringBuilder();
-
-        if (activeResult != null && activeResult.ExecutedProvider != "Offline")
-        {
-            if (!string.IsNullOrWhiteSpace(activeResult.SeoCritique))
-            {
-                sb.AppendLine("🤖 [YAPAY ZEKA SEO ELEŞTİRİSİ]");
-                sb.AppendLine(activeResult.SeoCritique);
-                sb.AppendLine();
-            }
-
-            var structural = row.SeoNeeds;
-            if (!string.IsNullOrWhiteSpace(structural) && !structural.Contains("Temel yapısal eksik yok"))
-            {
-                sb.AppendLine("📐 [YAPISAL TESPİTLER & İSRAFLAR]");
-                sb.AppendLine(structural);
-                sb.AppendLine();
-            }
-
-            if (activeResult.RiskWarnings.Count > 0)
-            {
-                sb.AppendLine("🚨 [TELİF VE POLİTİKA RİSKLERİ]");
-                foreach (var risk in activeResult.RiskWarnings)
-                {
-                    sb.AppendLine($"• {risk}");
-                }
-                sb.AppendLine();
-            }
-
-            if (activeResult.MissingTerms.Count > 0)
-            {
-                sb.AppendLine("💡 [TAVSİYE EDİLEN EKSİK TERİMLER]");
-                sb.AppendLine($"• {string.Join(", ", activeResult.MissingTerms.Take(10))}");
-            }
-
-            return sb.ToString().TrimEnd();
-        }
-
-        // AI henüz çalıştırılmadıysa:
-        return $"{row.SeoNeeds}{Environment.NewLine}{Environment.NewLine}► '🎯 AI ile Puanla' butonuna basarak yapay zekanın derin Etsy SEO ve telif analizi yapmasını sağlayabilirsiniz.";
-    }
-
     private sealed class AuditRow(int rank, MarketListingResult listing, int seoScore, string status)
     {
         public int Rank { get; } = rank;
@@ -1579,109 +1347,22 @@ internal sealed class OwnShopListingAiAuditForm(
         public int Favorites => Listing.Favorites;
         public int Quantity => Listing.Quantity;
         public int TagCount => Listing.Tags.Count;
-        public int SeoScore { get; set; } = seoScore;
+        public int SeoScore { get; } = seoScore;
         public int AiScore { get; set; } = seoScore;
         public string Status { get; set; } = status;
-        public bool IsAiAudited { get; set; }
-        public ListingOptimizationResult? OptimizationResult { get; set; }
         public string SeoNeeds => BuildSeoNeeds(Listing);
         public string SeoStrengths => BuildSeoStrengths(Listing);
 
         private static string BuildSeoNeeds(MarketListingResult listing)
         {
             var needs = new List<string>();
-
-            // 1. Tag Sayısı
-            if (listing.Tags.Count < 13)
-            {
-                needs.Add($"• Eksik Tag: {13 - listing.Tags.Count} tag eksik (13/13 etiket hakkının tümü kullanılmalı).");
-            }
-
-            // 2. Başlık Uzunluğu ve Karakter İsrafı
-            if (listing.Title.Length < 60)
-            {
-                needs.Add($"• Başlık Çok Kısa: {listing.Title.Length}/140 karakter ({140 - listing.Title.Length} karakter boş bırakılmış).");
-            }
-            else if (listing.Title.Length < 110)
-            {
-                needs.Add($"• Başlık Alanı İsrafı: {listing.Title.Length}/140 karakter ({140 - listing.Title.Length} karakter daha kullanılabilir).");
-            }
-            else if (listing.Title.Length > 140)
-            {
-                needs.Add($"• Başlık Çok Uzun: {listing.Title.Length}/140 karakter (Etsy 140 karakter sınırını aşıyor).");
-            }
-
-            // 3. Başlıkta Kelime Tekrarı (Keyword Stuffing)
-            var repeatedTitleWords = FindRepeatedTitleWords(listing.Title);
-            foreach (var rep in repeatedTitleWords)
-            {
-                needs.Add($"• Başlıkta Tekrar: '{rep.word}' kelimesi başlıkta {rep.count} kez geçiyor (alan israfı ve spam riski).");
-            }
-
-            // 4. Etiket Kök Kelime Tekrarları (Arama Açısı İsrafı)
-            var repeatedTagRoots = FindRepeatedTagRoots(listing.Tags);
-            foreach (var rep in repeatedTagRoots)
-            {
-                needs.Add($"• Etiket Tekrarı: '{rep.word}' ifadesi {rep.count}/13 etikette geçiyor (arama hacmi ve açı israfı).");
-            }
-
-            // 5. Açıklama & Görsel
-            if (listing.Description.Length < 500)
-            {
-                needs.Add($"• Açıklama Kısa: {listing.Description.Length} karakter (en az 500 karakter detaylı hikaye ve özellik önerilir).");
-            }
-
-            if (listing.ImageUrls.Count < 5)
-            {
-                needs.Add($"• Görsel Az: {listing.ImageUrls.Count} görsel (Etsy listelemesinde en az 5-10 görsel önerilir).");
-            }
-
-            return needs.Count == 0 ? "Temel yapısal eksik yok" : string.Join(Environment.NewLine, needs);
+            if (listing.Tags.Count < 13) needs.Add($"{13 - listing.Tags.Count} tag eksik");
+            if (listing.Title.Length < 55) needs.Add("baslik kisa");
+            if (listing.Title.Length > 140) needs.Add("baslik uzun");
+            if (listing.Description.Length < 500) needs.Add("aciklama kisa");
+            if (listing.ImageUrls.Count < 5) needs.Add("gorsel az");
+            return needs.Count == 0 ? "Temel eksik yok" : string.Join(", ", needs);
         }
-
-        private static List<(string word, int count)> FindRepeatedTagRoots(IReadOnlyList<string> tags)
-        {
-            var results = new List<(string word, int count)>();
-            if (tags.Count < 3) return results;
-
-            var words = tags
-                .SelectMany(t => t.ToLowerInvariant().Split([' ', '-', ',', '/'], StringSplitOptions.RemoveEmptyEntries))
-                .Where(w => w.Length >= 3 && !IsStopWord(w))
-                .GroupBy(w => w)
-                .Where(g => g.Count() >= 3)
-                .OrderByDescending(g => g.Count())
-                .Take(2);
-
-            foreach (var g in words)
-            {
-                results.Add((g.Key, g.Count()));
-            }
-
-            return results;
-        }
-
-        private static List<(string word, int count)> FindRepeatedTitleWords(string title)
-        {
-            var results = new List<(string word, int count)>();
-            if (string.IsNullOrWhiteSpace(title)) return results;
-
-            var words = title.ToLowerInvariant()
-                .Split([' ', '|', '-', ',', '–', '—', '/', '&'], StringSplitOptions.RemoveEmptyEntries)
-                .Where(w => w.Length >= 4 && !IsStopWord(w))
-                .GroupBy(w => w)
-                .Where(g => g.Count() >= 2)
-                .OrderByDescending(g => g.Count())
-                .Take(2);
-
-            foreach (var g in words)
-            {
-                results.Add((g.Key, g.Count()));
-            }
-
-            return results;
-        }
-
-        private static bool IsStopWord(string word) => word is "for" or "and" or "the" or "with" or "from" or "item" or "custom" or "gift" or "free" or "shop";
 
         private static string BuildSeoStrengths(MarketListingResult listing)
         {

@@ -6,7 +6,6 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Windows.Forms;
-using SimilarProductsWinForms.Controls;
 
 internal sealed class EtsyListingPreviewDialog : Form
 {
@@ -21,7 +20,6 @@ internal sealed class EtsyListingPreviewDialog : Form
 
     private PictureBox _picMain = null!;
     private FlowLayoutPanel _pnlThumbnails = null!;
-    private ModernScrollPanel? _thumbScroll;
     private Image? _currentMainImage;
 
     public EtsyListingPreviewDialog(
@@ -145,18 +143,11 @@ internal sealed class EtsyListingPreviewDialog : Form
 
     private Panel CreateSearchCardPreview()
     {
-        var scroll = new ModernScrollPanel
-        {
-            Dock = DockStyle.Fill,
-            Margin = Padding.Empty,
-            Padding = new Padding(0, 0, 2, 0)
-        };
-
         var root = new Panel
         {
-            Dock = DockStyle.Top,
-            Height = 520,
-            Padding = new Padding(20)
+            Dock = DockStyle.Fill,
+            Padding = new Padding(20),
+            AutoScroll = true
         };
 
         var lblCardSection = new Label
@@ -192,7 +183,7 @@ internal sealed class EtsyListingPreviewDialog : Form
         };
         if (_imagePaths.Count > 0 && File.Exists(_imagePaths[0]))
         {
-            try { picThumb.Image = Image.FromFile(_imagePaths[0]); } catch (Exception caught) { AppLog.Swallowed(caught); }
+            try { picThumb.Image = Image.FromFile(_imagePaths[0]); } catch { }
         }
 
         // Heart favorite button badge
@@ -295,23 +286,15 @@ internal sealed class EtsyListingPreviewDialog : Form
         card.Controls.AddRange([picThumb, lblShop, lblTitle, lblRating, lblPrice, lblFreeShip, lblBadge]);
         root.Controls.Add(card);
 
-        scroll.SetContent(root);
-        return scroll;
+        return root;
     }
 
-    private ModernScrollPanel CreateDetailPagePreview()
+    private Panel CreateDetailPagePreview()
     {
-        var scroll = new ModernScrollPanel
-        {
-            Dock = DockStyle.Fill,
-            Margin = Padding.Empty,
-            Padding = new Padding(0, 0, 2, 0)
-        };
-
         var root = new Panel
         {
-            Dock = DockStyle.Top,
-            Height = 720,
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
             Padding = new Padding(25)
         };
 
@@ -334,24 +317,14 @@ internal sealed class EtsyListingPreviewDialog : Form
         };
 
         // Thumbnails Strip
-        _thumbScroll = new ModernScrollPanel
-        {
-            Location = new Point(0, 0),
-            Size = new Size(68, 380),
-            Margin = Padding.Empty,
-            Padding = new Padding(0, 0, 2, 0)
-        };
         _pnlThumbnails = new FlowLayoutPanel
         {
-            Dock = DockStyle.Top,
-            Width = 60,
+            Location = new Point(0, 0),
+            Size = new Size(65, 380),
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            AutoScroll = false
+            AutoScroll = true
         };
-        _thumbScroll.SetContent(_pnlThumbnails);
 
         // Large Main PictureBox
         _picMain = new PictureBox
@@ -488,11 +461,10 @@ internal sealed class EtsyListingPreviewDialog : Form
 
         pnlInfo.Controls.AddRange([lblStock, lblPriceLarge, lblTitleFull, btnAddToCart, btnBuyNow]);
 
-        content.Controls.AddRange([_thumbScroll, _picMain, pnlInfo]);
+        content.Controls.AddRange([_pnlThumbnails, _picMain, pnlInfo]);
         root.Controls.Add(content);
 
-        scroll.SetContent(root);
-        return scroll;
+        return root;
     }
 
     private void PopulateDetailImages()
@@ -535,10 +507,9 @@ internal sealed class EtsyListingPreviewDialog : Form
                     _currentMainImage = img;
                 };
             }
-            catch (Exception caught) { AppLog.Swallowed(caught); }
+            catch { }
 
             _pnlThumbnails.Controls.Add(thumb);
         }
-        _thumbScroll?.RecalculateScroll();
     }
 }
