@@ -1,0 +1,178 @@
+<ng-container *transloco="let t">
+<aside
+  class="comp-flyout-panel notranslate"
+  [class.open]="isOpen"
+  [attr.aria-hidden]="!isOpen"
+  [attr.aria-label]="t('listings.competitorsDrawer.ariaLabel')"
+  translate="no"
+  (click)="$event.stopPropagation()">
+
+  <div class="comp-flyout-header">
+    <div class="comp-flyout-title-wrap">
+      <div class="comp-flyout-title-row">
+        <h4>{{ t('listings.competitorsDrawer.title', { count: allCompetitors.length }) }}</h4>
+        <span class="comp-source-badge">
+          📡 {{ benchmark?.sourceModule || t('listings.competitorsDrawer.defaultSourceModule') }}
+        </span>
+      </div>
+      <p class="comp-flyout-sub" *ngIf="searchKeywordUsed">
+        {{ t('listings.competitorsDrawer.activeQuery') }} <code>{{ searchKeywordUsed }}</code>
+        <span *ngIf="benchmark?.filteredOutlierCount"> {{ t('listings.competitorsDrawer.outlierExcluded', { count: benchmark?.filteredOutlierCount }) }}</span>
+      </p>
+    </div>
+    <button
+      type="button"
+      class="btn-close-comp-flyout"
+      (click)="closePanel()"
+      [attr.aria-label]="t('listings.competitorsDrawer.closeAria')"
+      [title]="t('listings.competitorsDrawer.closeTitle')">
+      ×
+    </button>
+  </div>
+
+  <!-- Özel Anahtar Kelimeyle Yeniden Tarama -->
+  <div class="comp-rescan-bar">
+    <label for="compRescanInput" class="comp-rescan-label">
+      {{ t('listings.competitorsDrawer.rescanLabel') }}
+    </label>
+    <div class="comp-rescan-row">
+      <input
+        id="compRescanInput"
+        type="text"
+        class="comp-rescan-input"
+        [(ngModel)]="rescanKeywordInput"
+        (keyup.enter)="submitRescan()"
+        [placeholder]="t('listings.competitorsDrawer.rescanPlaceholder')"
+      />
+      <button
+        type="button"
+        class="btn-comp-rescan"
+        [disabled]="isLoading || !rescanKeywordInput.trim()"
+        (click)="submitRescan()">
+        {{ isLoading ? t('listings.competitorsDrawer.rescanLoading') : t('listings.competitorsDrawer.rescanBtn') }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Kısa Piyasa Özeti -->
+  <div class="comp-kpi-strip" *ngIf="benchmark as b">
+    <span>{{ t('listings.competitorsDrawer.kpiMin') }} <strong>${{ b.minPriceUsd.toFixed(2) }}</strong></span>
+    <span>{{ t('listings.competitorsDrawer.kpiMedian') }} <strong>${{ b.medianPriceUsd.toFixed(2) }}</strong></span>
+    <span>{{ t('listings.competitorsDrawer.kpiP75') }} <strong>${{ b.p75PriceUsd.toFixed(2) }}</strong></span>
+    <span>{{ t('listings.competitorsDrawer.kpiMax') }} <strong>${{ b.maxPriceUsd.toFixed(2) }}</strong></span>
+    <span>{{ t('listings.competitorsDrawer.kpiFreeShipping') }} <strong>{{ b.freeShippingRatioPct.toFixed(0) }}%</strong></span>
+  </div>
+
+  <!-- Filtre & Sıralama -->
+  <div class="comp-controls">
+    <div class="comp-filter-pills">
+      <button type="button" [class.active]="filterMode === 'all'" (click)="setFilter('all')">
+        {{ t('listings.competitorsDrawer.filterAll', { count: allCompetitors.length }) }}
+      </button>
+      <button type="button" [class.active]="filterMode === 'free_shipping'" (click)="setFilter('free_shipping')">
+        {{ t('listings.competitorsDrawer.filterFreeShipping', { count: freeShippingCount }) }}
+      </button>
+      <button type="button" [class.active]="filterMode === 'bestseller'" (click)="setFilter('bestseller')">
+        {{ t('listings.competitorsDrawer.filterBestseller', { count: bestsellerCount }) }}
+      </button>
+      <button type="button" *ngIf="outlierCount > 0" [class.active]="filterMode === 'outliers'" (click)="setFilter('outliers')">
+        {{ t('listings.competitorsDrawer.filterOutliers', { count: outlierCount }) }}
+      </button>
+    </div>
+
+    <div class="comp-search-sort-row">
+      <input
+        type="text"
+        class="comp-filter-input"
+        [(ngModel)]="textFilter"
+        [placeholder]="t('listings.competitorsDrawer.searchPlaceholder')"
+      />
+      <select class="comp-sort-select" [(ngModel)]="sortBy" [attr.aria-label]="t('listings.competitorsDrawer.sortAria')">
+        <option value="score">{{ t('listings.competitorsDrawer.sortScore') }}</option>
+        <option value="price_asc">{{ t('listings.competitorsDrawer.sortPriceAsc') }}</option>
+        <option value="price_desc">{{ t('listings.competitorsDrawer.sortPriceDesc') }}</option>
+        <option value="sales">{{ t('listings.competitorsDrawer.sortSales') }}</option>
+        <option value="favorites">{{ t('listings.competitorsDrawer.sortFavorites') }}</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Rakip İlan Listesi -->
+  <div class="comp-cards-scroll">
+    <div *ngIf="filteredCompetitors.length === 0" class="comp-empty-state">
+      {{ t('listings.competitorsDrawer.emptyState') }}
+    </div>
+
+    <article
+      *ngFor="let comp of filteredCompetitors; trackBy: trackByListingId"
+      class="comp-product-card"
+      [class.is-outlier]="!!comp.isOutlierFiltered">
+      <a
+        *ngIf="getEtsyUrl(comp) as url; else thumbPlain"
+        [href]="url"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="comp-thumb-link">
+        <img *ngIf="comp.imageUrl; else thumbPlaceholder" [src]="comp.imageUrl" [alt]="comp.title" loading="lazy" class="comp-thumb" />
+      </a>
+      <ng-template #thumbPlain>
+        <div class="comp-thumb-link">
+          <img *ngIf="comp.imageUrl; else thumbPlaceholder" [src]="comp.imageUrl" [alt]="comp.title" loading="lazy" class="comp-thumb" />
+        </div>
+      </ng-template>
+      <ng-template #thumbPlaceholder>
+        <div class="comp-thumb-placeholder">🛍️</div>
+      </ng-template>
+
+      <div class="comp-card-body">
+        <div class="comp-card-top">
+          <a
+            *ngIf="getEtsyUrl(comp) as url; else titlePlain"
+            [href]="url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="comp-card-title"
+            [title]="comp.title">
+            {{ comp.title }}
+          </a>
+          <ng-template #titlePlain>
+            <span class="comp-card-title" [title]="comp.title">{{ comp.title }}</span>
+          </ng-template>
+          <strong class="comp-card-price">${{ comp.priceUsd.toFixed(2) }}</strong>
+        </div>
+
+        <div class="comp-card-badges">
+          <span class="badge-free-ship" *ngIf="comp.hasFreeShipping">{{ t('listings.competitorsDrawer.badgeFreeShipping') }}</span>
+          <span class="badge-bestseller" *ngIf="comp.isBestseller">{{ t('listings.competitorsDrawer.badgeBestseller') }}</span>
+          <span class="badge-outlier" *ngIf="comp.isOutlierFiltered" [title]="t('listings.competitorsDrawer.badgeOutlierTitle')">{{ t('listings.competitorsDrawer.badgeOutlier') }}</span>
+          <span class="badge-score" *ngIf="(comp.marketScore || 0) > 0">{{ t('listings.competitorsDrawer.badgeScore', { score: comp.marketScore }) }}</span>
+        </div>
+
+        <div class="comp-card-meta">
+          <a
+            *ngIf="comp.shopUrl; else shopPlain"
+            [href]="comp.shopUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="comp-shop-link">
+            🏪 {{ comp.shopName || t('listings.competitorsDrawer.defaultShopName') }}
+          </a>
+          <ng-template #shopPlain>
+            <span>🏪 {{ comp.shopName || t('listings.competitorsDrawer.defaultShopName') }}</span>
+          </ng-template>
+          <span *ngIf="comp.shopSales > 0">{{ t('listings.competitorsDrawer.shopSales', { count: comp.shopSales }) }}</span>
+          <span *ngIf="comp.estimatedMonthlySales > 0">{{ t('listings.competitorsDrawer.monthlySales', { count: comp.estimatedMonthlySales }) }}</span>
+          <span *ngIf="(comp.favorites || 0) > 0">· ❤️ {{ comp.favorites }}</span>
+          <span *ngIf="(comp.views || 0) > 0">· 👁️ {{ comp.views }}</span>
+        </div>
+
+        <div class="comp-card-actions" *ngIf="getEtsyUrl(comp) as etsyUrl">
+          <a [href]="etsyUrl" target="_blank" rel="noopener noreferrer" class="btn-open-etsy">
+            {{ t('listings.competitorsDrawer.openOnEtsy') }}
+          </a>
+        </div>
+      </div>
+    </article>
+  </div>
+</aside>
+</ng-container>

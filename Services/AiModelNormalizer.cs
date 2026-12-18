@@ -10,30 +10,46 @@ internal static class AiModelNormalizer
 
         var clean = model.Trim().ToLowerInvariant();
 
-        // 3.x Series migration (Gemini has no 3.x public API; map to 2.5 flash to prevent 404)
-        if (clean.Contains("3.8") || clean.Contains("3-8") ||
-            clean.Contains("3.7") || clean.Contains("3-7") ||
-            clean.Contains("3.5") || clean.Contains("3-5"))
-            return "gemini-2.5-flash";
+        // 3.8 Series support
+        if (clean.Contains("3.8-flash") || clean.Contains("3.8 flash") || clean.Contains("3-8-flash") || clean == "gemini-3.8-flash") return "gemini-3.8-flash";
+        if (clean.Contains("3.8-pro") || clean.Contains("3.8 pro") || clean.Contains("3-8-pro")) return "gemini-3.8-pro";
+        if (clean.Contains("3.8") || clean.Contains("3-8")) return "gemini-3.8-flash";
 
-        // 2.5 Series (Official Google AI Studio models)
+        // 3.6 & 3.7 Series
+        if (clean.Contains("3.7-flash") || clean.Contains("3.7") || clean.Contains("3-7")) return "gemini-3.7-flash";
+        if (clean.Contains("3.6-flash") || clean.Contains("3.6") || clean.Contains("3-6")) return "gemini-3.6-flash";
+
+        // 3.5 Series (High Quota Free Tier: 500 RPD)
+        if (clean.Contains("3.5-flash-lite") || clean.Contains("3.5 flash lite") || clean.Contains("3.5-lite") || clean.Contains("3.5 lite") || clean.Contains("3.5-flash") || clean.Contains("3.5 flash") || clean.Contains("3.5") || clean.Contains("3-5"))
+        {
+            return "gemini-3.5-flash-lite";
+        }
+
+        // 2.5 Series (Official Google AI Studio models - High Quota & Fast)
         if (clean.Contains("2.5-pro") || clean.Contains("2.5 pro")) return "gemini-2.5-pro";
         if (clean.Contains("2.5-flash") || clean.Contains("2.5 flash") || clean.Contains("2.5")) return "gemini-2.5-flash";
 
-        // 2.0 Series
-        if (clean.Contains("thinking")) return "gemini-2.0-flash-thinking-exp";
-        if (clean.Contains("2.0-pro") || clean.Contains("2.0 pro")) return "gemini-2.0-pro-exp-02-05";
-        if (clean.Contains("lite")) return "gemini-2.0-flash-lite";
-        if (clean.Contains("2.0") || clean.Contains("2-0")) return "gemini-2.0-flash";
+        // Deprecated 2.0 Series -> Google retired 2.0-flash (HTTP 404). Auto-upgrade to 2.5-flash
+        if (clean.Contains("2.0") || clean.Contains("2-0")) return "gemini-2.5-flash";
 
         // 1.5 Series
         if (clean.Contains("1.5-pro") || clean.Contains("1.5 pro")) return "gemini-1.5-pro";
         if (clean.Contains("8b")) return "gemini-1.5-flash-8b";
         if (clean.Contains("1.5-flash") || clean.Contains("1.5 flash") || clean.Contains("1.5")) return "gemini-1.5-flash";
 
-        if (clean.StartsWith("gemini-")) return clean;
+        // If user typed any custom model name (e.g. Gemini 4.0 Pro), convert spaces to hyphens and make URL-safe slug!
+        var slug = System.Text.RegularExpressions.Regex.Replace(clean, @"\s+", "-");
+        slug = System.Text.RegularExpressions.Regex.Replace(slug, @"[^a-z0-9\-\.]", "");
+        if (!string.IsNullOrWhiteSpace(slug))
+        {
+            if (!slug.StartsWith("gemini-") && !slug.Contains("/"))
+            {
+                slug = "gemini-" + slug;
+            }
+            return slug;
+        }
 
-        return "gemini-2.5-flash";
+        return "gemini-3.5-flash-lite";
     }
 
     public static string NormalizeGeminiImageModel(string? model)
@@ -72,13 +88,17 @@ internal static class AiModelNormalizer
 
     public static string NormalizeOpenAiImageModel(string? model)
     {
-        if (string.IsNullOrWhiteSpace(model)) return "dall-e-3";
+        if (string.IsNullOrWhiteSpace(model)) return "gpt-image-2.5-flare";
 
         var clean = model.Trim().ToLowerInvariant();
+        if (clean.Contains("sunburst")) return "gpt-image-2.5-sunburst";
+        if (clean.Contains("flare")) return "gpt-image-2.5-flare";
+        if (clean.Contains("gpt-image-2.5")) return "gpt-image-2.5-flare";
+        if (clean.Contains("gpt-image-2")) return "gpt-image-2";
         if (clean.Contains("dall-e-3") || clean.Contains("dalle-3") || clean.Contains("dall-e 3")) return "dall-e-3";
         if (clean.Contains("dall-e-2") || clean.Contains("dalle-2")) return "dall-e-2";
 
-        return clean.StartsWith("dall-e") ? clean : "dall-e-3";
+        return clean.StartsWith("gpt-image") || clean.StartsWith("dall-e") ? clean : "gpt-image-2.5-flare";
     }
 
     public static string NormalizeClaudeTextModel(string? model)

@@ -13,12 +13,12 @@ public class StudioLightingSelectorControl : UserControl
 
     private readonly ComboBox _cboLighting = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox _cboCamera = new() { DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly CheckBox _chkNegativeFilter = new()
+    private readonly ModernCheckBox _chkNegativeFilter = new()
     {
-        Text = "🛡️ AI Bozulma Önleyici (Anti-Distortion & Clean)",
+        Text = "🛡️ AI Bozulma Önleyici (Anti-Distortion)",
         Checked = true,
         AutoSize = true,
-        Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold),
+        Font = new Font("Segoe UI Semibold", 8.2F, FontStyle.Bold),
         ForeColor = Color.FromArgb(129, 140, 248)
     };
 
@@ -57,7 +57,7 @@ public class StudioLightingSelectorControl : UserControl
             Margin = new Padding(0, 2, 0, 2)
         });
 
-        _cboLighting.Width = 330;
+        _cboLighting.Width = 348;
         _cboLighting.Font = new Font("Segoe UI", 9F);
         _cboLighting.Items.AddRange([
             "☀️ Doğal Sabah Işığı (Natural Morning Light)",
@@ -81,7 +81,7 @@ public class StudioLightingSelectorControl : UserControl
             Margin = new Padding(0, 6, 0, 2)
         });
 
-        _cboCamera.Width = 330;
+        _cboCamera.Width = 348;
         _cboCamera.Font = new Font("Segoe UI", 9F);
         _cboCamera.Items.AddRange([
             "📐 Göz Hizası (50mm Commercial Eye-Level)",

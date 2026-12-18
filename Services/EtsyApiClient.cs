@@ -2,9 +2,11 @@ namespace SimilarProductsWinForms.Services;
 
 using System.Globalization;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.Json;
+using EtsyMarketPlace.Application.Orders;
 using EtsyMarketPlace.Application.ShopPerformance;
 using EtsyMarketPlace.Infrastructure.Http;
 using SimilarProductsWinForms.Models;
@@ -67,6 +69,43 @@ internal sealed class EtsyApiClient
         }
 
         ApplyTokenResponse(settings, body);
+    }
+
+    public async Task ImportTokenToIntegrationApiAsync(EtsyApiSettings settings, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(settings.ShopId))
+            throw new InvalidOperationException("Shop ID girilmeden token API'ye aktarilamaz.");
+        if (string.IsNullOrWhiteSpace(settings.AccessToken) || string.IsNullOrWhiteSpace(settings.RefreshToken))
+            throw new InvalidOperationException("Aktarilacak OAuth token bulunamadi.");
+        if (string.IsNullOrWhiteSpace(settings.IntegrationApiBaseUrl))
+            throw new InvalidOperationException("Entegrasyon API adresi girilmelidir.");
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            new Uri(new Uri(settings.IntegrationApiBaseUrl.TrimEnd('/') + "/"), "api/etsy/token"));
+        request.Content = JsonContent.Create(new
+        {
+            shopId = settings.ShopId.Trim(),
+            accessToken = settings.AccessToken,
+            refreshToken = settings.RefreshToken,
+            accessTokenExpiresAt = settings.AccessTokenExpiresAtUtc,
+            tokenType = "Bearer"
+        });
+        if (!string.IsNullOrWhiteSpace(settings.IntegrationApiKey))
+            request.Headers.Add("X-Api-Key", settings.IntegrationApiKey.Trim());
+
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"Token API'ye aktarilamadi. HTTP {(int)response.StatusCode}: {body}");
+
+        using var result = JsonDocument.Parse(body);
+        if (!result.RootElement.TryGetProperty("saved", out var saved) || !saved.GetBoolean())
+            throw new InvalidOperationException("Token API'ye gönderildi ancak kayıt doğrulanamadı.");
+
+        var savedShopId = result.RootElement.TryGetProperty("shopId", out var shop) ? shop.GetString() : settings.ShopId;
+        var expiresAt = result.RootElement.TryGetProperty("expiresAt", out var expires) ? expires.GetString() : null;
+        SimilarProductsWinForms.Diagnostics.AppLog.Info($"Etsy OAuth token VDS API'ye aktarıldı. Hedef: {request.RequestUri}; ShopId: {savedShopId}; Bitiş: {expiresAt}");
     }
 
     public async Task RefreshAccessTokenAsync(EtsyApiSettings settings, CancellationToken cancellationToken = default)
@@ -479,6 +518,87 @@ internal sealed class EtsyApiClient
         return listings;
     }
 
+    public async Task<List<MarketListingResult>> GetAllOwnShopListingsPagedAsync(
+        EtsyApiSettings settings,
+        string state = "active",
+        IProgress<string>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureApiCredentials(settings);
+        await EnsureAccessTokenAsync(settings, cancellationToken);
+
+        var (shopId, shopName) = await GetOwnShopIdentityAsync(settings, cancellationToken);
+        var allListings = new List<MarketListingResult>();
+        int offset = 0;
+        const int pageSize = 100;
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            var query = ToQueryString(new Dictionary<string, string>
+            {
+                ["limit"] = pageSize.ToString(CultureInfo.InvariantCulture),
+                ["offset"] = offset.ToString(CultureInfo.InvariantCulture),
+                ["sort_on"] = "updated",
+                ["sort_order"] = "desc",
+                ["includes"] = "Images",
+                ["state"] = state
+            });
+
+            string url = $"{BaseUrl}/shops/{shopId}/listings?{query}";
+            using var request = CreateRequest(settings, HttpMethod.Get, url, useAccessToken: true);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                string fallbackUrl = $"{BaseUrl}/shops/{shopId}/listings/active?limit={pageSize}&offset={offset}&includes=Images";
+                using var fbReq = CreateRequest(settings, HttpMethod.Get, fallbackUrl, useAccessToken: true);
+                using var fbResp = await _httpClient.SendAsync(fbReq, cancellationToken);
+                body = await fbResp.Content.ReadAsStringAsync(cancellationToken);
+                if (!fbResp.IsSuccessStatusCode)
+                {
+                    break;
+                }
+            }
+
+            var batch = ParseMarketListings(body, "");
+            if (batch.Count == 0)
+            {
+                break;
+            }
+
+            foreach (var listing in batch)
+            {
+                listing.ShopName = shopName;
+                listing.ShopUrl = BuildShopUrl(shopName);
+                allListings.Add(listing);
+            }
+
+            progress?.Report($"Mağazadan {allListings.Count} ürün çekildi (Sayfa {offset / pageSize + 1})...");
+
+            if (batch.Count < pageSize)
+            {
+                break;
+            }
+
+            offset += pageSize;
+            await Task.Delay(250, cancellationToken);
+        }
+
+        return allListings;
+    }
+
+    public async Task<byte[]> DownloadImageBytesAsync(string imageUrl, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(imageUrl))
+        {
+            return Array.Empty<byte>();
+        }
+
+        using var response = await _httpClient.GetAsync(imageUrl, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsByteArrayAsync(cancellationToken);
+    }
+
     public async Task<OwnShopProfile> GetOwnShopProfileAsync(
         EtsyApiSettings settings,
         CancellationToken cancellationToken = default)
@@ -488,6 +608,60 @@ internal sealed class EtsyApiClient
 
         var (shopId, shopName) = await GetOwnShopIdentityAsync(settings, cancellationToken);
         return new OwnShopProfile(shopId, shopName, BuildShopUrl(shopName));
+    }
+
+    public async Task<int> GetOwnShopActiveListingCountAsync(
+        EtsyApiSettings settings,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureApiCredentials(settings);
+        await EnsureAccessTokenAsync(settings, cancellationToken);
+
+        var (shopId, _) = await GetOwnShopIdentityAsync(settings, cancellationToken);
+        if (shopId <= 0)
+        {
+            return 0;
+        }
+
+        // 1. GET /v3/application/shops/{shop_id}/listings/active?limit=1 -> "count"
+        try
+        {
+            using var request = CreateRequest(settings, HttpMethod.Get, $"{BaseUrl}/shops/{shopId}/listings/active?limit=1", useAccessToken: true);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.TryGetProperty("count", out var countEl) && countEl.TryGetInt32(out var count))
+                {
+                    return count;
+                }
+            }
+        }
+        catch
+        {
+            // Fallback
+        }
+
+        // 2. Fallback: GET /v3/application/shops/{shop_id} -> listing_active_count
+        try
+        {
+            using var request = CreateRequest(settings, HttpMethod.Get, $"{BaseUrl}/shops/{shopId}", useAccessToken: true);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                using var doc = JsonDocument.Parse(body);
+                var shop = FirstResultOrRoot(doc.RootElement);
+                return GetInt(shop, "listing_active_count");
+            }
+        }
+        catch
+        {
+            // Ignore
+        }
+
+        return 0;
     }
 
     public async Task<MarketListingResult> GetOwnShopListingAsync(
@@ -534,7 +708,7 @@ internal sealed class EtsyApiClient
         var (shopId, _) = await GetOwnShopIdentityAsync(settings, cancellationToken);
         var form = new List<KeyValuePair<string, string>>
         {
-            new("title", update.Title.Trim()),
+            new("title", EtsyMarketPlace.Application.ListingOptimization.EtsyTitleFormatter.NormalizeForEtsy(update.Title)),
             new("description", EtsyMarketPlace.Application.ListingOptimization.EtsyDescriptionFormatter.NormalizeForEtsy(update.Description)),
         };
 
@@ -563,6 +737,36 @@ internal sealed class EtsyApiClient
         if (!response.IsSuccessStatusCode)
         {
             throw new InvalidOperationException($"Listing guncellenemedi. HTTP {(int)response.StatusCode}: {body}");
+        }
+    }
+
+    public async Task UpdateOwnShopListingStateAsync(
+        EtsyApiSettings settings,
+        long listingId,
+        string state,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureApiCredentials(settings);
+        await EnsureAccessTokenAsync(settings, cancellationToken);
+
+        if (listingId <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(listingId), "Gecerli bir listing kimligi gerekli.");
+        }
+
+        var (shopId, _) = await GetOwnShopIdentityAsync(settings, cancellationToken);
+        var form = new List<KeyValuePair<string, string>>
+        {
+            new("state", state.Trim().ToLowerInvariant())
+        };
+
+        using var request = CreateRequest(settings, HttpMethod.Patch, $"{BaseUrl}/shops/{shopId}/listings/{listingId}", useAccessToken: true);
+        request.Content = new FormUrlEncodedContent(form);
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"Listing durumu '{state}' olarak guncellenemedi. HTTP {(int)response.StatusCode}: {body}");
         }
     }
 
@@ -740,6 +944,144 @@ internal sealed class EtsyApiClient
         return options;
     }
 
+    public async Task<List<EtsyReturnPolicyOption>> GetOwnShopReturnPoliciesAsync(
+        EtsyApiSettings settings,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureApiCredentials(settings);
+        await EnsureAccessTokenAsync(settings, cancellationToken);
+
+        var (shopId, _) = await GetOwnShopIdentityAsync(settings, cancellationToken);
+        var options = new List<EtsyReturnPolicyOption>();
+
+        // 1. Try official GET /shops/{shop_id}/policies/return endpoint
+        try
+        {
+            using var rpRequest = CreateRequest(settings, HttpMethod.Get, $"{BaseUrl}/shops/{shopId}/policies/return", useAccessToken: true);
+            using var rpResponse = await _httpClient.SendAsync(rpRequest, cancellationToken);
+            if (rpResponse.IsSuccessStatusCode)
+            {
+                var rpBody = await rpResponse.Content.ReadAsStringAsync(cancellationToken);
+                using var rpDoc = JsonDocument.Parse(rpBody);
+                if (rpDoc.RootElement.TryGetProperty("results", out var rpResults) && rpResults.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in rpResults.EnumerateArray())
+                    {
+                        var option = ParseReturnPolicyOption(item);
+                        if (option != null && !options.Any(o => o.ReturnPolicyId == option.ReturnPolicyId))
+                        {
+                            options.Add(option);
+                        }
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to active listings scan
+        }
+
+        if (options.Count > 0)
+        {
+            return options.OrderByDescending(o => o.AcceptsReturns).ThenBy(o => o.ReturnPolicyId).ToList();
+        }
+
+        // 2. Fallback: Query active listings to find used return_policy_id values
+        try
+        {
+            using var request = CreateRequest(settings, HttpMethod.Get, $"{BaseUrl}/shops/{shopId}/listings/active?limit=100", useAccessToken: true);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                using var document = JsonDocument.Parse(body);
+                if (document.RootElement.TryGetProperty("results", out var results) && results.ValueKind == JsonValueKind.Array)
+                {
+                    return results
+                        .EnumerateArray()
+                        .Select(item => GetLong(item, "return_policy_id"))
+                        .Where(id => id > 0)
+                        .Distinct()
+                        .OrderBy(id => id)
+                        .Select(id => new EtsyReturnPolicyOption(id, $"Mevcut İade Politikası (#{id})", true, true, 30))
+                        .ToList();
+                }
+            }
+        }
+        catch
+        {
+            // Ignore
+        }
+
+        return options;
+    }
+
+    public async Task<EtsyReturnPolicyOption> CreateOwnShopReturnPolicyAsync(
+        EtsyApiSettings settings,
+        bool acceptsReturns,
+        bool acceptsExchanges,
+        int? returnDeadline,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureApiCredentials(settings);
+        await EnsureAccessTokenAsync(settings, cancellationToken);
+
+        var (shopId, _) = await GetOwnShopIdentityAsync(settings, cancellationToken);
+        var form = new List<KeyValuePair<string, string>>
+        {
+            new("accepts_returns", acceptsReturns ? "true" : "false"),
+            new("accepts_exchanges", acceptsExchanges ? "true" : "false")
+        };
+
+        if ((acceptsReturns || acceptsExchanges) && returnDeadline.HasValue && returnDeadline.Value > 0)
+        {
+            form.Add(new("return_deadline", returnDeadline.Value.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        using var request = CreateRequest(settings, HttpMethod.Post, $"{BaseUrl}/shops/{shopId}/policies/return", useAccessToken: true);
+        request.Content = new FormUrlEncodedContent(form);
+
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"İade politikası oluşturulamadı. HTTP {(int)response.StatusCode}: {body}");
+        }
+
+        using var doc = JsonDocument.Parse(body);
+        var parsed = ParseReturnPolicyOption(doc.RootElement);
+        if (parsed == null &&
+            doc.RootElement.TryGetProperty("results", out var results) &&
+            results.ValueKind == JsonValueKind.Array &&
+            results.GetArrayLength() > 0)
+        {
+            parsed = ParseReturnPolicyOption(results[0]);
+        }
+
+        return parsed ?? throw new InvalidOperationException("İade politikası oluşturuldu ancak Etsy API yanıtı ayrıştırılamadı.");
+    }
+
+    private static EtsyReturnPolicyOption? ParseReturnPolicyOption(JsonElement item)
+    {
+        var id = GetLong(item, "return_policy_id");
+        if (id <= 0) return null;
+
+        var acceptsReturns = GetBool(item, "accepts_returns");
+        var acceptsExchanges = GetBool(item, "accepts_exchanges");
+        int? deadline = item.TryGetProperty("return_deadline", out var rdProp) &&
+                        rdProp.ValueKind == JsonValueKind.Number &&
+                        rdProp.TryGetInt32(out var rdVal)
+            ? rdVal
+            : null;
+
+        var title = EtsyMarketPlace.Application.Shipping.EtsyLogisticsService.FormatReturnPolicyTitle(
+            acceptsReturns,
+            acceptsExchanges,
+            deadline);
+
+        return new EtsyReturnPolicyOption(id, title, acceptsReturns, acceptsExchanges, deadline);
+    }
+
     public async Task<CreatedDraftListing> CreateOwnShopDraftListingAsync(
         EtsyApiSettings settings,
         DraftListingCreateRequest draft,
@@ -754,7 +1096,7 @@ internal sealed class EtsyApiClient
         var form = new List<KeyValuePair<string, string>>
         {
             new("quantity", Math.Max(1, draft.Quantity).ToString(CultureInfo.InvariantCulture)),
-            new("title", draft.Title.Trim()),
+            new("title", EtsyMarketPlace.Application.ListingOptimization.EtsyTitleFormatter.NormalizeForEtsy(draft.Title)),
             new("description", draft.Description.Trim()),
             new("price", draft.Price.ToString("0.00", CultureInfo.InvariantCulture)),
             new("who_made", string.IsNullOrWhiteSpace(draft.WhoMade) ? "i_did" : draft.WhoMade.Trim()),
@@ -772,6 +1114,10 @@ internal sealed class EtsyApiClient
             if (draft.ReadinessStateId > 0)
             {
                 form.Add(new("readiness_state_id", draft.ReadinessStateId.ToString(CultureInfo.InvariantCulture)));
+            }
+            if (draft.ReturnPolicyId > 0)
+            {
+                form.Add(new("return_policy_id", draft.ReturnPolicyId.ToString(CultureInfo.InvariantCulture)));
             }
         }
 
@@ -1138,6 +1484,126 @@ internal sealed class EtsyApiClient
         return receipts;
     }
 
+    /// <summary>
+    /// Sipariş kuyruğu için son <paramref name="lookbackDays"/> günün Etsy siparişlerini çeker.
+    /// Kuyruk politikası (45 gün + gönderilmemiş/takipsiz) çağıran tarafta uygulanır.
+    /// </summary>
+    public async Task<List<EtsyFulfillmentReceipt>> GetFulfillmentQueueReceiptsAsync(
+        EtsyApiSettings settings,
+        int lookbackDays = 45,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureApiCredentials(settings);
+        await EnsureAccessTokenAsync(settings, cancellationToken);
+
+        var (shopId, _) = await GetOwnShopIdentityAsync(settings, cancellationToken);
+        if (shopId <= 0)
+        {
+            throw new InvalidOperationException("OAuth kullanicisina ait Etsy magazasi bulunamadi.");
+        }
+
+        long minCreated = DateTimeOffset.UtcNow.AddDays(-Math.Max(1, lookbackDays)).ToUnixTimeSeconds();
+        const int pageSize = 100;
+        var receipts = new List<EtsyFulfillmentReceipt>();
+        var offset = 0;
+
+        while (true)
+        {
+            var query = ToQueryString(new Dictionary<string, string>
+            {
+                ["min_created"] = minCreated.ToString(CultureInfo.InvariantCulture),
+                ["limit"] = pageSize.ToString(CultureInfo.InvariantCulture),
+                ["offset"] = offset.ToString(CultureInfo.InvariantCulture),
+            });
+
+            using var request = CreateRequest(settings, HttpMethod.Get, $"{BaseUrl}/shops/{shopId}/receipts?{query}", useAccessToken: true);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new InvalidOperationException($"Etsy siparisleri alinamadi. HTTP {(int)response.StatusCode}: {body}");
+            }
+
+            using var document = JsonDocument.Parse(body);
+            var results = GetArray(document.RootElement, "results");
+            if (!results.HasValue || results.Value.GetArrayLength() == 0)
+            {
+                break;
+            }
+
+            receipts.AddRange(results.Value.EnumerateArray().Select(ParseFulfillmentReceipt));
+            offset += results.Value.GetArrayLength();
+            var count = GetInt(document.RootElement, "count");
+            if (results.Value.GetArrayLength() < pageSize || (count > 0 && offset >= count))
+            {
+                break;
+            }
+        }
+
+        return receipts;
+    }
+
+    private static EtsyFulfillmentReceipt ParseFulfillmentReceipt(JsonElement receipt)
+    {
+        var (total, currency) = ReadMoney(receipt, "grandtotal");
+
+        var lines = GetArray(receipt, "transactions", "Transactions")?
+            .EnumerateArray()
+            .Select(transaction =>
+            {
+                var (amount, _) = ReadMoney(transaction, "price");
+                return new EtsyFulfillmentLine(
+                    GetLong(transaction, "listing_id"),
+                    GetString(transaction, "title"),
+                    Math.Max(1, GetInt(transaction, "quantity")),
+                    amount);
+            })
+            .ToList() ?? [];
+
+        long createdTimestamp = GetLong(receipt, "created_timestamp");
+        if (createdTimestamp <= 0)
+        {
+            createdTimestamp = GetLong(receipt, "create_timestamp");
+        }
+
+        var trackingCodes = new List<string>();
+        var shipments = GetArray(receipt, "shipments");
+        if (shipments.HasValue)
+        {
+            foreach (var shipment in shipments.Value.EnumerateArray())
+            {
+                string code = GetString(shipment, "tracking_code");
+                if (!string.IsNullOrWhiteSpace(code))
+                {
+                    trackingCodes.Add(code);
+                }
+            }
+        }
+
+        var addr = EtsyAddressParser.Parse(receipt);
+        string countryCode = !string.IsNullOrWhiteSpace(addr.CountryCode) ? addr.CountryCode : GetString(receipt, "country_iso");
+
+        return new EtsyFulfillmentReceipt(
+            GetLong(receipt, "receipt_id"),
+            !string.IsNullOrWhiteSpace(addr.BuyerName) ? addr.BuyerName : GetFirstString(receipt, "name", "buyer_name"),
+            !string.IsNullOrWhiteSpace(addr.BuyerEmail) ? addr.BuyerEmail : GetString(receipt, "buyer_email"),
+            !string.IsNullOrWhiteSpace(addr.Phone) ? addr.Phone : GetFirstString(receipt, "buyer_phone", "phone"),
+            addr.StreetAddress,
+            addr.SecondAddress,
+            addr.City,
+            addr.State,
+            addr.PostalCode,
+            countryCode,
+            EtsyFulfillmentQueuePolicy.CountryDisplayName(countryCode),
+            GetFirstString(receipt, "ioss_number"),
+            total,
+            currency,
+            createdTimestamp > 0 ? DateTimeOffset.FromUnixTimeSeconds(createdTimestamp) : DateTimeOffset.MinValue,
+            GetBool(receipt, "was_shipped"),
+            trackingCodes,
+            lines);
+    }
+
     private static OwnShopReceipt ParseOwnShopReceipt(JsonElement receipt)
     {
         var (grandTotal, currency) = ReadMoney(receipt, "grandtotal");
@@ -1379,6 +1845,7 @@ internal sealed class EtsyApiClient
             var title = GetString(item, "title");
             var description = GetString(item, "description");
             var tags = GetStringArray(item, "tags");
+            var materials = GetStringArray(item, "materials");
             var favorites = GetInt(item, "num_favorers");
             var views = GetInt(item, "views");
             var quantity = GetInt(item, "quantity");
@@ -1417,6 +1884,7 @@ internal sealed class EtsyApiClient
                 ReviewCount = reviewCount,
                 ReviewAverage = reviewAverage,
                 Tags = tags,
+                Materials = materials,
                 ImageUrls = imageUrls,
                 SeoScore = seo,
                 MarketScore = marketScore,
@@ -1860,7 +2328,8 @@ internal sealed record DraftListingCreateRequest(
     IReadOnlyList<string> Materials,
     long ReadinessStateId = 0,
     string WhoMade = "i_did",
-    string WhenMade = "made_to_order");
+    string WhenMade = "made_to_order",
+    long ReturnPolicyId = 0);
 
 internal sealed record CreatedDraftListing(long ListingId, string Url);
 
@@ -1890,4 +2359,14 @@ internal sealed record EtsyShippingProfileOption(long ShippingProfileId, string 
 internal sealed record EtsyReadinessStateOption(long ReadinessStateId, string Title)
 {
     public string DisplayName => $"{Title} ({ReadinessStateId})";
+}
+
+internal sealed record EtsyReturnPolicyOption(
+    long ReturnPolicyId,
+    string Title,
+    bool AcceptsReturns = false,
+    bool AcceptsExchanges = false,
+    int? ReturnDeadline = null)
+{
+    public string DisplayName => $"{Title} ({ReturnPolicyId})";
 }

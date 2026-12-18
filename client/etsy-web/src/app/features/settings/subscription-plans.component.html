@@ -1,0 +1,449 @@
+<ng-container *transloco="let t">
+<div class="sub-page">
+  <!-- PAGE HEADER -->
+  <header class="sub-header corp-card">
+    <div class="sub-header-left">
+      <span class="eyebrow-label">{{ t('settings.subscription.eyebrow') }}</span>
+      <h1 class="sub-title">{{ t('settings.subscription.title') }}</h1>
+      <p class="sub-subtitle">
+        {{ t('settings.subscription.subtitle') }}
+      </p>
+    </div>
+
+    <div class="sub-header-controls">
+      <div class="segmented-control" role="group" [attr.aria-label]="t('settings.subscription.billingCycleAria')">
+        <button type="button"
+                class="seg-btn"
+                [class.active]="billingCycle === 'Monthly'"
+                (click)="billingCycle = 'Monthly'">
+          {{ t('settings.subscription.monthly') }}
+        </button>
+        <button type="button"
+                class="seg-btn"
+                [class.active]="billingCycle === 'Yearly'"
+                (click)="billingCycle = 'Yearly'">
+          {{ t('settings.subscription.yearly') }} <span class="discount-note">{{ t('settings.subscription.yearlyDiscount') }}</span>
+        </button>
+      </div>
+
+      <div class="segmented-control" role="group" [attr.aria-label]="t('settings.subscription.currencyAria')">
+        <button type="button"
+                class="seg-btn"
+                [class.active]="currency === 'USD'"
+                (click)="currency = 'USD'">
+          USD ($)
+        </button>
+        <button type="button"
+                class="seg-btn"
+                [class.active]="currency === 'TRY'"
+                (click)="currency = 'TRY'">
+          TRY (₺)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- LOCKED FEATURE UPGRADE BANNER -->
+  <section *ngIf="upgradeFeatureKey" class="upgrade-alert-banner" role="alert" aria-live="polite">
+    <div class="upgrade-alert-content">
+      <i class="fa-solid fa-lock lock-icon" aria-hidden="true"></i>
+      <div>
+        <strong>{{ t('settings.subscription.upgrade.lockedTitle', { feature: upgradeFeatureTitle }) }}</strong>
+        <p>
+          {{ t('settings.subscription.upgrade.requiredPlanPrefix') }} <strong>{{ requiredPlanForUpgrade.toUpperCase() }}</strong> {{ t('settings.subscription.upgrade.requiredPlanSuffix') }}
+        </p>
+      </div>
+    </div>
+    <button type="button" class="btn-corp btn-corp-ghost btn-sm" (click)="clearUpgradeNotice()">{{ t('settings.subscription.upgrade.closeBtn') }}</button>
+  </section>
+
+  <!-- FEEDBACK / PAYMENT STATUS BANNER -->
+  <section *ngIf="statusMessage"
+           class="status-banner"
+           [class.success]="statusType === 'success'"
+           [class.error]="statusType === 'error'"
+           role="status"
+           aria-live="polite">
+    <span>
+      <i [class]="statusType === 'success' ? 'fa-solid fa-circle-check mr-2' : 'fa-solid fa-circle-exclamation mr-2'"></i>
+      {{ statusMessage }}
+    </span>
+    <button type="button" class="btn-close-banner" (click)="statusMessage = null" [attr.aria-label]="t('settings.subscription.closeNotificationAria')">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  </section>
+
+  <!-- ACTIVE SUBSCRIPTION & QUOTA SUMMARY -->
+  <section class="corp-card current-sub-card" *ngIf="subscriptionService.mySubscription() as sub">
+    <div class="current-sub-top">
+      <div>
+        <div class="current-plan-row">
+          <h2>{{ t('settings.subscription.current.title', { planName: sub.planName }) }}</h2>
+          <span class="status-chip" [class.active]="sub.status === 'Active' || sub.isAdminExempt">
+            {{ sub.isAdminExempt ? t('settings.subscription.current.adminExempt') : (sub.status === 'Active' ? t('settings.subscription.current.active') : sub.status) }}
+          </span>
+        </div>
+        <p class="period-meta">
+          {{ t('settings.subscription.current.billingLabel', { cycle: sub.billingCycle === 'Yearly' ? t('settings.subscription.yearly') : t('settings.subscription.monthly') }) }} ·
+          {{ t('settings.subscription.current.renewalLabel') }} <strong>{{ sub.currentPeriodEndUtc | date:'dd.MM.yyyy' }}</strong>
+          {{ t('settings.subscription.current.daysRemaining', { days: sub.daysRemaining }) }}
+        </p>
+      </div>
+
+      <button type="button" class="btn-corp btn-corp-ghost btn-sm" (click)="refreshAll()">
+        <i class="fa-solid fa-arrows-rotate"></i> {{ t('settings.subscription.current.refreshBtn') }}
+      </button>
+    </div>
+
+    <div class="quota-grid">
+      <div class="quota-box">
+        <div class="quota-header">
+          <span><i class="fa-solid fa-store mr-1"></i> {{ t('settings.subscription.current.shopCapacity') }}</span>
+          <strong>{{ sub.assignedShopsCount }} / {{ sub.maxShops }}</strong>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" [style.width.%]="getShopUsagePct(sub)"></div>
+        </div>
+        <span class="quota-hint">{{ t('settings.subscription.current.remainingShops', { count: sub.remainingShopSlots }) }}</span>
+      </div>
+
+      <div class="quota-box">
+        <div class="quota-header">
+          <span><i class="fa-solid fa-microchip mr-1"></i> {{ t('settings.subscription.current.aiQuota') }}</span>
+          <strong>{{ sub.usedAiTokens | number }} / {{ sub.monthlyAiTokenQuota | number }}</strong>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" [style.width.%]="sub.aiUsagePercentage"></div>
+        </div>
+        <span class="quota-hint">{{ t('settings.subscription.current.remainingQuota', { tokens: (sub.remainingAiTokens | number), pct: sub.aiUsagePercentage }) }}</span>
+      </div>
+
+      <div class="quota-box">
+        <div class="quota-header">
+          <span><i class="fa-solid fa-sliders mr-1"></i> {{ t('settings.subscription.current.operationLimits') }}</span>
+          <strong>
+            {{ sub.maxMonthlyAiListings < 0 ? t('settings.subscription.current.unlimitedListings') : t('settings.subscription.current.listingsPerMonth', { count: sub.maxMonthlyAiListings }) }}
+          </strong>
+        </div>
+        <div class="quota-mini-pills">
+          <span class="mini-pill">{{ t('settings.subscription.current.batchQueue', { value: sub.maxBatchQueueSize > 0 ? t('settings.subscription.current.batchItems', { count: sub.maxBatchQueueSize }) : t('settings.subscription.current.disabled') }) }}</span>
+          <span class="mini-pill">{{ t('settings.subscription.current.authorizedModules', { count: sub.allowedFeatures.length }) }}</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAYMENT CHECKOUT PANEL (IYZICO / PAYTR IFRAME OR UNCONFIGURED SETUP NOTICE) -->
+  <section *ngIf="activeCheckoutSession as session" class="corp-card vpos-checkout-card" id="stripe-vpos-panel">
+    <div class="vpos-header">
+      <div>
+        <span class="eyebrow-label">{{ t('settings.subscription.checkout.eyebrow') }}</span>
+        <h3>{{ t('settings.subscription.checkout.title', { planName: session.planName }) }}</h3>
+      </div>
+      <button type="button" class="btn-corp btn-corp-ghost btn-sm" (click)="cancelCheckout()">
+        <i class="fa-solid fa-xmark"></i> {{ t('settings.subscription.checkout.cancelBtn') }}
+      </button>
+    </div>
+
+    <div class="vpos-grid">
+      <!-- ORDER SUMMARY -->
+      <div class="vpos-summary">
+        <h4>{{ t('settings.subscription.checkout.orderSummary') }}</h4>
+        <div class="summary-row">
+          <span>{{ t('settings.subscription.checkout.planLabel') }}</span>
+          <strong>{{ session.planName }} ({{ session.billingCycle === 'Yearly' ? t('settings.subscription.yearly') : t('settings.subscription.monthly') }})</strong>
+        </div>
+        <div class="summary-row">
+          <span>{{ t('settings.subscription.checkout.providerLabel') }}</span>
+          <strong>{{ getProviderDisplayLabel(session.provider) }}</strong>
+        </div>
+        <div class="summary-row">
+          <span>{{ t('settings.subscription.checkout.invoiceLabel') }}</span>
+          <strong>{{ session.invoiceNumber }}</strong>
+        </div>
+        <div class="summary-divider"></div>
+        <div class="summary-row total">
+          <span>{{ t('settings.subscription.checkout.totalLabel') }}</span>
+          <strong class="total-amount">{{ formatSessionAmount(session) }}</strong>
+        </div>
+        <div class="summary-alt">
+          {{ t('settings.subscription.checkout.equivalentLabel', { amount: session.currency === 'TRY' ? ('$' + (session.amountUsd | number:'1.2-2') + ' USD') : ('₺' + (session.amountTry | number:'1.2-2') + ' TRY') }) }}
+        </div>
+
+        <div class="ssl-note">
+          <i class="fa-solid fa-shield-halved"></i>
+          <span>{{ t('settings.subscription.checkout.sslNote') }}</span>
+        </div>
+      </div>
+
+      <!-- PROVIDER IFRAME OR SETUP NOTICE -->
+      <div class="vpos-form">
+        <div class="accepted-cards-bar">
+          <ng-container *ngTemplateOutlet="cardBrandMarks; context: { activeBrand: 'all' }"></ng-container>
+          <span class="provider-caption">{{ getProviderDisplayLabel(session.provider) }}</span>
+        </div>
+
+        <div *ngIf="paymentError" class="vpos-error-box" role="alert">
+          <i class="fa-solid fa-circle-exclamation mr-1"></i> {{ paymentError }}
+        </div>
+
+        <!-- OFFICIAL IYZICO / PAYTR 3D SECURE IFRAME -->
+        <div *ngIf="session.mode === 'Iframe' && trustedCheckoutIframeUrl" class="vpos-iframe-wrapper">
+          <iframe class="vpos-iframe"
+                  [src]="trustedCheckoutIframeUrl"
+                  [title]="t('settings.subscription.checkout.iframeTitle')"
+                  referrerpolicy="strict-origin-when-cross-origin"
+                  allow="payment">
+          </iframe>
+        </div>
+
+        <!-- UNCONFIGURED GATEWAY NOTICE (NO FAKE CARD FORM) -->
+        <div *ngIf="session.mode !== 'Iframe'" class="vpos-unconfigured-card">
+          <div class="unconfigured-head">
+            <i class="fa-solid fa-key" aria-hidden="true"></i>
+            <div>
+              <h4>{{ t('settings.subscription.checkout.unconfiguredTitle') }}</h4>
+              <p>
+                {{ t('settings.subscription.checkout.unconfiguredDesc') }}
+              </p>
+            </div>
+          </div>
+
+          <ul class="unconfigured-checklist">
+            <li><i class="fa-solid fa-check" aria-hidden="true"></i> {{ t('settings.subscription.checkout.unconfiguredCheck1') }}</li>
+            <li><i class="fa-solid fa-check" aria-hidden="true"></i> {{ t('settings.subscription.checkout.unconfiguredCheck2') }}</li>
+          </ul>
+
+          <div *ngIf="authService.isAdmin(); else nonAdminSetupHint" class="unconfigured-actions">
+            <button type="button"
+                    class="btn-corp btn-corp-secondary"
+                    (click)="goToAdminPaymentSettings()">
+              <i class="fa-solid fa-sliders"></i> {{ t('settings.subscription.checkout.goToAdminBtn') }}
+            </button>
+            <button type="button"
+                    class="btn-corp btn-corp-primary"
+                    [disabled]="isPaying"
+                    (click)="confirmAdminTestActivation()">
+              <ng-container *ngIf="!isPaying">
+                <i class="fa-solid fa-circle-check"></i> {{ t('settings.subscription.checkout.adminTestActivateBtn') }}
+              </ng-container>
+              <ng-container *ngIf="isPaying">
+                <i class="fa-solid fa-spinner fa-spin"></i> {{ t('settings.subscription.checkout.activatingBtn') }}
+              </ng-container>
+            </button>
+          </div>
+
+          <ng-template #nonAdminSetupHint>
+            <p class="non-admin-hint">
+              {{ t('settings.subscription.checkout.nonAdminHint') }}
+            </p>
+          </ng-template>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4-TIER PRICING CARDS -->
+  <section class="plans-grid" [attr.aria-label]="t('settings.subscription.plans.gridAria')">
+    <article *ngFor="let plan of subscriptionService.plans()"
+             class="corp-card plan-card"
+             [class.popular]="plan.isPopular"
+             [class.current-plan]="isCurrentPlan(plan.id)"
+             [class.recommended-upgrade]="isRecommendedUpgrade(plan.id)">
+      <header class="plan-card-header">
+        <div class="plan-badge-row">
+          <span class="plan-badge" [class.accent]="plan.isPopular">{{ plan.badgeText || plan.id.toUpperCase() }}</span>
+          <span *ngIf="isCurrentPlan(plan.id)" class="current-chip">{{ t('settings.subscription.plans.activeBadge') }}</span>
+          <span *ngIf="isRecommendedUpgrade(plan.id)" class="upgrade-chip">{{ t('settings.subscription.plans.recommendedBadge') }}</span>
+        </div>
+        <h3 class="plan-name">{{ plan.name }}</h3>
+        <p class="plan-tagline">{{ plan.tagline }}</p>
+      </header>
+
+      <div class="plan-price-block">
+        <div class="price-main">{{ formatPlanPrice(plan) }}</div>
+        <div class="price-period">
+          {{ billingCycle === 'Yearly' ? t('settings.subscription.plans.perYear', { monthlyEq: formatMonthlyEquivalent(plan) }) : t('settings.subscription.plans.perMonth') }}
+        </div>
+      </div>
+
+      <div class="plan-limits-box">
+        <div class="limit-item">
+          <span>{{ t('settings.subscription.plans.shopCountLabel') }}</span>
+          <strong>{{ t('settings.subscription.plans.shopCountVal', { count: plan.maxShops }) }}</strong>
+        </div>
+        <div class="limit-item">
+          <span>{{ t('settings.subscription.plans.aiTokenLabel') }}</span>
+          <strong>{{ plan.monthlyAiTokenQuota | number }}</strong>
+        </div>
+        <div class="limit-item">
+          <span>{{ t('settings.subscription.plans.aiListingsLabel') }}</span>
+          <strong>{{ plan.maxMonthlyAiListings < 0 ? t('settings.subscription.plans.unlimited') : t('settings.subscription.plans.listingsVal', { count: plan.maxMonthlyAiListings }) }}</strong>
+        </div>
+        <div class="limit-item">
+          <span>{{ t('settings.subscription.plans.batchQueueLabel') }}</span>
+          <strong>{{ plan.maxBatchQueueSize > 0 ? t('settings.subscription.current.batchItems', { count: plan.maxBatchQueueSize }) : t('settings.subscription.current.disabled') }}</strong>
+        </div>
+      </div>
+
+      <ul class="plan-features-list">
+        <li *ngFor="let feat of featureRows"
+            [class.included]="planIncludesFeature(plan, feat.key)"
+            [class.excluded]="!planIncludesFeature(plan, feat.key)">
+          <i class="feat-icon fa-solid"
+             [class.fa-check]="planIncludesFeature(plan, feat.key)"
+             [class.fa-minus]="!planIncludesFeature(plan, feat.key)"
+             aria-hidden="true"></i>
+          <span>{{ t(feat.labelKey) }}</span>
+        </li>
+      </ul>
+
+      <footer class="plan-card-footer">
+        <button type="button"
+                class="btn-corp w-full"
+                [class.btn-corp-primary]="plan.isPopular && !isCurrentPlan(plan.id)"
+                [class.btn-corp-secondary]="!plan.isPopular && !isCurrentPlan(plan.id)"
+                [class.btn-corp-ghost]="isCurrentPlan(plan.id)"
+                [disabled]="isCurrentPlan(plan.id) || startingCheckoutPlanId === plan.id"
+                (click)="startCheckout(plan)">
+          <ng-container *ngIf="isCurrentPlan(plan.id)">
+            <i class="fa-solid fa-check"></i> {{ t('settings.subscription.plans.currentPlanBtn') }}
+          </ng-container>
+          <ng-container *ngIf="!isCurrentPlan(plan.id) && startingCheckoutPlanId === plan.id">
+            <i class="fa-solid fa-spinner fa-spin"></i> {{ t('settings.subscription.plans.preparingBtn') }}
+          </ng-container>
+          <ng-container *ngIf="!isCurrentPlan(plan.id) && startingCheckoutPlanId !== plan.id">
+            {{ t('settings.subscription.plans.selectPlanBtn') }}
+          </ng-container>
+        </button>
+      </footer>
+    </article>
+  </section>
+
+  <!-- BILLING & TRANSACTION HISTORY -->
+  <section class="corp-card transactions-section">
+    <div class="section-header-row">
+      <div>
+        <h3>{{ t('settings.subscription.transactions.title') }}</h3>
+        <p class="section-sub">{{ t('settings.subscription.transactions.subtitle') }}</p>
+      </div>
+      <span class="count-pill">{{ t('settings.subscription.transactions.countPill', { count: subscriptionService.transactions().length }) }}</span>
+    </div>
+
+    <div class="table-responsive">
+      <table class="sub-table">
+        <thead>
+          <tr>
+            <th>{{ t('settings.subscription.transactions.colInvoice') }}</th>
+            <th>{{ t('settings.subscription.transactions.colDate') }}</th>
+            <th>{{ t('settings.subscription.transactions.colPlan') }}</th>
+            <th>{{ t('settings.subscription.transactions.colAmount') }}</th>
+            <th>{{ t('settings.subscription.transactions.colMethod') }}</th>
+            <th>{{ t('settings.subscription.transactions.colStatus') }}</th>
+            <th>{{ t('settings.subscription.transactions.colAction') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let tx of subscriptionService.transactions()">
+            <td><code>{{ tx.invoiceNumber }}</code></td>
+            <td>{{ tx.createdAtUtc | date:'dd.MM.yyyy HH:mm' }}</td>
+            <td>
+              <strong>{{ tx.planName }}</strong>
+              <span class="cycle-tag">{{ tx.billingCycle === 'Yearly' ? t('settings.subscription.yearly') : t('settings.subscription.monthly') }}</span>
+            </td>
+            <td class="amount-cell">
+              {{ tx.currency === 'TRY' ? ('₺' + (tx.amountTry | number:'1.2-2')) : ('$' + (tx.amountUsd | number:'1.2-2')) }}
+            </td>
+            <td>
+              <span>{{ t('settings.subscription.transactions.cardMethod') }}</span>
+              <span *ngIf="tx.cardMaskedNumber" class="card-mask">{{ tx.cardMaskedNumber }}</span>
+            </td>
+            <td>
+              <span class="tx-status"
+                    [class.paid]="tx.status === 'Paid'"
+                    [class.pending]="tx.status === 'Pending'"
+                    [class.failed]="tx.status === 'Failed'">
+                {{ tx.status === 'Paid' ? t('settings.subscription.transactions.statusPaid') : tx.status === 'Pending' ? t('settings.subscription.transactions.statusPending') : t('settings.subscription.transactions.statusFailed') }}
+              </span>
+            </td>
+            <td>
+              <button *ngIf="tx.status === 'Pending'"
+                      type="button"
+                      class="btn-corp btn-corp-secondary btn-xs"
+                      (click)="resumePendingTransaction(tx)">
+                {{ t('settings.subscription.transactions.completeBtn') }}
+              </button>
+              <span *ngIf="tx.status !== 'Pending'" class="text-muted text-xs">—</span>
+            </td>
+          </tr>
+          <tr *ngIf="subscriptionService.transactions().length === 0">
+            <td colspan="7" class="empty-row">{{ t('settings.subscription.transactions.empty') }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- COMPLIANCE FOOTER: CARD ACCEPTANCE MARKS & SECURITY BADGES -->
+  <footer class="corp-card payment-compliance-footer" [attr.aria-label]="t('settings.subscription.compliance.aria')">
+    <div class="compliance-left">
+      <ng-container *ngTemplateOutlet="cardBrandMarks; context: { activeBrand: 'all' }"></ng-container>
+      <p class="compliance-note">
+        {{ t('settings.subscription.compliance.note') }}
+      </p>
+    </div>
+    <div class="security-seals">
+      <span class="seal-pill">256-Bit SSL</span>
+      <span class="seal-pill">3D Secure</span>
+      <span class="seal-pill">PCI-DSS Level 1</span>
+      <span class="seal-pill">İyzico / PayTR</span>
+    </div>
+  </footer>
+</div>
+</ng-container>
+
+<!-- REUSABLE OFFICIAL CARD SCHEME SVG LOGOS -->
+<ng-template #cardBrandMarks let-activeBrand="activeBrand">
+  <div class="card-brands-strip">
+    <span class="card-brand-pill"
+          [class.active]="activeBrand === 'visa'"
+          [class.dimmed]="activeBrand !== 'all' && activeBrand !== 'unknown' && activeBrand !== 'visa'"
+          title="Visa">
+      <svg viewBox="0 0 64 22" width="44" height="16" role="img" aria-label="Visa">
+        <text x="32" y="17" text-anchor="middle" fill="#1A1F71" font-family="Arial, sans-serif" font-weight="900" font-style="italic" font-size="18" letter-spacing="1">VISA</text>
+      </svg>
+    </span>
+
+    <span class="card-brand-pill"
+          [class.active]="activeBrand === 'mastercard'"
+          [class.dimmed]="activeBrand !== 'all' && activeBrand !== 'unknown' && activeBrand !== 'mastercard'"
+          title="Mastercard">
+      <svg viewBox="0 0 64 24" width="44" height="16" role="img" aria-label="Mastercard">
+        <circle cx="25" cy="12" r="9.5" fill="#EB001B" />
+        <circle cx="39" cy="12" r="9.5" fill="#F79E1B" />
+        <path d="M32 4.6a9.5 9.5 0 0 0 0 14.8 9.5 9.5 0 0 0 0-14.8z" fill="#FF5F00" />
+      </svg>
+    </span>
+
+    <span class="card-brand-pill"
+          [class.active]="activeBrand === 'troy'"
+          [class.dimmed]="activeBrand !== 'all' && activeBrand !== 'unknown' && activeBrand !== 'troy'"
+          title="TROY">
+      <svg viewBox="0 0 64 22" width="44" height="16" role="img" aria-label="TROY">
+        <rect x="2" y="3" width="12" height="16" rx="3" fill="#00AEEF" />
+        <path d="M5 11h6M8 7.5v7" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
+        <text x="40" y="16" text-anchor="middle" fill="#002D72" font-family="Arial, sans-serif" font-weight="900" font-size="14" letter-spacing="0.8">TROY</text>
+      </svg>
+    </span>
+
+    <span class="card-brand-pill amex-pill"
+          [class.active]="activeBrand === 'amex'"
+          [class.dimmed]="activeBrand !== 'all' && activeBrand !== 'unknown' && activeBrand !== 'amex'"
+          title="American Express">
+      <svg viewBox="0 0 64 22" width="44" height="16" role="img" aria-label="American Express">
+        <rect x="1" y="1" width="62" height="20" rx="3" fill="#006FCF" />
+        <text x="32" y="15" text-anchor="middle" fill="#FFFFFF" font-family="Arial, sans-serif" font-weight="800" font-size="11" letter-spacing="0.8">AMEX</text>
+      </svg>
+    </span>
+  </div>
+</ng-template>

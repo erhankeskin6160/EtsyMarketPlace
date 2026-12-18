@@ -14,6 +14,7 @@ using EtsyMarketPlace.Application.ListingOptimization;
 using EtsyMarketPlace.Application.ShopPerformance;
 using SimilarProductsWinForms.Models;
 using SimilarProductsWinForms.Services;
+using SimilarProductsWinForms.Controls;
 
 internal sealed class OwnShopPerformanceForm : Form
 {
@@ -22,8 +23,8 @@ internal sealed class OwnShopPerformanceForm : Form
     private readonly IAiListingOptimizer _aiListingOptimizer;
     private readonly ListingOptimizationHistoryService _optimizationHistoryService;
 
-    private readonly DateTimePicker _startPicker = new();
-    private readonly DateTimePicker _endPicker = new();
+    private readonly ModernDateTimePicker _startPicker = new();
+    private readonly ModernDateTimePicker _endPicker = new();
     private readonly Label _titleLabel = new();
     private readonly Label _statusLabel = new();
     private readonly Label _lblAiBadge = new();
@@ -398,16 +399,27 @@ internal sealed class OwnShopPerformanceForm : Form
 
     private Control BuildContentTabs()
     {
-        var tabs = new TabControl { Dock = DockStyle.Fill };
-        var comparisonTab = new TabPage("📊 Dönem Karşılaştırması") { BackColor = Color.White, Padding = new Padding(4) };
+        var tabs = new ModernTabControl
+        {
+            Dock = DockStyle.Fill,
+            HeaderBackgroundColor = UiStyle.BackgroundColor,
+            ActiveTabColor = UiStyle.PrimaryColor,
+            InactiveTabColor = UiStyle.CardBackground,
+            BorderColor = UiStyle.BorderColor,
+            ActiveTextColor = Color.White,
+            InactiveTextColor = UiStyle.TextMuted,
+            Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold)
+        };
+
+        var comparisonTab = new TabPage("📊 Dönem Karşılaştırması") { BackColor = UiStyle.BackgroundColor, Padding = Padding.Empty };
         comparisonTab.Controls.Add(_productsGrid);
         tabs.TabPages.Add(comparisonTab);
 
-        var paretoTab = new TabPage("⭐ ABC / Pareto Segmentasyonu") { BackColor = Color.White, Padding = new Padding(4) };
+        var paretoTab = new TabPage("★ ABC / Pareto Segmentasyonu") { BackColor = UiStyle.BackgroundColor, Padding = Padding.Empty };
         paretoTab.Controls.Add(_paretoGrid);
         tabs.TabPages.Add(paretoTab);
 
-        var historyTab = new TabPage("🕒 Kayıt & Snapshot Geçmişi") { BackColor = Color.White, Padding = new Padding(4) };
+        var historyTab = new TabPage("🕒 Kayıt & Snapshot Geçmişi") { BackColor = UiStyle.BackgroundColor, Padding = Padding.Empty };
         historyTab.Controls.Add(_historyGrid);
         tabs.TabPages.Add(historyTab);
         return tabs;
@@ -745,11 +757,11 @@ internal sealed class OwnShopPerformanceForm : Form
         button.Cursor = Cursors.Hand;
     }
 
-    private static void ConfigurePicker(DateTimePicker picker)
+    private static void ConfigurePicker(ModernDateTimePicker picker)
     {
         picker.Format = DateTimePickerFormat.Short;
         picker.Font = UiStyle.BaseFont;
-        picker.Width = 110;
+        picker.Width = 125;
         picker.Margin = new Padding(2, 4, 4, 4);
     }
 }

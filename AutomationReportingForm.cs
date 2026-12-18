@@ -8,22 +8,23 @@ using EtsyMarketPlace.Infrastructure.Automation;
 using EtsyMarketPlace.Infrastructure.Http;
 using SimilarProductsWinForms.Models;
 using SimilarProductsWinForms.Services;
+using SimilarProductsWinForms.Controls;
 
 internal sealed class AutomationReportingForm(
     IAutomationSettingsStore settingsStore,
     AutomationScheduler scheduler,
     WindowsTaskSchedulerService taskScheduler) : Form
 {
-    private readonly CheckBox _enabledCheckBox = new() { Text = "Otomatik yenilemeyi etkinlestir", AutoSize = true };
-    private readonly NumericUpDown _intervalInput = new() { Minimum = 1, Maximum = 720 };
-    private readonly NumericUpDown _lookbackInput = new() { Minimum = 1, Maximum = 365 };
-    private readonly NumericUpDown _revenueAlertInput = new() { Minimum = 1, Maximum = 100, DecimalPlaces = 1 };
-    private readonly NumericUpDown _orderAlertInput = new() { Minimum = 1, Maximum = 100, DecimalPlaces = 1 };
+    private readonly ModernCheckBox _enabledCheckBox = new() { Text = "Otomatik yenilemeyi etkinlestir", AutoSize = true };
+    private readonly ModernNumericUpDown _intervalInput = new() { Minimum = 1, Maximum = 720 };
+    private readonly ModernNumericUpDown _lookbackInput = new() { Minimum = 1, Maximum = 365 };
+    private readonly ModernNumericUpDown _revenueAlertInput = new() { Minimum = 1, Maximum = 100, DecimalPlaces = 1 };
+    private readonly ModernNumericUpDown _orderAlertInput = new() { Minimum = 1, Maximum = 100, DecimalPlaces = 1 };
     private readonly TextBox _outputTextBox = new();
     private readonly TextBox _statusTextBox = new();
     private readonly TextBox _queueShopTypeTextBox = new();
     private readonly TextBox _queueKeywordTextBox = new();
-    private readonly NumericUpDown _queueLimitInput = new() { Minimum = 5, Maximum = 100, Value = 30 };
+    private readonly ModernNumericUpDown _queueLimitInput = new() { Minimum = 5, Maximum = 100, Value = 30 };
     private readonly Label _queueSummaryLabel = new();
     private readonly BindingSource _queueBindingSource = new();
     private readonly DataGridView _queueGrid = new();
@@ -220,14 +221,8 @@ internal sealed class AutomationReportingForm(
 
     private void ConfigureOpportunityQueueGrid()
     {
-        _queueGrid.Dock = DockStyle.Fill;
-        _queueGrid.AutoGenerateColumns = false;
-        _queueGrid.AllowUserToAddRows = false;
-        _queueGrid.AllowUserToDeleteRows = false;
+        UiStyle.ConfigureBaseGrid(_queueGrid);
         _queueGrid.ReadOnly = false;
-        _queueGrid.RowHeadersVisible = false;
-        _queueGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        _queueGrid.BackgroundColor = Color.White;
         _queueGrid.DataSource = _queueBindingSource;
         _queueGrid.CellDoubleClick += (_, _) => OpenSelectedQueueUrl();
         _queueGrid.Columns.Add(new DataGridViewCheckBoxColumn
@@ -632,7 +627,7 @@ internal sealed class AutomationReportingForm(
     private void AppendStatus(string status) =>
         _statusTextBox.AppendText($"{DateTime.Now:HH:mm:ss} - {status}{Environment.NewLine}");
 
-    private static void AddNumericRow(TableLayoutPanel root, int row, string label, NumericUpDown input)
+    private static void AddNumericRow(TableLayoutPanel root, int row, string label, ModernNumericUpDown input)
     {
         root.Controls.Add(LabelFor(label), 0, row);
         input.Dock = DockStyle.Left;

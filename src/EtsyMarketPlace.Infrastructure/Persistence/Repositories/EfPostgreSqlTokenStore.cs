@@ -1,0 +1,231 @@
+namespace EtsyMarketPlace.Infrastructure.Persistence.Repositories;
+
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using EtsyMarketPlace.Application.EtsyIntegration;
+using EtsyMarketPlace.Infrastructure.EtsyIntegration;
+using EtsyMarketPlace.Domain.Common;
+using EtsyMarketPlace.Domain.Entities;
+using EtsyMarketPlace.Infrastructure.Database.Postgres;
+
+/// <summary>
+/// PostgreSQL 16 EF Core ve LINQ tabanlı Etsy OAuth Token deposu.
+/// Sıfır ham SQL veya ADO.NET; tamamen şifrelenmiş ve tip güvenli LINQ sorguları.
+/// </summary>
+public sealed class EfPostgreSqlTokenStore : IEtsyTokenStore
+{
+    private readonly DbContextLeaseProvider _dbLease;
+    private readonly IDataProtector _protector;
+    private readonly ILogger<EfPostgreSqlTokenStore> _logger;
+    private readonly SqliteEtsyIntegrationStore? _fallbackStore;
+
+    public EfPostgreSqlTokenStore(
+        EtsyMarketPlaceDbContext context,
+        IDataProtectionProvider protectionProvider,
+        ILogger<EfPostgreSqlTokenStore> logger,
+        SqliteEtsyIntegrationStore? fallbackStore = null,
+        IDbContextFactory<EtsyMarketPlaceDbContext>? contextFactory = null)
+    {
+        if (context is null && contextFactory is null)
+            throw new ArgumentNullException(nameof(context));
+
+        _dbLease = new DbContextLeaseProvider(context, contextFactory);
+        _protector = protectionProvider.CreateProtector("EtsyMarketPlace.EtsyOAuthToken.v2");
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _fallbackStore = fallbackStore;
+    }
+
+    private static bool IsDatabaseUnavailableException(Exception ex)
+    {
+        for (var current = ex; current != null; current = current.InnerException)
+        {
+            if (current is Npgsql.NpgsqlException ||
+                current is System.Net.Sockets.SocketException ||
+                current is TimeoutException)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public async Task<EtsyOAuthToken?> GetAsync(string shopId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(shopId)) return null;
+
+        try
+        {
+            await using var lease = await _dbLease.AcquireAsync(cancellationToken);
+            var entity = await lease.Context.OAuthTokens
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t => t.ShopId == shopId.Trim(), cancellationToken);
+
+            if (entity is null)
+            {
+                return _fallbackStore != null ? await _fallbackStore.GetAsync(shopId, cancellationToken) : null;
+            }
+
+            string accessToken = UnprotectOrRaw(entity.AccessToken);
+            string refreshToken = UnprotectOrRaw(entity.RefreshToken);
+
+            return new EtsyOAuthToken(
+                accessToken,
+                refreshToken,
+                entity.AccessTokenExpiresAt.ToUtcOffset(),
+                entity.TokenType ?? "Bearer");
+        }
+        catch (Exception ex) when (IsDatabaseUnavailableException(ex))
+        {
+            _logger.LogWarning(ex, "PostgreSQL çevrimdışı, OAuth token SQLite yedeğinden alınıyor (ShopId: {ShopId})", shopId);
+            return _fallbackStore != null ? await _fallbackStore.GetAsync(shopId, cancellationToken) : null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "PostgreSQL'den OAuth token alınırken hata oluştu (ShopId: {ShopId}): {Message}", shopId, ex.Message);
+            return _fallbackStore != null ? await _fallbackStore.GetAsync(shopId, cancellationToken) : null;
+        }
+    }
+
+    public async Task SaveAsync(string shopId, EtsyOAuthToken token, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(shopId) || token is null) return;
+
+        try
+        {
+            var normalizedShopId = shopId.Trim();
+            await using var lease = await _dbLease.AcquireAsync(cancellationToken);
+            var context = lease.Context;
+
+            // Önce mağaza bağlantısının varlığından emin ol
+            var shop = await context.ShopConnections
+                .FirstOrDefaultAsync(s => s.ShopId == normalizedShopId, cancellationToken);
+
+            if (shop is null)
+            {
+                shop = new ShopConnection
+                {
+                    ShopId = normalizedShopId,
+                    ShopName = normalizedShopId,
+                    IsActive = true
+                };
+                context.ShopConnections.Add(shop);
+            }
+
+            var existing = await context.OAuthTokens
+                .FirstOrDefaultAsync(t => t.ShopId == normalizedShopId, cancellationToken);
+
+            var protectedAccess = _protector.Protect(token.AccessToken);
+            var protectedRefresh = _protector.Protect(token.RefreshToken);
+
+            if (existing is null)
+            {
+                context.OAuthTokens.Add(new OAuthToken
+                {
+                    ShopId = normalizedShopId,
+                    AccessToken = protectedAccess,
+                    RefreshToken = protectedRefresh,
+                    AccessTokenExpiresAt = token.AccessTokenExpiresAt.UtcDateTime,
+                    TokenType = string.IsNullOrWhiteSpace(token.TokenType) ? "Bearer" : token.TokenType
+                });
+            }
+            else
+            {
+                existing.AccessToken = protectedAccess;
+                existing.RefreshToken = protectedRefresh;
+                existing.AccessTokenExpiresAt = token.AccessTokenExpiresAt.UtcDateTime;
+                existing.TokenType = string.IsNullOrWhiteSpace(token.TokenType) ? "Bearer" : token.TokenType;
+            }
+
+            await context.SaveChangesAsync(cancellationToken);
+            _logger.LogInformation("Etsy OAuth token PostgreSQL'e başarıyla kaydedildi (ShopId: {ShopId})", normalizedShopId);
+        }
+        catch (Exception ex) when (IsDatabaseUnavailableException(ex))
+        {
+            _logger.LogWarning(ex, "PostgreSQL çevrimdışı, OAuth token SQLite yedeğine kaydediliyor (ShopId: {ShopId})", shopId);
+            if (_fallbackStore != null)
+                await _fallbackStore.SaveAsync(shopId, token, cancellationToken);
+            else
+                throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "PostgreSQL'e OAuth token kaydedilirken hata oluştu (ShopId: {ShopId}): {Message}", shopId, ex.Message);
+            if (_fallbackStore != null)
+                await _fallbackStore.SaveAsync(shopId, token, cancellationToken);
+            else
+                throw;
+        }
+    }
+
+    public async Task<IReadOnlyList<EtsyConnectedShopDto>> GetConnectedShopsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var lease = await _dbLease.AcquireAsync(cancellationToken);
+            var context = lease.Context;
+
+            var shops = await context.ShopConnections
+                .AsNoTracking()
+                .Include(s => s.OAuthToken)
+                .ToListAsync(cancellationToken);
+
+            if (shops.Count == 0)
+            {
+                var tokens = await context.OAuthTokens.AsNoTracking().ToListAsync(cancellationToken);
+                if (tokens.Count > 0)
+                {
+                    return tokens.Select(t => new EtsyConnectedShopDto(
+                        t.ShopId,
+                        t.ShopId,
+                        true,
+                        new DateTimeOffset(t.AccessTokenExpiresAt, TimeSpan.Zero),
+                        t.AccessTokenExpiresAt <= DateTime.UtcNow
+                    )).ToList();
+                }
+
+                if (_fallbackStore != null)
+                {
+                    return await _fallbackStore.GetConnectedShopsAsync(cancellationToken);
+                }
+
+                return Array.Empty<EtsyConnectedShopDto>();
+            }
+
+            return shops.Select(s => new EtsyConnectedShopDto(
+                s.ShopId,
+                string.IsNullOrWhiteSpace(s.ShopName) ? s.ShopId : s.ShopName,
+                s.IsActive,
+                s.OAuthToken != null ? new DateTimeOffset(s.OAuthToken.AccessTokenExpiresAt, TimeSpan.Zero) : null,
+                s.OAuthToken == null || s.OAuthToken.AccessTokenExpiresAt <= DateTime.UtcNow
+            )).ToList();
+        }
+        catch (Exception ex) when (IsDatabaseUnavailableException(ex))
+        {
+            _logger.LogWarning(ex, "PostgreSQL çevrimdışı, bağlı mağazalar SQLite yedeğinden alınıyor");
+            return _fallbackStore != null ? await _fallbackStore.GetConnectedShopsAsync(cancellationToken) : Array.Empty<EtsyConnectedShopDto>();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "PostgreSQL'den bağlı mağazalar alınırken hata oluştu: {Message}", ex.Message);
+            return _fallbackStore != null ? await _fallbackStore.GetConnectedShopsAsync(cancellationToken) : Array.Empty<EtsyConnectedShopDto>();
+        }
+    }
+
+    private string UnprotectOrRaw(string cipherOrRaw)
+    {
+        if (string.IsNullOrWhiteSpace(cipherOrRaw)) return string.Empty;
+        try
+        {
+            return _protector.Unprotect(cipherOrRaw);
+        }
+        catch
+        {
+            // Şifresiz legacy token ise doğrudan dön
+            return cipherOrRaw;
+        }
+    }
+}

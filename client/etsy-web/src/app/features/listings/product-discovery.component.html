@@ -1,0 +1,558 @@
+<ng-container *transloco="let t">
+<div class="discovery-container">
+  
+  <!-- TOAST NOTIFICATION -->
+  <div class="toast-popup" *ngIf="toastMessage">
+    <span>{{ toastMessage }}</span>
+  </div>
+
+  <!-- HEADER & TOOLBAR (Matching Desktop "Etsy Urun Bul ve Listing Hazirla") -->
+  <header class="discovery-header glass-card">
+    <div class="header-top-row">
+      <div class="header-title-box">
+        <h1 class="header-title">
+          <span class="header-icon">🎯</span> {{ t('listings.discovery.title') }}
+        </h1>
+        <p class="header-subtitle">
+          {{ t('listings.discovery.subtitle') }}
+        </p>
+      </div>
+
+      <div class="ai-model-pill">
+        <span class="pulsing-dot">●</span>
+        <span class="ai-label">{{ t('listings.discovery.activeModelLabel') }}</span>
+        <span class="ai-name">{{ activeAiModel() }}</span>
+      </div>
+    </div>
+
+    <!-- TOOLBAR CONTROLS (Row 1 & Row 2) -->
+    <div class="toolbar-grid">
+      <!-- ROW 1: Anahtar Kelime + Arama + Aksiyonlar -->
+      <div class="toolbar-row">
+        <div class="field-group flex-3">
+          <label class="field-label">{{ t('listings.discovery.keywordLabel') }}</label>
+          <div class="input-with-icon">
+            <span class="icon">🔍</span>
+            <input 
+              type="text" 
+              class="toolbar-input"
+              [(ngModel)]="keywordInput"
+              (keyup.enter)="searchEtsy()"
+              [placeholder]="t('listings.discovery.keywordPlaceholder')" />
+          </div>
+        </div>
+
+        <div class="field-group flex-1">
+          <label class="field-label">{{ t('listings.discovery.limitLabel') }}</label>
+          <input 
+            type="number" 
+            class="toolbar-input text-center" 
+            [(ngModel)]="limitInput" 
+            min="10" 
+            max="100" 
+            step="10" />
+        </div>
+
+        <div class="button-group flex-auto">
+          <button class="btn btn-search" (click)="searchEtsy()" [disabled]="isLoading">
+            <span *ngIf="!isLoading">{{ t('listings.discovery.searchBtn') }}</span>
+            <span *ngIf="isLoading" class="spinner">{{ t('listings.discovery.searchingBtn') }}</span>
+          </button>
+
+          <button class="btn btn-autopilot" (click)="generateFullAutoPilotListing()" [disabled]="isGeneratingFullAi || (!selectedItem && !draftTitle)">
+            <span *ngIf="!isGeneratingFullAi">{{ t('listings.discovery.fullAiBtn') }}</span>
+            <span *ngIf="isGeneratingFullAi" class="spinner">{{ t('listings.discovery.fullAiLoading') }}</span>
+          </button>
+
+          <button class="btn btn-save-draft" (click)="saveDraftToEtsy()" [disabled]="isSavingDraft || !draftTitle">
+            <span *ngIf="!isSavingDraft">{{ t('listings.discovery.saveDraftBtn') }}</span>
+            <span *ngIf="isSavingDraft" class="spinner">{{ t('listings.discovery.savingDraftBtn') }}</span>
+          </button>
+
+          <button class="btn btn-fast-transfer" (click)="transferToFastCreator()" [disabled]="!draftTitle" [title]="t('listings.discovery.transferFastCreatorTitle')">
+            <span>{{ t('listings.discovery.transferFastCreatorBtn') }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ROW 2: Etsy Listing Linki + Linkten Al + Görsel Stüdyosu -->
+      <div class="toolbar-row">
+        <div class="field-group flex-4">
+          <label class="field-label">{{ t('listings.discovery.linkLabel') }}</label>
+          <div class="input-with-icon">
+            <span class="icon">🔗</span>
+            <input 
+              type="text" 
+              class="toolbar-input highlight-input"
+              [(ngModel)]="listingLinkInput"
+              (keyup.enter)="importListingLink()"
+              [placeholder]="t('listings.discovery.linkPlaceholder')" />
+          </div>
+        </div>
+
+        <div class="button-group flex-auto">
+          <button class="btn btn-import-link" (click)="importListingLink()" [disabled]="isImporting">
+            <span *ngIf="!isImporting">{{ t('listings.discovery.importLinkBtn') }}</span>
+            <span *ngIf="isImporting" class="spinner">{{ t('listings.discovery.importingLinkBtn') }}</span>
+          </button>
+
+          <button class="btn btn-secondary" (click)="activeTab = 'prompts'">
+            <span>{{ t('listings.discovery.aiImagePromptsBtn') }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STATUS BAR -->
+    <div class="status-bar">
+      <span class="status-indicator">ℹ️</span>
+      <span class="status-text">{{ statusText || t('listings.discovery.statusReady') }}</span>
+    </div>
+  </header>
+
+  <!-- MAIN PRODUCT TABLE (Matching Desktop Grid) -->
+  <section class="grid-section glass-card">
+    <div class="table-header-strip">
+      <span class="table-title">{{ t('listings.discovery.tableTitle', { count: items.length }) }}</span>
+      <span class="table-hint">{{ t('listings.discovery.tableHint') }}</span>
+    </div>
+
+    <div class="table-responsive">
+      <table class="discovery-table">
+        <thead>
+          <tr>
+            <th class="col-thumb">{{ t('listings.discovery.colImage') }}</th>
+            <th class="col-opp">{{ t('listings.discovery.colOpportunity') }}</th>
+            <th class="col-title">{{ t('listings.discovery.colIdea') }}</th>
+            <th class="col-id">{{ t('listings.discovery.colCompetitorListing') }}</th>
+            <th class="col-price">{{ t('listings.discovery.colPrice') }}</th>
+            <th class="col-shop">{{ t('listings.discovery.colShop') }}</th>
+            <th class="col-sales">{{ t('listings.discovery.colShopSales') }}</th>
+            <th class="col-fav">{{ t('listings.discovery.colFavorites') }}</th>
+            <th class="col-views">{{ t('listings.discovery.colViews') }}</th>
+            <th class="col-seo">{{ t('listings.discovery.colSeo') }}</th>
+            <th class="col-tags">{{ t('listings.discovery.colTags') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr 
+            *ngFor="let item of items" 
+            [class.selected-row]="selectedItem?.id === item.id"
+            [class.target-row]="item.isTargetListing"
+            (click)="selectItem(item)">
+            
+            <!-- Resim -->
+            <td class="col-thumb">
+              <img 
+                *ngIf="item.imageUrl" 
+                [src]="item.imageUrl" 
+                alt="Thumb" 
+                class="prod-thumb"
+                (click)="$event.stopPropagation(); openZoom(item.imageUrl)" />
+              <span *ngIf="!item.imageUrl" class="thumb-empty">📦</span>
+            </td>
+
+            <!-- Fırsat -->
+            <td class="col-opp">
+              <span *ngIf="item.isTargetListing" class="pill pill-target">{{ t('listings.discovery.pillTarget') }}</span>
+              <span *ngIf="!item.isTargetListing && item.isOpportunityListing" class="pill pill-opp">{{ t('listings.discovery.pillOpportunity') }}</span>
+              <span *ngIf="!item.isTargetListing && item.isBestseller" class="pill pill-best">{{ t('listings.discovery.pillBestseller') }}</span>
+              <span *ngIf="!item.isTargetListing && !item.isOpportunityListing && !item.isBestseller" class="pill pill-neutral">{{ t('listings.discovery.pillStandard') }}</span>
+            </td>
+
+            <!-- Ürün Fikri -->
+            <td class="col-title">
+              <div class="title-text" [title]="item.title">{{ item.title }}</div>
+            </td>
+
+            <!-- Rakip Listing ID Link -->
+            <td class="col-id">
+              <a 
+                [href]="item.listingUrl" 
+                target="_blank" 
+                class="listing-link-pill" 
+                (click)="$event.stopPropagation()"
+                [title]="t('listings.discovery.openOnEtsyTitle')">
+                #{{ item.id }} ↗
+              </a>
+            </td>
+
+            <!-- Fiyat -->
+            <td class="col-price">
+              <div class="price-usd">${{ item.priceUsd.toFixed(2) }}</div>
+              <div class="price-try">₺{{ (item.priceUsd * etsyApi.exchangeRate()).toFixed(0) }}</div>
+            </td>
+
+            <!-- Mağaza -->
+            <td class="col-shop">
+              <a [href]="item.shopUrl" target="_blank" class="shop-link" (click)="$event.stopPropagation()">
+                {{ item.shopName }}
+              </a>
+            </td>
+
+            <!-- Mağaza Satışı -->
+            <td class="col-sales">
+              <span class="badge-number">{{ item.shopSales | number }}</span>
+            </td>
+
+            <!-- Favori -->
+            <td class="col-fav">
+              <span class="fav-count">❤️ {{ item.favorites | number }}</span>
+            </td>
+
+            <!-- Görüntülenme -->
+            <td class="col-views">
+              <span>👁️ {{ item.views | number }}</span>
+            </td>
+
+            <!-- SEO -->
+            <td class="col-seo">
+              <span class="seo-badge" [class.seo-good]="item.seoScore >= 80" [class.seo-mid]="item.seoScore < 80">
+                {{ item.seoScore }}/100
+              </span>
+            </td>
+
+            <!-- Tagler -->
+            <td class="col-tags">
+              <div class="mini-tags-wrap">
+                <span *ngFor="let tag of item.tags.slice(0, 3)" class="mini-tag">{{ tag }}</span>
+                <span *ngIf="item.tags.length > 3" class="mini-tag-more">+{{ item.tags.length - 3 }}</span>
+              </div>
+            </td>
+          </tr>
+
+          <!-- EMPTY STATE -->
+          <tr *ngIf="items.length === 0 && !isLoading && !isImporting">
+            <td colspan="11" class="empty-state">
+              <div class="empty-box">
+                <span class="empty-icon">🔍</span>
+                <h3>{{ t('listings.discovery.emptyTitle') }}</h3>
+                <p>{{ t('listings.discovery.emptyDesc') }}</p>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- BOTTOM DUAL WORKSPACE: DRAFT & CLONER EDITOR -->
+  <section class="workspace-section glass-card">
+    <div class="workspace-grid">
+      
+      <!-- LEFT PANEL: Image Preview & Quick Actions -->
+      <div class="left-preview-panel">
+        <div class="preview-card">
+          <div class="image-slider-box">
+            <img 
+              *ngIf="selectedItem?.imageUrls?.[currentImageIndex] || selectedItem?.imageUrl; else noImageTemplate" 
+              [src]="selectedItem?.imageUrls?.[currentImageIndex] || selectedItem?.imageUrl" 
+              alt="Preview" 
+              class="active-preview-img"
+              (click)="openZoom(selectedItem?.imageUrls?.[currentImageIndex] || selectedItem?.imageUrl || '')" />
+            
+            <ng-template #noImageTemplate>
+              <div class="no-img-box">
+                <span>📦</span>
+                <p>{{ t('listings.discovery.noImageSelected') }}</p>
+              </div>
+            </ng-template>
+
+            <!-- SLIDER CONTROLS -->
+            <div class="slider-bar" *ngIf="(selectedItem?.imageUrls?.length || 0) > 1">
+              <button class="slider-btn" (click)="prevImage()">◀</button>
+              <span class="slider-counter">{{ currentImageIndex + 1 }} / {{ selectedItem?.imageUrls?.length }}</span>
+              <button class="slider-btn" (click)="nextImage()">▶</button>
+            </div>
+          </div>
+
+          <!-- QUICK ACTION BUTTONS (Matching Desktop Left Panel) -->
+          <div class="left-action-buttons">
+            <button class="btn btn-full-ai-sidebar" (click)="generateFullAutoPilotListing()" [disabled]="isGeneratingFullAi || (!selectedItem && !draftTitle)">
+              <span>{{ t('listings.discovery.sidebarFullAiBtn') }}</span>
+            </button>
+
+            <button class="btn btn-ai-image-sidebar" (click)="activeTab = 'prompts'">
+              <span>{{ t('listings.discovery.sidebarAiImageBtn') }}</span>
+            </button>
+
+            <button 
+              class="btn btn-copy-url" 
+              *ngIf="selectedItem?.imageUrl" 
+              (click)="copyToClipboard(selectedItem?.imageUrl || '', t('listings.discovery.imageUrlLabel'))">
+              <span>{{ t('listings.discovery.copyImageUrlBtn') }}</span>
+            </button>
+          </div>
+
+          <!-- LQS SUMMARY PILL -->
+          <div class="lqs-preview-badge">
+            <span class="lqs-label">{{ t('listings.discovery.estimatedQualityLabel') }}</span>
+            <span class="lqs-value" [class.lqs-perfect]="targetLqsScore >= 95">{{ targetLqsScore }}/100 ({{ targetLqsGrade }})</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT PANEL: Tabbed Workspace -->
+      <div class="right-tabs-panel">
+        <!-- TAB HEADERS -->
+        <div class="tab-header-strip">
+          <button class="tab-btn" [class.active]="activeTab === 'seo'" (click)="activeTab = 'seo'">
+            <span>{{ t('listings.discovery.tabSeo') }}</span>
+          </button>
+          <button class="tab-btn" [class.active]="activeTab === 'tags'" (click)="activeTab = 'tags'">
+            <span>{{ t('listings.discovery.tabTags', { count: draftTags.length }) }}</span>
+          </button>
+          <button class="tab-btn" [class.active]="activeTab === 'shipping'" (click)="activeTab = 'shipping'">
+            <span>{{ t('listings.discovery.tabShipping') }}</span>
+          </button>
+          <button class="tab-btn" [class.active]="activeTab === 'prompts'" (click)="activeTab = 'prompts'">
+            <span>{{ t('listings.discovery.tabPrompts') }}</span>
+          </button>
+          <button class="tab-btn" [class.active]="activeTab === 'lqs'" (click)="activeTab = 'lqs'">
+            <span>{{ t('listings.discovery.tabLqs') }}</span>
+          </button>
+        </div>
+
+        <!-- TAB CONTENT 1: BAŞLIK & SEO AÇIKLAMA -->
+        <div class="tab-content" *ngIf="activeTab === 'seo'">
+          <div class="form-section">
+            <div class="field-header">
+              <label class="form-label">{{ t('listings.discovery.seoTitleLabel') }}</label>
+              <span class="char-counter" [class.char-warning]="draftTitle.length > 130" [class.char-danger]="draftTitle.length > 140">
+                {{ t('listings.discovery.charCounter', { count: draftTitle.length }) }}
+              </span>
+            </div>
+            <input 
+              type="text" 
+              class="form-control title-input" 
+              [(ngModel)]="draftTitle" 
+              maxlength="140"
+              [placeholder]="t('listings.discovery.seoTitlePlaceholder')" />
+          </div>
+
+          <div class="form-section">
+            <div class="field-header">
+              <label class="form-label">{{ t('listings.discovery.descLabel') }}</label>
+              <div class="desc-actions">
+                <button class="btn-micro btn-template" (click)="applyDescriptionTemplate()">
+                  <span>{{ t('listings.discovery.templateFormatBtn') }}</span>
+                </button>
+                <button class="btn-micro btn-ai-desc" (click)="generateDescriptionWithAi()" [disabled]="isGeneratingDesc">
+                  <span *ngIf="!isGeneratingDesc">{{ t('listings.discovery.aiDescRefreshBtn') }}</span>
+                  <span *ngIf="isGeneratingDesc">{{ t('listings.discovery.aiDescWriting') }}</span>
+                </button>
+              </div>
+            </div>
+            <textarea 
+              class="form-control desc-textarea" 
+              rows="12" 
+              [(ngModel)]="draftDescription"
+              [placeholder]="t('listings.discovery.descPlaceholder')"></textarea>
+          </div>
+        </div>
+
+        <!-- TAB CONTENT 2: 13 TAG & MATERYALLER -->
+        <div class="tab-content" *ngIf="activeTab === 'tags'">
+          <div class="form-section">
+            <div class="field-header">
+              <label class="form-label">{{ t('listings.discovery.tagsLabel') }}</label>
+              <div class="desc-actions">
+                <button class="btn-micro" (click)="copyCompetitorTags()">
+                  <span>{{ t('listings.discovery.copyCompetitorTagsBtn') }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- TAG CHIPS WRAP -->
+            <div class="tags-container">
+              <div *ngFor="let tg of draftTags; let idx = index" class="tag-chip">
+                <span class="tag-text">{{ tg }}</span>
+                <span class="tag-len">{{ tg.length }}/20</span>
+                <button class="tag-delete-btn" (click)="removeTag(idx)" [title]="t('listings.discovery.removeTagTitle')">✕</button>
+              </div>
+              <div *ngIf="draftTags.length === 0" class="no-tags-hint">
+                {{ t('listings.discovery.noTagsHint') }}
+              </div>
+            </div>
+
+            <!-- ADD NEW TAG INPUT -->
+            <div class="add-tag-box" *ngIf="draftTags.length < 13">
+              <input 
+                type="text" 
+                class="form-control" 
+                [(ngModel)]="newTagInput" 
+                (keyup.enter)="addTag()"
+                maxlength="20"
+                [placeholder]="t('listings.discovery.newTagPlaceholder')" />
+              <button class="btn btn-secondary" (click)="addTag()" [disabled]="!newTagInput.trim()">{{ t('listings.discovery.addTagBtn') }}</button>
+            </div>
+            <div class="tag-info-bar">
+              <span [class.text-success]="draftTags.length === 13">
+                {{ t('listings.discovery.tagsTotal', { count: draftTags.length }) }}
+              </span>
+              <span>{{ t('listings.discovery.tagsRuleHint') }}</span>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <label class="form-label">{{ t('listings.discovery.materialsLabel') }}</label>
+            <input 
+              type="text" 
+              class="form-control" 
+              [(ngModel)]="draftMaterials" 
+              [placeholder]="t('listings.discovery.materialsPlaceholder')" />
+          </div>
+        </div>
+
+        <!-- TAB CONTENT 3: FİYAT & KARGO AYARLARI -->
+        <div class="tab-content" *ngIf="activeTab === 'shipping'">
+          <div class="form-row-2">
+            <div class="form-section">
+              <label class="form-label">{{ t('listings.discovery.salePriceLabel') }}</label>
+              <div class="input-with-currency">
+                <span class="currency-symbol">$</span>
+                <input 
+                  type="number" 
+                  class="form-control" 
+                  [(ngModel)]="draftPriceUsd" 
+                  step="0.5" 
+                  min="1" />
+              </div>
+              <span class="field-hint">{{ t('listings.discovery.approxTry', { amount: (draftPriceUsd * etsyApi.exchangeRate()).toFixed(2) }) }}</span>
+            </div>
+
+            <div class="form-section">
+              <label class="form-label">{{ t('listings.discovery.quantityLabel') }}</label>
+              <input 
+                type="number" 
+                class="form-control" 
+                [(ngModel)]="draftQuantity" 
+                min="1" />
+            </div>
+          </div>
+
+          <div class="form-section">
+            <label class="form-label">{{ t('listings.discovery.shippingProfileLabel') }}</label>
+            <select class="form-control select-control" [(ngModel)]="draftShippingProfileId">
+              <option [ngValue]="null">{{ t('listings.discovery.defaultShippingProfile') }}</option>
+              <option *ngFor="let p of shippingProfiles" [ngValue]="p.shippingProfileId ?? p.shipping_profile_id">
+                {{ p.title }} (ID: {{ p.shippingProfileId ?? p.shipping_profile_id }}){{ p.deliveryDaysDisplay ? ' — ' + p.deliveryDaysDisplay : '' }}
+              </option>
+            </select>
+          </div>
+
+          <div class="form-row-3">
+            <div class="form-section">
+              <label class="form-label">{{ t('listings.discovery.whoMadeLabel') }}</label>
+              <select class="form-control select-control" [(ngModel)]="draftWhoMade">
+                <option value="i_did">{{ t('listings.discovery.whoMadeIDid') }}</option>
+                <option value="someone_else">{{ t('listings.discovery.whoMadeSomeoneElse') }}</option>
+              </select>
+            </div>
+
+            <div class="form-section">
+              <label class="form-label">{{ t('listings.discovery.whenMadeLabel') }}</label>
+              <select class="form-control select-control" [(ngModel)]="draftWhenMade">
+                <option value="made_to_order">{{ t('listings.discovery.whenMadeToOrder') }}</option>
+                <option value="2020_2024">{{ t('listings.discovery.whenMade2020_2024') }}</option>
+              </select>
+            </div>
+
+            <div class="form-section">
+              <label class="form-label">{{ t('listings.discovery.listingTypeLabel') }}</label>
+              <select class="form-control select-control" [(ngModel)]="draftIsDigital">
+                <option [ngValue]="false">{{ t('listings.discovery.typePhysical') }}</option>
+                <option [ngValue]="true">{{ t('listings.discovery.typeDigital') }}</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB CONTENT 4: AI GÖRSEL PROMPTLAR -->
+        <div class="tab-content" *ngIf="activeTab === 'prompts'">
+          <div class="prompts-intro">
+            <h4>{{ t('listings.discovery.promptsTitle') }}</h4>
+            <p>{{ t('listings.discovery.promptsDesc') }}</p>
+          </div>
+
+          <div class="prompt-cards-list">
+            <div *ngFor="let pr of imagePrompts; let pIdx = index" class="prompt-card">
+              <div class="prompt-header">
+                <span class="prompt-badge">{{ t('listings.discovery.promptStyleBadge', { index: pIdx + 1 }) }}</span>
+                <button class="btn-micro" (click)="copyToClipboard(pr, t('listings.discovery.aiImagePromptLabel'))">{{ t('listings.discovery.copyPromptBtn') }}</button>
+              </div>
+              <p class="prompt-text">{{ pr }}</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB CONTENT 5: KALİTE KARNESİ (LQS) -->
+        <div class="tab-content" *ngIf="activeTab === 'lqs'">
+          <div class="lqs-full-box">
+            <div class="lqs-score-circle">
+              <span class="circle-val">{{ targetLqsScore }}</span>
+              <span class="circle-max">/100</span>
+              <span class="circle-grade">{{ t('listings.discovery.lqsGrade', { grade: targetLqsGrade }) }}</span>
+            </div>
+
+            <div class="lqs-checks-list">
+              <h4>{{ t('listings.discovery.lqsTableTitle') }}</h4>
+              <div class="check-item" [class.passed]="draftTitle.length >= 80 && draftTitle.length <= 140">
+                <span class="icon">{{ draftTitle.length >= 80 && draftTitle.length <= 140 ? '✅' : '⚠️' }}</span>
+                <span>{{ t('listings.discovery.lqsCheckTitle', { count: draftTitle.length }) }}</span>
+              </div>
+              <div class="check-item" [class.passed]="draftTags.length === 13">
+                <span class="icon">{{ draftTags.length === 13 ? '✅' : '⚠️' }}</span>
+                <span>{{ t('listings.discovery.lqsCheckTags', { count: draftTags.length }) }}</span>
+              </div>
+              <div class="check-item" [class.passed]="draftDescription.length >= 500">
+                <span class="icon">{{ draftDescription.length >= 500 ? '✅' : '⚠️' }}</span>
+                <span>{{ t('listings.discovery.lqsCheckDesc', { count: draftDescription.length }) }}</span>
+              </div>
+              <div class="check-item" [class.passed]="(selectedItem?.imageUrls?.length || 0) >= 5">
+                <span class="icon">{{ (selectedItem?.imageUrls?.length || 0) >= 5 ? '✅' : '⚠️' }}</span>
+                <span>{{ t('listings.discovery.lqsCheckImages', { count: selectedItem?.imageUrls?.length || 0 }) }}</span>
+              </div>
+              <div class="check-item passed">
+                <span class="icon">✅</span>
+                <span>{{ t('listings.discovery.lqsCheckPriceStock') }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </section>
+
+  <!-- SUCCESS MODAL FOR ETSY DRAFT CREATION -->
+  <div class="modal-overlay" *ngIf="showSuccessModal">
+    <div class="modal-card">
+      <div class="modal-icon">🎉</div>
+      <h2 class="modal-title">{{ t('listings.discovery.successModalTitle') }}</h2>
+      <p class="modal-desc">
+        {{ t('listings.discovery.successModalDescPrefix') }} <strong>#{{ createdListingId }}</strong> {{ t('listings.discovery.successModalDescSuffix') }}
+      </p>
+
+      <div class="modal-actions">
+        <a [href]="createdListingUrl" target="_blank" class="btn btn-primary">
+          <span>{{ t('listings.discovery.openEtsyPanelBtn') }}</span>
+        </a>
+        <button class="btn btn-secondary" (click)="showSuccessModal = false">
+          <span>{{ t('listings.discovery.closeBtn') }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- IMAGE ZOOM MODAL -->
+  <div class="modal-overlay" *ngIf="zoomedImageUrl" (click)="closeZoom()">
+    <div class="zoom-box" (click)="$event.stopPropagation()">
+      <img [src]="zoomedImageUrl" alt="Zoom" class="zoomed-img" />
+      <button class="zoom-close-btn" (click)="closeZoom()">✕</button>
+    </div>
+  </div>
+
+</div>
+</ng-container>

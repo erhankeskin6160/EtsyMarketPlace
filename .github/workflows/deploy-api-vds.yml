@@ -1,0 +1,124 @@
+name: API CI/CD - VDS
+
+on:
+  push:
+    branches:
+      - development
+    paths:
+      - 'src/EtsyMarketPlace.Api/**'
+      - 'src/EtsyMarketPlace.Application/**'
+      - 'src/EtsyMarketPlace.Domain/**'
+      - 'src/EtsyMarketPlace.Infrastructure/**'
+      - 'tests/**'
+      - 'deploy/**'
+      - '*.sln'
+      - '**/*.csproj'
+      - '.github/workflows/deploy-api-vds.yml'
+      - 'client/etsy-web/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore
+        run: dotnet restore .\SimilarProductsWinForms.sln
+
+      - name: Test
+        run: dotnet test .\SimilarProductsWinForms.sln -c Release --no-restore
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build Web Client (Angular 18)
+        run: |
+          cd client/etsy-web
+          npm ci
+          npm run build
+
+      - name: Copy Web Client to API wwwroot
+        run: |
+          New-Item -ItemType Directory -Force -Path src/EtsyMarketPlace.Api/wwwroot
+          Copy-Item -Path client/etsy-web/dist/etsy-web/browser/* -Destination src/EtsyMarketPlace.Api/wwwroot/ -Recurse -Force
+
+      - name: Publish API
+        run: dotnet publish .\src\EtsyMarketPlace.Api\EtsyMarketPlace.Api.csproj -c Release -r win-x64 --self-contained true -o .\publish-api-vds
+
+      - name: Build EF Core Migration Bundle (PostgreSQL)
+        run: |
+          dotnet tool install --tool-path .\.ef-tools dotnet-ef --version 8.*
+          .\.ef-tools\dotnet-ef.exe migrations bundle --project .\src\EtsyMarketPlace.Infrastructure\EtsyMarketPlace.Infrastructure.csproj --startup-project .\src\EtsyMarketPlace.Api\EtsyMarketPlace.Api.csproj --context EtsyMarketPlaceDbContext --configuration Release --target-runtime win-x64 --self-contained -o .\publish-api-vds\efbundle.exe --force
+
+      - name: Upload API artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-publish-${{ github.sha }}
+          path: publish-api-vds
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy-to-vds:
+    needs: build-and-test
+    runs-on: [self-hosted, Windows, vds]
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - name: Checkout deployment scripts
+        uses: actions/checkout@v4
+
+      - name: Download API artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: api-publish-${{ github.sha }}
+          path: publish-api-vds
+
+      - name: Ensure PostgreSQL pg_hba.conf Local Access
+        shell: cmd
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%GITHUB_WORKSPACE%\deploy\ensure_postgres_pg_hba.ps1" -Port 5432
+
+      - name: Apply EF Core PostgreSQL Migrations (Update-Database)
+        shell: cmd
+        env:
+          ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING: ${{ secrets.ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING }}
+          ETSYMARKETPLACE_POSTGRES_PASSWORD: ${{ secrets.ETSYMARKETPLACE_POSTGRES_PASSWORD }}
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%GITHUB_WORKSPACE%\deploy\apply_ef_migrations_vds.ps1" -Workspace "%GITHUB_WORKSPACE%"
+
+      - name: Install or update API
+        shell: cmd
+        env:
+          RUNNER_TRACKING_ID: ""
+          ETSYMARKETPLACE_API_KEY: ${{ secrets.ETSYMARKETPLACE_API_KEY }}
+          ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING: ${{ secrets.ETSYMARKETPLACE_POSTGRES_CONNECTION_STRING }}
+          ETSYMARKETPLACE_POSTGRES_PASSWORD: ${{ secrets.ETSYMARKETPLACE_POSTGRES_PASSWORD }}
+          ETSY_API_KEY: ${{ secrets.ETSY_API_KEY }}
+          ETSY_SHARED_SECRET: ${{ secrets.ETSY_SHARED_SECRET }}
+          ETSY_REDIRECT_URI: ${{ secrets.ETSY_REDIRECT_URI }}
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%GITHUB_WORKSPACE%\deploy\install_or_update_api_vds.ps1" -PackagePath "%GITHUB_WORKSPACE%\publish-api-vds" -InstallPath "C:\Users\Administrator\Desktop\EtsyM\Api" -Port 5263
+
+      - name: Verify API health
+        shell: cmd
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "for ($v = 1; $v -le 15; $v++) { try { $h = Invoke-RestMethod 'http://127.0.0.1:5263/health' -TimeoutSec 3; if ($h.status -in @('Healthy', 'Degraded')) { Write-Host ('API basariyla dogrulandi: ' + $h.status); if ($h.components -and $h.components.database -and $h.components.database.status -ne 'Healthy') { Write-Warning ('PostgreSQL saglik uyarisi: ' + $h.components.database.status + ' - ' + $h.components.database.summary) }; exit 0 } } catch { Start-Sleep -Seconds 1 } }; throw 'API health kontrolu basarisiz'"
+
+      - name: Trigger PostgreSQL Schema Bootstrap & Data Migration
+        shell: cmd
+        env:
+          ETSYMARKETPLACE_API_KEY: ${{ secrets.ETSYMARKETPLACE_API_KEY }}
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; if ([string]::IsNullOrWhiteSpace($env:ETSYMARKETPLACE_API_KEY)) { throw 'ETSYMARKETPLACE_API_KEY degiskeni bos.' }; $res = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:5263/api/system/migrate-postgres' -TimeoutSec 30 -Headers @{ 'X-Api-Key' = $env:ETSYMARKETPLACE_API_KEY }; Write-Host ('PostgreSQL migrate-postgres sonucu: ' + ($res | ConvertTo-Json -Compress))"
