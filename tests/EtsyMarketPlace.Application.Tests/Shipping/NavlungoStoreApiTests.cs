@@ -679,6 +679,91 @@ public sealed class NavlungoStoreApiTests
     }
 
     [Fact]
+    public async Task TestShippingCredentialsHandler_Failure_ClearsIsVerifiedAndSavesLastError()
+    {
+        var repo = new InMemoryShippingCredRepo();
+        await repo.SaveAsync(new NavlungoShippingCredentialsState
+        {
+            UserId = "u-test",
+            Environment = NavlungoEnvironment.Production,
+            ClientId = "cid-prod",
+            ClientSecret = "sec-prod",
+            IsVerified = true
+        });
+
+        var api = new FakeNavlungoShippingApiClient
+        {
+            TokenHandler = (_, _, _) => NavlungoStoreApiResult<NavlungoOAuthTokenResult>.Fail(500, "invalid_client", "invalid_client")
+        };
+
+        var handler = new TestNavlungoShippingCredentialsHandler(new StaticCurrentUserAccessor("u-test"), repo, api);
+        var resp = await handler.Handle(new TestNavlungoShippingCredentialsCommand("Production", "cid-prod", null), CancellationToken.None);
+
+        Assert.False(resp.Success);
+        var updated = await repo.GetByUserIdAsync("u-test");
+        Assert.NotNull(updated);
+        Assert.False(updated!.IsVerified);
+        Assert.Equal("invalid_client", updated.LastError);
+        Assert.NotNull(updated.LastTestedAtUtc);
+    }
+
+    [Fact]
+    public async Task TestShippingCredentialsHandler_ChangingEnvOrClientIdWithoutNewSecret_ReturnsBadRequest()
+    {
+        var repo = new InMemoryShippingCredRepo();
+        await repo.SaveAsync(new NavlungoShippingCredentialsState
+        {
+            UserId = "u-guard",
+            Environment = NavlungoEnvironment.Production,
+            ClientId = "cid-old",
+            ClientSecret = "sec-old",
+            IsVerified = true
+        });
+
+        var called = false;
+        var api = new FakeNavlungoShippingApiClient
+        {
+            TokenHandler = (_, _, _) => { called = true; return NavlungoStoreApiResult<NavlungoOAuthTokenResult>.Ok(new NavlungoOAuthTokenResult()); }
+        };
+
+        var handler = new TestNavlungoShippingCredentialsHandler(new StaticCurrentUserAccessor("u-guard"), repo, api);
+        var resp = await handler.Handle(new TestNavlungoShippingCredentialsCommand("Qa", "cid-old", null), CancellationToken.None);
+        var resp2 = await handler.Handle(new TestNavlungoShippingCredentialsCommand("Production", "cid-new", null), CancellationToken.None);
+
+        Assert.False(resp.Success);
+        Assert.Equal(400, resp.StatusCode);
+        Assert.False(resp2.Success);
+        Assert.Equal(400, resp2.StatusCode);
+        Assert.False(called);
+    }
+
+    [Fact]
+    public async Task SaveShippingConfigHandler_ChangingEnvOrClientIdWithoutNewSecret_ReturnsBadRequest()
+    {
+        var repo = new InMemoryShippingCredRepo();
+        await repo.SaveAsync(new NavlungoShippingCredentialsState
+        {
+            UserId = "u-save-guard",
+            Environment = NavlungoEnvironment.Production,
+            ClientId = "cid-old",
+            ClientSecret = "sec-old",
+            IsVerified = true
+        });
+
+        var api = new FakeNavlungoShippingApiClient();
+        var handler = new SaveNavlungoShippingConfigHandler(new StaticCurrentUserAccessor("u-save-guard"), repo, api);
+        var resp = await handler.Handle(new SaveNavlungoShippingConfigCommand(new SaveNavlungoShippingConfigDto
+        {
+            Environment = "Qa",
+            ClientId = "cid-old",
+            ClientSecret = null
+        }), CancellationToken.None);
+
+        Assert.False(resp.Success);
+        Assert.Equal(400, resp.StatusCode);
+    }
+
+    [Fact]
     public async Task ShippingApiProvider_CreatesShipmentAndReturnsBase64PdfLabel_WithRequiredServices()
     {
         var searchId = Guid.NewGuid();
@@ -964,12 +1049,15 @@ public sealed class NavlungoStoreApiTests
 
     private sealed class FakeNavlungoShippingApiClient : INavlungoShippingApiClient
     {
+        public Func<NavlungoEnvironment, string, string, NavlungoStoreApiResult<NavlungoOAuthTokenResult>>? TokenHandler { get; set; }
         public Func<string, NavlungoShippingRatesRequest, NavlungoStoreApiResult<NavlungoShippingRatesResponse>>? RatesHandler { get; set; }
         public Func<string, NavlungoShippingCreateShipmentRequest, NavlungoStoreApiResult<NavlungoShippingCreateShipmentResponse>>? ShipmentHandler { get; set; }
         public Func<string, long, NavlungoStoreApiResult<NavlungoShippingCreateLabelResponse>>? LabelHandler { get; set; }
 
         public Task<NavlungoStoreApiResult<NavlungoOAuthTokenResult>> RequestClientCredentialsTokenAsync(NavlungoEnvironment environment, string clientId, string clientSecret, string? scope = null, CancellationToken ct = default)
-            => Task.FromResult(NavlungoStoreApiResult<NavlungoOAuthTokenResult>.Ok(new NavlungoOAuthTokenResult { AccessToken = "tok", ExpiresInSeconds = 3600 }));
+            => Task.FromResult(TokenHandler != null
+                ? TokenHandler(environment, clientId, clientSecret)
+                : NavlungoStoreApiResult<NavlungoOAuthTokenResult>.Ok(new NavlungoOAuthTokenResult { AccessToken = "tok", ExpiresInSeconds = 3600 }));
         public Task<NavlungoStoreApiResult<NavlungoShippingRatesResponse>> CreateRatesAsync(string userId, NavlungoShippingRatesRequest request, CancellationToken ct = default)
             => Task.FromResult(RatesHandler!(userId, request));
         public Task<NavlungoStoreApiResult<NavlungoShippingCreateShipmentResponse>> CreateShipmentAsync(string userId, NavlungoShippingCreateShipmentRequest request, CancellationToken ct = default)

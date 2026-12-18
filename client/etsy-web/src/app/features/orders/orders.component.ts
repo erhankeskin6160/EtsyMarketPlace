@@ -1468,7 +1468,12 @@ export class OrdersComponent implements OnInit, OnDestroy {
         }
         this.cdr.detectChanges();
       },
-      error: () => {}
+      error: (err: any) => {
+        if (!err?.status || (err.status >= 400 && err.status < 500 && err.status !== 400)) {
+          this.toastr.error(err?.error?.message || err?.message || 'Navlungo Shipping API ayarları yüklenemedi.');
+        }
+        this.cdr.detectChanges();
+      }
     });
   }
 
@@ -1488,12 +1493,14 @@ export class OrdersComponent implements OnInit, OnDestroy {
       next: res => {
         this.isTestingNavlungoShipping = false;
         this.toastr.success(res?.message || 'Navlungo Shipping API bağlantısı başarıyla doğrulandı!');
+        this.loadNavlungoShippingConfig();
       },
       error: (err: any) => {
         this.isTestingNavlungoShipping = false;
         if (!err?.status) {
           this.toastr.error(err?.error?.message || err?.message || 'Navlungo API testi başarısız.');
         }
+        this.loadNavlungoShippingConfig();
       }
     });
   }
@@ -1563,6 +1570,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
   }
 
   deleteNavlungoShippingApi(): void {
+    if (!confirm('Kayıtlı Navlungo Shipping API kimlik bilgileri ve gönderici adresiniz silinecek. Devam edilsin mi?')) {
+      return;
+    }
     this.isSavingNavlungoShipping = true;
     this.etsyApi.deleteNavlungoShippingConfig().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {

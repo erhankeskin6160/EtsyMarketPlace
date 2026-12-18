@@ -71,15 +71,46 @@ public sealed class TestNavlungoShippingCredentialsHandler(
 
         var existing = await repository.GetByUserIdAsync(currentUser.UserId, cancellationToken);
         var env = NavlungoEnvironmentHelper.Parse(request.Environment);
+        bool hasNewSecret = !string.IsNullOrWhiteSpace(request.ClientSecret) && !request.ClientSecret.Contains("...");
         string clientId = !string.IsNullOrWhiteSpace(request.ClientId) ? request.ClientId.Trim() : (existing?.ClientId ?? string.Empty);
-        string clientSecret = !string.IsNullOrWhiteSpace(request.ClientSecret) && !request.ClientSecret.Contains("...")
-            ? request.ClientSecret.Trim()
+
+        bool matchesExisting = existing != null &&
+                               string.Equals(existing.ClientId, clientId, StringComparison.Ordinal) &&
+                               existing.Environment == env;
+
+        if (!hasNewSecret && existing != null && !matchesExisting)
+        {
+            return ServiceResponse.CreateError(
+                "Ortam veya Client ID değiştirdiğiniz için yeni Client Secret girmeniz gerekir.",
+                HttpStatusCode.BadRequest);
+        }
+
+        string clientSecret = hasNewSecret
+            ? request.ClientSecret!.Trim()
             : (existing?.ClientSecret ?? string.Empty);
 
         if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
             return ServiceResponse.CreateError("Client ID ve Client Secret zorunludur.", HttpStatusCode.BadRequest);
 
         var tokenRes = await apiClient.RequestClientCredentialsTokenAsync(env, clientId, clientSecret, null, cancellationToken);
+        var now = DateTime.UtcNow;
+
+        if (matchesExisting && !hasNewSecret && existing != null)
+        {
+            await repository.SaveAsync(new NavlungoShippingCredentialsState
+            {
+                UserId = existing.UserId,
+                Environment = existing.Environment,
+                ClientId = existing.ClientId,
+                ClientSecret = existing.ClientSecret,
+                SenderAddress = existing.SenderAddress,
+                IsVerified = tokenRes.IsSuccess && tokenRes.Data != null,
+                LastTestedAtUtc = now,
+                LastError = tokenRes.IsSuccess ? null : tokenRes.ErrorMessage,
+                UpdatedAtUtc = now
+            }, cancellationToken);
+        }
+
         if (tokenRes.IsSuccess && tokenRes.Data != null)
         {
             return ServiceResponse.CreateSuccess(
@@ -117,9 +148,22 @@ public sealed class SaveNavlungoShippingConfigHandler(
 
         var existing = await repository.GetByUserIdAsync(currentUser.UserId, cancellationToken);
         var env = NavlungoEnvironmentHelper.Parse(request.Config.Environment);
+        bool hasNewSecret = !string.IsNullOrWhiteSpace(request.Config.ClientSecret) && !request.Config.ClientSecret.Contains("...");
         string clientId = request.Config.ClientId.Trim();
-        string clientSecret = !string.IsNullOrWhiteSpace(request.Config.ClientSecret) && !request.Config.ClientSecret.Contains("...")
-            ? request.Config.ClientSecret.Trim()
+
+        bool matchesExisting = existing != null &&
+                               string.Equals(existing.ClientId, clientId, StringComparison.Ordinal) &&
+                               existing.Environment == env;
+
+        if (!hasNewSecret && existing != null && !matchesExisting)
+        {
+            return ServiceResponse.CreateError(
+                "Ortam veya Client ID değiştirdiğiniz için yeni Client Secret girmeniz gerekir.",
+                HttpStatusCode.BadRequest);
+        }
+
+        string clientSecret = hasNewSecret
+            ? request.Config.ClientSecret!.Trim()
             : (existing?.ClientSecret ?? string.Empty);
 
         if (string.IsNullOrWhiteSpace(clientSecret))
