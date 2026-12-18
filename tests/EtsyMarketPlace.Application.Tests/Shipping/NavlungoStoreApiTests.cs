@@ -763,6 +763,114 @@ public sealed class NavlungoStoreApiTests
         Assert.Equal(400, resp.StatusCode);
     }
 
+    [Theory]
+    [InlineData("{\"type\":\"Authentication/InvalidScope\",\"title\":\"Unauthorized\",\"detail\":\"Missing scope\"}", HttpStatusCode.Unauthorized, "invalid_scope", "InvalidScope")]
+    [InlineData("{\"type\":\"Authentication/InvalidClaim\",\"title\":\"Unauthorized\",\"detail\":\"Missing can_create_labels\"}", HttpStatusCode.Unauthorized, "invalid_claim", "InvalidClaim")]
+    [InlineData("{\"detail\":\"Bad token\"}", HttpStatusCode.Unauthorized, "unauthorized", "Client ID / Client Secret")]
+    [InlineData("{\"code\":\"createshipment.invalidgtipcodesareexist.error\",\"message\":\"Invalid gtip\"}", HttpStatusCode.BadRequest, "createshipment.invalidgtipcodesareexist.error", "HS/GTİP")]
+    [InlineData("{\"code\":\"shipmentalreadyinwarehouse.error\",\"message\":\"In warehouse\"}", HttpStatusCode.BadRequest, "shipmentalreadyinwarehouse.error", "depoya ulaştığı için iptal edilemez")]
+    [InlineData("{\"code\":\"record.not.found\",\"message\":\"Not found\"}", HttpStatusCode.NotFound, "record.not.found", "bulunamadı")]
+    [InlineData("", HttpStatusCode.TooManyRequests, "rate_limit", "hız limitine")]
+    public void ParseShippingApiError_MapsAuthClaimsAndBusinessCodesAccurately(
+        string body, HttpStatusCode status, string expectedCode, string expectedSnippet)
+    {
+        var (code, message) = NavlungoShippingApiClient.ParseShippingApiError(body, status);
+
+        Assert.Equal(expectedCode, code);
+        Assert.Contains(expectedSnippet, message);
+        Assert.DoesNotContain("Navlungo ile Bağlan", message);
+    }
+
+    [Fact]
+    public async Task ShippingApiClient_VoidAndEtgb_DeserializeOfficialResponseModels()
+    {
+        var credRepo = new InMemoryShippingCredRepo();
+        await credRepo.SaveAsync(new NavlungoShippingCredentialsState
+        {
+            UserId = "u-models",
+            Environment = NavlungoEnvironment.Qa,
+            ClientId = "cid",
+            ClientSecret = "sec"
+        });
+
+        var handler = new ScriptedHttpHandler(req =>
+        {
+            string path = req.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/connect/token", StringComparison.OrdinalIgnoreCase))
+                return JsonResponse(HttpStatusCode.OK, new { access_token = "tok-1", expires_in = 3600, token_type = "Bearer" });
+            if (path.EndsWith("/void", StringComparison.OrdinalIgnoreCase))
+                return JsonResponse(HttpStatusCode.OK, new { reference = 458213, status = "cancelled", cancelledAt = "17.09.2026 10:15" });
+            if (path.EndsWith("/etgb/download-url", StringComparison.OrdinalIgnoreCase))
+                return JsonResponse(HttpStatusCode.OK, new { reference = 458213, etgbNumber = "26341300EX000123", fileName = (string?)null, downloadUrl = (string?)null });
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var client = new NavlungoShippingApiClient(
+            new HttpClient(handler),
+            credRepo,
+            new MemoryCache(new MemoryCacheOptions()),
+            NullLogger<NavlungoShippingApiClient>.Instance);
+
+        var voidRes = await client.VoidShipmentAsync("u-models", 458213);
+        Assert.True(voidRes.IsSuccess);
+        Assert.Equal(458213, voidRes.Data!.Reference);
+        Assert.Equal("cancelled", voidRes.Data.Status);
+        Assert.Equal("17.09.2026 10:15", voidRes.Data.CancelledAt);
+
+        var etgbRes = await client.GetEtgbDownloadUrlAsync("u-models", 458213);
+        Assert.True(etgbRes.IsSuccess);
+        Assert.Equal(458213, etgbRes.Data!.Reference);
+        Assert.Equal("26341300EX000123", etgbRes.Data.EtgbNumber);
+        Assert.Null(etgbRes.Data.FileName);
+        Assert.Null(etgbRes.Data.DownloadUrl);
+    }
+
+    [Fact]
+    public void SenderAddressValidation_AndFormatHelpers_EnforceRatesMdLimits()
+    {
+        var individualBad = new NavlungoShippingSenderAddress
+        {
+            ContactName = "Ali",
+            CountryCode = "TR",
+            City = new string('A', 51),
+            Town = "Kadıköy",
+            PostalCode = "34710",
+            FirstLine = new string('X', 35),
+            Email = "ali@example.com",
+            PhoneNumber = "123",
+            IdentificationNumber = "1234567890" // 10 hane bireyselde geçersiz (11 olmalı)
+        };
+        var missingInd = individualBad.GetMissingFields();
+        Assert.Contains(missingInd, m => m.Contains("Ad Soyad"));
+        Assert.Contains(missingInd, m => m.Contains("Şehir"));
+        Assert.Contains(missingInd, m => m.Contains("Adres Satırı 1"));
+        Assert.Contains(missingInd, m => m.Contains("Telefon"));
+        Assert.Contains(missingInd, m => m.Contains("TCKN"));
+
+        var corporateOk = new NavlungoShippingSenderAddress
+        {
+            ContactName = "Ayşe Yılmaz",
+            CompanyName = "Yılmaz Ltd.",
+            CountryCode = "TR",
+            City = "İstanbul",
+            Town = "Kadıköy",
+            PostalCode = "34710",
+            FirstLine = "Caferağa Mah. Moda Cad. No:12",
+            Email = "ayse@yilmaz.com",
+            PhoneNumber = "5321234567",
+            IdentificationNumber = "1234567890" // 10 hane VKN kurumsalda geçerli
+        };
+        Assert.True(corporateOk.IsComplete);
+
+        Assert.Equal("Al Buyer", NavlungoShippingFormatHelper.NormalizeContactName("Al"));
+        Assert.Equal(50, NavlungoShippingFormatHelper.NormalizeContactName(new string('Z', 80)).Length);
+        Assert.Equal("EUR", NavlungoShippingFormatHelper.NormalizeCurrency("eur"));
+        Assert.Equal("USD", NavlungoShippingFormatHelper.NormalizeCurrency("JPY"));
+        Assert.False(NavlungoEuPidCompliancePolicy.RequiresEuProductIdentifiers("DE", 50m, "EUR", "document"));
+        Assert.False(NavlungoEuPidCompliancePolicy.RequiresEuProductIdentifiers("DE", 50m, "EUR", "documents"));
+        Assert.True(NavlungoEuPidCompliancePolicy.RequiresEuProductIdentifiers("DE", 50m, "EUR", "sales"));
+    }
+
     [Fact]
     public async Task ShippingApiProvider_CreatesShipmentAndReturnsBase64PdfLabel_WithRequiredServices()
     {
@@ -1064,10 +1172,10 @@ public sealed class NavlungoStoreApiTests
             => Task.FromResult(ShipmentHandler!(userId, request));
         public Task<NavlungoStoreApiResult<NavlungoShippingCreateLabelResponse>> CreateLabelAsync(string userId, long reference, CancellationToken ct = default)
             => Task.FromResult(LabelHandler!(userId, reference));
-        public Task<NavlungoStoreApiResult<bool>> VoidShipmentAsync(string userId, long reference, CancellationToken ct = default)
-            => Task.FromResult(NavlungoStoreApiResult<bool>.Ok(true));
-        public Task<NavlungoStoreApiResult<NavlungoEtgbDownloadResponse>> GetEtgbDownloadUrlAsync(string userId, long reference, CancellationToken ct = default)
-            => Task.FromResult(NavlungoStoreApiResult<NavlungoEtgbDownloadResponse>.Ok(new NavlungoEtgbDownloadResponse()));
+        public Task<NavlungoStoreApiResult<NavlungoShippingVoidResponse>> VoidShipmentAsync(string userId, long reference, CancellationToken ct = default)
+            => Task.FromResult(NavlungoStoreApiResult<NavlungoShippingVoidResponse>.Ok(new NavlungoShippingVoidResponse { Reference = reference, Status = "cancelled", CancelledAt = "17.09.2026 10:15" }));
+        public Task<NavlungoStoreApiResult<NavlungoShippingEtgbDownloadResponse>> GetEtgbDownloadUrlAsync(string userId, long reference, CancellationToken ct = default)
+            => Task.FromResult(NavlungoStoreApiResult<NavlungoShippingEtgbDownloadResponse>.Ok(new NavlungoShippingEtgbDownloadResponse { Reference = reference, EtgbNumber = "26341300EX000123" }));
     }
 
     private sealed class DummyLogisticsApiClient : IEtsyLogisticsApiClient

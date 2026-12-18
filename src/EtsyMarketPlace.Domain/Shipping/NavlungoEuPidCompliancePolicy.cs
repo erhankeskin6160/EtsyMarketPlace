@@ -37,7 +37,9 @@ public static class NavlungoEuPidCompliancePolicy
         if (!IsEuDestination(countryCode))
             return false;
 
-        if (string.Equals(shipmentType?.Trim(), "documents", StringComparison.OrdinalIgnoreCase))
+        string normalizedType = (shipmentType ?? string.Empty).Trim();
+        if (string.Equals(normalizedType, "document", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(normalizedType, "documents", StringComparison.OrdinalIgnoreCase))
             return false;
 
         string currency = (currencyCode ?? "USD").Trim().ToUpperInvariant();

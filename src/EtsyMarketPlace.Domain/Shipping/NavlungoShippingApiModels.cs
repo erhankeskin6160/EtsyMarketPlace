@@ -77,14 +77,51 @@ public sealed class NavlungoShippingSenderAddress
     public IReadOnlyList<string> GetMissingFields()
     {
         var missing = new List<string>();
-        if (string.IsNullOrWhiteSpace(ContactName)) missing.Add("Ad Soyad");
-        if (string.IsNullOrWhiteSpace(City)) missing.Add("Şehir");
-        if (string.IsNullOrWhiteSpace(Town)) missing.Add("İlçe");
-        if (string.IsNullOrWhiteSpace(PostalCode)) missing.Add("Posta Kodu");
-        if (string.IsNullOrWhiteSpace(FirstLine) || FirstLine.Trim().Length < 10) missing.Add("Adres Satırı 1 (en az 10 karakter)");
+        string contact = (ContactName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(contact)) missing.Add("Ad Soyad");
+        else if (contact.Length is < 5 or > 50) missing.Add("Ad Soyad (5-50 karakter)");
+
+        string city = (City ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(city)) missing.Add("Şehir");
+        else if (city.Length > 50) missing.Add("Şehir (en fazla 50 karakter)");
+
+        string town = (Town ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(town)) missing.Add("İlçe");
+        else if (town.Length > 128) missing.Add("İlçe (en fazla 128 karakter)");
+
+        string postal = (PostalCode ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(postal)) missing.Add("Posta Kodu");
+        else if (postal.Length > 32) missing.Add("Posta Kodu (en fazla 32 karakter)");
+
+        string line1 = (FirstLine ?? string.Empty).Trim();
+        if (line1.Length is < 10 or > 30) missing.Add("Adres Satırı 1 (10-30 karakter)");
+
         if (string.IsNullOrWhiteSpace(Email)) missing.Add("E-posta");
-        if (string.IsNullOrWhiteSpace(PhoneNumber)) missing.Add("Telefon");
-        if (string.IsNullOrWhiteSpace(IdentificationNumber)) missing.Add("TCKN / VKN");
+
+        string phone = (PhoneNumber ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(phone)) missing.Add("Telefon");
+        else if (phone.Length is < 5 or > 21) missing.Add("Telefon (5-21 karakter)");
+
+        string idNum = (IdentificationNumber ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(idNum))
+        {
+            missing.Add("TCKN / VKN");
+        }
+        else if (string.Equals((CountryCode ?? "TR").Trim(), "TR", StringComparison.OrdinalIgnoreCase))
+        {
+            string digits = new string(idNum.Where(char.IsDigit).ToArray());
+            bool isCorporate = !string.IsNullOrWhiteSpace(CompanyName);
+            int expectedLen = isCorporate ? 10 : 11;
+            if (digits.Length != expectedLen || digits.Length != idNum.Length)
+            {
+                missing.Add(isCorporate ? "VKN (10 haneli rakam)" : "TCKN (11 haneli rakam)");
+            }
+        }
+        else if (idNum.Length > 64)
+        {
+            missing.Add("Kimlik/Vergi No (en fazla 64 karakter)");
+        }
+
         return missing;
     }
 }
@@ -358,6 +395,39 @@ public sealed class NavlungoShippingCreateLabelResponse
 }
 
 /// <summary>
+/// GET api/shipping/v1/shipments/{reference}/etgb/download-url yanıt modeli (shipment.md).
+/// </summary>
+public sealed class NavlungoShippingEtgbDownloadResponse
+{
+    [JsonPropertyName("reference")]
+    public long Reference { get; set; }
+
+    [JsonPropertyName("etgbNumber")]
+    public string EtgbNumber { get; set; } = string.Empty;
+
+    [JsonPropertyName("fileName")]
+    public string? FileName { get; set; }
+
+    [JsonPropertyName("downloadUrl")]
+    public string? DownloadUrl { get; set; }
+}
+
+/// <summary>
+/// POST api/shipping/v1/shipments/{reference}/void yanıt modeli (shipment.md).
+/// </summary>
+public sealed class NavlungoShippingVoidResponse
+{
+    [JsonPropertyName("reference")]
+    public long Reference { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [JsonPropertyName("cancelledAt")]
+    public string CancelledAt { get; set; } = string.Empty;
+}
+
+/// <summary>
 /// Kullanıcının çözümlenmiş (in-memory) Resmî Navlungo Shipping API kimlik bilgileri.
 /// </summary>
 public sealed class NavlungoShippingCredentialsState
@@ -456,5 +526,39 @@ public static class NavlungoShippingFormatHelper
             cleaned = cleaned.PadRight(minLen, '.');
 
         return cleaned.Length <= maxLen ? cleaned : cleaned[..maxLen].TrimEnd();
+    }
+
+    private static readonly HashSet<string> SupportedCurrencies = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "EUR", "USD", "TRY", "GBP", "CAD", "SAR"
+    };
+
+    /// <summary>
+    /// Shipping API v1 contactName sınırı: 5–50 karakter (rates.md).
+    /// </summary>
+    public static string NormalizeContactName(string? raw, string fallback = "Etsy Buyer")
+    {
+        string cleaned = string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
+        if (cleaned.Length < 5)
+            cleaned = $"{cleaned} Buyer".Trim();
+        if (cleaned.Length < 5)
+            cleaned = fallback;
+        return cleaned.Length <= 50 ? cleaned : cleaned[..50].TrimEnd();
+    }
+
+    public static string TruncateMax(string? raw, int maxLen, string fallback = "")
+    {
+        string cleaned = string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
+        return cleaned.Length <= maxLen ? cleaned : cleaned[..maxLen].TrimEnd();
+    }
+
+    /// <summary>
+    /// Shipping API v1 currency enum: EUR, USD, TRY, GBP, CAD, SAR (rates.md).
+    /// Desteklenmeyen para birimleri USD'ye düşürülür.
+    /// </summary>
+    public static string NormalizeCurrency(string? rawCurrency)
+    {
+        string code = (rawCurrency ?? string.Empty).Trim().ToUpperInvariant();
+        return SupportedCurrencies.Contains(code) ? code : "USD";
     }
 }

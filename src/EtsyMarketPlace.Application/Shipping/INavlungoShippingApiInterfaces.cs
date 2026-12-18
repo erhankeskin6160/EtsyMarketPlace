@@ -67,12 +67,12 @@ public interface INavlungoShippingApiClient
         long reference,
         CancellationToken ct = default);
 
-    Task<NavlungoStoreApiResult<bool>> VoidShipmentAsync(
+    Task<NavlungoStoreApiResult<NavlungoShippingVoidResponse>> VoidShipmentAsync(
         string userId,
         long reference,
         CancellationToken ct = default);
 
-    Task<NavlungoStoreApiResult<NavlungoEtgbDownloadResponse>> GetEtgbDownloadUrlAsync(
+    Task<NavlungoStoreApiResult<NavlungoShippingEtgbDownloadResponse>> GetEtgbDownloadUrlAsync(
         string userId,
         long reference,
         CancellationToken ct = default);

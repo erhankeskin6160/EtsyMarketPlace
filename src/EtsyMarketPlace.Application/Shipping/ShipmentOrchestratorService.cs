@@ -1390,11 +1390,11 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                 SenderInvoiceAddress = creds.SenderAddress!,
                 ReceiverAddress = new NavlungoShippingReceiverAddress
                 {
-                    ContactName = string.IsNullOrWhiteSpace(query.ReceiverName) ? "Etsy Buyer" : (query.ReceiverName.Trim().Length >= 5 ? query.ReceiverName.Trim() : $"{query.ReceiverName.Trim()} Buyer"),
+                    ContactName = NavlungoShippingFormatHelper.NormalizeContactName(query.ReceiverName),
                     CountryCode = country,
                     StateCode = string.IsNullOrWhiteSpace(state) ? null : state,
-                    City = string.IsNullOrWhiteSpace(navReq.City) ? (country == "US" ? "New York" : "London") : navReq.City.Trim(),
-                    PostalCode = string.IsNullOrWhiteSpace(navReq.PostalCode) ? "10001" : navReq.PostalCode.Trim(),
+                    City = NavlungoShippingFormatHelper.TruncateMax(navReq.City, 50, country == "US" ? "New York" : "London"),
+                    PostalCode = NavlungoShippingFormatHelper.TruncateMax(navReq.PostalCode, 32, "10001"),
                     FirstLine = NavlungoShippingFormatHelper.NormalizeAddressLine(query.StreetAddress, 10, 30),
                     Email = "quote@etsy-buyer.com",
                     PhoneCode = phoneCode,
@@ -1410,8 +1410,8 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                         UnitPrice = unitPrice,
                         Currency = "USD",
                         OriginCountry = "TR",
-                        MerchantProductIdentifier = sku,
-                        NonStandardisedManufacturerProductIdentifier = $"MFR-{sku}"
+                        MerchantProductIdentifier = NavlungoEuPidCompliancePolicy.SanitizeIdentifier(sku, 100),
+                        NonStandardisedManufacturerProductIdentifier = NavlungoEuPidCompliancePolicy.SanitizeIdentifier($"MFR-{sku}", 100)
                     }
                 },
                 Packages = new List<NavlungoShippingPackageDto>
