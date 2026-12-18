@@ -661,6 +661,23 @@ public sealed class NavlungoStoreApiTests
         Assert.Contains("invalid_client", errMsg);
     }
 
+    [Theory]
+    [InlineData("{\"status\":500,\"title\":\"Unexpected error\",\"detail\":\"Identity server unavailable\"}", "http_500", "Identity server unavailable")]
+    [InlineData("{\"error\":\"unauthorized_client\",\"error_description\":\"Client is disabled\"}", "unauthorized_client", "Client is disabled")]
+    [InlineData("{\"status\":500,\"extensions\":{\"exceptionDetails\":{\"error\":\"access_denied\",\"error_description\":\"Account suspended\"}}}", "access_denied", "Account suspended")]
+    [InlineData("Upstream gateway returned 500", "http_500", "Upstream gateway returned 500")]
+    public void ParseTokenError_ExtractsDetailedUpstreamMessage(string body, string expectedCode, string expectedSnippet)
+    {
+        var (errCode, errMsg) = NavlungoShippingApiClient.ParseTokenError(
+            body,
+            HttpStatusCode.InternalServerError,
+            NavlungoEnvironment.Production);
+
+        Assert.Equal(expectedCode, errCode);
+        Assert.Contains("HTTP 500", errMsg);
+        Assert.Contains(expectedSnippet, errMsg);
+    }
+
     [Fact]
     public async Task ShippingApiProvider_CreatesShipmentAndReturnsBase64PdfLabel_WithRequiredServices()
     {

@@ -303,26 +303,50 @@ public sealed class NavlungoShippingApiClient : INavlungoShippingApiClient
     public static (string Code, string Message) ParseTokenError(string? body, HttpStatusCode statusCode, NavlungoEnvironment env)
     {
         string envName = NavlungoEnvironmentHelper.ToStorageString(env);
+        string qaNote = env == NavlungoEnvironment.Qa
+            ? " (QA test ortamı hafta içi gece ve hafta sonları kapalı olabilir.)"
+            : string.Empty;
+
+        string? oauthErr = null;
+        string? detail = null;
+        string? title = null;
+
         if (!string.IsNullOrWhiteSpace(body))
         {
             try
             {
                 using var doc = JsonDocument.Parse(body);
                 var root = doc.RootElement;
-                string? oauthErr = null;
                 if (root.TryGetProperty("extensions", out var ext) &&
                     ext.ValueKind == JsonValueKind.Object &&
                     ext.TryGetProperty("exceptionDetails", out var details) &&
-                    details.ValueKind == JsonValueKind.Object &&
-                    details.TryGetProperty("error", out var errProp) &&
-                    errProp.ValueKind == JsonValueKind.String)
+                    details.ValueKind == JsonValueKind.Object)
                 {
-                    oauthErr = errProp.GetString()?.Trim();
+                    if (details.TryGetProperty("error", out var errProp) && errProp.ValueKind == JsonValueKind.String)
+                        oauthErr = errProp.GetString()?.Trim();
+                    if (details.TryGetProperty("error_description", out var descProp) && descProp.ValueKind == JsonValueKind.String)
+                        detail = descProp.GetString()?.Trim();
+                    else if (details.TryGetProperty("message", out var msgProp) && msgProp.ValueKind == JsonValueKind.String)
+                        detail = msgProp.GetString()?.Trim();
                 }
-                else if (root.TryGetProperty("error", out var directErr) && directErr.ValueKind == JsonValueKind.String)
+
+                if (string.IsNullOrWhiteSpace(oauthErr) &&
+                    root.TryGetProperty("error", out var directErr) &&
+                    directErr.ValueKind == JsonValueKind.String)
                 {
                     oauthErr = directErr.GetString()?.Trim();
                 }
+
+                if (string.IsNullOrWhiteSpace(detail))
+                {
+                    if (root.TryGetProperty("error_description", out var directDesc) && directDesc.ValueKind == JsonValueKind.String)
+                        detail = directDesc.GetString()?.Trim();
+                    else if (root.TryGetProperty("detail", out var detailProp) && detailProp.ValueKind == JsonValueKind.String)
+                        detail = detailProp.GetString()?.Trim();
+                }
+
+                if (root.TryGetProperty("title", out var titleProp) && titleProp.ValueKind == JsonValueKind.String)
+                    title = titleProp.GetString()?.Trim();
 
                 if (string.Equals(oauthErr, "invalid_client", StringComparison.OrdinalIgnoreCase))
                 {
@@ -333,13 +357,39 @@ public sealed class NavlungoShippingApiClient : INavlungoShippingApiClient
                     return ("invalid_scope", "Navlungo API anahtarında istenen Shipping API scope yetkileri tanımlı değil (invalid_scope).");
                 }
             }
-            catch { }
+            catch
+            {
+                // JSON dışı yanıt gövdesi aşağıda güvenli şekilde kısaltılarak eklenecek.
+            }
         }
 
-        string qaNote = env == NavlungoEnvironment.Qa
-            ? " (QA test ortamı hafta içi gece ve hafta sonları kapalı olabilir.)"
-            : string.Empty;
-        return ($"http_{(int)statusCode}", $"Navlungo {envName} token isteği başarısız oldu (HTTP {(int)statusCode}).{qaNote}");
+        string safeCode = !string.IsNullOrWhiteSpace(oauthErr) ? oauthErr! : $"http_{(int)statusCode}";
+        string summary = !string.IsNullOrWhiteSpace(detail)
+            ? detail!
+            : (!string.IsNullOrWhiteSpace(title) ? title! : string.Empty);
+
+        if (string.IsNullOrWhiteSpace(summary) && !string.IsNullOrWhiteSpace(body))
+        {
+            string normalized = string.Join(" ", body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            if (normalized.Length > 240)
+                normalized = normalized[..240] + "...";
+            summary = normalized;
+        }
+
+        if (!string.IsNullOrWhiteSpace(oauthErr) && !string.IsNullOrWhiteSpace(summary))
+        {
+            return (safeCode, $"Navlungo {envName} token isteği başarısız oldu (HTTP {(int)statusCode}, {oauthErr}): {summary}{qaNote}");
+        }
+        if (!string.IsNullOrWhiteSpace(oauthErr))
+        {
+            return (safeCode, $"Navlungo {envName} token isteği başarısız oldu (HTTP {(int)statusCode}, {oauthErr}).{qaNote}");
+        }
+        if (!string.IsNullOrWhiteSpace(summary))
+        {
+            return (safeCode, $"Navlungo {envName} token isteği başarısız oldu (HTTP {(int)statusCode}): {summary}{qaNote}");
+        }
+
+        return (safeCode, $"Navlungo {envName} token isteği başarısız oldu (HTTP {(int)statusCode}).{qaNote}");
     }
 
     private sealed class RawTokenResponse
