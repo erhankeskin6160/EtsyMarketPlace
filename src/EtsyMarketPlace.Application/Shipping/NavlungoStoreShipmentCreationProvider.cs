@@ -521,7 +521,7 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
             {
                 ContactName = NavlungoShippingFormatHelper.NormalizeContactName(order.BuyerName),
                 CountryCode = countryCode,
-                StateCode = string.IsNullOrWhiteSpace(stateCode) ? null : stateCode,
+                StateCode = countryCode is "US" or "CA" && !string.IsNullOrWhiteSpace(stateCode) ? stateCode : null,
                 City = NavlungoShippingFormatHelper.TruncateMax(order.City, 50),
                 PostalCode = NavlungoShippingFormatHelper.TruncateMax(order.PostalCode, 32),
                 FirstLine = NavlungoShippingFormatHelper.NormalizeAddressLine(order.StreetAddress, 10, 30),

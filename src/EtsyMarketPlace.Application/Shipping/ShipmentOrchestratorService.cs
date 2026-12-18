@@ -810,7 +810,7 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             DeclaredValueUsd = Math.Round(declaredValue * quantity, 2)
         };
         var navSettings = NavlungoSettingsStore.Load();
-        Task<List<NavlungoQuoteOffer>> navTask = FetchNavlungoQuotesUnifiedAsync(
+        Task<(List<NavlungoQuoteOffer> Offers, string? Warning)> navTask = FetchNavlungoQuotesUnifiedAsync(
             query, navReq, hsCode, quantity, declaredValue, navSettings, cancellationToken);
 
         await Task.WhenAll(seTask, arasTask, stmTask, stmHsTask, navTask);
@@ -818,6 +818,7 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         var (seResult, seWarning) = await seTask;
         var (arasResult, arasWarning) = await arasTask;
         var (stmOffers, stmWarning) = await stmTask;
+        string? navWarning = null;
 
         IReadOnlyList<ShiptomoreHsCode> stmHsCodes = await stmHsTask;
         var (defaultGenRate, defaultAddRate, defaultAddHts) = ShipEntegraTariffCalculator.GetDefaultDutyRates(hsCode, country);
@@ -1006,7 +1007,8 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
 
         // 4. Navlungo Teklifleri (Canlı API veya 4 Kademeli Navlungo Referans Tarifesi + Tam Kalem & DDP Kırılımı)
         {
-            List<NavlungoQuoteOffer> navOffers = await navTask;
+            var (navOffers, navFetchWarning) = await navTask;
+            navWarning = navFetchWarning;
             bool navSessionActive = navSettings != null && navSettings.IsSessionValid;
             bool navUsingLive = navOffers.Count > 0 &&
                 navOffers.Any(o => o.DdpFeeUsd > 0m ||
@@ -1126,6 +1128,8 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             carrierWarnings.Add(seWarning);
         if (!string.IsNullOrWhiteSpace(stmWarning))
             carrierWarnings.Add(stmWarning);
+        if (!string.IsNullOrWhiteSpace(navWarning))
+            carrierWarnings.Add(navWarning);
 
         return new CarrierQuotesResponseDto
         {
@@ -1307,7 +1311,7 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         }
     }
 
-    private async Task<List<NavlungoQuoteOffer>> FetchNavlungoQuotesUnifiedAsync(
+    private async Task<(List<NavlungoQuoteOffer> Offers, string? Warning)> FetchNavlungoQuotesUnifiedAsync(
         CarrierQuotesQuery query,
         NavlungoQuoteRequest navReq,
         string hsCode,
@@ -1317,6 +1321,7 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         CancellationToken ct)
     {
         string? userId = _currentUserAccessor?.UserId;
+        string? shippingApiWarning = null;
 
         // 0. Öncelik: Resmî Navlungo Shipping API v1 (client_credentials — Client ID + Client Secret + Gönderici Adresi)
         if (_navlungoShippingApiClient != null && _navlungoShippingCredentialRepository != null && !string.IsNullOrWhiteSpace(userId))
@@ -1326,13 +1331,18 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                 var creds = await _navlungoShippingCredentialRepository.GetByUserIdAsync(userId, ct).ConfigureAwait(false);
                 if (creds != null && creds.HasCredentials && creds.HasCompleteSenderAddress && creds.SenderAddress != null)
                 {
-                    var shippingOffers = await SafeFetchNavlungoShippingApiRatesAsync(
+                    var (shippingOffers, errMsg) = await SafeFetchNavlungoShippingApiRatesAsync(
                         _navlungoShippingApiClient, creds, query, navReq, hsCode, quantity, unitDeclaredValueUsd, ct).ConfigureAwait(false);
                     if (shippingOffers.Count > 0)
-                        return shippingOffers;
+                        return (shippingOffers, null);
+                    if (!string.IsNullOrWhiteSpace(errMsg))
+                        shippingApiWarning = $"Navlungo Shipping API: {errMsg}";
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                shippingApiWarning = $"Navlungo Shipping API hatası: {ex.Message}";
+            }
         }
 
         // 1. Öncelik: Kullanıcının Resmî Navlungo Store API (OAuth2 + StoreId) bağlantısı varsa canlı Store API tekliflerini çek.
@@ -1346,7 +1356,7 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                     var storeOffers = await SafeFetchNavlungoStoreApiQuotesAsync(
                         _navlungoStoreApiClient, conn.UserId, conn.StoreId, query, navReq, hsCode, quantity, unitDeclaredValueUsd, ct).ConfigureAwait(false);
                     if (storeOffers.Count > 0)
-                        return storeOffers;
+                        return (storeOffers, shippingApiWarning);
                 }
             }
             catch
@@ -1358,13 +1368,14 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         // 2. Yedek: Legacy portal istemcisi enjekte edildiyse çağır (oturumlu veya anonim/test senaryoları için).
         if (_navlungoApiClient != null)
         {
-            return await SafeFetchNavlungoQuotesAsync(_navlungoApiClient, navReq, legacySettings, ct).ConfigureAwait(false);
+            var legacyOffers = await SafeFetchNavlungoQuotesAsync(_navlungoApiClient, navReq, legacySettings, ct).ConfigureAwait(false);
+            return (legacyOffers, shippingApiWarning);
         }
 
-        return new List<NavlungoQuoteOffer>();
+        return (new List<NavlungoQuoteOffer>(), shippingApiWarning);
     }
 
-    private static async Task<List<NavlungoQuoteOffer>> SafeFetchNavlungoShippingApiRatesAsync(
+    private static async Task<(List<NavlungoQuoteOffer> Offers, string? ErrorMessage)> SafeFetchNavlungoShippingApiRatesAsync(
         INavlungoShippingApiClient shippingApi,
         NavlungoShippingCredentialsState creds,
         CarrierQuotesQuery query,
@@ -1377,9 +1388,13 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         try
         {
             string country = string.IsNullOrWhiteSpace(navReq.ToCountry) ? "US" : navReq.ToCountry.Trim().ToUpperInvariant();
-            string state = !string.IsNullOrWhiteSpace(navReq.State)
-                ? navReq.State.Trim().ToUpperInvariant()
-                : (country == "US" ? "NY" : country == "CA" ? "ON" : string.Empty);
+            // Navlungo Shipping API v1: stateCode yalnızca US/CA gibi eyalet kullanan ülkelerde gönderilmeli
+            // (AB illeri ör. IT "CT" gönderilirse destinationcountrystatecodeisnotvalid 400 hatası döner).
+            string state = country is "US" or "CA"
+                ? (!string.IsNullOrWhiteSpace(navReq.State)
+                    ? navReq.State.Trim().ToUpperInvariant()
+                    : (country == "US" ? "NY" : "ON"))
+                : string.Empty;
 
             int qty = Math.Max(1, quantity);
             decimal unitPrice = unitDeclaredValueUsd > 0m ? Math.Round(unitDeclaredValueUsd, 2) : 10.00m;
@@ -1442,7 +1457,7 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
 
             var res = await shippingApi.CreateRatesAsync(creds.UserId, req, ct).ConfigureAwait(false);
             if (!res.IsSuccess || res.Data == null || res.Data.Rates.Count == 0)
-                return new List<NavlungoQuoteOffer>();
+                return (new List<NavlungoQuoteOffer>(), res.IsSuccess ? null : res.ErrorMessage);
 
             var offers = new List<NavlungoQuoteOffer>();
             foreach (var r in res.Data.Rates)
@@ -1496,11 +1511,11 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                 });
             }
 
-            return offers;
+            return (offers, null);
         }
-        catch
+        catch (Exception ex)
         {
-            return new List<NavlungoQuoteOffer>();
+            return (new List<NavlungoQuoteOffer>(), ex.Message);
         }
     }
 
@@ -1521,9 +1536,11 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                 ? $"ETSY-{query.ReceiptId.Value}"
                 : $"QUOTE-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
             string country = string.IsNullOrWhiteSpace(navReq.ToCountry) ? "US" : navReq.ToCountry.Trim().ToUpperInvariant();
-            string state = !string.IsNullOrWhiteSpace(navReq.State)
-                ? navReq.State.Trim().ToUpperInvariant()
-                : (country == "US" ? "NY" : country == "CA" ? "ON" : string.Empty);
+            string state = country is "US" or "CA"
+                ? (!string.IsNullOrWhiteSpace(navReq.State)
+                    ? navReq.State.Trim().ToUpperInvariant()
+                    : (country == "US" ? "NY" : "ON"))
+                : string.Empty;
 
             int qty = Math.Max(1, quantity);
             decimal unitPrice = unitDeclaredValueUsd > 0m ? Math.Round(unitDeclaredValueUsd, 2) : 10.00m;
