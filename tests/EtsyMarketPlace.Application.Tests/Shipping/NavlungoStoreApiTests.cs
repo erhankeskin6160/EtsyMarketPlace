@@ -872,6 +872,175 @@ public sealed class NavlungoStoreApiTests
     }
 
     [Fact]
+    public async Task ShippingApiClient_GetShipment_GetTracking_UploadDocuments_CallExpectedEndpointsAndDeserialize()
+    {
+        var credRepo = new InMemoryShippingCredRepo();
+        await credRepo.SaveAsync(new NavlungoShippingCredentialsState
+        {
+            UserId = "u-p2",
+            Environment = NavlungoEnvironment.Qa,
+            ClientId = "cid",
+            ClientSecret = "sec"
+        });
+
+        string? seenShipmentQuery = null;
+        var handler = new ScriptedHttpHandler(req =>
+        {
+            string path = req.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/connect/token", StringComparison.OrdinalIgnoreCase))
+                return JsonResponse(HttpStatusCode.OK, new { access_token = "tok-p2", expires_in = 3600, token_type = "Bearer" });
+            if (path.EndsWith("/api/shipping/v1/shipments", StringComparison.OrdinalIgnoreCase) && req.Method == HttpMethod.Get)
+            {
+                seenShipmentQuery = req.RequestUri.Query;
+                return JsonResponse(HttpStatusCode.OK, new
+                {
+                    shipmentId = Guid.NewGuid(),
+                    reference = 458213,
+                    status = "in-warehouse",
+                    trackingNumber = "NVL000000458213",
+                    carrier = "United Parcel Service",
+                    serviceType = "express",
+                    price = new { amount = 62.1, currency = "USD" },
+                    chargeableWeight = 4.0,
+                    packageLabels = new[] { "458213-1" }
+                });
+            }
+            if (path.EndsWith("/tracking", StringComparison.OrdinalIgnoreCase) && req.Method == HttpMethod.Get)
+            {
+                return JsonResponse(HttpStatusCode.OK, new
+                {
+                    reference = 458213,
+                    trackingNumber = "NVL000000458213",
+                    lastMileTrackingNumber = "1Z9A77910409209526",
+                    originCountry = "TUR",
+                    destinationCountry = "USA",
+                    carrier = "NVL",
+                    originLocation = "Istanbul",
+                    destinationLocation = "New York",
+                    checkpoints = new[]
+                    {
+                        new { checkpointTime = "23.09.2026 09:22", status = "In Transit", subStatusMessage = "On the way" }
+                    }
+                });
+            }
+            if (path.EndsWith("/documents", StringComparison.OrdinalIgnoreCase) && req.Method == HttpMethod.Post)
+            {
+                return JsonResponse(HttpStatusCode.OK, new
+                {
+                    documents = new[]
+                    {
+                        new { fileName = "inv.pdf", type = "original-invoice", contentType = "application/pdf", uploadUrl = "https://s3.example.com/inv.pdf" }
+                    },
+                    alreadyExistingFileNames = new[] { "old.pdf" }
+                });
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var client = new NavlungoShippingApiClient(
+            new HttpClient(handler),
+            credRepo,
+            new MemoryCache(new MemoryCacheOptions()),
+            NullLogger<NavlungoShippingApiClient>.Instance);
+
+        var detail = await client.GetShipmentAsync("u-p2", 458213);
+        Assert.True(detail.IsSuccess);
+        Assert.Equal("?reference=458213", seenShipmentQuery);
+        Assert.Equal("in-warehouse", detail.Data!.Status);
+        Assert.Equal(62.1m, detail.Data.Price!.Amount);
+
+        var tracking = await client.GetTrackingAsync("u-p2", 458213);
+        Assert.True(tracking.IsSuccess);
+        Assert.Equal("1Z9A77910409209526", tracking.Data!.LastMileTrackingNumber);
+        Assert.Single(tracking.Data.Checkpoints);
+        Assert.Equal("In Transit", tracking.Data.Checkpoints[0].Status);
+
+        var upload = await client.UploadDocumentsAsync("u-p2", 458213, new NavlungoShippingUploadDocumentsRequest
+        {
+            Documents = new List<NavlungoShippingDocumentInputDto>
+            {
+                new() { FileName = "inv.pdf", Type = "original-invoice" }
+            }
+        });
+        Assert.True(upload.IsSuccess);
+        Assert.Single(upload.Data!.Documents);
+        Assert.Equal("https://s3.example.com/inv.pdf", upload.Data.Documents[0].UploadUrl);
+        Assert.Single(upload.Data.AlreadyExistingFileNames);
+    }
+
+    [Fact]
+    public async Task ShippingApiHandlers_ValidateReferenceAndDocumentRules()
+    {
+        var api = new FakeNavlungoShippingApiClient();
+        var user = new StaticCurrentUserAccessor("u-handlers");
+
+        var uploadHandler = new UploadNavlungoShippingDocumentsHandler(user, api);
+        // Empty documents
+        var emptyRes = await uploadHandler.Handle(new UploadNavlungoShippingDocumentsCommand(458213, new NavlungoShippingUploadDocumentsRequest()), CancellationToken.None);
+        Assert.False(emptyRes.Success);
+        Assert.Equal(400, emptyRes.StatusCode);
+
+        // Duplicate filename
+        var dupRes = await uploadHandler.Handle(new UploadNavlungoShippingDocumentsCommand(458213, new NavlungoShippingUploadDocumentsRequest
+        {
+            Documents = new List<NavlungoShippingDocumentInputDto>
+            {
+                new() { FileName = "a.pdf", Type = "original-invoice" },
+                new() { FileName = "A.PDF", Type = "msds" }
+            }
+        }), CancellationToken.None);
+        Assert.False(dupRes.Success);
+        Assert.Equal(400, dupRes.StatusCode);
+
+        // e-archive missing eArchiveInfo
+        var missingEArch = await uploadHandler.Handle(new UploadNavlungoShippingDocumentsCommand(458213, new NavlungoShippingUploadDocumentsRequest
+        {
+            Documents = new List<NavlungoShippingDocumentInputDto>
+            {
+                new() { FileName = "ea.pdf", Type = "e-archive" }
+            }
+        }), CancellationToken.None);
+        Assert.False(missingEArch.Success);
+        Assert.Equal(400, missingEArch.StatusCode);
+
+        // eArchiveInfo passed on non e-archive
+        var wrongEArch = await uploadHandler.Handle(new UploadNavlungoShippingDocumentsCommand(458213, new NavlungoShippingUploadDocumentsRequest
+        {
+            Documents = new List<NavlungoShippingDocumentInputDto>
+            {
+                new() { FileName = "inv.pdf", Type = "original-invoice", EArchiveInfo = new NavlungoShippingEArchiveInfoDto { Date = "2026-09-15T00:00:00", Number = "ABC2026000000001" } }
+            }
+        }), CancellationToken.None);
+        Assert.False(wrongEArch.Success);
+        Assert.Equal(400, wrongEArch.StatusCode);
+
+        // Valid e-archive
+        var okUpload = await uploadHandler.Handle(new UploadNavlungoShippingDocumentsCommand(458213, new NavlungoShippingUploadDocumentsRequest
+        {
+            Documents = new List<NavlungoShippingDocumentInputDto>
+            {
+                new() { FileName = "ea.pdf", Type = "e-archive", EArchiveInfo = new NavlungoShippingEArchiveInfoDto { Date = "2026-09-15T00:00:00", Number = "ABC2026000000001" } }
+            }
+        }), CancellationToken.None);
+        Assert.True(okUpload.Success);
+
+        // Invalid reference checks + valid delegations
+        var detailHandler = new GetNavlungoShippingShipmentDetailHandler(user, api);
+        Assert.Equal(400, (await detailHandler.Handle(new GetNavlungoShippingShipmentDetailQuery(0), CancellationToken.None)).StatusCode);
+        Assert.True((await detailHandler.Handle(new GetNavlungoShippingShipmentDetailQuery(458213), CancellationToken.None)).Success);
+
+        var trackHandler = new GetNavlungoShippingTrackingHandler(user, api);
+        Assert.Equal(400, (await trackHandler.Handle(new GetNavlungoShippingTrackingQuery(-1), CancellationToken.None)).StatusCode);
+        Assert.True((await trackHandler.Handle(new GetNavlungoShippingTrackingQuery(458213), CancellationToken.None)).Success);
+
+        var etgbHandler = new GetNavlungoShippingEtgbUrlHandler(user, api);
+        Assert.True((await etgbHandler.Handle(new GetNavlungoShippingEtgbUrlQuery(458213), CancellationToken.None)).Success);
+
+        var voidHandler = new VoidNavlungoShippingShipmentHandler(user, api);
+        Assert.True((await voidHandler.Handle(new VoidNavlungoShippingShipmentCommand(458213), CancellationToken.None)).Success);
+    }
+
+    [Fact]
     public async Task ShippingApiProvider_CreatesShipmentAndReturnsBase64PdfLabel_WithRequiredServices()
     {
         var searchId = Guid.NewGuid();
@@ -1172,6 +1341,12 @@ public sealed class NavlungoStoreApiTests
             => Task.FromResult(ShipmentHandler!(userId, request));
         public Task<NavlungoStoreApiResult<NavlungoShippingCreateLabelResponse>> CreateLabelAsync(string userId, long reference, CancellationToken ct = default)
             => Task.FromResult(LabelHandler!(userId, reference));
+        public Task<NavlungoStoreApiResult<NavlungoShippingShipmentDetailResponse>> GetShipmentAsync(string userId, long reference, CancellationToken ct = default)
+            => Task.FromResult(NavlungoStoreApiResult<NavlungoShippingShipmentDetailResponse>.Ok(new NavlungoShippingShipmentDetailResponse { Reference = reference, Status = "awaiting-warehouse-arrival" }));
+        public Task<NavlungoStoreApiResult<NavlungoShippingTrackingResponse>> GetTrackingAsync(string userId, long reference, CancellationToken ct = default)
+            => Task.FromResult(NavlungoStoreApiResult<NavlungoShippingTrackingResponse>.Ok(new NavlungoShippingTrackingResponse { Reference = reference }));
+        public Task<NavlungoStoreApiResult<NavlungoShippingUploadDocumentsResponse>> UploadDocumentsAsync(string userId, long reference, NavlungoShippingUploadDocumentsRequest request, CancellationToken ct = default)
+            => Task.FromResult(NavlungoStoreApiResult<NavlungoShippingUploadDocumentsResponse>.Ok(new NavlungoShippingUploadDocumentsResponse()));
         public Task<NavlungoStoreApiResult<NavlungoShippingVoidResponse>> VoidShipmentAsync(string userId, long reference, CancellationToken ct = default)
             => Task.FromResult(NavlungoStoreApiResult<NavlungoShippingVoidResponse>.Ok(new NavlungoShippingVoidResponse { Reference = reference, Status = "cancelled", CancelledAt = "17.09.2026 10:15" }));
         public Task<NavlungoStoreApiResult<NavlungoShippingEtgbDownloadResponse>> GetEtgbDownloadUrlAsync(string userId, long reference, CancellationToken ct = default)

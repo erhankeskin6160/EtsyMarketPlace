@@ -428,6 +428,187 @@ public sealed class NavlungoShippingVoidResponse
 }
 
 /// <summary>
+/// GET api/shipping/v1/shipments?reference={reference} yanıt modeli (shipment.md).
+/// </summary>
+public sealed class NavlungoShippingShipmentDetailResponse
+{
+    [JsonPropertyName("shipmentId")]
+    public Guid ShipmentId { get; set; }
+
+    [JsonPropertyName("reference")]
+    public long Reference { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [JsonPropertyName("trackingNumber")]
+    public string? TrackingNumber { get; set; }
+
+    [JsonPropertyName("carrier")]
+    public string? Carrier { get; set; }
+
+    [JsonPropertyName("serviceType")]
+    public string? ServiceType { get; set; }
+
+    [JsonPropertyName("price")]
+    public NavlungoShippingPriceDto? Price { get; set; }
+
+    [JsonPropertyName("chargeableWeight")]
+    public decimal ChargeableWeight { get; set; }
+
+    [JsonPropertyName("warehouseArrivalDate")]
+    public string? WarehouseArrivalDate { get; set; }
+
+    [JsonPropertyName("dispatchDate")]
+    public string? DispatchDate { get; set; }
+
+    [JsonPropertyName("iossNumber")]
+    public string? IossNumber { get; set; }
+
+    [JsonPropertyName("senderAddress")]
+    public NavlungoShippingDetailAddressDto SenderAddress { get; set; } = new();
+
+    [JsonPropertyName("receiverAddress")]
+    public NavlungoShippingDetailAddressDto ReceiverAddress { get; set; } = new();
+
+    [JsonPropertyName("products")]
+    public List<NavlungoShippingDetailProductDto> Products { get; set; } = new();
+
+    [JsonPropertyName("packages")]
+    public List<NavlungoShippingDetailPackageDto> Packages { get; set; } = new();
+
+    [JsonPropertyName("packageLabels")]
+    public List<string>? PackageLabels { get; set; }
+}
+
+public sealed class NavlungoShippingPriceDto
+{
+    [JsonPropertyName("amount")]
+    public decimal Amount { get; set; }
+
+    [JsonPropertyName("currency")]
+    public string Currency { get; set; } = "USD";
+}
+
+public sealed class NavlungoShippingDetailAddressDto
+{
+    [JsonPropertyName("contactName")] public string ContactName { get; set; } = string.Empty;
+    [JsonPropertyName("companyName")] public string? CompanyName { get; set; }
+    [JsonPropertyName("countryCode")] public string CountryCode { get; set; } = string.Empty;
+    [JsonPropertyName("stateCode")] public string? StateCode { get; set; }
+    [JsonPropertyName("postalCode")] public string? PostalCode { get; set; }
+    [JsonPropertyName("city")] public string City { get; set; } = string.Empty;
+    [JsonPropertyName("town")] public string? Town { get; set; }
+    [JsonPropertyName("firstLine")] public string FirstLine { get; set; } = string.Empty;
+    [JsonPropertyName("secondLine")] public string? SecondLine { get; set; }
+    [JsonPropertyName("thirdLine")] public string? ThirdLine { get; set; }
+    [JsonPropertyName("email")] public string? Email { get; set; }
+    [JsonPropertyName("phoneCode")] public string? PhoneCode { get; set; }
+    [JsonPropertyName("phoneNumber")] public string? PhoneNumber { get; set; }
+}
+
+public sealed class NavlungoShippingDetailProductDto
+{
+    [JsonPropertyName("description")] public string? Description { get; set; }
+    [JsonPropertyName("hsCode")] public string HsCode { get; set; } = string.Empty;
+    [JsonPropertyName("originCountryCode")] public string OriginCountryCode { get; set; } = string.Empty;
+    [JsonPropertyName("unitPrice")] public decimal UnitPrice { get; set; }
+    [JsonPropertyName("currency")] public string Currency { get; set; } = "USD";
+    [JsonPropertyName("quantity")] public int Quantity { get; set; }
+}
+
+public sealed class NavlungoShippingDetailPackageDto
+{
+    [JsonPropertyName("type")] public string Type { get; set; } = "box";
+    [JsonPropertyName("weight")] public decimal Weight { get; set; }
+    [JsonPropertyName("length")] public decimal? Length { get; set; }
+    [JsonPropertyName("height")] public decimal? Height { get; set; }
+    [JsonPropertyName("width")] public decimal? Width { get; set; }
+}
+
+/// <summary>
+/// GET api/shipping/v1/shipments/{reference}/tracking yanıt modeli (cargoTracking.md).
+/// </summary>
+public sealed class NavlungoShippingTrackingResponse
+{
+    [JsonPropertyName("reference")] public long Reference { get; set; }
+    [JsonPropertyName("trackingNumber")] public string TrackingNumber { get; set; } = string.Empty;
+    [JsonPropertyName("lastMileTrackingNumber")] public string? LastMileTrackingNumber { get; set; }
+    [JsonPropertyName("originCountry")] public string OriginCountry { get; set; } = string.Empty;
+    [JsonPropertyName("destinationCountry")] public string DestinationCountry { get; set; } = string.Empty;
+    [JsonPropertyName("pickupDate")] public string? PickupDate { get; set; }
+    [JsonPropertyName("expectedDeliveryDate")] public string? ExpectedDeliveryDate { get; set; }
+    [JsonPropertyName("carrier")] public string Carrier { get; set; } = string.Empty;
+    [JsonPropertyName("originLocation")] public string OriginLocation { get; set; } = string.Empty;
+    [JsonPropertyName("destinationLocation")] public string DestinationLocation { get; set; } = string.Empty;
+    [JsonPropertyName("checkpoints")] public List<NavlungoShippingTrackingCheckpointDto> Checkpoints { get; set; } = new();
+}
+
+public sealed class NavlungoShippingTrackingCheckpointDto
+{
+    [JsonPropertyName("checkpointTime")] public string CheckpointTime { get; set; } = string.Empty;
+    [JsonPropertyName("status")] public string Status { get; set; } = string.Empty;
+    [JsonPropertyName("subStatusMessage")] public string SubStatusMessage { get; set; } = string.Empty;
+    [JsonPropertyName("subStatusDescription")] public string? SubStatusDescription { get; set; }
+    [JsonPropertyName("country")] public string? Country { get; set; }
+    [JsonPropertyName("city")] public string? City { get; set; }
+    [JsonPropertyName("zip")] public string? Zip { get; set; }
+    [JsonPropertyName("location")] public string? Location { get; set; }
+}
+
+/// <summary>
+/// POST api/shipping/v1/shipments/{reference}/documents istek modeli (shipment.md).
+/// </summary>
+public sealed class NavlungoShippingUploadDocumentsRequest
+{
+    [JsonPropertyName("documents")]
+    public List<NavlungoShippingDocumentInputDto> Documents { get; set; } = new();
+}
+
+public sealed class NavlungoShippingDocumentInputDto
+{
+    [JsonPropertyName("fileName")]
+    public string FileName { get; set; } = string.Empty;
+
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = string.Empty;
+
+    [JsonPropertyName("eArchiveInfo")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public NavlungoShippingEArchiveInfoDto? EArchiveInfo { get; set; }
+}
+
+public sealed class NavlungoShippingEArchiveInfoDto
+{
+    [JsonPropertyName("date")]
+    public string Date { get; set; } = string.Empty;
+
+    /// <summary>Tam 16 karakter e-Arşiv fatura numarası.</summary>
+    [JsonPropertyName("number")]
+    public string Number { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// POST api/shipping/v1/shipments/{reference}/documents yanıt modeli (shipment.md).
+/// </summary>
+public sealed class NavlungoShippingUploadDocumentsResponse
+{
+    [JsonPropertyName("documents")]
+    public List<NavlungoShippingDocumentUploadInfoDto> Documents { get; set; } = new();
+
+    [JsonPropertyName("alreadyExistingFileNames")]
+    public List<string> AlreadyExistingFileNames { get; set; } = new();
+}
+
+public sealed class NavlungoShippingDocumentUploadInfoDto
+{
+    [JsonPropertyName("fileName")] public string FileName { get; set; } = string.Empty;
+    [JsonPropertyName("type")] public string Type { get; set; } = string.Empty;
+    [JsonPropertyName("contentType")] public string ContentType { get; set; } = string.Empty;
+    [JsonPropertyName("uploadUrl")] public string UploadUrl { get; set; } = string.Empty;
+}
+
+/// <summary>
 /// Kullanıcının çözümlenmiş (in-memory) Resmî Navlungo Shipping API kimlik bilgileri.
 /// </summary>
 public sealed class NavlungoShippingCredentialsState

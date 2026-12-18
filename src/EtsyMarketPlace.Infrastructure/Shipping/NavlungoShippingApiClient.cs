@@ -145,6 +145,37 @@ public sealed class NavlungoShippingApiClient : INavlungoShippingApiClient
             ct);
     }
 
+    public Task<NavlungoStoreApiResult<NavlungoShippingShipmentDetailResponse>> GetShipmentAsync(
+        string userId, long reference, CancellationToken ct = default)
+    {
+        return SendJsonAsync(
+            userId,
+            baseUrl => new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/shipping/v1/shipments?reference={reference}"),
+            body => JsonSerializer.Deserialize<NavlungoShippingShipmentDetailResponse>(body, JsonOptions) ?? new NavlungoShippingShipmentDetailResponse { Reference = reference },
+            ct);
+    }
+
+    public Task<NavlungoStoreApiResult<NavlungoShippingTrackingResponse>> GetTrackingAsync(
+        string userId, long reference, CancellationToken ct = default)
+    {
+        return SendJsonAsync(
+            userId,
+            baseUrl => new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/shipping/v1/shipments/{reference}/tracking"),
+            body => JsonSerializer.Deserialize<NavlungoShippingTrackingResponse>(body, JsonOptions) ?? new NavlungoShippingTrackingResponse { Reference = reference },
+            ct);
+    }
+
+    public Task<NavlungoStoreApiResult<NavlungoShippingUploadDocumentsResponse>> UploadDocumentsAsync(
+        string userId, long reference, NavlungoShippingUploadDocumentsRequest request, CancellationToken ct = default)
+    {
+        string payload = JsonSerializer.Serialize(request, JsonOptions);
+        return SendJsonAsync(
+            userId,
+            baseUrl => CreateJsonRequest(HttpMethod.Post, $"{baseUrl}/api/shipping/v1/shipments/{reference}/documents", payload),
+            body => JsonSerializer.Deserialize<NavlungoShippingUploadDocumentsResponse>(body, JsonOptions) ?? new NavlungoShippingUploadDocumentsResponse(),
+            ct);
+    }
+
     public Task<NavlungoStoreApiResult<NavlungoShippingVoidResponse>> VoidShipmentAsync(
         string userId, long reference, CancellationToken ct = default)
     {

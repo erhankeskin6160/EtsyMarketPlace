@@ -67,6 +67,22 @@ public interface INavlungoShippingApiClient
         long reference,
         CancellationToken ct = default);
 
+    Task<NavlungoStoreApiResult<NavlungoShippingShipmentDetailResponse>> GetShipmentAsync(
+        string userId,
+        long reference,
+        CancellationToken ct = default);
+
+    Task<NavlungoStoreApiResult<NavlungoShippingTrackingResponse>> GetTrackingAsync(
+        string userId,
+        long reference,
+        CancellationToken ct = default);
+
+    Task<NavlungoStoreApiResult<NavlungoShippingUploadDocumentsResponse>> UploadDocumentsAsync(
+        string userId,
+        long reference,
+        NavlungoShippingUploadDocumentsRequest request,
+        CancellationToken ct = default);
+
     Task<NavlungoStoreApiResult<NavlungoShippingVoidResponse>> VoidShipmentAsync(
         string userId,
         long reference,
