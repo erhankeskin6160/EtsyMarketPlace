@@ -1034,6 +1034,12 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                 string carrierSlug = offer.Carrier.ToLowerInvariant() switch
                 {
                     "widect" => "nav-widect",
+                    "fedex" when offer.ServiceType.Contains("road", StringComparison.OrdinalIgnoreCase) ||
+                                 offer.ServiceType.Contains("kara", StringComparison.OrdinalIgnoreCase) ||
+                                 offer.ServiceType.Contains("economy", StringComparison.OrdinalIgnoreCase) ||
+                                 offer.ServiceName.Contains("kara", StringComparison.OrdinalIgnoreCase) ||
+                                 offer.QuoteDescription.Contains("kara", StringComparison.OrdinalIgnoreCase) ||
+                                 offer.QuoteDescription.Contains("road", StringComparison.OrdinalIgnoreCase) => "nav-fedex-road",
                     "fedex" => "nav-fedex",
                     "ups" when offer.ServiceType.Contains("Saver", StringComparison.OrdinalIgnoreCase) ||
                                offer.CustomerName.Contains("Expedited", StringComparison.OrdinalIgnoreCase) => "nav-ups-saver",
@@ -1044,6 +1050,7 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                 string serviceLabel = carrierSlug switch
                 {
                     "nav-widect" => "Widect — Navlungo",
+                    "nav-fedex-road" => "FedEx Kara Yolu — Navlungo",
                     "nav-fedex" => "FedEx Express — Navlungo",
                     "nav-ups-saver" => "UPS Expedited — Navlungo",
                     "nav-ups-express" => "UPS Express — Navlungo",
