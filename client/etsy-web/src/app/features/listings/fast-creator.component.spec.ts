@@ -72,6 +72,8 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
   let getFastCreatorDraftSpy: jasmine.Spy;
   let saveFastCreatorDraftSpy: jasmine.Spy;
   let deleteFastCreatorDraftSpy: jasmine.Spy;
+  let createShippingProfileSpy: jasmine.Spy;
+  let createReadinessStateSpy: jasmine.Spy;
   let serverDraftDetails: Map<string, FastCreatorDraftDetailDto>;
 
   function buildSingleProductPricingResult(priceUsd = 29.9): VariationPricingAgentResultDto {
@@ -202,6 +204,24 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
       getReadinessStates: () => of({ results: [] }),
       getReturnPolicies: () => of({ results: [] }),
       createReturnPolicy: jasmine.createSpy('createReturnPolicy').and.returnValue(of({})),
+      createShippingProfile: createShippingProfileSpy = jasmine.createSpy('createShippingProfile').and.returnValue(of({
+        shippingProfileId: 998877,
+        title: 'TR-US 3-7d Free',
+        minDeliveryDays: 3,
+        maxDeliveryDays: 7,
+        deliveryDaysDisplay: '3-7 iş günü teslimat',
+        hasFreeShipping: true,
+        originCountryIso: 'TR',
+        primaryCostDisplay: 'Ücretsiz'
+      })),
+      createReadinessState: createReadinessStateSpy = jasmine.createSpy('createReadinessState').and.returnValue(of({
+        readinessStateId: 776655,
+        title: '2-4 iş günü · Siparişe Özel',
+        readinessState: 'made_to_order',
+        minProcessingTime: 2,
+        maxProcessingTime: 4,
+        processingTimeUnit: 'days'
+      })),
       getCarrierQuotes: jasmine.createSpy('getCarrierQuotes').and.returnValue(of({ quotes: [] })),
       runVariationPricingAgent: runVariationPricingAgentSpy,
       suggestListingVariations: suggestListingVariationsSpy,
@@ -1274,6 +1294,61 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
 
     const clockCandidates = buildTaxonomyShortlist(taxonomy, 'El yapımı ahşap saat', '', trMap, 10);
     expect(clockCandidates[0].id).toBe(103);
+  });
+
+  it('formats shipping profiles and readiness states duration-first and prefers localized free label', () => {
+    const spLabel = component.formatShippingProfileOption({
+      id: 262018203692,
+      title: 'Among Us',
+      minDeliveryDays: 3,
+      maxDeliveryDays: 7,
+      deliveryDaysDisplay: '3-7 iş günü teslimat',
+      hasFreeShipping: true,
+      primaryCostDisplay: 'Ücretsiz'
+    });
+    expect(spLabel).toContain('3-7');
+    expect(spLabel.indexOf('3-7')).toBeLessThan(spLabel.indexOf('Among Us'));
+
+    const rsLabel = component.formatReadinessStateOption({
+      id: 999,
+      title: 'Siparişe Özel (Made to order) (1-3 iş günü)',
+      minDays: 1,
+      maxDays: 3,
+      state: 'made_to_order',
+      unit: 'days'
+    });
+    expect(rsLabel.startsWith('1-3')).toBeTrue();
+  });
+
+  it('creates and auto-selects new shipping profile and readiness state from inline modals', () => {
+    component.openShippingProfileModal();
+    component.newSpMinDeliveryDays = 10;
+    component.newSpMaxDeliveryDays = 7;
+    component.onNewSpMinDeliveryDaysChange();
+    expect(component.newSpMaxDeliveryDays).toBe(10);
+
+    component.newSpMinDeliveryDays = 3;
+    component.newSpMaxDeliveryDays = 7;
+    component.newSpTitle = 'TR-US 3-7d Free';
+    component.newSpDestinationKey = 'country:US';
+    component.submitCreateShippingProfile();
+
+    expect(createShippingProfileSpy).toHaveBeenCalledTimes(1);
+    expect(component.selectedShippingProfileId).toBe(998877);
+    expect(component.shippingProfilesList.some(p => p.id === 998877)).toBeTrue();
+    expect(component.isShippingProfileModalOpen).toBeFalse();
+
+    component.openReadinessStateModal();
+    component.newRsType = 'made_to_order';
+    component.newRsMinTime = 2;
+    component.newRsMaxTime = 4;
+    component.newRsUnit = 'days';
+    component.submitCreateReadinessState();
+
+    expect(createReadinessStateSpy).toHaveBeenCalledTimes(1);
+    expect(component.selectedReadinessStateId).toBe(776655);
+    expect(component.readinessStatesList.some(r => r.id === 776655)).toBeTrue();
+    expect(component.isReadinessStateModalOpen).toBeFalse();
   });
 });
 

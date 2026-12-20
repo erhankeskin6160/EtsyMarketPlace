@@ -1661,18 +1661,29 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   formatShippingProfileOption(prof: {
     id: number;
     title: string;
+    minDeliveryDays?: number;
+    maxDeliveryDays?: number;
     deliveryDaysDisplay?: string;
     processingDaysDisplay?: string;
     hasFreeShipping?: boolean;
     primaryCostDisplay?: string;
   }): string {
     const parts: string[] = [];
-    const duration = prof.deliveryDaysDisplay || prof.processingDaysDisplay;
+    const deliverySuffix = this.transloco.translate('listings.fastCreator.messages.spDeliveryDaysSuffix');
+    let duration = '';
+    if (prof.minDeliveryDays && prof.maxDeliveryDays) {
+      duration = prof.minDeliveryDays === prof.maxDeliveryDays
+        ? `${prof.minDeliveryDays} ${deliverySuffix}`
+        : `${prof.minDeliveryDays}-${prof.maxDeliveryDays} ${deliverySuffix}`;
+    } else {
+      duration = prof.deliveryDaysDisplay || prof.processingDaysDisplay || '';
+    }
     if (duration) {
       parts.push(duration);
     }
-    const costLabel = prof.primaryCostDisplay
-      || (prof.hasFreeShipping ? this.transloco.translate('listings.fastCreator.messages.spFreeLabel') : '');
+    const costLabel = prof.hasFreeShipping
+      ? this.transloco.translate('listings.fastCreator.messages.spFreeLabel')
+      : (prof.primaryCostDisplay || '');
     if (costLabel) {
       parts.push(costLabel);
     }
@@ -1744,6 +1755,14 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     }
   }
 
+  onNewSpMinDeliveryDaysChange(): void {
+    const min = Number(this.newSpMinDeliveryDays);
+    const max = Number(this.newSpMaxDeliveryDays);
+    if (Number.isFinite(min) && (!Number.isFinite(max) || max < min)) {
+      this.newSpMaxDeliveryDays = Math.min(45, Math.max(1, min));
+    }
+  }
+
   private buildSuggestedShippingProfileTitle(): string {
     const min = Math.max(1, Number(this.newSpMinDeliveryDays) || 3);
     const max = Math.max(min, Number(this.newSpMaxDeliveryDays) || 7);
@@ -1758,7 +1777,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   get newSpPreviewLabel(): string {
     const min = Math.max(1, Number(this.newSpMinDeliveryDays) || 1);
     const max = Math.max(min, Number(this.newSpMaxDeliveryDays) || min);
-    const daysText = min === max ? `${min} iş günü teslimat` : `${min}-${max} iş günü teslimat`;
+    const deliverySuffix = this.transloco.translate('listings.fastCreator.messages.spDeliveryDaysSuffix');
+    const daysText = min === max ? `${min} ${deliverySuffix}` : `${min}-${max} ${deliverySuffix}`;
     const costText = this.newSpFreeShipping || Number(this.newSpPrimaryCost) === 0
       ? this.transloco.translate('listings.fastCreator.messages.spFreeLabel')
       : `$${Number(this.newSpPrimaryCost || 0).toFixed(2)}`;
@@ -1824,7 +1844,9 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
             processingDaysDisplay: created.processingDaysDisplay ?? created.processing_days_display ?? undefined,
             minDeliveryDays: created.minDeliveryDays ?? created.min_delivery_days ?? Math.round(minDays),
             maxDeliveryDays: created.maxDeliveryDays ?? created.max_delivery_days ?? Math.round(maxDays),
-            deliveryDaysDisplay: created.deliveryDaysDisplay ?? created.delivery_days_display ?? (minDays === maxDays ? `${minDays} iş günü teslimat` : `${minDays}-${maxDays} iş günü teslimat`),
+            deliveryDaysDisplay: created.deliveryDaysDisplay ?? created.delivery_days_display ?? (minDays === maxDays
+              ? `${minDays} ${this.transloco.translate('listings.fastCreator.messages.spDeliveryDaysSuffix')}`
+              : `${minDays}-${maxDays} ${this.transloco.translate('listings.fastCreator.messages.spDeliveryDaysSuffix')}`),
             hasFreeShipping: !!(created.hasFreeShipping ?? created.has_free_shipping ?? (primaryCost === 0)),
             originCountryIso: created.originCountryIso ?? created.origin_country_iso ?? originIso,
             mailClass: created.mailClass ?? created.mail_class ?? undefined,

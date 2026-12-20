@@ -702,6 +702,7 @@
       "rpCreatedToast": "✅ Return policy ready: {{title}} (#{{id}})",
       "rpCreateError": "Could not create Etsy return policy.",
       "spFreeLabel": "Free Shipping",
+      "spDeliveryDaysSuffix": "business days delivery",
       "spNoDurationFallback": "Shipping profile",
       "spTitleRequiredError": "Please enter a shipping profile title.",
       "spDaysRangeError": "Delivery days must be between 1 and 45, and min cannot exceed max.",

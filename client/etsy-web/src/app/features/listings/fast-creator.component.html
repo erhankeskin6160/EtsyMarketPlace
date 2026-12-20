@@ -1806,7 +1806,7 @@
         <div class="modal-grid-2">
           <div class="field-wrap">
             <label class="sub-label">{{ t('listings.fastCreator.modals.spMinDaysLabel') }}</label>
-            <input type="number" min="1" max="45" class="std-input" [(ngModel)]="newSpMinDeliveryDays" [disabled]="isCreatingShippingProfile" />
+            <input type="number" min="1" max="45" class="std-input" [(ngModel)]="newSpMinDeliveryDays" (ngModelChange)="onNewSpMinDeliveryDaysChange()" [disabled]="isCreatingShippingProfile" />
           </div>
           <div class="field-wrap">
             <label class="sub-label">{{ t('listings.fastCreator.modals.spMaxDaysLabel') }}</label>

@@ -31,8 +31,9 @@ public sealed class EtsyLogisticsService : IEtsyLogisticsService
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(shopId)) return [];
+        var normalizedShopId = shopId.Trim();
 
-        if (ShippingProfileCache.TryGetValue(shopId, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow)
+        if (ShippingProfileCache.TryGetValue(normalizedShopId, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow)
         {
             return cached.Profiles;
         }
@@ -40,7 +41,7 @@ public sealed class EtsyLogisticsService : IEtsyLogisticsService
         string? json;
         try
         {
-            json = await _apiClient.GetRawShippingProfilesJsonAsync(shopId, cancellationToken);
+            json = await _apiClient.GetRawShippingProfilesJsonAsync(normalizedShopId, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -67,7 +68,7 @@ public sealed class EtsyLogisticsService : IEtsyLogisticsService
             }
         }
 
-        ShippingProfileCache[shopId] = (DateTimeOffset.UtcNow.AddMinutes(10), list);
+        ShippingProfileCache[normalizedShopId] = (DateTimeOffset.UtcNow.AddMinutes(10), list);
         return list;
     }
 

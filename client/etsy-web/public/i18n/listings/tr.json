@@ -702,6 +702,7 @@
       "rpCreatedToast": "✅ İade politikası hazır: {{title}} (#{{id}})",
       "rpCreateError": "Etsy iade politikası oluşturulamadı.",
       "spFreeLabel": "Ücretsiz",
+      "spDeliveryDaysSuffix": "iş günü teslimat",
       "spNoDurationFallback": "Gönderim profili",
       "spTitleRequiredError": "Lütfen kargo profili için bir ad girin.",
       "spDaysRangeError": "Teslimat süresi 1 ile 45 iş günü arasında olmalı ve en az gün en fazla günü geçmemelidir.",
