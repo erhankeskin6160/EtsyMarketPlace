@@ -211,13 +211,17 @@
       "addField": "Alan ekle",
       "previewHeading": "Kişiselleştirme önizlemesi",
       "publishedCount": "{{count}} kişiselleştirme sorusu Etsy'ye eklendi.",
+      "activationWarning": "Canlıya alınamadı (taslak olarak kaldı)",
       "publishWarning": "Kişiselleştirme eklenemedi; ilan taslak olarak bırakıldı",
       "maxQuestions": "Etsy en fazla 5 kişiselleştirme sorusuna izin verir.",
       "questionTextInvalid": "Her sorunun metni olmalı ve 45 karakteri aşmamalı.",
       "maxCharactersInvalid": "Metin alanı uzunluğu 1 ile 1024 arasında olmalı.",
       "instructionsTooLong": "Talimatlar en fazla 120 karakter olmalı.",
       "addOnPriceInvalid": "Ek ücret yalnızca isteğe bağlı metin alanında kullanılabilir; $0,20–$500,00 aralığında ve en fazla iki ondalık basamaklı olmalı.",
-      "dropdownOptionsInvalid": "Açılır liste için en az iki seçenek girin; talimat alanı olmamalı."
+      "dropdownOptionsInvalid": "{{number}}. alan: Açılır liste sorularında talimat alanı olmamalı.",
+      "dropdownMinOptions": "{{number}}. alan: Açılır liste için en az iki seçenek girin (her satıra bir seçenek).",
+      "dropdownOptionTooLong": "{{number}}. alan: Açılır liste seçenekleri en fazla 20 karakter olabilir (Etsy sınırı).",
+      "dropdownOptionsDuplicate": "{{number}}. alan: Açılır liste seçenekleri birbirinden farklı olmalı."
     },
     "savedDrafts": {
       "heading": "Kaydedilmiş listing taslakları",

@@ -263,6 +263,7 @@ export interface CreatedListingResponseDto {
   attributesWarning?: string | null;
   personalizationQuestionsCount?: number;
   personalizationWarning?: string | null;
+  activationWarning?: string | null;
 }
 
 export interface GetAiSettingsResponseDto {

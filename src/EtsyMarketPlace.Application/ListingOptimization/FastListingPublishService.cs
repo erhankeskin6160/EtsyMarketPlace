@@ -349,20 +349,39 @@ public sealed class FastListingPublishService : IFastListingPublishService
         }
 
         // 6. Canlı Yayın Aktivasyonu (State PATCH)
+        // Etsy bir taslağı yalnızca en az 1 görsel varsa ve zorunlu alanlar sorunsuzsa canlıya alır.
+        // Aktivasyon atlanır/başarısız olursa nedeni (Etsy'nin hata gövdesi dahil) ActivationWarning ile kullanıcıya iletilir.
         string finalState = "draft";
-        if (command.State.Equals("active", StringComparison.OrdinalIgnoreCase) && personalizationWarning == null)
+        string? activationWarning = null;
+        if (command.State.Equals("active", StringComparison.OrdinalIgnoreCase))
         {
-            try
+            if (personalizationWarning != null)
             {
-                var activated = await _apiClient.SetListingStateAsync(shopId, createdListingId, "active", cancellationToken);
-                if (activated)
-                {
-                    finalState = "active";
-                }
+                activationWarning = "İlan canlıya alınmadı: kişiselleştirme alanları Etsy tarafından kabul edilmedi. " +
+                                    "Alanları düzeltip tekrar deneyin veya Etsy'de taslağı elle yayınlayın.";
             }
-            catch
+            else
             {
-                // State aktifleşemezse taslak olarak kalır
+                try
+                {
+                    var (activated, activationError) = await _apiClient.SetListingStateWithDetailsAsync(
+                        shopId, createdListingId, "active", cancellationToken);
+                    if (activated)
+                    {
+                        finalState = "active";
+                    }
+                    else
+                    {
+                        activationWarning = string.IsNullOrWhiteSpace(activationError)
+                            ? "İlan canlıya alınamadı; Etsy durum güncellemesini reddetti."
+                            : $"İlan canlıya alınamadı: {activationError}";
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // State aktifleşemezse taslak olarak kalır
+                    activationWarning = $"İlan canlıya alınamadı: {ex.Message}";
+                }
             }
         }
 
@@ -387,7 +406,8 @@ public sealed class FastListingPublishService : IFastListingPublishService
             AttributesUpdatedCount: attributesUpdatedCount,
             AttributesWarning: attributesWarning,
             PersonalizationQuestionsCount: personalizationQuestionsCount,
-            PersonalizationWarning: personalizationWarning
+            PersonalizationWarning: personalizationWarning,
+            ActivationWarning: activationWarning
         );
     }
 

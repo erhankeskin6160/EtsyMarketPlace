@@ -1,6 +1,8 @@
 namespace EtsyMarketPlace.Application.ListingOptimization;
 
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 public sealed record ListingImageInput(
     string? DataUrl,
@@ -108,7 +110,8 @@ public sealed record FastListingPublishResult(
     int AttributesUpdatedCount = 0,
     string? AttributesWarning = null,
     int PersonalizationQuestionsCount = 0,
-    string? PersonalizationWarning = null
+    string? PersonalizationWarning = null,
+    string? ActivationWarning = null
 );
 
 public sealed record CreateDraftListingRawRequest(
@@ -136,7 +139,94 @@ public sealed record CreateDraftListingRawRequest(
 public sealed class EtsyListingPersonalizationQuestionsRequest
 {
     [System.Text.Json.Serialization.JsonPropertyName("personalization_questions")]
-    public required IReadOnlyList<ListingPersonalizationQuestionInput> PersonalizationQuestions { get; init; }
+    public required IReadOnlyList<EtsyPersonalizationQuestionPayload> PersonalizationQuestions { get; init; }
+}
+
+public sealed class EtsyPersonalizationOptionPayload
+{
+    [System.Text.Json.Serialization.JsonPropertyName("label")]
+    public required string Label { get; init; }
+}
+
+/// <summary>
+/// Etsy updateListingPersonalization wire format. Etsy expects dropdown options as
+/// <c>[{ "label": "..." }]</c> objects (not plain strings), forbids instructions on dropdowns,
+/// and limits question_text to 45, instructions to 120 and dropdown labels to 20 characters.
+/// </summary>
+public sealed class EtsyPersonalizationQuestionPayload
+{
+    public const int MaxQuestionTextLength = 45;
+    public const int MaxInstructionsLength = 120;
+    public const int MaxDropdownLabelLength = 20;
+
+    [System.Text.Json.Serialization.JsonPropertyName("question_text")]
+    public required string QuestionText { get; init; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("question_type")]
+    public required string QuestionType { get; init; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("required")]
+    public bool Required { get; init; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("instructions")]
+    public string? Instructions { get; init; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("max_allowed_characters")]
+    public int? MaxAllowedCharacters { get; init; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("options")]
+    public IReadOnlyList<EtsyPersonalizationOptionPayload>? Options { get; init; }
+
+    [System.Text.Json.Serialization.JsonPropertyName("add_on_price")]
+    public decimal? AddOnPrice { get; init; }
+
+    public static EtsyPersonalizationQuestionPayload FromInput(ListingPersonalizationQuestionInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        var isDropdown = string.Equals(input.QuestionType, "dropdown", StringComparison.OrdinalIgnoreCase);
+        var text = Truncate(input.QuestionText?.Trim() ?? string.Empty, MaxQuestionTextLength);
+
+        if (isDropdown)
+        {
+            var labels = (input.Options ?? Array.Empty<string>())
+                .Select(o => Truncate(o?.Trim() ?? string.Empty, MaxDropdownLabelLength))
+                .Where(o => o.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(o => new EtsyPersonalizationOptionPayload { Label = o })
+                .ToList();
+
+            return new EtsyPersonalizationQuestionPayload
+            {
+                QuestionText = text,
+                QuestionType = "dropdown",
+                Required = input.Required,
+                Instructions = null,
+                MaxAllowedCharacters = null,
+                Options = labels,
+                AddOnPrice = null
+            };
+        }
+
+        var instructions = string.IsNullOrWhiteSpace(input.Instructions)
+            ? null
+            : Truncate(input.Instructions.Trim(), MaxInstructionsLength);
+
+        return new EtsyPersonalizationQuestionPayload
+        {
+            QuestionText = text,
+            QuestionType = "text_input",
+            Required = input.Required,
+            Instructions = instructions,
+            MaxAllowedCharacters = Math.Clamp(input.MaxAllowedCharacters ?? 256, 1, 1024),
+            Options = null,
+            // Etsy only accepts add_on_price on optional text_input questions.
+            AddOnPrice = input.Required ? null : input.AddOnPrice
+        };
+    }
+
+    private static string Truncate(string value, int max) =>
+        value.Length > max ? value[..max].TrimEnd() : value;
 }
 
 public sealed class EtsyInventoryPayload
