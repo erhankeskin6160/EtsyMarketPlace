@@ -33,4 +33,14 @@ public interface IEtsyLogisticsService
         CreateEtsyReturnPolicyCommand command,
         CancellationToken cancellationToken = default) =>
         Task.FromResult<(bool, EtsyReturnPolicyDto?, string?)>((false, null, "Not implemented"));
+
+    Task<(bool Success, EtsyShippingProfileDto? Profile, string? ErrorMessage)> CreateShippingProfileAsync(
+        CreateEtsyShippingProfileCommand command,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<(bool, EtsyShippingProfileDto?, string?)>((false, null, "Not implemented"));
+
+    Task<(bool Success, EtsyReadinessStateDto? ReadinessState, string? ErrorMessage, bool AlreadyExisted)> CreateReadinessStateAsync(
+        CreateEtsyReadinessStateCommand command,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<(bool, EtsyReadinessStateDto?, string?, bool)>((false, null, "Not implemented", false));
 }

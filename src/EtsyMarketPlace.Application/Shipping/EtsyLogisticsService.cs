@@ -60,40 +60,114 @@ public sealed class EtsyLogisticsService : IEtsyLogisticsService
         {
             foreach (var item in rArray.EnumerateArray())
             {
-                if (item.TryGetProperty("shipping_profile_id", out var idProp) &&
-                    idProp.ValueKind == JsonValueKind.Number &&
-                    idProp.TryGetInt64(out var id))
+                if (TryParseShippingProfileElement(item, out var profile) && profile != null)
                 {
-                    var title = TryReadString(item, "title") ?? $"Profil #{id}";
-                    int? minDays = TryReadNullableInt32(item, "min_processing_days");
-                    int? maxDays = TryReadNullableInt32(item, "max_processing_days");
-                    var rawDisplayLabel = TryReadString(item, "processing_days_display_label");
-                    string? display = (minDays.HasValue && maxDays.HasValue)
-                        ? $"{minDays}-{maxDays} iş günü"
-                        : rawDisplayLabel;
-
-                    var originCountryIso = TryReadString(item, "origin_country_iso");
-                    var destInfo = ParseShippingDestinations(item);
-
-                    list.Add(new EtsyShippingProfileDto(
-                        id,
-                        title,
-                        minDays,
-                        maxDays,
-                        display,
-                        destInfo.MinDeliveryDays,
-                        destInfo.MaxDeliveryDays,
-                        destInfo.DeliveryDaysDisplay,
-                        destInfo.HasFreeShipping,
-                        originCountryIso,
-                        destInfo.MailClass,
-                        destInfo.DestinationsSummary));
+                    list.Add(profile);
                 }
             }
         }
 
         ShippingProfileCache[shopId] = (DateTimeOffset.UtcNow.AddMinutes(10), list);
         return list;
+    }
+
+    public async Task<(bool Success, EtsyShippingProfileDto? Profile, string? ErrorMessage)> CreateShippingProfileAsync(
+        CreateEtsyShippingProfileCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        if (command == null || string.IsNullOrWhiteSpace(command.ShopId))
+        {
+            return (false, null, "Mağaza kimliği (Shop ID) belirtilmelidir.");
+        }
+
+        if (string.IsNullOrWhiteSpace(command.Title))
+        {
+            return (false, null, "Kargo profili adı boş olamaz.");
+        }
+
+        var originIso = (command.OriginCountryIso ?? string.Empty).Trim().ToUpperInvariant();
+        if (originIso.Length != 2)
+        {
+            return (false, null, "Çıkış ülkesi 2 harfli ISO kodu olmalıdır (ör. TR, US).");
+        }
+
+        if ((originIso == "US" || originIso == "CA") && string.IsNullOrWhiteSpace(command.OriginPostalCode))
+        {
+            return (false, null, "ABD (US) ve Kanada (CA) çıkışlı kargo profilleri için posta kodu zorunludur.");
+        }
+
+        if (command.PrimaryCost < 0m || command.SecondaryCost < 0m)
+        {
+            return (false, null, "Kargo ücretleri negatif olamaz.");
+        }
+
+        if (command.MinDeliveryDays < 1 || command.MaxDeliveryDays < 1 || command.MaxDeliveryDays > 45 || command.MinDeliveryDays > command.MaxDeliveryDays)
+        {
+            return (false, null, "Teslimat süresi 1 ile 45 iş günü arasında olmalı ve en az süre en fazla süreyi geçmemelidir.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(command.DestinationCountryIso) && !string.IsNullOrWhiteSpace(command.DestinationRegion))
+        {
+            return (false, null, "Hedef ülke ve hedef bölge aynı anda belirtilemez; yalnızca birini seçin.");
+        }
+
+        var normalizedShopId = command.ShopId.Trim();
+        var (success, _, responseJson, errorMessage) = await _apiClient.CreateShippingProfileRawAsync(
+            normalizedShopId,
+            command with { ShopId = normalizedShopId, OriginCountryIso = originIso },
+            cancellationToken);
+
+        if (!success)
+        {
+            return (false, null, errorMessage ?? "Etsy kargo profili oluşturulamadı.");
+        }
+
+        EtsyShippingProfileDto? createdProfile = null;
+        if (!string.IsNullOrWhiteSpace(responseJson))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(responseJson);
+                if (!TryParseShippingProfileElement(doc.RootElement, out createdProfile) &&
+                    doc.RootElement.TryGetProperty("results", out var rArray) &&
+                    rArray.ValueKind == JsonValueKind.Array &&
+                    rArray.GetArrayLength() > 0)
+                {
+                    TryParseShippingProfileElement(rArray[0], out createdProfile);
+                }
+            }
+            catch
+            {
+                createdProfile = null;
+            }
+        }
+
+        if (createdProfile == null)
+        {
+            return (false, null, "Etsy kargo profili oluşturuldu ancak yanıt ayrıştırılamadı.");
+        }
+
+        if (string.IsNullOrWhiteSpace(createdProfile.DeliveryDaysDisplay))
+        {
+            var deliveryDisplay = command.MinDeliveryDays == command.MaxDeliveryDays
+                ? $"{command.MinDeliveryDays} iş günü teslimat"
+                : $"{command.MinDeliveryDays}-{command.MaxDeliveryDays} iş günü teslimat";
+            var isFree = command.PrimaryCost == 0m;
+            var primaryCostDisplay = isFree
+                ? "Ücretsiz"
+                : FormatMoneyAmount(command.PrimaryCost, "USD");
+            createdProfile = createdProfile with
+            {
+                MinDeliveryDays = command.MinDeliveryDays,
+                MaxDeliveryDays = command.MaxDeliveryDays,
+                DeliveryDaysDisplay = deliveryDisplay,
+                HasFreeShipping = createdProfile.HasFreeShipping || isFree,
+                PrimaryCostDisplay = createdProfile.PrimaryCostDisplay ?? primaryCostDisplay
+            };
+        }
+
+        ShippingProfileCache.TryRemove(normalizedShopId, out _);
+        return (true, createdProfile, null);
     }
 
     public async Task<IReadOnlyList<EtsyReadinessStateDto>> GetReadinessStatesAsync(
@@ -115,30 +189,9 @@ public sealed class EtsyLogisticsService : IEtsyLogisticsService
                 {
                     foreach (var item in rArray.EnumerateArray())
                     {
-                        if (item.TryGetProperty("readiness_state_id", out var idProp) &&
-                            idProp.ValueKind == JsonValueKind.Number &&
-                            idProp.TryGetInt64(out var id))
+                        if (TryParseReadinessStateElement(item, out var parsedState) && parsedState != null)
                         {
-                            string? title = TryReadString(item, "title");
-                            string? state = TryReadString(item, "readiness_state");
-                            int minTime = TryReadNullableInt32(item, "min_processing_time") ?? 0;
-                            int maxTime = TryReadNullableInt32(item, "max_processing_time") ?? 0;
-                            string unit = TryReadString(item, "processing_time_unit") ?? "business_days";
-                            string unitTr = unit.Equals("weeks", StringComparison.OrdinalIgnoreCase) ? "hafta" : "iş günü";
-
-                            if (!string.IsNullOrWhiteSpace(state))
-                            {
-                                var stateTr = state.Equals("made_to_order", StringComparison.OrdinalIgnoreCase)
-                                    ? "Siparişe Özel (Made to order)"
-                                    : "Hazır Ürün (Ready to ship)";
-                                title = (minTime > 0 || maxTime > 0) ? $"{stateTr} ({minTime}-{maxTime} {unitTr})" : stateTr;
-                            }
-                            else
-                            {
-                                title ??= $"Hazırlık Durumu #{id}";
-                            }
-
-                            list.Add(new EtsyReadinessStateDto(id, title, state, minTime, maxTime, unit));
+                            list.Add(parsedState);
                         }
                     }
                 }
@@ -183,6 +236,206 @@ public sealed class EtsyLogisticsService : IEtsyLogisticsService
         }
 
         return list;
+    }
+
+    public async Task<(bool Success, EtsyReadinessStateDto? ReadinessState, string? ErrorMessage, bool AlreadyExisted)> CreateReadinessStateAsync(
+        CreateEtsyReadinessStateCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        if (command == null || string.IsNullOrWhiteSpace(command.ShopId))
+        {
+            return (false, null, "Mağaza kimliği (Shop ID) belirtilmelidir.", false);
+        }
+
+        var normalizedState = (command.ReadinessState ?? string.Empty).Trim().ToLowerInvariant();
+        if (normalizedState != "ready_to_ship" && normalizedState != "made_to_order")
+        {
+            return (false, null, "Hazırlık durumu 'ready_to_ship' veya 'made_to_order' olmalıdır.", false);
+        }
+
+        if (command.MinProcessingTime < 1 || command.MaxProcessingTime < 1 ||
+            command.MinProcessingTime > 10 || command.MaxProcessingTime > 10 ||
+            command.MinProcessingTime > command.MaxProcessingTime)
+        {
+            return (false, null, "Hazırlık süresi 1 ile 10 arasında olmalı ve en az süre en fazla süreyi geçmemelidir.", false);
+        }
+
+        var rawUnit = (command.ProcessingTimeUnit ?? "days").Trim().ToLowerInvariant();
+        var normalizedUnit = rawUnit is "weeks" or "week" ? "weeks" : (rawUnit is "days" or "day" or "business_days" ? "days" : string.Empty);
+        if (string.IsNullOrEmpty(normalizedUnit))
+        {
+            return (false, null, "Hazırlık süresi birimi 'days' (iş günü) veya 'weeks' (hafta) olmalıdır.", false);
+        }
+
+        var normalizedShopId = command.ShopId.Trim();
+        var normalizedCommand = command with
+        {
+            ShopId = normalizedShopId,
+            ReadinessState = normalizedState,
+            ProcessingTimeUnit = normalizedUnit
+        };
+
+        var (success, statusCode, responseJson, errorMessage) = await _apiClient.CreateReadinessStateRawAsync(
+            normalizedShopId,
+            normalizedCommand,
+            cancellationToken);
+
+        if (!success && statusCode == 409)
+        {
+            var existingStates = await GetReadinessStatesAsync(normalizedShopId, cancellationToken);
+            var matched = existingStates.FirstOrDefault(s =>
+                string.Equals(s.ReadinessState, normalizedState, StringComparison.OrdinalIgnoreCase) &&
+                s.MinProcessingTime == command.MinProcessingTime &&
+                s.MaxProcessingTime == command.MaxProcessingTime &&
+                IsSameTimeUnit(s.ProcessingTimeUnit, normalizedUnit));
+
+            if (matched != null)
+            {
+                return (true, matched, null, true);
+            }
+        }
+
+        if (!success)
+        {
+            return (false, null, errorMessage ?? "Etsy hazırlık süresi profili oluşturulamadı.", false);
+        }
+
+        EtsyReadinessStateDto? createdState = null;
+        if (!string.IsNullOrWhiteSpace(responseJson))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(responseJson);
+                if (!TryParseReadinessStateElement(doc.RootElement, out createdState) &&
+                    doc.RootElement.TryGetProperty("results", out var rArray) &&
+                    rArray.ValueKind == JsonValueKind.Array &&
+                    rArray.GetArrayLength() > 0)
+                {
+                    TryParseReadinessStateElement(rArray[0], out createdState);
+                }
+            }
+            catch
+            {
+                createdState = null;
+            }
+        }
+
+        if (createdState == null)
+        {
+            return (false, null, "Etsy hazırlık süresi profili oluşturuldu ancak yanıt ayrıştırılamadı.", false);
+        }
+
+        return (true, createdState, null, false);
+    }
+
+    public static string FormatReadinessStateTitle(string? state, int minTime, int maxTime, string? unit)
+    {
+        var isWeeks = string.Equals(unit, "weeks", StringComparison.OrdinalIgnoreCase);
+        var unitTr = isWeeks ? "hafta" : "iş günü";
+        var stateTr = string.Equals(state, "made_to_order", StringComparison.OrdinalIgnoreCase)
+            ? "Siparişe Özel"
+            : "Hazır Stok";
+
+        if (minTime > 0 && maxTime > 0)
+        {
+            var rangeText = minTime == maxTime
+                ? $"{minTime} {unitTr}"
+                : $"{minTime}-{maxTime} {unitTr}";
+            return $"{rangeText} · {stateTr}";
+        }
+
+        if (maxTime > 0)
+        {
+            return $"{maxTime} {unitTr} · {stateTr}";
+        }
+
+        return stateTr;
+    }
+
+    private static bool IsSameTimeUnit(string? existingUnit, string targetUnit)
+    {
+        var existingIsWeeks = string.Equals(existingUnit, "weeks", StringComparison.OrdinalIgnoreCase);
+        var targetIsWeeks = string.Equals(targetUnit, "weeks", StringComparison.OrdinalIgnoreCase);
+        return existingIsWeeks == targetIsWeeks;
+    }
+
+    private static bool TryParseShippingProfileElement(JsonElement item, out EtsyShippingProfileDto? profile)
+    {
+        profile = null;
+        if (item.ValueKind != JsonValueKind.Object) return false;
+        if (!item.TryGetProperty("shipping_profile_id", out var idProp) ||
+            idProp.ValueKind != JsonValueKind.Number ||
+            !idProp.TryGetInt64(out var id) ||
+            id <= 0)
+        {
+            return false;
+        }
+
+        var title = TryReadString(item, "title") ?? $"Profil #{id}";
+        int? minDays = TryReadNullableInt32(item, "min_processing_days");
+        int? maxDays = TryReadNullableInt32(item, "max_processing_days");
+        var rawDisplayLabel = TryReadString(item, "processing_days_display_label");
+        string? display = (minDays.HasValue && maxDays.HasValue)
+            ? (minDays.Value == maxDays.Value ? $"{minDays.Value} iş günü" : $"{minDays.Value}-{maxDays.Value} iş günü")
+            : rawDisplayLabel;
+
+        var originCountryIso = TryReadString(item, "origin_country_iso");
+        var destInfo = ParseShippingDestinations(item);
+
+        profile = new EtsyShippingProfileDto(
+            id,
+            title,
+            minDays,
+            maxDays,
+            display,
+            destInfo.MinDeliveryDays,
+            destInfo.MaxDeliveryDays,
+            destInfo.DeliveryDaysDisplay,
+            destInfo.HasFreeShipping,
+            originCountryIso,
+            destInfo.MailClass,
+            destInfo.DestinationsSummary,
+            destInfo.PrimaryCostDisplay);
+        return true;
+    }
+
+    private static bool TryParseReadinessStateElement(JsonElement item, out EtsyReadinessStateDto? readinessState)
+    {
+        readinessState = null;
+        if (item.ValueKind != JsonValueKind.Object) return false;
+        if (!item.TryGetProperty("readiness_state_id", out var idProp) ||
+            idProp.ValueKind != JsonValueKind.Number ||
+            !idProp.TryGetInt64(out var id) ||
+            id <= 0)
+        {
+            return false;
+        }
+
+        string? rawTitle = TryReadString(item, "title");
+        string? state = TryReadString(item, "readiness_state");
+        int minTime = TryReadNullableInt32(item, "min_processing_time") ?? 0;
+        int maxTime = TryReadNullableInt32(item, "max_processing_time") ?? 0;
+        string unit = TryReadString(item, "processing_time_unit") ?? "business_days";
+
+        string title = !string.IsNullOrWhiteSpace(state)
+            ? FormatReadinessStateTitle(state, minTime, maxTime, unit)
+            : (rawTitle ?? $"Hazırlık Durumu #{id}");
+
+        readinessState = new EtsyReadinessStateDto(id, title, state, minTime, maxTime, unit);
+        return true;
+    }
+
+    private static string FormatMoneyAmount(decimal amount, string? currencyCode)
+    {
+        var rounded = amount.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        return (currencyCode ?? "USD").Trim().ToUpperInvariant() switch
+        {
+            "USD" => $"${rounded}",
+            "EUR" => $"€{rounded}",
+            "GBP" => $"£{rounded}",
+            "TRY" => $"₺{rounded}",
+            var code => $"{rounded} {code}"
+        };
     }
 
     public async Task<IReadOnlyList<EtsyReturnPolicyDto>> GetReturnPoliciesAsync(
@@ -560,17 +813,20 @@ public sealed class EtsyLogisticsService : IEtsyLogisticsService
         string? DeliveryDaysDisplay,
         bool HasFreeShipping,
         string? MailClass,
-        string? DestinationsSummary) ParseShippingDestinations(JsonElement profileElement)
+        string? DestinationsSummary,
+        string? PrimaryCostDisplay) ParseShippingDestinations(JsonElement profileElement)
     {
         if (!profileElement.TryGetProperty("shipping_profile_destinations", out var destArray) ||
             destArray.ValueKind != JsonValueKind.Array)
         {
-            return (null, null, null, false, null, null);
+            return (null, null, null, false, null, null, null);
         }
 
         int? minDelivery = null;
         int? maxDelivery = null;
         bool hasFreeShipping = false;
+        decimal? minPrimaryCost = null;
+        string? primaryCurrency = null;
         var mailClasses = new List<string>();
         var summaryEntries = new List<string>();
         var seenEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -600,10 +856,24 @@ public sealed class EtsyLogisticsService : IEtsyLogisticsService
                 primaryCost.ValueKind == JsonValueKind.Object)
             {
                 var amount = TryReadNullableInt32(primaryCost, "amount");
-                if (amount.HasValue && amount.Value == 0)
+                var divisor = TryReadNullableInt32(primaryCost, "divisor") ?? 100;
+                var currency = TryReadString(primaryCost, "currency_code") ?? "USD";
+                if (amount.HasValue)
                 {
-                    isDestFree = true;
-                    hasFreeShipping = true;
+                    if (amount.Value == 0)
+                    {
+                        isDestFree = true;
+                        hasFreeShipping = true;
+                    }
+                    else
+                    {
+                        var decimalAmt = divisor > 0 ? (decimal)amount.Value / divisor : amount.Value;
+                        if (!minPrimaryCost.HasValue || decimalAmt < minPrimaryCost.Value)
+                        {
+                            minPrimaryCost = decimalAmt;
+                            primaryCurrency = currency;
+                        }
+                    }
                 }
             }
 
@@ -649,9 +919,13 @@ public sealed class EtsyLogisticsService : IEtsyLogisticsService
                 : $"{minDelivery.Value}-{maxDelivery.Value} iş günü teslimat";
         }
 
+        string? primaryCostDisplay = hasFreeShipping
+            ? "Ücretsiz"
+            : (minPrimaryCost.HasValue ? FormatMoneyAmount(minPrimaryCost.Value, primaryCurrency) : null);
+
         string? combinedMailClass = mailClasses.Count > 0 ? string.Join(", ", mailClasses) : null;
         string? destinationsSummary = summaryEntries.Count > 0 ? string.Join("; ", summaryEntries) : null;
 
-        return (minDelivery, maxDelivery, deliveryDisplay, hasFreeShipping, combinedMailClass, destinationsSummary);
+        return (minDelivery, maxDelivery, deliveryDisplay, hasFreeShipping, combinedMailClass, destinationsSummary, primaryCostDisplay);
     }
 }
