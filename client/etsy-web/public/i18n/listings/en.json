@@ -191,7 +191,7 @@
       "heading": "✍️ Personalization Questions / Add Field",
       "hint": "AI suggestions are not sent until you accept them. Add up to 5 buyer questions.",
       "aiLoading": "Analyzing...",
-      "aiSuggest": "✨ Suggest Fields with AI",
+      "aiSuggest": "Suggest Fields with AI",
       "aiSuggestions": "AI suggestions — review before accepting",
       "dropdown": "Dropdown",
       "textInput": "Text input",

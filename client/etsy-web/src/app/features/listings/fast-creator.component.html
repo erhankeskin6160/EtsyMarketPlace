@@ -1376,8 +1376,10 @@
                 <span class="block-label">{{ t('listings.fastCreator.personalization.heading') }}</span>
                 <p class="personalization-card-hint">{{ t('listings.fastCreator.personalization.hint') }}</p>
               </div>
-              <button type="button" class="btn-ai-mini" (click)="suggestAiAttributesAndPersonalization()" [disabled]="isGeneratingAttributes || isLoadingTaxonomyProperties">
-                {{ isGeneratingAttributes ? t('listings.fastCreator.personalization.aiLoading') : t('listings.fastCreator.personalization.aiSuggest') }}
+              <button type="button" class="btn-ai-field-action personalization-ai-btn" [class.btn-loading]="isGeneratingAttributes" (click)="suggestAiAttributesAndPersonalization()" [disabled]="isGeneratingAttributes || isLoadingTaxonomyProperties">
+                <span *ngIf="isGeneratingAttributes" class="spin-disc-inline">⏳</span>
+                <app-ai-logo *ngIf="!isGeneratingAttributes" [provider]="aiService.activeProvider()" [size]="13"></app-ai-logo>
+                <span>{{ isGeneratingAttributes ? t('listings.fastCreator.personalization.aiLoading') : t('listings.fastCreator.personalization.aiSuggest') }}</span>
               </button>
             </div>
 
