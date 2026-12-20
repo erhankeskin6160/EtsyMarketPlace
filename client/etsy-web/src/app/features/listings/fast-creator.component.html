@@ -1677,6 +1677,10 @@
         <strong>⚠️ {{ t('listings.fastCreator.personalization.publishWarning') }}:</strong>
         <span>{{ createdListingResult?.personalizationWarning }}</span>
       </div>
+      <div *ngIf="createdListingResult?.activationWarning" class="personalization-warning-banner">
+        <strong>⚠️ {{ t('listings.fastCreator.personalization.activationWarning') }}:</strong>
+        <span>{{ createdListingResult?.activationWarning }}</span>
+      </div>
 
       <div class="success-actions-bar">
         <button

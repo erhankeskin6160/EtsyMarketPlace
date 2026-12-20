@@ -2936,7 +2936,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
   getPersonalizationValidationError(): string | null {
     if (this.personalizationQuestions.length > 5) return this.transloco.translate('listings.fastCreator.personalization.maxQuestions');
-    for (const question of this.personalizationQuestions) {
+    for (const [index, question] of this.personalizationQuestions.entries()) {
       if (!question.questionText.trim() || question.questionText.trim().length > 45) {
         return this.transloco.translate('listings.fastCreator.personalization.questionTextInvalid');
       }
@@ -2951,8 +2951,22 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
             return this.transloco.translate('listings.fastCreator.personalization.addOnPriceInvalid');
           }
         }
-      } else if (question.instructions != null || (question.options?.filter(option => option.trim()).length || 0) < 2) {
-        return this.transloco.translate('listings.fastCreator.personalization.dropdownOptionsInvalid');
+      } else {
+        // Etsy: dropdown talimat alamaz, en az 2 benzersiz seçenek ister ve her seçenek en fazla 20 karakter olabilir.
+        const number = index + 1;
+        const labels = (question.options || []).map(option => option.trim()).filter(Boolean);
+        if (question.instructions != null) {
+          return this.transloco.translate('listings.fastCreator.personalization.dropdownOptionsInvalid', { number });
+        }
+        if (labels.length < 2) {
+          return this.transloco.translate('listings.fastCreator.personalization.dropdownMinOptions', { number });
+        }
+        if (labels.some(label => label.length > 20)) {
+          return this.transloco.translate('listings.fastCreator.personalization.dropdownOptionTooLong', { number });
+        }
+        if (new Set(labels.map(label => label.toLowerCase())).size !== labels.length) {
+          return this.transloco.translate('listings.fastCreator.personalization.dropdownOptionsDuplicate', { number });
+        }
       }
     }
     return null;
@@ -4191,6 +4205,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     attributesWarning?: string | null;
     personalizationQuestionsCount?: number;
     personalizationWarning?: string | null;
+    activationWarning?: string | null;
     videoStatus?: 'none' | 'uploading' | 'uploaded' | 'error';
     videoProgress?: number;
     videoError?: string | null;
@@ -4388,6 +4403,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
             attributesWarning: res.attributesWarning || null,
             personalizationQuestionsCount: res.personalizationQuestionsCount || 0,
             personalizationWarning: res.personalizationWarning || null,
+            activationWarning: res.activationWarning || null,
             videoStatus: videoSnapshot ? 'uploading' : 'none',
             videoProgress: 0,
             videoError: null,

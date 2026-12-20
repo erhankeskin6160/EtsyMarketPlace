@@ -211,13 +211,17 @@
       "addField": "Add field",
       "previewHeading": "Personalization preview",
       "publishedCount": "{{count}} personalization question(s) added to Etsy.",
+      "activationWarning": "Not published live (kept as draft)",
       "publishWarning": "Personalization setup failed; the listing was kept as a draft",
       "maxQuestions": "Etsy allows a maximum of 5 personalization questions.",
       "questionTextInvalid": "Each question needs text and must be 45 characters or fewer.",
       "maxCharactersInvalid": "Text input maximum length must be between 1 and 1024.",
       "instructionsTooLong": "Instructions must be 120 characters or fewer.",
       "addOnPriceInvalid": "Add-on price is only allowed for optional text fields and must be $0.20–$500.00 with at most two decimal places.",
-      "dropdownOptionsInvalid": "Dropdown questions need at least two options and no instructions."
+      "dropdownOptionsInvalid": "Field {{number}}: dropdown questions cannot have instructions.",
+      "dropdownMinOptions": "Field {{number}}: add at least two dropdown options (one per line).",
+      "dropdownOptionTooLong": "Field {{number}}: dropdown options can be at most 20 characters each (Etsy limit).",
+      "dropdownOptionsDuplicate": "Field {{number}}: dropdown options must be unique."
     },
     "savedDrafts": {
       "heading": "Saved listing drafts",

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Reflection;
+using System.Linq;
 using System.Text.Json;
 using EtsyMarketPlace.Application.EtsyIntegration;
 using EtsyMarketPlace.Application.ListingOptimization;
@@ -79,6 +80,45 @@ public sealed class EtsyListingPersonalizationApiClientTests
         Assert.False(question.GetProperty("required").GetBoolean());
         Assert.Equal(32, question.GetProperty("max_allowed_characters").GetInt32());
         Assert.Equal(0.29m, question.GetProperty("add_on_price").GetDecimal());
+    }
+
+    [Fact]
+    public async Task UpdateListingPersonalizationQuestionsAsync_SerializesDropdownOptionsAsLabelObjects()
+    {
+        string? requestBody = null;
+        using var httpClient = new HttpClient(new CapturingHttpMessageHandler(async (request, cancellationToken) =>
+        {
+            requestBody = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }));
+
+        var settings = DispatchProxy.Create<IShopSettingsRepository, EtsyListingShopSettingsProxy>();
+        var oauth = DispatchProxy.Create<IEtsyOAuthService, UnusedEtsyOAuthServiceProxy>();
+        var configuration = DispatchProxy.Create<IConfiguration, UnusedConfigurationProxy>();
+        var client = new EtsyListingApiClient(httpClient, new StubEtsyTokenStore(), oauth, settings, configuration);
+
+        var result = await client.UpdateListingPersonalizationQuestionsAsync(
+            "53236321",
+            99887766,
+            [new ListingPersonalizationQuestionInput("Color", "dropdown", true, "should be dropped", 64, ["Red", "Blue", "A very long colour label over twenty"], 5m)],
+            CancellationToken.None);
+
+        Assert.True(result.Success);
+
+        using var document = JsonDocument.Parse(requestBody!);
+        var question = Assert.Single(document.RootElement.GetProperty("personalization_questions").EnumerateArray());
+        Assert.Equal("dropdown", question.GetProperty("question_type").GetString());
+        Assert.True(question.GetProperty("required").GetBoolean());
+        Assert.False(question.TryGetProperty("instructions", out _));
+        Assert.False(question.TryGetProperty("max_allowed_characters", out _));
+        Assert.False(question.TryGetProperty("add_on_price", out _));
+
+        var options = question.GetProperty("options").EnumerateArray().ToList();
+        Assert.Equal(3, options.Count);
+        Assert.All(options, o => Assert.Equal(JsonValueKind.Object, o.ValueKind));
+        Assert.Equal("Red", options[0].GetProperty("label").GetString());
+        Assert.Equal("Blue", options[1].GetProperty("label").GetString());
+        Assert.True(options[2].GetProperty("label").GetString()!.Length <= 20);
     }
 }
 

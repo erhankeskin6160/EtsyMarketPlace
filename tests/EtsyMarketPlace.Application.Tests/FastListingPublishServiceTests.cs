@@ -165,6 +165,7 @@ public sealed class FastListingPublishServiceTests
         Assert.Equal("draft", result.State);
         Assert.Equal(0, result.PersonalizationQuestionsCount);
         Assert.Contains("invalid personalization question", result.PersonalizationWarning);
+        Assert.False(string.IsNullOrWhiteSpace(result.ActivationWarning));
         Assert.Equal(new[] { "create", "personalization" }, fakeClient.Calls);
     }
 
@@ -193,6 +194,31 @@ public sealed class FastListingPublishServiceTests
         var result = new FastListingPublishCommandValidator().Validate(command);
 
         Assert.True(result.IsValid, string.Join("; ", result.Errors.Select(error => error.ErrorMessage)));
+    }
+
+    [Fact]
+    public void FastListingPublishCommandValidator_RejectsTooLongOrDuplicateDropdownOptions()
+    {
+        FastListingPublishCommand Build(params string[] options) => new(
+            ShopId: "53236321",
+            Title: "Custom Engraved Desk Lamp",
+            Description: "Personalized lamp.",
+            Price: 49.90m,
+            Quantity: 5,
+            TaxonomyId: 1042,
+            ShippingProfileId: 123456,
+            ReadinessStateId: 789,
+            IsDigital: false,
+            Tags: ["desk lamp"],
+            Materials: ["Wood"],
+            State: "draft",
+            PersonalizationQuestions: [new("Choose a color", "dropdown", true, null, null, options)]);
+
+        var tooLong = new FastListingPublishCommandValidator().Validate(Build("Blue", "A colour label that is far too long"));
+        Assert.Contains(tooLong.Errors, e => e.ErrorMessage.Contains("at most 20 characters"));
+
+        var duplicate = new FastListingPublishCommandValidator().Validate(Build("Blue", "blue"));
+        Assert.Contains(duplicate.Errors, e => e.ErrorMessage.Contains("must be unique"));
     }
 
     [Fact]

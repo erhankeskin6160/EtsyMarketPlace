@@ -3,6 +3,7 @@ namespace EtsyMarketPlace.Infrastructure.EtsyIntegration;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -372,7 +373,10 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
 
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
         var url = $"https://api.etsy.com/v3/application/shops/{shopId}/listings/{listingId}/personalization?supports_multiple_personalization_questions=true";
-        var payload = new EtsyListingPersonalizationQuestionsRequest { PersonalizationQuestions = questions };
+        var payload = new EtsyListingPersonalizationQuestionsRequest
+        {
+            PersonalizationQuestions = questions.Select(EtsyPersonalizationQuestionPayload.FromInput).ToList()
+        };
         var json = JsonSerializer.Serialize(payload, JsonOptions);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
@@ -398,6 +402,16 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         string state,
         CancellationToken ct)
     {
+        var (success, _) = await SetListingStateWithDetailsAsync(shopId, listingId, state, ct);
+        return success;
+    }
+
+    public async Task<(bool Success, string? ErrorMessage)> SetListingStateWithDetailsAsync(
+        string shopId,
+        long listingId,
+        string state,
+        CancellationToken ct)
+    {
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
         var client = _httpClient;
         var patchUrl = $"https://api.etsy.com/v3/application/shops/{shopId}/listings/{listingId}";
@@ -415,7 +429,13 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
 
         using var res = await client.SendAsync(req, ct);
-        return res.IsSuccessStatusCode;
+        if (res.IsSuccessStatusCode)
+        {
+            return (true, null);
+        }
+
+        var errorBody = await res.Content.ReadAsStringAsync(ct);
+        return (false, $"Etsy listing state update rejected (HTTP {(int)res.StatusCode}): {errorBody}");
     }
 
     public async Task<long?> GetDefaultShippingProfileIdAsync(string shopId, CancellationToken ct)
