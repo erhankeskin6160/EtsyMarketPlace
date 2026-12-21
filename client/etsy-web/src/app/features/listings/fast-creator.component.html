@@ -56,7 +56,15 @@
         <span class="score-pill-val">{{ prePublishScore.totalScore }}/100</span>
         <span class="score-pill-grade">{{ prePublishScore.grade }}</span>
       </button>
-      <button type="button" class="btn-action-tool save-draft" [disabled]="!canSaveCurrentDraft" (click)="saveDraftAndStartNew()" [title]="t('listings.fastCreator.topBar.saveDraftAndNewTooltip')">
+      <button
+        type="button"
+        class="btn-action-tool"
+        (click)="toggleEditListingPicker()"
+        style="border-color: rgba(34, 211, 238, 0.5); color: #67e8f9;"
+        title="Mevcut canlı bir Etsy ilanını yükleyip başlık, etiket, görsel ve varyasyonlarını güncelleyin">
+        ✏️ {{ editingListingId ? ('İlan #' + editingListingId) : 'Mevcut İlanı Düzenle' }}
+      </button>
+      <button type="button" class="btn-action-tool save-draft" *ngIf="!editingListingId" [disabled]="!canSaveCurrentDraft" (click)="saveDraftAndStartNew()" [title]="t('listings.fastCreator.topBar.saveDraftAndNewTooltip')">
         {{ t('listings.fastCreator.topBar.saveDraftAndNewBtn') }}
       </button>
       <button type="button" class="btn-action-tool saved-drafts-toggle" (click)="toggleSavedDraftsPanel()" [attr.aria-expanded]="isSavedDraftsPanelOpen">
@@ -71,10 +79,16 @@
       <button 
         type="button" 
         class="btn-action-primary publish" 
-        [disabled]="isSavingDraft || !isTitleReady" 
+        [disabled]="isSavingDraft || isLoadingEditListing || !isTitleReady" 
         (click)="publishListingToEtsy()"
-        [title]="isLivePublish ? t('listings.fastCreator.topBar.publishLiveTooltip') : t('listings.fastCreator.topBar.publishDraftTooltip')">
-        <span>{{ isSavingDraft ? t('listings.fastCreator.topBar.publishingBtn') : (isLivePublish ? t('listings.fastCreator.topBar.publishLiveBtn') : t('listings.fastCreator.topBar.publishDraftBtn')) }}</span>
+        [title]="editingListingId ? 'Mevcut ilandaki değişiklikleri Etsy üzerinde güncelle (PUT)' : (isLivePublish ? t('listings.fastCreator.topBar.publishLiveTooltip') : t('listings.fastCreator.topBar.publishDraftTooltip'))">
+        <span>{{
+          isSavingDraft
+            ? (editingListingId ? 'Güncelleniyor...' : t('listings.fastCreator.topBar.publishingBtn'))
+            : (editingListingId
+                ? '💾 Değişiklikleri Etsy\'de Güncelle'
+                : (isLivePublish ? t('listings.fastCreator.topBar.publishLiveBtn') : t('listings.fastCreator.topBar.publishDraftBtn')))
+        }}</span>
       </button>
     </div>
   </div>
@@ -99,6 +113,60 @@
         <div class="saved-draft-actions">
           <button type="button" class="saved-draft-open" (click)="loadSavedDraft(savedDraft.id)">{{ t('listings.fastCreator.savedDrafts.open') }}</button>
           <button type="button" class="saved-draft-delete" (click)="deleteSavedDraft(savedDraft.id)" [attr.aria-label]="t('listings.fastCreator.savedDrafts.delete', { name: savedDraft.name })">{{ t('listings.fastCreator.savedDrafts.delete') }}</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LIVE LISTING EDIT MODE BANNER -->
+  <div *ngIf="editingListingId" class="cloned-banner" style="background: linear-gradient(90deg, rgba(6, 182, 212, 0.16), rgba(99, 102, 241, 0.18)); border-color: rgba(34, 211, 238, 0.55);">
+    <div class="cloned-badge" style="background: rgba(34, 211, 238, 0.25); color: #67e8f9;">✏️ CANLI İLAN DÜZENLEME MODU</div>
+    <div class="cloned-info">
+      <strong>#{{ editingListingId }}</strong> — {{ editingListingOriginalTitle }}
+      <span *ngIf="isLoadingEditListing" style="margin-left: 8px; color: #67e8f9;">⏳ Yükleniyor...</span>
+    </div>
+    <button type="button" class="btn-dismiss-cloned" (click)="exitEditMode()">✕ Yeni İlan Moduna Dön</button>
+  </div>
+
+  <!-- EXISTING LISTING PICKER PANEL -->
+  <section *ngIf="isEditListingPickerOpen" class="saved-drafts-panel" aria-live="polite" style="border-color: rgba(34, 211, 238, 0.45);">
+    <div class="saved-drafts-panel-header">
+      <div>
+        <strong>✏️ Düzenlemek İstediğiniz Canlı Etsy İlanını Seçin</strong>
+        <span>Başlık, 13 etiket, açıklama, görseller ve Etsy Inventory (varyasyon/fiyat/stok) tek ekranda güncellenir.</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <button type="button" class="btn-action-tool" (click)="refreshShopListingsForPicker()" [disabled]="isLoadingShopListingsForPicker">
+          {{ isLoadingShopListingsForPicker ? '⏳' : '🔄 Yenile' }}
+        </button>
+        <button type="button" class="saved-drafts-close" (click)="isEditListingPickerOpen = false" aria-label="Kapat">✕</button>
+      </div>
+    </div>
+
+    <div style="margin: 8px 0 10px;">
+      <input
+        type="text"
+        class="std-input"
+        [(ngModel)]="editListingSearchQuery"
+        placeholder="İlan başlığı veya Listing ID ile ara (ör. 4645686072)..."
+        style="width: 100%;"
+      />
+    </div>
+
+    <p *ngIf="isLoadingShopListingsForPicker && shopListingsForPicker.length === 0" class="saved-drafts-empty">Mağaza ilanları yükleniyor...</p>
+    <p *ngIf="!isLoadingShopListingsForPicker && filteredShopListingsForPicker.length === 0" class="saved-drafts-empty">Eşleşen aktif ilan bulunamadı.</p>
+
+    <div *ngIf="filteredShopListingsForPicker.length > 0" class="saved-draft-list" style="max-height: 280px; overflow-y: auto;">
+      <div *ngFor="let item of filteredShopListingsForPicker" class="saved-draft-item">
+        <div class="saved-draft-details" style="display: flex; align-items: center; gap: 10px;">
+          <img *ngIf="item.primaryImageUrl || item.thumbnail" [src]="item.primaryImageUrl || item.thumbnail" alt="" style="width: 38px; height: 38px; border-radius: 6px; object-fit: cover;" referrerpolicy="no-referrer" />
+          <div>
+            <strong>{{ item.title }}</strong>
+            <small>#{{ item.listingId }} · ${{ (item.priceAmount || item.price || 0) | number:'1.2-2' }} · Stok: {{ item.quantity }} · {{ item.tags.length }}/13 etiket</small>
+          </div>
+        </div>
+        <div class="saved-draft-actions">
+          <button type="button" class="saved-draft-open" (click)="loadExistingListingForEdit(item.listingId, item)">✏️ Düzenle</button>
         </div>
       </div>
     </div>

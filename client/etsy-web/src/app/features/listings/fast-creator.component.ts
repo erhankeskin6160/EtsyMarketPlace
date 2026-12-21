@@ -6,7 +6,7 @@ import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { Router, ActivatedRoute } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { LocaleFormatService } from '../../core/i18n/locale-format.service';
-import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPricingAgentResultDto, AgentCarrierQuoteSummaryDto, CompetitorListingInventoryDto, EtsyTaxonomyPropertyDto, CreateListingAttributePayload, CreateListingPersonalizationQuestionPayload, EtsyListingVideoDto, FastCreatorDraftDetailDto, FastCreatorDraftSummaryDto, SaveFastCreatorDraftRequestDto, UpdateListingInventoryRequestDto } from '../../core/services/etsy-api.service';
+import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPricingAgentResultDto, AgentCarrierQuoteSummaryDto, CompetitorListingInventoryDto, EtsyTaxonomyPropertyDto, CreateListingAttributePayload, CreateListingPersonalizationQuestionPayload, EtsyListingVideoDto, FastCreatorDraftDetailDto, FastCreatorDraftSummaryDto, SaveFastCreatorDraftRequestDto, UpdateListingInventoryRequestDto, ShopListingItemDto, ListingInventoryDto, SyncListingImageItemDto, UpdateListingImageAltTextItemDto } from '../../core/services/etsy-api.service';
 import { ListingVariationsEditorComponent } from '../../shared/components/listing-variations-editor/listing-variations-editor.component';
 import { AiSettingsService, ClonedMarketListing } from '../../core/services/ai-settings.service';
 import { ExtensionBridgeService } from '../../core/services/extension-bridge.service';
@@ -24,7 +24,7 @@ import { calculateEtsyNetProfit, calculateVariationNetProfits, EtsyNetProfitBrea
 import { formatEtsyDescriptionForReadability } from '../../core/utils/etsy-description-template.util';
 import { calculatePrePublishConversionScore, PrePublishConversionScore } from '../../core/utils/pre-publish-conversion-scorer.util';
 import { StagedListingVideo, formatVideoDuration } from '../../core/utils/listing-video-media.util';
-import { Observable, firstValueFrom, of } from 'rxjs';
+import { Observable, firstValueFrom, forkJoin, of } from 'rxjs';
 import { catchError, map, switchMap, tap } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
@@ -245,6 +245,19 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   enableVariations = false;
   useSharedVariationsEditor = false;
   sharedVariationSeed: UpdateListingInventoryRequestDto | null = null;
+  latestSharedInventoryState: UpdateListingInventoryRequestDto | null = null;
+
+  // --- LIVE LISTING EDIT MODE (Mevcut İlanı Düzenle) ---
+  editingListingId: number | null = null;
+  editingListingOriginalTitle = '';
+  editingInventorySnapshot: ListingInventoryDto | null = null;
+  isEditListingPickerOpen = false;
+  isLoadingShopListingsForPicker = false;
+  isLoadingEditListing = false;
+  editListingSearchQuery = '';
+  shopListingsForPicker: ShopListingItemDto[] = [];
+  private editingOriginalImagesSig = '';
+  private editingOriginalAltTextsSig = '';
   showVariationImportBox = false;
   variationPasteInput = '';
   extensionListingUrlInput = '';
@@ -451,8 +464,13 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       this.saveDraftToStorage();
     }
 
-    // QueryParams aktarımı (Dış Pazarlar, Viral 3D vb.)
+    // QueryParams aktarımı (Dış Pazarlar, Viral 3D, Canlı İlan Düzenleme vb.)
     this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      const editIdParam = Number(params['editListingId']);
+      if (editIdParam > 0 && editIdParam !== this.editingListingId) {
+        this.loadExistingListingForEdit(editIdParam);
+        return;
+      }
       if (params['title']) {
         this.selectedTemplateId = '';
         this.title = params['title'];
@@ -488,7 +506,11 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     });
 
     if (!cloned) {
-      const hasRouteParams = !!(this.route.snapshot.queryParams['title'] || this.route.snapshot.queryParams['category']);
+      const hasRouteParams = !!(
+        this.route.snapshot.queryParams['title'] ||
+        this.route.snapshot.queryParams['category'] ||
+        this.route.snapshot.queryParams['editListingId']
+      );
       if (!hasRouteParams) {
         this.loadDraftFromStorage();
       }
@@ -553,6 +575,9 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   saveDraftToStorage(): void {
+    if (this.editingListingId !== null) {
+      return;
+    }
     if (!this.hasAnyDraftContent()) {
       return;
     }
@@ -3906,6 +3931,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   onSharedVariationsChanged(state: UpdateListingInventoryRequestDto): void {
+    this.latestSharedInventoryState = state;
     const existingMeta = new Map(this.variationRows.map(r => [r.key.trim().toLowerCase(), r]));
     this.enableVariations = state.enableVariations;
     this.customVariationPricing = state.priceVariesByVariation || state.quantityVariesByVariation;
@@ -4687,6 +4713,10 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   publishListingToEtsy(): void {
+    if (this.editingListingId !== null) {
+      void this.updateExistingListingOnEtsy();
+      return;
+    }
     this.clearValidationErrors();
     const personalizationError = this.getPersonalizationValidationError();
     if (personalizationError) {
@@ -4959,5 +4989,323 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     setTimeout(() => {
       if (this.successMessage === msg) this.successMessage = '';
     }, 4500);
+  }
+
+  // =========================================================================
+  // LIVE LISTING EDIT MODE (Mevcut İlanı Düzenle — GET -> PUT Core + Inventory + Images)
+  // =========================================================================
+  get filteredShopListingsForPicker(): ShopListingItemDto[] {
+    const q = (this.editListingSearchQuery || '').trim().toLowerCase();
+    if (!q) return this.shopListingsForPicker;
+    return this.shopListingsForPicker.filter(
+      l => l.title.toLowerCase().includes(q) || String(l.listingId).includes(q)
+    );
+  }
+
+  toggleEditListingPicker(): void {
+    this.isEditListingPickerOpen = !this.isEditListingPickerOpen;
+    if (this.isEditListingPickerOpen && this.shopListingsForPicker.length === 0) {
+      this.refreshShopListingsForPicker();
+    }
+  }
+
+  refreshShopListingsForPicker(): void {
+    this.isLoadingShopListingsForPicker = true;
+    this.etsyApi.getShopActiveListings(undefined, 100).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (items) => {
+        this.isLoadingShopListingsForPicker = false;
+        this.shopListingsForPicker = items || [];
+      },
+      error: (err) => {
+        this.isLoadingShopListingsForPicker = false;
+        const msg = err?.error?.message || err?.error?.error || err?.message || 'Mağaza ilanları alınamadı.';
+        this.validationErrorSummary = msg;
+      }
+    });
+  }
+
+  loadExistingListingForEdit(listingId: number, preloaded?: ShopListingItemDto): void {
+    if (!listingId || this.isLoadingEditListing) return;
+
+    this.isLoadingEditListing = true;
+    this.isEditListingPickerOpen = false;
+    this.clearValidationErrors();
+    this.successMessage = '';
+
+    const listingsObs = preloaded
+      ? of([preloaded])
+      : (this.shopListingsForPicker.length > 0
+          ? of(this.shopListingsForPicker)
+          : this.etsyApi.getShopActiveListings(undefined, 100).pipe(catchError(() => of([] as ShopListingItemDto[]))));
+
+    forkJoin({
+      listings: listingsObs,
+      images: this.etsyApi.getListingImages(listingId).pipe(catchError(() => of([]))),
+      inventory: this.etsyApi.getListingInventory(listingId).pipe(catchError(() => of(null)))
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ listings, images, inventory }) => {
+        this.isLoadingEditListing = false;
+        if (!preloaded && listings.length > 0 && this.shopListingsForPicker.length === 0) {
+          this.shopListingsForPicker = listings;
+        }
+        const match = preloaded || listings.find(l => Number(l.listingId) === Number(listingId));
+
+        this.editingListingId = listingId;
+        this.editingListingOriginalTitle = match?.title || `İlan #${listingId}`;
+        this.editingInventorySnapshot = inventory;
+        this.selectedTemplateId = '';
+        this.clonedNotice = '';
+
+        if (match) {
+          this.title = match.title || '';
+          this.description = match.description || '';
+          this.tags = [...(match.tags || [])].slice(0, 13);
+          this.materials = (match.materials || []).join(', ');
+          this.priceUsd = match.priceAmount ?? match.price ?? inventory?.basePrice ?? 25;
+          this.quantity = match.quantity ?? inventory?.totalQuantity ?? 1;
+        } else if (inventory) {
+          this.priceUsd = inventory.basePrice || 25;
+          this.quantity = inventory.totalQuantity || 1;
+        }
+        this.updatePriceTry();
+
+        // Hydrate gallery images
+        this.galleryImages = (images || []).map((img, idx) => ({
+          id: `etsy_img_${img.listingImageId}`,
+          serverImageId: String(img.listingImageId),
+          url: img.url570xN || img.urlFullxfull || img.url75x75,
+          isCover: idx === 0,
+          name: `etsy_${img.listingImageId}.jpg`,
+          altText: img.altText || ''
+        }));
+        this.editingOriginalImagesSig = this.computeEditImagesSignature();
+        this.editingOriginalAltTextsSig = this.computeEditAltTextsSignature();
+
+        // Hydrate variations & inventory into shared editor
+        if (inventory) {
+          const seed: UpdateListingInventoryRequestDto = {
+            enableVariations: inventory.isVariationListing && inventory.variationGroups.length > 0,
+            groups: (inventory.variationGroups || []).slice(0, 2).map(g => ({
+              propertyId: g.propertyId,
+              propertyName: g.propertyName || 'Custom',
+              scaleId: g.scaleId ?? null,
+              values: g.values.map(v => v.value)
+            })),
+            priceVariesByVariation: (inventory.priceOnProperty?.length || 0) > 0,
+            quantityVariesByVariation: (inventory.quantityOnProperty?.length || 0) > 0,
+            skuVariesByVariation: (inventory.skuOnProperty?.length || 0) > 0,
+            basePrice: inventory.basePrice > 0 ? inventory.basePrice : (Number(this.priceUsd) || 25),
+            baseQuantity: inventory.isVariationListing
+              ? (inventory.products[0]?.quantity || 5)
+              : Math.max(1, inventory.products[0]?.quantity || inventory.totalQuantity || 1),
+            baseSku: inventory.products[0]?.sku || '',
+            defaultReadinessStateId: inventory.defaultReadinessStateId ?? null,
+            products: (inventory.products || []).map(p => ({
+              key: p.key,
+              price: p.price,
+              quantity: p.quantity,
+              isEnabled: p.isEnabled,
+              sku: p.sku || '',
+              readinessStateId: p.readinessStateId ?? inventory.defaultReadinessStateId ?? null,
+              values: p.propertyValues.map(pv => pv.values[0] ?? '').filter(Boolean)
+            }))
+          };
+
+          this.sharedVariationSeed = seed;
+          this.latestSharedInventoryState = seed;
+          this.useSharedVariationsEditor = true;
+          this.onSharedVariationsChanged(seed);
+        }
+
+        this.showToast(`İlan #${listingId} düzenleme moduna yüklendi.`);
+      },
+      error: (err) => {
+        this.isLoadingEditListing = false;
+        const msg = err?.error?.message || err?.error?.error || err?.message || 'İlan detayları yüklenemedi.';
+        this.validationErrorSummary = msg;
+      }
+    });
+  }
+
+  exitEditMode(): void {
+    this.editingListingId = null;
+    this.editingListingOriginalTitle = '';
+    this.editingInventorySnapshot = null;
+    this.latestSharedInventoryState = null;
+    this.useSharedVariationsEditor = false;
+    this.sharedVariationSeed = null;
+    this.clearValidationErrors();
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { editListingId: null },
+      queryParamsHandling: 'merge'
+    });
+    this.loadDraftFromStorage();
+    this.showToast('Yeni ilan oluşturma moduna dönüldü.');
+  }
+
+  private computeEditImagesSignature(): string {
+    return this.galleryImages
+      .map((img, idx) => `${idx + 1}:${img.serverImageId || 'new:' + img.id}`)
+      .join('|');
+  }
+
+  private computeEditAltTextsSignature(): string {
+    return this.galleryImages
+      .map(img => `${img.serverImageId || img.id}:${(img.altText || '').trim()}`)
+      .join('|');
+  }
+
+  private buildCurrentInventoryPayloadForEdit(): UpdateListingInventoryRequestDto {
+    if (this.latestSharedInventoryState) {
+      return {
+        ...this.latestSharedInventoryState,
+        defaultReadinessStateId:
+          this.latestSharedInventoryState.defaultReadinessStateId ??
+          this.editingInventorySnapshot?.defaultReadinessStateId ??
+          this.selectedReadinessStateId ??
+          null
+      };
+    }
+
+    const groups: Array<{ propertyId: number | null; propertyName: string; scaleId: number | null; values: string[] }> = [];
+    if (this.enableVariations) {
+      if (this.varOptions1.length > 0) {
+        groups.push({ propertyId: null, propertyName: this.varType1 || 'Color', scaleId: null, values: [...this.varOptions1] });
+      }
+      if (this.enableVar2 && this.varOptions2.length > 0) {
+        groups.push({ propertyId: null, propertyName: this.varType2 || 'Edition', scaleId: null, values: [...this.varOptions2] });
+      }
+    }
+
+    return {
+      enableVariations: this.enableVariations && groups.length > 0,
+      groups,
+      priceVariesByVariation: this.enableVariations && this.customVariationPricing,
+      quantityVariesByVariation: this.enableVariations && this.customVariationPricing,
+      skuVariesByVariation: false,
+      basePrice: Number(this.priceUsd) || 25,
+      baseQuantity: Math.max(1, Number(this.quantity) || 1),
+      baseSku: '',
+      defaultReadinessStateId: this.editingInventorySnapshot?.defaultReadinessStateId ?? this.selectedReadinessStateId ?? null,
+      products: this.enableVariations && groups.length > 0
+        ? this.variationRows.map(r => ({
+            key: r.key,
+            price: Number(r.price) || Number(this.priceUsd) || 25,
+            quantity: Math.max(0, Number(r.quantity) || 0),
+            isEnabled: r.active,
+            sku: ''
+          }))
+        : [{
+            key: '',
+            price: Number(this.priceUsd) || 25,
+            quantity: Math.max(1, Number(this.quantity) || 1),
+            isEnabled: true,
+            sku: ''
+          }]
+    };
+  }
+
+  async updateExistingListingOnEtsy(): Promise<void> {
+    if (this.editingListingId === null || this.isSavingDraft) return;
+    this.clearValidationErrors();
+
+    const listingId = this.editingListingId;
+    const trimmedTitle = (this.title || '').trim();
+    if (!trimmedTitle || trimmedTitle.length > 140) {
+      this.validationErrorSummary = 'Başlık 1 ile 140 karakter arasında olmalıdır.';
+      return;
+    }
+
+    const cleanTags = (this.tags || []).map(t => t.trim()).filter(Boolean).slice(0, 13);
+    const overTag = cleanTags.find(t => t.length > 20);
+    if (overTag) {
+      this.validationErrorSummary = `"${overTag}" etiketi 20 karakter sınırını aşıyor.`;
+      return;
+    }
+
+    const cleanMaterials = (this.materials || '')
+      .split(',')
+      .map(m => m.trim())
+      .filter(Boolean)
+      .slice(0, 13);
+
+    this.isSavingDraft = true;
+    const completedParts: string[] = [];
+
+    try {
+      await firstValueFrom(
+        this.etsyApi.updateEtsyListing(listingId, {
+          title: trimmedTitle,
+          description: (this.description || '').trim(),
+          tags: cleanTags,
+          materials: cleanMaterials
+        })
+      );
+      completedParts.push('Başlık / Etiket / Açıklama');
+
+      const invPayload = this.buildCurrentInventoryPayloadForEdit();
+      const invRes = await firstValueFrom(this.etsyApi.updateListingInventory(listingId, invPayload));
+      if (invRes?.inventory) {
+        this.editingInventorySnapshot = invRes.inventory;
+        this.priceUsd = invRes.inventory.basePrice;
+        this.quantity = invRes.inventory.totalQuantity;
+        this.updatePriceTry();
+      }
+      completedParts.push(invRes?.verifiedWithGet ? 'Varyasyon & Stok (GET doğrulandı)' : 'Varyasyon & Stok');
+
+      const currentImagesSig = this.computeEditImagesSignature();
+      if (this.galleryImages.length > 0 && currentImagesSig !== this.editingOriginalImagesSig) {
+        const syncItems: SyncListingImageItemDto[] = this.galleryImages.slice(0, 10).map((img, idx) => ({
+          listingImageId: img.serverImageId ? Number(img.serverImageId) : null,
+          dataUrl: !img.serverImageId && img.url.startsWith('data:') ? img.url : null,
+          fileName: img.name || `listing_${listingId}_${idx + 1}.jpg`,
+          rank: idx + 1
+        }));
+        const syncRes = await firstValueFrom(this.etsyApi.syncListingImages(listingId, syncItems));
+        if (syncRes?.images) {
+          this.galleryImages = syncRes.images.map((img, idx) => ({
+            id: `etsy_img_${img.listingImageId}`,
+            serverImageId: String(img.listingImageId),
+            url: img.url570xN || img.urlFullxfull || img.url75x75,
+            isCover: idx === 0,
+            name: `etsy_${img.listingImageId}.jpg`,
+            altText: img.altText || ''
+          }));
+        }
+        this.editingOriginalImagesSig = this.computeEditImagesSignature();
+        completedParts.push('Görseller');
+      }
+
+      const currentAltSig = this.computeEditAltTextsSignature();
+      if (currentAltSig !== this.editingOriginalAltTextsSig) {
+        const altItems: UpdateListingImageAltTextItemDto[] = this.galleryImages
+          .map((img, idx) => ({
+            listingImageId: img.serverImageId ? Number(img.serverImageId) : 0,
+            rank: idx + 1,
+            altText: (img.altText || '').trim().slice(0, 250)
+          }))
+          .filter(x => x.listingImageId > 0);
+        if (altItems.length > 0) {
+          await firstValueFrom(this.etsyApi.updateListingImagesAltText(listingId, altItems));
+          this.editingOriginalAltTextsSig = this.computeEditAltTextsSignature();
+          completedParts.push('Alt-Text');
+        }
+      }
+
+      this.isSavingDraft = false;
+      this.editingListingOriginalTitle = trimmedTitle;
+      this.successMessage = `✅ İlan #${listingId} Etsy'de güncellendi (${completedParts.join(' + ')}).`;
+      this.showToast(this.successMessage);
+    } catch (err: any) {
+      this.isSavingDraft = false;
+      const msg =
+        err?.error?.message ||
+        err?.error?.error ||
+        err?.message ||
+        'İlan Etsy üzerinde güncellenemedi.';
+      const partialNote = completedParts.length > 0 ? ` [Tamamlanan: ${completedParts.join(', ')}]` : '';
+      this.validationErrorSummary = `İlan #${listingId} güncelleme hatası: ${msg}${partialNote}`;
+    }
   }
 }

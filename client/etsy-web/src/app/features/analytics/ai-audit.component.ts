@@ -1208,6 +1208,13 @@ ${baseDesc}
   }
 
   // ── Live Listing Inventory (Etsy OpenAPI v3) ──────────────────────────────
+  openSelectedInFastCreator(): void {
+    if (!this.selectedListing) return;
+    this.router.navigate(['/listings/fast-creator'], {
+      queryParams: { editListingId: this.selectedListing.listingId }
+    });
+  }
+
   loadListingInventory(listingId: number): void {
     if (!listingId) return;
     this.isLoadingInventory.set(true);
