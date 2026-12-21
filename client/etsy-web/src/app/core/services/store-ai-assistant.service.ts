@@ -1988,7 +1988,7 @@ ${marketVerdict}`;
 
   private normalizeDeepSeekModel(model: string): string {
     const m = (model || '').trim();
-    if (m === 'DeepSeek-V4-Flash' || m === 'deepseek-chat' || !m) {
+    if (m === 'DeepSeek-V4.1-Flash-1214' || m === 'DeepSeek-V4-Flash' || m === 'deepseek-chat' || !m) {
       return 'deepseek-chat';
     }
     return m;

@@ -816,7 +816,7 @@ export class AiModelsSettingsComponent implements OnInit {
   readonly geminiModels = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-1.5-flash-latest', 'gemini-1.5-pro-latest'];
   readonly openAiModels = ['gpt-4o', 'gpt-4o-mini', 'o1-preview', 'o3-mini', 'gpt-4-turbo'];
   readonly claudeModels = ['claude-3-7-sonnet-20250219', 'claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022'];
-  readonly deepSeekModels = ['DeepSeek-V4-Flash', 'DeepSeek-V4-Pro', 'deepseek-chat', 'deepseek-reasoner'];
+  readonly deepSeekModels = ['DeepSeek-V4.1-Flash-1214', 'DeepSeek-V4-Flash', 'DeepSeek-V4-Pro', 'deepseek-chat', 'deepseek-reasoner'];
   readonly evrenModels = ['deepseek-v4.1-flash', 'qwen3.8-flash-next', 'glm-5.3', 'gemma-4-31b', 'qwen3-vl-30b'];
   readonly grokModels = ['grok-3', 'grok-2', 'grok-beta'];
 
