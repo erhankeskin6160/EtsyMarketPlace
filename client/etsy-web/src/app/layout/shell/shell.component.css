@@ -280,19 +280,23 @@
   flex-direction: row;
   align-items: center;
   gap: 10px;
-  min-width: 0;
-  flex: 1;
+  min-width: 150px;
+  flex: 1 1 200px;
+  overflow: hidden;
 }
 .header-titles {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  overflow: hidden;
 }
 .page-title {
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   font-weight: 700;
   color: #ffffff;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .page-subtitle {
   font-size: 0.74rem;
@@ -305,10 +309,27 @@
 .header-right {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
   flex-wrap: nowrap;
   overflow-x: auto;
+  scrollbar-width: none;
+}
+.header-right::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 1580px) {
+  .ai-model-hub-badge {
+    max-width: 175px;
+    overflow: hidden;
+  }
+  .ai-model-hub-badge span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 @media (max-width: 1400px) {

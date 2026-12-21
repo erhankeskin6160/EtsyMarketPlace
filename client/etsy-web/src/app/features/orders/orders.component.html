@@ -363,21 +363,27 @@
               </div>
 
               <!-- 2-Tab Bento Switcher (Carriers vs Address/Package/GTIP) -->
-              <div class="bento-workspace-tabs" role="tablist">
-                <button
-                  type="button"
-                  class="bento-ws-tab"
-                  [class.active]="activeWorkspaceTab === 'carriers'"
-                  (click)="activeWorkspaceTab = 'carriers'">
-                  🚚 Taşıyıcı Teklifleri ({{ filteredQuotes.length }})
-                </button>
-                <button
-                  type="button"
-                  class="bento-ws-tab"
-                  [class.active]="activeWorkspaceTab === 'details'"
-                  (click)="activeWorkspaceTab = 'details'">
-                  📦 Adres, Paket & GTİP
-                </button>
+              <div class="bento-workspace-bar">
+                <div class="bento-workspace-tabs" role="tablist">
+                  <button
+                    type="button"
+                    class="bento-ws-tab"
+                    [class.active]="activeWorkspaceTab === 'carriers'"
+                    (click)="activeWorkspaceTab = 'carriers'">
+                    🚚 Taşıyıcı Teklifleri ({{ filteredQuotes.length }})
+                  </button>
+                  <button
+                    type="button"
+                    class="bento-ws-tab"
+                    [class.active]="activeWorkspaceTab === 'details'"
+                    (click)="activeWorkspaceTab = 'details'">
+                    📦 Adres, Paket & GTİP
+                  </button>
+                </div>
+                <div class="bento-selected-offer-inline">
+                  <span class="selected-offer-label">{{ t('orders.detail.selectedOfferLabel') }}</span>
+                  <span class="selected-offer-val">{{ selectedCarrierQuote ? selectedCarrierQuote.carrierName + ' (' + selectedCarrierQuote.serviceType + ')' : t('orders.detail.noOfferSelected') }}</span>
+                </div>
               </div>
             </div>
 
@@ -779,15 +785,8 @@
 
           </div>
 
-          <!-- Bottom status line matching desktop -->
-          <div class="detail-bottom-strip">
-            <span class="selected-offer-label">{{ t('orders.detail.selectedOfferLabel') }}</span>
-            <span class="selected-offer-val">{{ selectedCarrierQuote ? selectedCarrierQuote.carrierName + ' (' + selectedCarrierQuote.serviceType + ')' : t('orders.detail.noOfferSelected') }}</span>
-          </div>
-        </div>
-
-        <!-- REGION 3: TAŞIYICI KARŞILAŞTIRMA & BARKOD / ETİKET (BENTO TAB) -->
-        <div class="cockpit-region quotes-region" *ngIf="selectedOrder" [class.bento-tab-hidden]="activeWorkspaceTab !== 'carriers'">
+          <!-- REGION 3: TAŞIYICI KARŞILAŞTIRMA & BARKOD / ETİKET (INSIDE RIGHT BENTO STUDIO) -->
+          <div class="quotes-region bento-quotes-pane" [class.bento-tab-hidden]="activeWorkspaceTab !== 'carriers'">
           
           <div class="region-header-bar quotes-head-bar">
             <div class="quotes-title-row">
@@ -1191,6 +1190,7 @@
             </div>
           </div>
 
+          </div>
         </div>
 
       </div>

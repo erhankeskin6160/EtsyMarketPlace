@@ -3273,19 +3273,63 @@
    Bento UI 2-Zone Master-Detail Upgrades, Product Thumbnails, Flags & Logos
    ========================================================================== */
 .cockpit-body {
+  display: grid !important;
   grid-template-columns: 340px minmax(0, 1fr) !important;
   gap: 14px !important;
 }
 
 .bento-right-studio {
-  grid-column: 2;
-  grid-row: 1;
+  grid-column: 2 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
 }
 
-.quotes-region {
-  grid-column: 2 !important;
-  grid-row: 1 !important;
-  margin-top: 118px;
+.detail-header-top {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+}
+
+.bento-workspace-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.bento-selected-offer-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.bento-quotes-pane {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  border: none !important;
+  background: transparent !important;
+  margin-top: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+.quotes-scroll-area {
+  padding-bottom: 104px !important;
+}
+
+.detail-scroll {
+  padding-bottom: 104px !important;
 }
 
 .bento-tab-hidden {
