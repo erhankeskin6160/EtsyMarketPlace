@@ -206,6 +206,66 @@ public sealed class ListingInventoryTests
     }
 
     [Fact]
+    public void BuildInventoryPayload_LargeTwoVariationMatrix19x19_ShouldSucceedWith361Combinations()
+    {
+        var colors1 = Enumerable.Range(1, 19).Select(i => $"Primary {i}").ToList();
+        var colors2 = Enumerable.Range(1, 19).Select(i => $"Accent {i}").ToList();
+
+        var req = new UpdateListingInventoryRequestDto(
+            ShopId: "53236321",
+            EnableVariations: true,
+            Groups:
+            [
+                new UpdateListingInventoryGroupInput(513, "Primary Color", null, colors1),
+                new UpdateListingInventoryGroupInput(514, "Accent Color", null, colors2)
+            ],
+            PriceVariesByVariation: false,
+            QuantityVariesByVariation: false,
+            SkuVariesByVariation: false,
+            BasePrice: 44.95m,
+            BaseQuantity: 15,
+            BaseSku: null,
+            DefaultReadinessStateId: 1445566,
+            PriceOnPropertyIds: null,
+            QuantityOnPropertyIds: null,
+            SkuOnPropertyIds: null,
+            Products: []);
+
+        var (ok, err, payload) = EtsyListingInventoryMapper.BuildInventoryPayload(req, null);
+
+        Assert.True(ok, err);
+        Assert.NotNull(payload);
+        Assert.Equal(361, payload!.Products.Count);
+        Assert.All(payload.Products, p => Assert.Equal(44.95, p.Offerings[0].Price));
+    }
+
+    [Fact]
+    public void BuildInventoryPayload_GroupExceeding70Values_ShouldFailValidation()
+    {
+        var tooMany = Enumerable.Range(1, 71).Select(i => $"Opt {i}").ToList();
+        var req = new UpdateListingInventoryRequestDto(
+            ShopId: "53236321",
+            EnableVariations: true,
+            Groups: [new UpdateListingInventoryGroupInput(513, "Color", null, tooMany)],
+            PriceVariesByVariation: false,
+            QuantityVariesByVariation: false,
+            SkuVariesByVariation: false,
+            BasePrice: 20m,
+            BaseQuantity: 5,
+            BaseSku: null,
+            DefaultReadinessStateId: 100,
+            PriceOnPropertyIds: null,
+            QuantityOnPropertyIds: null,
+            SkuOnPropertyIds: null,
+            Products: []);
+
+        var (ok, err, _) = EtsyListingInventoryMapper.BuildInventoryPayload(req, null);
+
+        Assert.False(ok);
+        Assert.Contains("70", err!);
+    }
+
+    [Fact]
     public void BuildInventoryPayload_MoreThanTwoGroups_ShouldFailValidation()
     {
         var req = new UpdateListingInventoryRequestDto(

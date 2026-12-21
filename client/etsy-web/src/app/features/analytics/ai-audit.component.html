@@ -571,7 +571,7 @@
 
                 <!-- Gallery Thumb Grid -->
                 <div class="thumb-grid">
-                  @for (img of listingImages; track (img.listingImageId ?? img.url); let idx = $index) {
+                  @for (img of listingImages; track $index; let idx = $index) {
                     <div class="thumb-tile" [class.active]="idx === activeImageIndex" (click)="selectImageIndex(idx)">
                       <img [src]="img.url" [alt]="img.altText || ''" referrerpolicy="no-referrer" />
                       <span class="thumb-idx">#{{ idx + 1 }}</span>
@@ -787,7 +787,7 @@
               </button>
             </div>
             <div class="alt-list">
-              @for (img of listingImages; track (img.listingImageId ?? img.url); let idx = $index) {
+              @for (img of listingImages; track $index; let idx = $index) {
                 <div class="alt-row">
                   <img [src]="img.url" [alt]="t('analytics.aiAudit.hub.imageAlt', { index: idx + 1 })" class="alt-thumb" referrerpolicy="no-referrer" />
                   <div class="alt-editor">

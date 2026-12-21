@@ -86,7 +86,9 @@ export class ListingVariationsEditorComponent {
 
   readonly presets = DEFAULT_VARIATION_PRESETS;
   readonly maxGroups = 2;
-  readonly maxCombinations = 70;
+  readonly maxValuesPerGroup = 70;
+  readonly maxCombinations = 4900;
+  readonly rowPageSize = 25;
 
   // Editable Signal State
   enableVariations = signal<boolean>(false);
@@ -99,6 +101,10 @@ export class ListingVariationsEditorComponent {
   baseSku = signal<string>('');
   defaultReadinessStateId = signal<number | null>(null);
   rows = signal<EditableInventoryRow[]>([]);
+
+  // Matrix search & pagination for large variation sets (e.g. 19x19 = 361)
+  rowSearchQuery = signal<string>('');
+  rowPage = signal<number>(1);
 
   // Bulk-fill toolbar state
   bulkAllPrice = signal<number | null>(null);
@@ -126,6 +132,22 @@ export class ListingVariationsEditorComponent {
   });
 
   activeRowCount = computed(() => this.rows().filter(r => r.isEnabled).length);
+
+  filteredRows = computed(() => {
+    const q = (this.rowSearchQuery() || '').trim().toLowerCase();
+    const all = this.rows();
+    if (!q) return all;
+    return all.filter(r => r.key.toLowerCase().includes(q) || (r.sku || '').toLowerCase().includes(q));
+  });
+
+  totalRowPages = computed(() => Math.max(1, Math.ceil(this.filteredRows().length / this.rowPageSize)));
+
+  pagedRows = computed(() => {
+    const filtered = this.filteredRows();
+    const page = Math.min(this.rowPage(), this.totalRowPages());
+    const start = (page - 1) * this.rowPageSize;
+    return filtered.slice(start, start + this.rowPageSize);
+  });
 
   totalStock = computed(() => {
     if (!this.enableVariations() || this.groups().length === 0) {
@@ -206,6 +228,8 @@ export class ListingVariationsEditorComponent {
     if (this.groups().length > this.maxGroups) return 'Etsy en fazla 2 varyasyon grubunu destekler.';
     const emptyGroup = this.groups().find(g => g.values.length === 0);
     if (emptyGroup) return `"${emptyGroup.propertyName || 'Varyasyon'}" grubu için en az 1 değer ekleyin.`;
+    const overGroup = this.groups().find(g => g.values.length > this.maxValuesPerGroup);
+    if (overGroup) return `"${overGroup.propertyName || 'Varyasyon'}" grubunda en fazla ${this.maxValuesPerGroup} değer olabilir.`;
     if (this.rows().length > this.maxCombinations) {
       return `Kombinasyon sayısı (${this.rows().length}) Etsy sınırını (${this.maxCombinations}) aşıyor.`;
     }
@@ -237,7 +261,7 @@ export class ListingVariationsEditorComponent {
       if (sig === this.lastHydratedSignature) return;
       this.lastHydratedSignature = sig;
       this.hydrateFromInventory(inv);
-    });
+    }, { allowSignalWrites: true });
 
     // Hydrate from external seed in fast-creator mode
     effect(() => {
@@ -247,7 +271,7 @@ export class ListingVariationsEditorComponent {
       if (sig === this.lastHydratedSignature) return;
       this.lastHydratedSignature = sig;
       this.hydrateFromSeed(seed);
-    });
+    }, { allowSignalWrites: true });
   }
 
   hydrateFromInventory(inv: ListingInventoryDto): void {
@@ -299,6 +323,8 @@ export class ListingVariationsEditorComponent {
       readinessStateId: p.readinessStateId ?? inv.defaultReadinessStateId ?? null
     }));
     this.rows.set(mappedRows);
+    this.rowSearchQuery.set('');
+    this.rowPage.set(1);
     this.rebuildMatrix(true);
   }
 
@@ -543,6 +569,25 @@ export class ListingVariationsEditorComponent {
     const updated = this.rows().map((r, i) => (i === index ? { ...r, ...patch } : r));
     this.rows.set(updated);
     this.emitStateChanged();
+  }
+
+  updateRowFieldByKey(key: string, patch: Partial<EditableInventoryRow>): void {
+    const updated = this.rows().map(r => (r.key === key ? { ...r, ...patch } : r));
+    this.rows.set(updated);
+    this.emitStateChanged();
+  }
+
+  onRowSearchChange(query: string): void {
+    this.rowSearchQuery.set(query || '');
+    this.rowPage.set(1);
+  }
+
+  prevRowPage(): void {
+    if (this.rowPage() > 1) this.rowPage.set(this.rowPage() - 1);
+  }
+
+  nextRowPage(): void {
+    if (this.rowPage() < this.totalRowPages()) this.rowPage.set(this.rowPage() + 1);
   }
 
   rebuildMatrix(silent = false): void {

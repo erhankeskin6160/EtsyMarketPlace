@@ -11,6 +11,8 @@ public static class EtsyListingInventoryMapper
 {
     public const decimal MinEtsyPrice = 0.20m;
     public const int MaxVariationGroups = 2;
+    public const int MaxValuesPerGroup = 70;
+    public const int MaxTotalCombinations = MaxValuesPerGroup * MaxValuesPerGroup;
     public const long CustomPropertyId1 = 513;
     public const long CustomPropertyId2 = 514;
 
@@ -286,6 +288,9 @@ public static class EtsyListingInventoryMapper
             if (cleanValues.Count == 0)
                 return (false, $"Varyasyon grubu #{i + 1} ('{g.PropertyName}') için en az 1 değer girilmelidir.", null);
 
+            if (cleanValues.Count > MaxValuesPerGroup)
+                return (false, $"Varyasyon grubu #{i + 1} ('{g.PropertyName}') en fazla {MaxValuesPerGroup} değer içerebilir (mevcut: {cleanValues.Count}).", null);
+
             long propId;
             string propName;
             long? scaleId = g.ScaleId;
@@ -323,8 +328,8 @@ public static class EtsyListingInventoryMapper
         if (totalCombos == 0)
             return (false, "En az 1 varyasyon kombinasyonu gereklidir.", null);
 
-        if (totalCombos > FastListingDraftHelper.MaxVariationCombinations)
-            return (false, $"Kombinasyon sayısı ({totalCombos}) Etsy sınırını ({FastListingDraftHelper.MaxVariationCombinations}) aşıyor.", null);
+        if (totalCombos > MaxTotalCombinations)
+            return (false, $"Kombinasyon sayısı ({totalCombos}) Etsy sınırını ({MaxTotalCombinations}) aşıyor.", null);
 
         // Map existing value IDs by (PropertyId, Value) to preserve standard Etsy value_ids
         var existingValueIdMap = new Dictionary<(long PropertyId, string Value), long>(new PropertyValueTupleComparer());

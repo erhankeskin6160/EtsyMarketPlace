@@ -355,12 +355,31 @@
         </div>
       }
 
+      <!-- COMBINATIONS MATRIX SEARCH & PAGINATION (For large matrices like 361 combos) -->
+      @if (rows().length > rowPageSize) {
+        <div class="matrix-filter-bar">
+          <input
+            type="text"
+            class="inv-input matrix-search-input"
+            placeholder="Kombinasyon veya SKU içinde ara (ör. Black, Gold)..."
+            [ngModel]="rowSearchQuery()"
+            (ngModelChange)="onRowSearchChange($event)"
+          />
+          <div class="matrix-pager">
+            <span class="matrix-pager-info">{{ filteredRows().length }} / {{ rows().length }} kombinasyon</span>
+            <button type="button" class="btn-inv-ghost sm" [disabled]="rowPage() <= 1" (click)="prevRowPage()">‹</button>
+            <span class="matrix-pager-cur">{{ rowPage() }} / {{ totalRowPages() }}</span>
+            <button type="button" class="btn-inv-ghost sm" [disabled]="rowPage() >= totalRowPages()" (click)="nextRowPage()">›</button>
+          </div>
+        </div>
+      }
+
       <!-- COMBINATIONS MATRIX TABLE -->
       <div class="matrix-table-container">
         <table class="inv-matrix-table">
           <thead>
             <tr>
-              <th>Kombinasyon ({{ rows().length }})</th>
+              <th>Kombinasyon ({{ filteredRows().length }})</th>
               <th style="width: 140px;">Fiyat (USD)</th>
               <th style="width: 105px;">Stok</th>
               @if (skuVaries()) {
@@ -370,7 +389,7 @@
             </tr>
           </thead>
           <tbody>
-            @for (row of rows(); track row.key; let rIdx = $index) {
+            @for (row of pagedRows(); track row.key) {
               <tr [class.row-disabled]="!row.isEnabled">
                 <td class="cell-key">
                   <span class="combo-key-text">{{ row.key }}</span>
@@ -384,7 +403,7 @@
                       class="inv-input cell-input"
                       [disabled]="!priceVaries()"
                       [ngModel]="priceVaries() ? row.price : basePrice()"
-                      (ngModelChange)="updateRowField(rIdx, { price: +$event })"
+                      (ngModelChange)="updateRowFieldByKey(row.key, { price: +$event })"
                     />
                     <span class="cell-try">≈ ₺{{ (((priceVaries() ? row.price : basePrice()) || 0) * usdTryRate()).toFixed(0) }}</span>
                   </div>
@@ -396,7 +415,7 @@
                     class="inv-input cell-input"
                     [disabled]="!quantityVaries()"
                     [ngModel]="quantityVaries() ? row.quantity : baseQuantity()"
-                    (ngModelChange)="updateRowField(rIdx, { quantity: +$event })"
+                    (ngModelChange)="updateRowFieldByKey(row.key, { quantity: +$event })"
                   />
                 </td>
                 @if (skuVaries()) {
@@ -406,7 +425,7 @@
                       class="inv-input cell-input"
                       placeholder="SKU..."
                       [ngModel]="row.sku"
-                      (ngModelChange)="updateRowField(rIdx, { sku: $event })"
+                      (ngModelChange)="updateRowFieldByKey(row.key, { sku: $event })"
                     />
                   </td>
                 }
@@ -415,7 +434,7 @@
                     type="button"
                     class="status-toggle-pill"
                     [class.is-active]="row.isEnabled"
-                    (click)="updateRowField(rIdx, { isEnabled: !row.isEnabled })"
+                    (click)="updateRowFieldByKey(row.key, { isEnabled: !row.isEnabled })"
                   >
                     {{ row.isEnabled ? 'Aktif' : 'Pasif' }}
                   </button>
