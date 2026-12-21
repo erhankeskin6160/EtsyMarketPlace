@@ -231,30 +231,54 @@
 
             <div 
               *ngFor="let order of filteredOrders" 
-              class="order-card"
+              class="order-card bento-order-card"
               [class.selected]="selectedOrder?.orderId === order.orderId"
               [class.has-alert]="order.isCostMissing || order.isAddressMissing"
               (click)="onSelectOrder(order)">
               
-              <div class="order-card-header">
-                <span class="order-num">{{ order.orderNumber }}</span>
-                <span class="order-status-pill" [ngClass]="order.status">
-                  {{ order.status === 'unfulfilled' ? t('orders.queue.statusUnfulfilled') : order.status === 'shipped' ? t('orders.queue.statusShipped') : t('orders.queue.statusDelivered') }}
-                </span>
-              </div>
+              <div class="order-card-flex">
+                <div class="order-card-thumb-wrap">
+                  <img
+                    *ngIf="getOrderPrimaryThumb(order) as thumbUrl"
+                    [src]="thumbUrl"
+                    [alt]="order.buyerName"
+                    class="order-card-thumb"
+                    referrerpolicy="no-referrer"
+                    loading="lazy"
+                    (error)="$any($event.target).style.display='none'"
+                  />
+                  <span *ngIf="!getOrderPrimaryThumb(order)" class="order-card-thumb-ph">📦</span>
+                </div>
 
-              <div class="buyer-name-line">
-                <span class="buyer-name-text">{{ order.buyerName }}</span>
-                <span class="country-pill">{{ order.countryCode }}</span>
-              </div>
+                <div class="order-card-content">
+                  <div class="order-card-header">
+                    <span class="order-num">{{ order.orderNumber }}</span>
+                    <span class="order-status-pill" [ngClass]="order.status">
+                      {{ order.status === 'unfulfilled' ? t('orders.queue.statusUnfulfilled') : order.status === 'shipped' ? t('orders.queue.statusShipped') : t('orders.queue.statusDelivered') }}
+                    </span>
+                  </div>
 
-              <!-- Desktop matching subtitle -->
-              <div class="order-subtitle-line">
-                <span>{{ t('orders.queue.itemsCount', { count: order.items.length }) }}</span>
-                <span>·</span>
-                <span>{{ order.packageSpecs.weightKg | number:'1.2-2' }} kg</span>
-                <span>·</span>
-                <span>{{ order.exportType || t('orders.queue.defaultExportType') }}</span>
+                  <div class="buyer-name-line">
+                    <span class="buyer-name-text">{{ order.buyerName }}</span>
+                    <span class="country-pill" [title]="order.country || order.countryCode">
+                      <span [class]="getFlagClass(order.countryCode)"></span>
+                      {{ order.countryCode }}
+                    </span>
+                  </div>
+
+                  <div class="order-product-preview" *ngIf="getOrderPrimaryTitle(order) as prodTitle" [title]="prodTitle">
+                    {{ prodTitle }}
+                  </div>
+
+                  <!-- Desktop matching subtitle -->
+                  <div class="order-subtitle-line">
+                    <span>{{ t('orders.queue.itemsCount', { count: order.items.length }) }}</span>
+                    <span>·</span>
+                    <span>{{ order.packageSpecs.weightKg | number:'1.2-2' }} kg</span>
+                    <span>·</span>
+                    <span>{{ order.exportType || t('orders.queue.defaultExportType') }}</span>
+                  </div>
+                </div>
               </div>
 
               <div class="order-fee-line" *ngIf="order.totalAmount > 0">
@@ -299,24 +323,61 @@
           </div>
         </div>
 
-        <!-- REGION 2: SİPARİŞ DETAYI (ORTA) -->
-        <div class="cockpit-region detail-region" *ngIf="selectedOrder">
+        <!-- REGION 2: SİPARİŞ DETAYI & BENTO ÇALIŞMA ALANI (SAĞ) -->
+        <div class="cockpit-region detail-region bento-right-studio" *ngIf="selectedOrder">
           
           <!-- Top Order Customer Line -->
           <div class="order-detail-header-card">
             <div class="detail-header-top">
-              <div class="buyer-headline">
-                <h2 class="buyer-display-name">
-                  {{ selectedOrder.buyerName }} 
-                  <span *ngIf="selectedOrder.isAddressMissing" class="address-missing-notice">{{ t('orders.detail.addressMissingNotice') }}</span>
-                </h2>
-                <div class="badge-group">
-                  <span class="badge-etsy">{{ t('orders.detail.fromEtsy') }}</span>
-                  <span class="badge-country">{{ selectedOrder.countryCode }}</span>
+              <div class="hero-order-identity">
+                <div class="hero-order-thumb-wrap">
+                  <img
+                    *ngIf="getOrderPrimaryThumb(selectedOrder) as heroThumb"
+                    [src]="heroThumb"
+                    [alt]="selectedOrder.buyerName"
+                    class="hero-order-thumb"
+                    referrerpolicy="no-referrer"
+                    (error)="$any($event.target).style.display='none'"
+                  />
+                  <span *ngIf="!getOrderPrimaryThumb(selectedOrder)" class="order-card-thumb-ph">📦</span>
+                </div>
+                <div class="buyer-headline">
+                  <h2 class="buyer-display-name">
+                    {{ selectedOrder.buyerName }} 
+                    <span *ngIf="selectedOrder.isAddressMissing" class="address-missing-notice">{{ t('orders.detail.addressMissingNotice') }}</span>
+                  </h2>
+                  <div class="hero-product-sub" *ngIf="getOrderPrimaryTitle(selectedOrder) as heroProd" [title]="heroProd">
+                    {{ heroProd }}
+                  </div>
+                  <div class="badge-group">
+                    <span class="badge-etsy">{{ t('orders.detail.fromEtsy') }}</span>
+                    <span class="badge-country">
+                      <span [class]="getFlagClass(selectedOrder.countryCode)"></span>
+                      {{ selectedOrder.countryCode }}
+                    </span>
+                    <span class="export-mode-tag">
+                      {{ selectedOrder.exportType || t('orders.queue.defaultExportType') }}
+                    </span>
+                  </div>
                 </div>
               </div>
-              <div class="export-mode-tag">
-                {{ selectedOrder.exportType || t('orders.queue.defaultExportType') }}
+
+              <!-- 2-Tab Bento Switcher (Carriers vs Address/Package/GTIP) -->
+              <div class="bento-workspace-tabs" role="tablist">
+                <button
+                  type="button"
+                  class="bento-ws-tab"
+                  [class.active]="activeWorkspaceTab === 'carriers'"
+                  (click)="activeWorkspaceTab = 'carriers'">
+                  🚚 Taşıyıcı Teklifleri ({{ filteredQuotes.length }})
+                </button>
+                <button
+                  type="button"
+                  class="bento-ws-tab"
+                  [class.active]="activeWorkspaceTab === 'details'"
+                  (click)="activeWorkspaceTab = 'details'">
+                  📦 Adres, Paket & GTİP
+                </button>
               </div>
             </div>
 
@@ -328,7 +389,7 @@
             </div>
           </div>
 
-          <div class="detail-scroll">
+          <div class="detail-scroll" [class.bento-tab-hidden]="activeWorkspaceTab !== 'details'">
             <!-- Recipient Delivery Address Card & Edit Button (Inside Scroll) -->
             <div class="delivery-address-card">
               <div class="address-card-header">
@@ -725,8 +786,8 @@
           </div>
         </div>
 
-        <!-- REGION 3: TAŞIYICI KARŞILAŞTIRMA & BARKOD / ETİKET (SAĞ) -->
-        <div class="cockpit-region quotes-region" *ngIf="selectedOrder">
+        <!-- REGION 3: TAŞIYICI KARŞILAŞTIRMA & BARKOD / ETİKET (BENTO TAB) -->
+        <div class="cockpit-region quotes-region" *ngIf="selectedOrder" [class.bento-tab-hidden]="activeWorkspaceTab !== 'carriers'">
           
           <div class="region-header-bar quotes-head-bar">
             <div class="quotes-title-row">
@@ -788,14 +849,16 @@
             </div>
           </div>
 
-          <!-- Carrier Filter Tabs with Counts -->
+          <!-- Carrier Filter Tabs with Broker Logos & Counts -->
           <div class="carrier-filter-tabs">
             <button 
               *ngFor="let tab of ['Tümü', 'Aras Global', 'ShipEntegra', 'Navlungo', 'Shiptomore']"
               class="carrier-tab-btn"
               [class.active]="selectedCarrierFilter === tab"
               (click)="selectedCarrierFilter = tab">
-              {{ tab === 'Tümü' ? t('orders.quotes.filterAll') : tab }} <span class="tab-count-num">({{ getQuoteCountForTab(tab) }})</span>
+              <img *ngIf="tab !== 'Tümü' && getBrokerLogoUrl(tab) as bLogo" [src]="bLogo" [alt]="tab" class="carrier-filter-logo" />
+              <span *ngIf="tab === 'Tümü'">{{ t('orders.quotes.filterAll') }}</span>
+              <span class="tab-count-num">({{ getQuoteCountForTab(tab) }})</span>
             </button>
           </div>
 
@@ -831,7 +894,14 @@
               
               <div class="tile-main-row">
                 <div class="tile-left">
-                  <img *ngIf="quote.logoUrl" [src]="quote.logoUrl" [alt]="quote.carrierName" class="quote-tile-logo" />
+                  <div class="quote-logo-frame">
+                    <img
+                      [src]="quote.logoUrl || getBrokerLogoUrl(quote.carrierKey)"
+                      [alt]="quote.carrierName"
+                      class="quote-tile-logo"
+                      (error)="onQuoteLogoError($event, quote.carrierKey)"
+                    />
+                  </div>
                   <div class="tile-carrier-info">
                     <div class="tile-title-line">
                       <span class="tile-carrier-name">{{ quote.serviceType }}</span>
@@ -839,6 +909,7 @@
                       <span *ngIf="quote.isRecommended" class="recommended-badge">{{ t('orders.quotes.recommendedBadge') }}</span>
                     </div>
                     <div class="tile-meta-line">
+                      <img *ngIf="getBrokerLogoUrl(quote.carrierKey) as brokerImg" [src]="brokerImg" [alt]="quote.carrierName" class="broker-inline-logo" />
                       <span class="tile-carrier-sub">{{ quote.carrierName }} • {{ quote.estimatedDays }}</span>
                       <span class="trust-badge" [class.live]="quote.isLive">
                         {{ quote.quoteSourceBadge || (quote.isLive ? t('orders.quotes.liveQuoteBadge') : t('orders.quotes.estimatedTariffBadge')) }}

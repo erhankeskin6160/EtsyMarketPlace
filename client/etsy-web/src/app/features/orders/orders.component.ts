@@ -40,6 +40,42 @@ export class OrdersComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
 
   readonly isAdmin = this.authService.isAdmin;
+  activeWorkspaceTab: 'carriers' | 'details' = 'carriers';
+
+  getBrokerLogoUrl(carrierKeyOrName?: string): string {
+    const k = (carrierKeyOrName || '').toLowerCase();
+    if (k.includes('aras')) return 'assets/shipping/aras_global.png';
+    if (k.includes('shipentegra')) return 'assets/shipping/shipentegra.jpg';
+    if (k.includes('navlungo')) return 'assets/shipping/navlungo.png';
+    if (k.includes('shiptomore')) return 'assets/shipping/shiptomore.png';
+    return '';
+  }
+
+  getOrderPrimaryThumb(order: OrderFulfillmentItem | null | undefined): string {
+    return order?.items?.[0]?.imageUrl || '';
+  }
+
+  getOrderPrimaryTitle(order: OrderFulfillmentItem | null | undefined): string {
+    const first = order?.items?.[0];
+    if (!first) return '';
+    return `${first.quantity || 1}× ${first.title}`;
+  }
+
+  getFlagClass(countryCode?: string): string {
+    const code = (countryCode || 'us').trim().toLowerCase();
+    return `fi fi-${code}`;
+  }
+
+  onQuoteLogoError(event: Event, carrierKey?: string): void {
+    const img = event.target as HTMLImageElement | null;
+    if (!img) return;
+    const fallback = this.getBrokerLogoUrl(carrierKey);
+    if (fallback && !img.src.endsWith(fallback)) {
+      img.src = fallback;
+    } else {
+      img.style.display = 'none';
+    }
+  }
 
   readonly navlungoBookmarkletUrl: SafeUrl = this.buildNavlungoBookmarkletUrl();
   readonly arasBookmarkletUrl: SafeUrl = this.buildArasBookmarkletUrl();

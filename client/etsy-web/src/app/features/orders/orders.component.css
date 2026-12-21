@@ -3268,3 +3268,199 @@
         display: none;
       }
     }
+
+/* ==========================================================================
+   Bento UI 2-Zone Master-Detail Upgrades, Product Thumbnails, Flags & Logos
+   ========================================================================== */
+.cockpit-body {
+  grid-template-columns: 340px minmax(0, 1fr) !important;
+  gap: 14px !important;
+}
+
+.bento-right-studio {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.quotes-region {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  margin-top: 118px;
+}
+
+.bento-tab-hidden {
+  display: none !important;
+}
+
+.queue-chips-row,
+.carrier-filter-tabs {
+  flex-wrap: wrap !important;
+  overflow: visible !important;
+}
+
+.order-card-flex {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.order-card-thumb-wrap {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.order-card-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.order-card-thumb-ph {
+  font-size: 18px;
+}
+
+.order-card-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.order-product-preview {
+  font-size: 11.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 2px 0 3px;
+}
+
+.country-pill,
+.badge-country {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+}
+
+.hero-order-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.hero-order-thumb-wrap {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hero-order-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hero-product-sub {
+  font-size: 12px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 460px;
+  margin: 2px 0 4px;
+}
+
+.bento-workspace-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  flex-shrink: 0;
+}
+
+.bento-ws-tab {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 13px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bento-ws-tab.active {
+  background: linear-gradient(135deg, #06b6d4, #6366f1);
+  color: #ffffff;
+}
+
+.carrier-filter-logo {
+  height: 18px;
+  width: auto;
+  max-width: 68px;
+  object-fit: contain;
+  background: #ffffff;
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+
+.quote-logo-frame {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.quote-logo-frame .quote-tile-logo {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.broker-inline-logo {
+  height: 17px;
+  width: auto;
+  max-width: 66px;
+  object-fit: contain;
+  background: #ffffff;
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+@media (max-width: 1100px) {
+  .cockpit-body {
+    grid-template-columns: 1fr !important;
+  }
+  .bento-right-studio,
+  .quotes-region {
+    grid-column: 1 !important;
+    grid-row: auto !important;
+    margin-top: 0 !important;
+  }
+}
