@@ -322,7 +322,7 @@
 
 @media (max-width: 1580px) {
   .ai-model-hub-badge {
-    max-width: 175px;
+    max-width: 165px;
     overflow: hidden;
   }
   .ai-model-hub-badge span {
@@ -332,18 +332,44 @@
   }
 }
 
-@media (max-width: 1400px) {
+@media (max-width: 1440px) {
+  .top-header {
+    padding: 0 12px;
+    gap: 8px;
+  }
+  .header-left {
+    min-width: 112px;
+    flex: 1 1 130px;
+  }
   .top-header .page-subtitle {
     display: none;
   }
   .header-right {
-    gap: 6px;
+    gap: 5px;
+  }
+  .ai-model-hub-badge {
+    max-width: 128px;
   }
   .header-right button,
   .header-right .store-badge,
-  .header-right .header-control-btn {
-    padding: 5px 9px !important;
-    font-size: 0.74rem !important;
+  .header-right .header-control-btn,
+  .header-right .exchange-rate-pill,
+  .header-right .btn-header-logout {
+    padding: 4px 8px !important;
+    font-size: 0.72rem !important;
+  }
+}
+
+@media (max-width: 1320px) {
+  .header-left {
+    min-width: 96px;
+    flex: 0 1 130px;
+  }
+  .top-header .page-title {
+    font-size: 0.86rem;
+  }
+  .ai-model-hub-badge {
+    max-width: 108px;
   }
 }
 

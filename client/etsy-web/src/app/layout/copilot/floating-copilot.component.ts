@@ -217,24 +217,24 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   styles: [`
     .floating-btn-wrap {
       position: fixed;
-      bottom: 24px;
-      right: 28px;
+      bottom: 66px;
+      right: 18px;
       z-index: 9999;
     }
     .copilot-fab {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 12px 20px;
+      gap: 8px;
+      padding: 9px 15px;
       background: linear-gradient(135deg, #4f46e5, #0ea5e9);
       border: 1px solid rgba(255, 255, 255, 0.2);
-      border-radius: 30px;
+      border-radius: 999px;
       color: #fff;
       font-weight: 700;
-      font-size: 0.9rem;
+      font-size: 0.82rem;
       cursor: pointer;
-      box-shadow: 0 8px 24px rgba(79, 70, 229, 0.45);
-      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 6px 18px rgba(79, 70, 229, 0.38);
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     }
     .copilot-fab:hover {
       transform: translateY(-2px) scale(1.03);

@@ -3274,24 +3274,44 @@
    ========================================================================== */
 .cockpit-body {
   display: grid !important;
-  grid-template-columns: 340px minmax(0, 1fr) !important;
-  gap: 14px !important;
+  grid-template-columns: 320px minmax(0, 1fr) !important;
+  gap: 12px !important;
+  min-height: 0 !important;
+}
+
+@media (min-width: 1440px) {
+  .cockpit-body {
+    grid-template-columns: 350px minmax(0, 1fr) !important;
+  }
+}
+
+.queue-region {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
 }
 
 .bento-right-studio {
   grid-column: 2 !important;
   display: flex !important;
   flex-direction: column !important;
+  width: 100% !important;
   min-width: 0 !important;
   min-height: 0 !important;
   overflow: hidden !important;
+}
+
+.bento-right-studio .order-detail-header-card {
+  padding: 10px 14px !important;
+  margin-bottom: 8px !important;
+  flex-shrink: 0 !important;
 }
 
 .detail-header-top {
   display: flex !important;
   flex-direction: column !important;
   align-items: stretch !important;
-  gap: 10px !important;
+  gap: 8px !important;
 }
 
 .bento-workspace-bar {
@@ -3299,8 +3319,8 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px;
-  padding-top: 8px;
+  gap: 8px;
+  padding-top: 7px;
   border-top: 1px solid rgba(148, 163, 184, 0.16);
 }
 
@@ -3312,7 +3332,11 @@
   min-width: 0;
 }
 
+.quotes-region.bento-quotes-pane,
 .bento-quotes-pane {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
   flex: 1 1 auto !important;
   min-height: 0 !important;
   display: flex !important;
@@ -3324,12 +3348,48 @@
   overflow: hidden !important;
 }
 
+.bento-quotes-pane .quotes-head-bar {
+  padding: 8px 12px !important;
+  gap: 6px !important;
+  flex-shrink: 0 !important;
+}
+
+.bento-quotes-pane .quotes-title-row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bento-quotes-pane .carrier-session-warning-banner {
+  padding: 6px 10px !important;
+  font-size: 0.72rem !important;
+  line-height: 1.3 !important;
+}
+
+.bento-quotes-pane .carrier-filter-tabs {
+  padding: 6px 12px !important;
+  gap: 6px !important;
+  flex-shrink: 0 !important;
+}
+
 .quotes-scroll-area {
-  padding-bottom: 104px !important;
+  padding: 10px 12px 108px !important;
+}
+
+@media (min-width: 1440px) {
+  .bento-quotes-pane .quotes-scroll-area {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 10px !important;
+  }
+  .bento-quotes-pane .quotes-scroll-area .no-quotes-hint,
+  .bento-quotes-pane .quotes-scroll-area .ui-state-card {
+    grid-column: 1 / -1;
+  }
 }
 
 .detail-scroll {
-  padding-bottom: 104px !important;
+  padding-bottom: 108px !important;
 }
 
 .bento-tab-hidden {
@@ -3402,9 +3462,9 @@
 }
 
 .hero-order-thumb-wrap {
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
   overflow: hidden;
   background: rgba(15, 23, 42, 0.85);
   border: 1px solid rgba(148, 163, 184, 0.24);
@@ -3427,7 +3487,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 460px;
+  max-width: 560px;
   margin: 2px 0 4px;
 }
 
@@ -3436,7 +3496,7 @@
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border-radius: 12px;
+  border-radius: 10px;
   background: rgba(2, 6, 23, 0.72);
   border: 1px solid rgba(148, 163, 184, 0.2);
   flex-shrink: 0;
@@ -3448,8 +3508,8 @@
   color: #94a3b8;
   font-size: 12px;
   font-weight: 600;
-  padding: 7px 13px;
-  border-radius: 9px;
+  padding: 6px 12px;
+  border-radius: 8px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -3498,13 +3558,35 @@
 }
 
 @media (max-width: 1100px) {
+  .orders-cockpit {
+    height: auto !important;
+    min-height: calc(100vh - 64px) !important;
+    overflow-y: auto !important;
+  }
   .cockpit-body {
     grid-template-columns: 1fr !important;
+    grid-template-rows: auto auto !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .queue-region {
+    height: auto !important;
+    max-height: 280px !important;
+    border-right: none !important;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
   }
   .bento-right-studio,
+  .quotes-region.bento-quotes-pane,
   .quotes-region {
     grid-column: 1 !important;
     grid-row: auto !important;
+    height: auto !important;
+    overflow: visible !important;
     margin-top: 0 !important;
+  }
+  .quotes-scroll-area,
+  .detail-scroll {
+    overflow: visible !important;
+    padding-bottom: 96px !important;
   }
 }
