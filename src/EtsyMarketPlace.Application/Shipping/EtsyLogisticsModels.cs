@@ -14,7 +14,8 @@ public sealed record EtsyShippingProfileDto(
     bool HasFreeShipping = false,
     string? OriginCountryIso = null,
     string? MailClass = null,
-    string? DestinationsSummary = null
+    string? DestinationsSummary = null,
+    string? PrimaryCostDisplay = null
 );
 
 public sealed record EtsyReadinessStateDto(
@@ -45,4 +46,25 @@ public sealed record CreateEtsyReturnPolicyCommand(
     bool AcceptsReturns,
     bool AcceptsExchanges,
     int? ReturnDeadline
+);
+
+public sealed record CreateEtsyShippingProfileCommand(
+    string? ShopId,
+    string Title,
+    string OriginCountryIso,
+    string? OriginPostalCode,
+    decimal PrimaryCost,
+    decimal SecondaryCost,
+    string? DestinationCountryIso,
+    string? DestinationRegion,
+    int MinDeliveryDays,
+    int MaxDeliveryDays
+);
+
+public sealed record CreateEtsyReadinessStateCommand(
+    string? ShopId,
+    string ReadinessState,
+    int MinProcessingTime,
+    int MaxProcessingTime,
+    string ProcessingTimeUnit = "days"
 );

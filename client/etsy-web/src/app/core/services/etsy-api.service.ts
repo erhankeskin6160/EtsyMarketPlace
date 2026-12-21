@@ -222,6 +222,27 @@ export interface CreateReturnPolicyPayload {
   returnDeadline?: number | null;
 }
 
+export interface CreateShippingProfilePayload {
+  shopId?: string | null;
+  title: string;
+  originCountryIso: string;
+  originPostalCode?: string | null;
+  primaryCost: number;
+  secondaryCost: number;
+  destinationCountryIso?: string | null;
+  destinationRegion?: string | null;
+  minDeliveryDays: number;
+  maxDeliveryDays: number;
+}
+
+export interface CreateReadinessStatePayload {
+  shopId?: string | null;
+  readinessState: 'ready_to_ship' | 'made_to_order';
+  minProcessingTime: number;
+  maxProcessingTime: number;
+  processingTimeUnit: 'days' | 'weeks';
+}
+
 export interface CreateListingPayload {
   shopId?: string;
   title: string;
@@ -263,6 +284,7 @@ export interface CreatedListingResponseDto {
   attributesWarning?: string | null;
   personalizationQuestionsCount?: number;
   personalizationWarning?: string | null;
+  activationWarning?: string | null;
 }
 
 export interface GetAiSettingsResponseDto {
@@ -665,6 +687,22 @@ export class EtsyApiService {
     });
   }
 
+  createShippingProfile(payload: CreateShippingProfilePayload): Observable<any> {
+    const shopId = payload.shopId || this.activeShopId();
+    return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping-profiles`, {
+      ...payload,
+      shopId
+    });
+  }
+
+  createReadinessState(payload: CreateReadinessStatePayload): Observable<any> {
+    const shopId = payload.shopId || this.activeShopId();
+    return this.http.post<any>(`${this.API_BASE}/api/etsy/readiness-states`, {
+      ...payload,
+      shopId
+    });
+  }
+
   getSellerTaxonomy(shopId?: string): Observable<{ count: number; results: EtsyTaxonomyItemDto[] }> {
     const id = shopId || this.activeShopId();
     return this.http.get<{ count: number; results: EtsyTaxonomyItemDto[] }>(`${this.API_BASE}/api/etsy/taxonomy/nodes?shopId=${encodeURIComponent(id)}`);
@@ -802,6 +840,7 @@ export class EtsyApiService {
     hsCode?: string;
     declaredValueUsd?: number;
     quantity?: number;
+    iossNumber?: string;
   }): Observable<any> {
     return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping/quotes`, payload);
   }

@@ -1114,7 +1114,7 @@ export class OrdersService {
     postalCode?: string,
     city?: string,
     state?: string,
-    customsOptions?: { hsCode?: string; declaredValueUsd?: number; quantity?: number }
+    customsOptions?: { hsCode?: string; declaredValueUsd?: number; quantity?: number; iossNumber?: string }
   ): Observable<{ quotes: CarrierQuote[]; warningMessage?: string }> {
     const logoMap: Record<string, string> = {
       aras: 'assets/shipping/aras_global.png',
@@ -1141,7 +1141,8 @@ export class OrdersService {
         usdTryRate: rate,
         hsCode: cleanHsCode || undefined,
         declaredValueUsd,
-        quantity
+        quantity,
+        iossNumber: customsOptions?.iossNumber?.trim() || undefined
       }).subscribe({
         next: (resp) => {
           const rawQuotes = resp?.quotes || [];
@@ -1367,7 +1368,7 @@ export class OrdersService {
     specs: PackageSpecs,
     countryCode: string,
     usdTryRate: number,
-    customsOptions?: { hsCode?: string; declaredValueUsd?: number; quantity?: number }
+    customsOptions?: { hsCode?: string; declaredValueUsd?: number; quantity?: number; iossNumber?: string }
   ): CarrierQuote[] {
     const rate = usdTryRate > 0 ? usdTryRate : 36.25;
     const desi = Number(((specs.widthCm * specs.lengthCm * specs.heightCm) / 5000).toFixed(2));

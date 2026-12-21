@@ -64,6 +64,20 @@ public interface IEtsyListingApiClient
         string state,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Same as <see cref="SetListingStateAsync"/> but also returns Etsy's rejection reason so callers can
+    /// tell the user why a listing stayed in draft. Defaults to the bool overload for existing implementers.
+    /// </summary>
+    async Task<(bool Success, string? ErrorMessage)> SetListingStateWithDetailsAsync(
+        string shopId,
+        long listingId,
+        string state,
+        CancellationToken cancellationToken = default)
+    {
+        var ok = await SetListingStateAsync(shopId, listingId, state, cancellationToken);
+        return ok ? (true, null) : (false, "Etsy listing state update was rejected.");
+    }
+
     Task<long?> GetDefaultShippingProfileIdAsync(
         string shopId,
         CancellationToken cancellationToken = default);

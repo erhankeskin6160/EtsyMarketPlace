@@ -1443,31 +1443,51 @@ public sealed class NavlungoApiClient : INavlungoApiClient
                 }
             }
 
-            // 2d. valueAddedServices (ddp, insurance, premium-tracking, signature-required)
+            // 2d. valueAddedServices (ddp, customs-tax-duty, zorunlu AB elleçleme, insurance, premium-tracking, signature-required)
             if (element.TryGetProperty("valueAddedServices", out var vasProp) && vasProp.ValueKind == JsonValueKind.Array)
             {
                 foreach (var vas in vasProp.EnumerateArray())
                 {
-                    string code = vas.TryGetProperty("code", out var c) ? (c.GetString() ?? "") : "";
+                    string code = vas.TryGetProperty("code", out var c) ? (c.GetString() ?? "").Trim() : "";
+                    string lowerCode = code.ToLowerInvariant();
                     if (!string.IsNullOrWhiteSpace(code) && !availableVas.Contains(code, StringComparer.OrdinalIgnoreCase))
                     {
                         availableVas.Add(code);
                     }
+                    bool vasRequired = (vas.TryGetProperty("isRequired", out var reqProp) && reqProp.ValueKind == JsonValueKind.True)
+                        || (vas.TryGetProperty("required", out var reqProp2) && reqProp2.ValueKind == JsonValueKind.True);
+
                     if (vas.TryGetProperty("price", out var vp) && TryReadMoneyObject(vp, out decimal vasAmt, out _))
                     {
-                        switch (code.ToLowerInvariant())
+                        switch (lowerCode)
                         {
                             case "ddp":
-                                ddpFeeUsd = vasAmt;
+                                ddpFeeUsd += vasAmt;
+                                if (vasRequired) isDdpRequired = true;
+                                break;
+                            case "customs-tax-duty":
+                                ddpFeeUsd += vasAmt;
+                                if (vasRequired) isDdpRequired = true;
                                 break;
                             case "insurance":
-                                insuranceFeeUsd = vasAmt;
+                                insuranceFeeUsd += vasAmt;
                                 break;
                             case "premium-tracking":
-                                premiumTrackingFeeUsd = vasAmt;
+                                premiumTrackingFeeUsd += vasAmt;
                                 break;
                             case "signature-required":
-                                signatureRequiredFeeUsd = vasAmt;
+                                signatureRequiredFeeUsd += vasAmt;
+                                break;
+                            default:
+                                if (lowerCode.Contains("ddp", StringComparison.Ordinal) ||
+                                    lowerCode.Contains("customs", StringComparison.Ordinal) ||
+                                    lowerCode.Contains("duty", StringComparison.Ordinal) ||
+                                    lowerCode.Contains("handling", StringComparison.Ordinal) ||
+                                    vasRequired)
+                                {
+                                    ddpFeeUsd += vasAmt;
+                                    if (vasRequired) isDdpRequired = true;
+                                }
                                 break;
                         }
                     }

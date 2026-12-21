@@ -101,6 +101,42 @@ public sealed class EtsyLogisticsServiceTests
             null
         );
 
+        public (bool Success, int StatusCode, string? ResponseJson, string? ErrorMessage) CreateShippingProfileResult { get; set; } = (
+            true,
+            201,
+            """
+            {
+                "shipping_profile_id": 99887766,
+                "title": "TR-US 3-7d Free",
+                "origin_country_iso": "TR",
+                "shipping_profile_destinations": [
+                    {
+                        "destination_country_iso": "US",
+                        "primary_cost": { "amount": 0, "divisor": 100, "currency_code": "USD" },
+                        "min_delivery_days": 3,
+                        "max_delivery_days": 7
+                    }
+                ]
+            }
+            """,
+            null
+        );
+
+        public (bool Success, int StatusCode, string? ResponseJson, string? ErrorMessage) CreateReadinessStateResult { get; set; } = (
+            true,
+            201,
+            """
+            {
+                "readiness_state_id": 776655,
+                "readiness_state": "made_to_order",
+                "min_processing_time": 3,
+                "max_processing_time": 5,
+                "processing_time_unit": "days"
+            }
+            """,
+            null
+        );
+
         public System.Collections.Generic.IReadOnlyList<EtsyMarketPlace.Application.Orders.EtsyFulfillmentReceipt> FulfillmentReceipts { get; set; } = new System.Collections.Generic.List<EtsyMarketPlace.Application.Orders.EtsyFulfillmentReceipt>();
         public bool SubmitTrackingResult { get; set; } = true;
 
@@ -135,6 +171,18 @@ public sealed class EtsyLogisticsServiceTests
             int? returnDeadline,
             CancellationToken ct = default) =>
             Task.FromResult(CreateReturnPolicyResult);
+
+        public Task<(bool Success, int StatusCode, string? ResponseJson, string? ErrorMessage)> CreateShippingProfileRawAsync(
+            string shopId,
+            CreateEtsyShippingProfileCommand command,
+            CancellationToken ct = default) =>
+            Task.FromResult(CreateShippingProfileResult);
+
+        public Task<(bool Success, int StatusCode, string? ResponseJson, string? ErrorMessage)> CreateReadinessStateRawAsync(
+            string shopId,
+            CreateEtsyReadinessStateCommand command,
+            CancellationToken ct = default) =>
+            Task.FromResult(CreateReadinessStateResult);
     }
 
     [Fact]
@@ -302,5 +350,74 @@ public sealed class EtsyLogisticsServiceTests
         Assert.Equal("express, standard", profile.MailClass);
         Assert.Contains("US: 3-6 business days (Free Shipping)", profile.DestinationsSummary);
         Assert.Contains("EU: 4-8 business days", profile.DestinationsSummary);
+        Assert.Equal("Ücretsiz", profile.PrimaryCostDisplay);
+    }
+
+    [Fact]
+    public async Task GetReadinessStatesAsync_FormatsDurationFirstTitle()
+    {
+        var fakeClient = new FakeEtsyLogisticsApiClient();
+        var service = new EtsyLogisticsService(fakeClient);
+
+        var result = await service.GetReadinessStatesAsync("53236321-rs-format");
+
+        Assert.Single(result);
+        Assert.Equal("2-4 iş günü · Siparişe Özel", result[0].Title);
+    }
+
+    [Fact]
+    public async Task CreateShippingProfileAsync_ValidatesAndCreatesProfile()
+    {
+        var fakeClient = new FakeEtsyLogisticsApiClient();
+        var service = new EtsyLogisticsService(fakeClient);
+
+        var invalidDays = await service.CreateShippingProfileAsync(new CreateEtsyShippingProfileCommand(
+            "53236321-sp-create", "Test", "TR", null, 0m, 0m, null, "none", 10, 5));
+        Assert.False(invalidDays.Success);
+
+        var missingUsPostal = await service.CreateShippingProfileAsync(new CreateEtsyShippingProfileCommand(
+            "53236321-sp-create", "US Profile", "US", null, 5m, 2m, "US", null, 2, 5));
+        Assert.False(missingUsPostal.Success);
+
+        var bothCountryAndRegion = await service.CreateShippingProfileAsync(new CreateEtsyShippingProfileCommand(
+            "53236321-sp-create", "Conflict", "TR", null, 0m, 0m, "US", "eu", 3, 7));
+        Assert.False(bothCountryAndRegion.Success);
+
+        var created = await service.CreateShippingProfileAsync(new CreateEtsyShippingProfileCommand(
+            "53236321-sp-create", "TR-US 3-7d Free", "TR", null, 0m, 0m, "US", null, 3, 7));
+        Assert.True(created.Success);
+        Assert.NotNull(created.Profile);
+        Assert.Equal(99887766, created.Profile!.ShippingProfileId);
+        Assert.Equal("3-7 iş günü teslimat", created.Profile.DeliveryDaysDisplay);
+        Assert.True(created.Profile.HasFreeShipping);
+        Assert.Equal("Ücretsiz", created.Profile.PrimaryCostDisplay);
+    }
+
+    [Fact]
+    public async Task CreateReadinessStateAsync_ValidatesCreatesAndResolves409Conflict()
+    {
+        var fakeClient = new FakeEtsyLogisticsApiClient();
+        var service = new EtsyLogisticsService(fakeClient);
+
+        var invalidRange = await service.CreateReadinessStateAsync(new CreateEtsyReadinessStateCommand(
+            "53236321-rs-create", "made_to_order", 6, 3, "days"));
+        Assert.False(invalidRange.Success);
+
+        var created = await service.CreateReadinessStateAsync(new CreateEtsyReadinessStateCommand(
+            "53236321-rs-create", "made_to_order", 3, 5, "days"));
+        Assert.True(created.Success);
+        Assert.False(created.AlreadyExisted);
+        Assert.NotNull(created.ReadinessState);
+        Assert.Equal(776655, created.ReadinessState!.ReadinessStateId);
+        Assert.Equal("3-5 iş günü · Siparişe Özel", created.ReadinessState.Title);
+
+        // 409 Conflict -> mevcut mağaza tanımını (999: made_to_order 2-4 business_days) döndürmeli
+        fakeClient.CreateReadinessStateResult = (false, 409, null, "Already exists");
+        var conflictResolved = await service.CreateReadinessStateAsync(new CreateEtsyReadinessStateCommand(
+            "53236321-rs-create", "made_to_order", 2, 4, "days"));
+        Assert.True(conflictResolved.Success);
+        Assert.True(conflictResolved.AlreadyExisted);
+        Assert.NotNull(conflictResolved.ReadinessState);
+        Assert.Equal(999, conflictResolved.ReadinessState!.ReadinessStateId);
     }
 }

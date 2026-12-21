@@ -145,22 +145,54 @@ public sealed class NavlungoShippingApiClient : INavlungoShippingApiClient
             ct);
     }
 
-    public Task<NavlungoStoreApiResult<bool>> VoidShipmentAsync(
+    public Task<NavlungoStoreApiResult<NavlungoShippingShipmentDetailResponse>> GetShipmentAsync(
         string userId, long reference, CancellationToken ct = default)
     {
-        return SendNoContentAsync(
+        return SendJsonAsync(
             userId,
-            baseUrl => new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/shipping/v1/shipments/{reference}/void"),
+            baseUrl => new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/shipping/v1/shipments?reference={reference}"),
+            body => JsonSerializer.Deserialize<NavlungoShippingShipmentDetailResponse>(body, JsonOptions) ?? new NavlungoShippingShipmentDetailResponse { Reference = reference },
             ct);
     }
 
-    public Task<NavlungoStoreApiResult<NavlungoEtgbDownloadResponse>> GetEtgbDownloadUrlAsync(
+    public Task<NavlungoStoreApiResult<NavlungoShippingTrackingResponse>> GetTrackingAsync(
+        string userId, long reference, CancellationToken ct = default)
+    {
+        return SendJsonAsync(
+            userId,
+            baseUrl => new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/shipping/v1/shipments/{reference}/tracking"),
+            body => JsonSerializer.Deserialize<NavlungoShippingTrackingResponse>(body, JsonOptions) ?? new NavlungoShippingTrackingResponse { Reference = reference },
+            ct);
+    }
+
+    public Task<NavlungoStoreApiResult<NavlungoShippingUploadDocumentsResponse>> UploadDocumentsAsync(
+        string userId, long reference, NavlungoShippingUploadDocumentsRequest request, CancellationToken ct = default)
+    {
+        string payload = JsonSerializer.Serialize(request, JsonOptions);
+        return SendJsonAsync(
+            userId,
+            baseUrl => CreateJsonRequest(HttpMethod.Post, $"{baseUrl}/api/shipping/v1/shipments/{reference}/documents", payload),
+            body => JsonSerializer.Deserialize<NavlungoShippingUploadDocumentsResponse>(body, JsonOptions) ?? new NavlungoShippingUploadDocumentsResponse(),
+            ct);
+    }
+
+    public Task<NavlungoStoreApiResult<NavlungoShippingVoidResponse>> VoidShipmentAsync(
+        string userId, long reference, CancellationToken ct = default)
+    {
+        return SendJsonAsync(
+            userId,
+            baseUrl => new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/shipping/v1/shipments/{reference}/void"),
+            body => JsonSerializer.Deserialize<NavlungoShippingVoidResponse>(body, JsonOptions) ?? new NavlungoShippingVoidResponse { Reference = reference },
+            ct);
+    }
+
+    public Task<NavlungoStoreApiResult<NavlungoShippingEtgbDownloadResponse>> GetEtgbDownloadUrlAsync(
         string userId, long reference, CancellationToken ct = default)
     {
         return SendJsonAsync(
             userId,
             baseUrl => new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/shipping/v1/shipments/{reference}/etgb/download-url"),
-            body => JsonSerializer.Deserialize<NavlungoEtgbDownloadResponse>(body, JsonOptions) ?? new NavlungoEtgbDownloadResponse(),
+            body => JsonSerializer.Deserialize<NavlungoShippingEtgbDownloadResponse>(body, JsonOptions) ?? new NavlungoShippingEtgbDownloadResponse { Reference = reference },
             ct);
     }
 
@@ -179,7 +211,7 @@ public sealed class NavlungoShippingApiClient : INavlungoShippingApiClient
             int status = (int)response!.StatusCode;
             if (!response.IsSuccessStatusCode)
             {
-                var (code, msg) = NavlungoStoreApiClient.ParseApiError(body, response.StatusCode);
+                var (code, msg) = ParseShippingApiError(body, response.StatusCode);
                 return NavlungoStoreApiResult<T>.Fail(status, msg, code);
             }
 
@@ -195,25 +227,99 @@ public sealed class NavlungoShippingApiClient : INavlungoShippingApiClient
         }
     }
 
-    private async Task<NavlungoStoreApiResult<bool>> SendNoContentAsync(
-        string userId,
-        Func<string, HttpRequestMessage> requestFactory,
-        CancellationToken ct)
+    public static (string Code, string Message) ParseShippingApiError(string? body, HttpStatusCode statusCode)
     {
-        var (response, body, authErr) = await SendWithClientCredentialsAsync(userId, requestFactory, ct).ConfigureAwait(false);
-        if (authErr != null)
-            return NavlungoStoreApiResult<bool>.Fail(401, authErr, "shipping_auth_error");
-
-        using (response)
+        if (statusCode == HttpStatusCode.TooManyRequests)
         {
-            int status = (int)response!.StatusCode;
-            if (!response.IsSuccessStatusCode)
-            {
-                var (code, msg) = NavlungoStoreApiClient.ParseApiError(body, response.StatusCode);
-                return NavlungoStoreApiResult<bool>.Fail(status, msg, code);
-            }
-            return NavlungoStoreApiResult<bool>.Ok(true, status);
+            return ("rate_limit", "Navlungo Shipping API hız limitine (rate limit) ulaşıldı. Lütfen birkaç saniye bekleyip tekrar deneyin.");
         }
+
+        string? code = null;
+        string? type = null;
+        string? detail = null;
+        string? title = null;
+
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+                if (root.TryGetProperty("code", out var cProp) && cProp.ValueKind == JsonValueKind.String)
+                    code = cProp.GetString()?.Trim();
+                if (string.IsNullOrWhiteSpace(code) && root.TryGetProperty("problemCode", out var pcProp) && pcProp.ValueKind == JsonValueKind.String)
+                    code = pcProp.GetString()?.Trim();
+                if (root.TryGetProperty("type", out var tProp) && tProp.ValueKind == JsonValueKind.String)
+                    type = tProp.GetString()?.Trim();
+                if (root.TryGetProperty("detail", out var dProp) && dProp.ValueKind == JsonValueKind.String)
+                    detail = dProp.GetString()?.Trim();
+                else if (root.TryGetProperty("message", out var mProp) && mProp.ValueKind == JsonValueKind.String)
+                    detail = mProp.GetString()?.Trim();
+                if (root.TryGetProperty("title", out var tiProp) && tiProp.ValueKind == JsonValueKind.String)
+                    title = tiProp.GetString()?.Trim();
+            }
+            catch
+            {
+                // JSON dışı gövde aşağıda güvenli şekilde özetlenir.
+            }
+        }
+
+        if (statusCode == HttpStatusCode.Unauthorized)
+        {
+            string combined = $"{type} {code} {title} {detail}";
+            if (combined.Contains("InvalidScope", StringComparison.OrdinalIgnoreCase))
+            {
+                return ("invalid_scope", "Navlungo Shipping API anahtarınızda gerekli scope yetkisi tanımlı değil (Authentication/InvalidScope).");
+            }
+            if (combined.Contains("InvalidClaim", StringComparison.OrdinalIgnoreCase))
+            {
+                return ("invalid_claim", "Navlungo Shipping API istemcinizde bu işlem için gerekli yetki (claim, ör. can_create_labels) tanımlı değil (Authentication/InvalidClaim).");
+            }
+            return ("unauthorized", "Navlungo Shipping API yetkilendirmesi başarısız (HTTP 401): Client ID / Client Secret veya erişim anahtarınızı kontrol edin.");
+        }
+
+        string effectiveCode = !string.IsNullOrWhiteSpace(code) ? code! : (!string.IsNullOrWhiteSpace(type) ? type! : $"http_{(int)statusCode}");
+        string? friendly = MapKnownShippingErrorCode(effectiveCode);
+        if (friendly != null)
+            return (effectiveCode, friendly);
+
+        string summary = !string.IsNullOrWhiteSpace(detail)
+            ? detail!
+            : (!string.IsNullOrWhiteSpace(title) ? title! : string.Empty);
+
+        if (string.IsNullOrWhiteSpace(summary) && !string.IsNullOrWhiteSpace(body))
+        {
+            string normalized = string.Join(" ", body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            summary = normalized.Length > 240 ? normalized[..240] + "..." : normalized;
+        }
+
+        return !string.IsNullOrWhiteSpace(summary)
+            ? (effectiveCode, $"Navlungo Shipping API hatası (HTTP {(int)statusCode}): {summary}")
+            : (effectiveCode, $"Navlungo Shipping API hatası (HTTP {(int)statusCode}).");
+    }
+
+    private static string? MapKnownShippingErrorCode(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return null;
+        return code.Trim().ToLowerInvariant() switch
+        {
+            "record.not.found" => "Navlungo gönderisi bulunamadı veya bu hesaba ait değil (record.not.found).",
+            "createshipment.invalidgtipcodesareexist.error" => "Gönderilen HS/GTİP kodu Navlungo tarafından tanınmadı (createshipment.invalidgtipcodesareexist.error).",
+            "producterrors.merchantproductidentifierrequiredforeuropeanunion.error" => "AB gönderilerinde (<= 150 EUR) satıcı ürün tanımlayıcısı (merchantProductIdentifier) zorunludur.",
+            "producterrors.nonstandardisedmanufacturerproductidentifierrequiredforeuropeanunion.error" => "AB gönderilerinde (<= 150 EUR) üretici ürün tanımlayıcısı (nonStandardisedManufacturerProductIdentifier) zorunludur.",
+            "producterrors.productidentifiertoolong.error" => "Ürün tanımlayıcısı (PID) 100 karakteri aşamaz.",
+            "shipment.fromanddestinationcountrycannotbesame.error" => "Gönderici ve alıcı ülkesi aynı olamaz (can_create_domestic_shipments yetkisi gerekli).",
+            "shipment.ddpisrequiredbutnotselected.error" => "Bu teklif için DDP ek hizmeti zorunludur.",
+            "shipment.customstaxdutyisrequiredbutnotselected.error" => "Bu teklif için gümrük vergisi (customs-tax-duty) ek hizmeti zorunludur.",
+            "rateselectionfailed.error" => "Seçilen teklif (searchId / rateId) uyuşmuyor veya süresi dolmuş; yeni teklif alın.",
+            "shipmentalreadyinwarehouse.error" => "Gönderi depoya ulaştığı için iptal edilemez.",
+            "shipment.shipmentalreadycancelled.error" => "Gönderi zaten iptal edilmiş.",
+            "notpublicapishipment.error" => "Bu gönderi Shipping API üzerinden oluşturulmadığı için iptal edilemez.",
+            "shipmentnotdelivered.error" => "Gönderi henüz teslim edilmediği için ETGB alınamıyor.",
+            "etgbdocumentnotfound.error" => "ETGB belgesi henüz oluşmadı, lütfen daha sonra tekrar deneyin.",
+            "trackingnotfound.error" => "Takip numarası henüz atanmadı, kısa süre sonra tekrar deneyin.",
+            _ => null
+        };
     }
 
     private async Task<(HttpResponseMessage? Response, string Body, string? AuthError)> SendWithClientCredentialsAsync(
@@ -303,26 +409,50 @@ public sealed class NavlungoShippingApiClient : INavlungoShippingApiClient
     public static (string Code, string Message) ParseTokenError(string? body, HttpStatusCode statusCode, NavlungoEnvironment env)
     {
         string envName = NavlungoEnvironmentHelper.ToStorageString(env);
+        string qaNote = env == NavlungoEnvironment.Qa
+            ? " (QA test ortamı hafta içi gece ve hafta sonları kapalı olabilir.)"
+            : string.Empty;
+
+        string? oauthErr = null;
+        string? detail = null;
+        string? title = null;
+
         if (!string.IsNullOrWhiteSpace(body))
         {
             try
             {
                 using var doc = JsonDocument.Parse(body);
                 var root = doc.RootElement;
-                string? oauthErr = null;
                 if (root.TryGetProperty("extensions", out var ext) &&
                     ext.ValueKind == JsonValueKind.Object &&
                     ext.TryGetProperty("exceptionDetails", out var details) &&
-                    details.ValueKind == JsonValueKind.Object &&
-                    details.TryGetProperty("error", out var errProp) &&
-                    errProp.ValueKind == JsonValueKind.String)
+                    details.ValueKind == JsonValueKind.Object)
                 {
-                    oauthErr = errProp.GetString()?.Trim();
+                    if (details.TryGetProperty("error", out var errProp) && errProp.ValueKind == JsonValueKind.String)
+                        oauthErr = errProp.GetString()?.Trim();
+                    if (details.TryGetProperty("error_description", out var descProp) && descProp.ValueKind == JsonValueKind.String)
+                        detail = descProp.GetString()?.Trim();
+                    else if (details.TryGetProperty("message", out var msgProp) && msgProp.ValueKind == JsonValueKind.String)
+                        detail = msgProp.GetString()?.Trim();
                 }
-                else if (root.TryGetProperty("error", out var directErr) && directErr.ValueKind == JsonValueKind.String)
+
+                if (string.IsNullOrWhiteSpace(oauthErr) &&
+                    root.TryGetProperty("error", out var directErr) &&
+                    directErr.ValueKind == JsonValueKind.String)
                 {
                     oauthErr = directErr.GetString()?.Trim();
                 }
+
+                if (string.IsNullOrWhiteSpace(detail))
+                {
+                    if (root.TryGetProperty("error_description", out var directDesc) && directDesc.ValueKind == JsonValueKind.String)
+                        detail = directDesc.GetString()?.Trim();
+                    else if (root.TryGetProperty("detail", out var detailProp) && detailProp.ValueKind == JsonValueKind.String)
+                        detail = detailProp.GetString()?.Trim();
+                }
+
+                if (root.TryGetProperty("title", out var titleProp) && titleProp.ValueKind == JsonValueKind.String)
+                    title = titleProp.GetString()?.Trim();
 
                 if (string.Equals(oauthErr, "invalid_client", StringComparison.OrdinalIgnoreCase))
                 {
@@ -333,13 +463,39 @@ public sealed class NavlungoShippingApiClient : INavlungoShippingApiClient
                     return ("invalid_scope", "Navlungo API anahtarında istenen Shipping API scope yetkileri tanımlı değil (invalid_scope).");
                 }
             }
-            catch { }
+            catch
+            {
+                // JSON dışı yanıt gövdesi aşağıda güvenli şekilde kısaltılarak eklenecek.
+            }
         }
 
-        string qaNote = env == NavlungoEnvironment.Qa
-            ? " (QA test ortamı hafta içi gece ve hafta sonları kapalı olabilir.)"
-            : string.Empty;
-        return ($"http_{(int)statusCode}", $"Navlungo {envName} token isteği başarısız oldu (HTTP {(int)statusCode}).{qaNote}");
+        string safeCode = !string.IsNullOrWhiteSpace(oauthErr) ? oauthErr! : $"http_{(int)statusCode}";
+        string summary = !string.IsNullOrWhiteSpace(detail)
+            ? detail!
+            : (!string.IsNullOrWhiteSpace(title) ? title! : string.Empty);
+
+        if (string.IsNullOrWhiteSpace(summary) && !string.IsNullOrWhiteSpace(body))
+        {
+            string normalized = string.Join(" ", body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            if (normalized.Length > 240)
+                normalized = normalized[..240] + "...";
+            summary = normalized;
+        }
+
+        if (!string.IsNullOrWhiteSpace(oauthErr) && !string.IsNullOrWhiteSpace(summary))
+        {
+            return (safeCode, $"Navlungo {envName} token isteği başarısız oldu (HTTP {(int)statusCode}, {oauthErr}): {summary}{qaNote}");
+        }
+        if (!string.IsNullOrWhiteSpace(oauthErr))
+        {
+            return (safeCode, $"Navlungo {envName} token isteği başarısız oldu (HTTP {(int)statusCode}, {oauthErr}).{qaNote}");
+        }
+        if (!string.IsNullOrWhiteSpace(summary))
+        {
+            return (safeCode, $"Navlungo {envName} token isteği başarısız oldu (HTTP {(int)statusCode}): {summary}{qaNote}");
+        }
+
+        return (safeCode, $"Navlungo {envName} token isteği başarısız oldu (HTTP {(int)statusCode}).{qaNote}");
     }
 
     private sealed class RawTokenResponse

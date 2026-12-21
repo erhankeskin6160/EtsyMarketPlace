@@ -22,6 +22,18 @@ public interface IEtsyLogisticsApiClient
         CancellationToken cancellationToken = default) =>
         Task.FromResult<(bool, string?, string?)>((false, null, "Not implemented"));
 
+    Task<(bool Success, int StatusCode, string? ResponseJson, string? ErrorMessage)> CreateShippingProfileRawAsync(
+        string shopId,
+        CreateEtsyShippingProfileCommand command,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<(bool, int, string?, string?)>((false, 501, null, "Not implemented"));
+
+    Task<(bool Success, int StatusCode, string? ResponseJson, string? ErrorMessage)> CreateReadinessStateRawAsync(
+        string shopId,
+        CreateEtsyReadinessStateCommand command,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<(bool, int, string?, string?)>((false, 501, null, "Not implemented"));
+
     /// <summary>
     /// Sipariş kuyruğu için son <paramref name="lookbackDays"/> günün Etsy siparişlerini ve tam alıcı adreslerini çeker.
     /// </summary>

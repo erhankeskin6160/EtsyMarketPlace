@@ -174,13 +174,35 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     originCountryIso?: string;
     mailClass?: string;
     destinationsSummary?: string;
+    primaryCostDisplay?: string;
   }> = [];
   selectedShippingProfileId: number | null = null;
   isLoadingShippingProfiles = false;
+  isShippingProfileModalOpen = false;
+  isCreatingShippingProfile = false;
+  shippingProfileModalError = '';
+  newSpTitle = '';
+  newSpOriginCountry = 'TR';
+  newSpOriginPostalCode = '';
+  newSpDestinationKey = 'region:none';
+  newSpMinDeliveryDays = 3;
+  newSpMaxDeliveryDays = 7;
+  newSpFreeShipping = true;
+  newSpPrimaryCost = 0;
+  newSpSecondaryCost = 0;
+  readonly shippingOriginOptions: string[] = ['TR', 'US', 'GB', 'DE', 'CA', 'FR', 'NL'];
   readinessStatesList: Array<{ id: number; title: string; minDays?: number; maxDays?: number; state?: string; unit?: string }> = [];
   selectedReadinessStateId: number | null = null;
   isLoadingReadinessStates = false;
   readinessState = '';
+  isReadinessStateModalOpen = false;
+  isCreatingReadinessState = false;
+  readinessStateModalError = '';
+  newRsType: 'made_to_order' | 'ready_to_ship' = 'made_to_order';
+  newRsMinTime = 1;
+  newRsMaxTime = 3;
+  newRsUnit: 'days' | 'weeks' = 'days';
+  readonly readinessDurationOptions: number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   returnPoliciesList: EtsyReturnPolicyDto[] = [];
   selectedReturnPolicyId: number | null = null;
   isLoadingReturnPolicies = false;
@@ -1476,7 +1498,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
                 hasFreeShipping: !!(p.hasFreeShipping ?? p.has_free_shipping),
                 originCountryIso: p.originCountryIso ?? p.origin_country_iso ?? undefined,
                 mailClass: p.mailClass ?? p.mail_class ?? undefined,
-                destinationsSummary: p.destinationsSummary ?? p.destinations_summary ?? undefined
+                destinationsSummary: p.destinationsSummary ?? p.destinations_summary ?? undefined,
+                primaryCostDisplay: p.primaryCostDisplay ?? p.primary_cost_display ?? undefined
               };
             })
             .filter((p: { id: number }) => p.id > 0);
@@ -1626,6 +1649,317 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.isCreatingReturnPolicy = false;
         const parsed = extractClientValidationErrors(err, this.transloco.translate('listings.fastCreator.messages.rpCreateError'));
         this.returnPolicyModalError = parsed.summary;
+      }
+    });
+  }
+
+  get selectedShippingProfileDetail() {
+    if (!this.selectedShippingProfileId) return null;
+    return this.shippingProfilesList.find(p => p.id === Number(this.selectedShippingProfileId)) || null;
+  }
+
+  formatShippingProfileOption(prof: {
+    id: number;
+    title: string;
+    minDeliveryDays?: number;
+    maxDeliveryDays?: number;
+    deliveryDaysDisplay?: string;
+    processingDaysDisplay?: string;
+    hasFreeShipping?: boolean;
+    primaryCostDisplay?: string;
+  }): string {
+    const parts: string[] = [];
+    const deliverySuffix = this.transloco.translate('listings.fastCreator.messages.spDeliveryDaysSuffix');
+    let duration = '';
+    if (prof.minDeliveryDays && prof.maxDeliveryDays) {
+      duration = prof.minDeliveryDays === prof.maxDeliveryDays
+        ? `${prof.minDeliveryDays} ${deliverySuffix}`
+        : `${prof.minDeliveryDays}-${prof.maxDeliveryDays} ${deliverySuffix}`;
+    } else {
+      duration = prof.deliveryDaysDisplay || prof.processingDaysDisplay || '';
+    }
+    if (duration) {
+      parts.push(duration);
+    }
+    const costLabel = prof.hasFreeShipping
+      ? this.transloco.translate('listings.fastCreator.messages.spFreeLabel')
+      : (prof.primaryCostDisplay || '');
+    if (costLabel) {
+      parts.push(costLabel);
+    }
+    const name = (prof.title || '').trim();
+    if (name) {
+      parts.push(name);
+    }
+    if (parts.length === 0) {
+      return `${this.transloco.translate('listings.fastCreator.messages.spNoDurationFallback')} (#${prof.id})`;
+    }
+    return parts.join(' · ');
+  }
+
+  formatReadinessStateOption(rState: {
+    id: number;
+    title: string;
+    minDays?: number;
+    maxDays?: number;
+    state?: string;
+    unit?: string;
+  }): string {
+    const min = Number(rState.minDays ?? 0);
+    const max = Number(rState.maxDays ?? 0);
+    const isWeeks = (rState.unit || '').toLowerCase() === 'weeks';
+    const unitLabel = isWeeks
+      ? this.transloco.translate('listings.fastCreator.messages.rsUnitWeeks')
+      : this.transloco.translate('listings.fastCreator.messages.rsUnitDays');
+    const prepSuffix = this.transloco.translate('listings.fastCreator.messages.rsPrepSuffix');
+    const stateLabel = (rState.state || '').toLowerCase() === 'made_to_order'
+      ? this.transloco.translate('listings.fastCreator.messages.rsMadeToOrderShort')
+      : ((rState.state || '').toLowerCase() === 'ready_to_ship'
+        ? this.transloco.translate('listings.fastCreator.messages.rsReadyToShipShort')
+        : '');
+
+    if (min > 0 || max > 0) {
+      const range = min > 0 && max > 0
+        ? (min === max ? `${min} ${unitLabel}` : `${min}-${max} ${unitLabel}`)
+        : `${max || min} ${unitLabel}`;
+      return stateLabel ? `${range} ${prepSuffix} · ${stateLabel}` : `${range} ${prepSuffix}`;
+    }
+
+    return rState.title || this.transloco.translate('listings.fastCreator.messages.readinessFallback', { id: rState.id });
+  }
+
+  openShippingProfileModal(): void {
+    this.newSpOriginCountry = 'TR';
+    this.newSpOriginPostalCode = '';
+    this.newSpDestinationKey = 'region:none';
+    this.newSpMinDeliveryDays = 3;
+    this.newSpMaxDeliveryDays = 7;
+    this.newSpFreeShipping = true;
+    this.newSpPrimaryCost = 0;
+    this.newSpSecondaryCost = 0;
+    this.newSpTitle = this.buildSuggestedShippingProfileTitle();
+    this.shippingProfileModalError = '';
+    this.isCreatingShippingProfile = false;
+    this.isShippingProfileModalOpen = true;
+  }
+
+  closeShippingProfileModal(): void {
+    if (this.isCreatingShippingProfile) return;
+    this.isShippingProfileModalOpen = false;
+  }
+
+  onNewSpFreeShippingChange(): void {
+    if (this.newSpFreeShipping) {
+      this.newSpPrimaryCost = 0;
+      this.newSpSecondaryCost = 0;
+    }
+  }
+
+  onNewSpMinDeliveryDaysChange(): void {
+    const min = Number(this.newSpMinDeliveryDays);
+    const max = Number(this.newSpMaxDeliveryDays);
+    if (Number.isFinite(min) && (!Number.isFinite(max) || max < min)) {
+      this.newSpMaxDeliveryDays = Math.min(45, Math.max(1, min));
+    }
+  }
+
+  private buildSuggestedShippingProfileTitle(): string {
+    const min = Math.max(1, Number(this.newSpMinDeliveryDays) || 3);
+    const max = Math.max(min, Number(this.newSpMaxDeliveryDays) || 7);
+    const daysText = min === max ? `${min}d` : `${min}-${max}d`;
+    const costText = this.newSpFreeShipping || Number(this.newSpPrimaryCost) === 0 ? 'Free' : `$${Number(this.newSpPrimaryCost || 0).toFixed(0)}`;
+    const destCode = this.newSpDestinationKey.startsWith('country:')
+      ? this.newSpDestinationKey.replace('country:', '')
+      : (this.newSpDestinationKey === 'region:eu' ? 'EU' : (this.newSpDestinationKey === 'region:non_eu' ? 'Non-EU' : 'Global'));
+    return `${this.newSpOriginCountry}-${destCode} ${daysText} ${costText}`;
+  }
+
+  get newSpPreviewLabel(): string {
+    const min = Math.max(1, Number(this.newSpMinDeliveryDays) || 1);
+    const max = Math.max(min, Number(this.newSpMaxDeliveryDays) || min);
+    const deliverySuffix = this.transloco.translate('listings.fastCreator.messages.spDeliveryDaysSuffix');
+    const daysText = min === max ? `${min} ${deliverySuffix}` : `${min}-${max} ${deliverySuffix}`;
+    const costText = this.newSpFreeShipping || Number(this.newSpPrimaryCost) === 0
+      ? this.transloco.translate('listings.fastCreator.messages.spFreeLabel')
+      : `$${Number(this.newSpPrimaryCost || 0).toFixed(2)}`;
+    const title = (this.newSpTitle || '').trim() || this.buildSuggestedShippingProfileTitle();
+    return `${daysText} · ${costText} · ${title}`;
+  }
+
+  submitCreateShippingProfile(): void {
+    const title = (this.newSpTitle || '').trim();
+    if (!title) {
+      this.shippingProfileModalError = this.transloco.translate('listings.fastCreator.messages.spTitleRequiredError');
+      return;
+    }
+
+    const minDays = Number(this.newSpMinDeliveryDays);
+    const maxDays = Number(this.newSpMaxDeliveryDays);
+    if (!Number.isFinite(minDays) || !Number.isFinite(maxDays) || minDays < 1 || maxDays > 45 || minDays > maxDays) {
+      this.shippingProfileModalError = this.transloco.translate('listings.fastCreator.messages.spDaysRangeError');
+      return;
+    }
+
+    const primaryCost = this.newSpFreeShipping ? 0 : Number(this.newSpPrimaryCost);
+    const secondaryCost = this.newSpFreeShipping ? 0 : Number(this.newSpSecondaryCost);
+    if (!Number.isFinite(primaryCost) || !Number.isFinite(secondaryCost) || primaryCost < 0 || secondaryCost < 0) {
+      this.shippingProfileModalError = this.transloco.translate('listings.fastCreator.messages.spCostError');
+      return;
+    }
+
+    const originIso = (this.newSpOriginCountry || 'TR').trim().toUpperCase();
+    const postalCode = (this.newSpOriginPostalCode || '').trim();
+    if ((originIso === 'US' || originIso === 'CA') && !postalCode) {
+      this.shippingProfileModalError = this.transloco.translate('listings.fastCreator.messages.spPostalRequiredError');
+      return;
+    }
+
+    const isCountryDest = this.newSpDestinationKey.startsWith('country:');
+    const destinationCountryIso = isCountryDest ? this.newSpDestinationKey.replace('country:', '') : null;
+    const destinationRegion = !isCountryDest ? this.newSpDestinationKey.replace('region:', '') : null;
+
+    this.isCreatingShippingProfile = true;
+    this.shippingProfileModalError = '';
+
+    this.etsyApi.createShippingProfile({
+      title,
+      originCountryIso: originIso,
+      originPostalCode: postalCode || null,
+      primaryCost,
+      secondaryCost,
+      destinationCountryIso,
+      destinationRegion,
+      minDeliveryDays: Math.round(minDays),
+      maxDeliveryDays: Math.round(maxDays)
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (created) => {
+        this.isCreatingShippingProfile = false;
+        const createdId = Number(created?.shippingProfileId ?? created?.shipping_profile_id ?? created?.id ?? 0);
+        if (created && createdId > 0) {
+          const normalized = {
+            id: createdId,
+            title: created.title || title,
+            minDays: created.minProcessingDays ?? created.min_processing_days ?? undefined,
+            maxDays: created.maxProcessingDays ?? created.max_processing_days ?? undefined,
+            processingDaysDisplay: created.processingDaysDisplay ?? created.processing_days_display ?? undefined,
+            minDeliveryDays: created.minDeliveryDays ?? created.min_delivery_days ?? Math.round(minDays),
+            maxDeliveryDays: created.maxDeliveryDays ?? created.max_delivery_days ?? Math.round(maxDays),
+            deliveryDaysDisplay: created.deliveryDaysDisplay ?? created.delivery_days_display ?? (minDays === maxDays
+              ? `${minDays} ${this.transloco.translate('listings.fastCreator.messages.spDeliveryDaysSuffix')}`
+              : `${minDays}-${maxDays} ${this.transloco.translate('listings.fastCreator.messages.spDeliveryDaysSuffix')}`),
+            hasFreeShipping: !!(created.hasFreeShipping ?? created.has_free_shipping ?? (primaryCost === 0)),
+            originCountryIso: created.originCountryIso ?? created.origin_country_iso ?? originIso,
+            mailClass: created.mailClass ?? created.mail_class ?? undefined,
+            destinationsSummary: created.destinationsSummary ?? created.destinations_summary ?? undefined,
+            primaryCostDisplay: created.primaryCostDisplay ?? created.primary_cost_display ?? (primaryCost === 0 ? this.transloco.translate('listings.fastCreator.messages.spFreeLabel') : `$${primaryCost.toFixed(2)}`)
+          };
+          const existingIdx = this.shippingProfilesList.findIndex(p => p.id === createdId);
+          if (existingIdx >= 0) {
+            this.shippingProfilesList[existingIdx] = normalized;
+          } else {
+            this.shippingProfilesList = [normalized, ...this.shippingProfilesList];
+          }
+          this.selectedShippingProfileId = createdId;
+          this.saveDraftToStorage();
+          this.isShippingProfileModalOpen = false;
+          this.showToast(this.transloco.translate('listings.fastCreator.messages.spCreatedToast', {
+            label: this.formatShippingProfileOption(normalized)
+          }));
+        } else {
+          this.isShippingProfileModalOpen = false;
+          this.loadShippingProfiles();
+        }
+      },
+      error: (err) => {
+        this.isCreatingShippingProfile = false;
+        const parsed = extractClientValidationErrors(err, this.transloco.translate('listings.fastCreator.messages.spCreateError'));
+        this.shippingProfileModalError = parsed.summary;
+      }
+    });
+  }
+
+  openReadinessStateModal(): void {
+    this.newRsType = 'made_to_order';
+    this.newRsMinTime = 1;
+    this.newRsMaxTime = 3;
+    this.newRsUnit = 'days';
+    this.readinessStateModalError = '';
+    this.isCreatingReadinessState = false;
+    this.isReadinessStateModalOpen = true;
+  }
+
+  closeReadinessStateModal(): void {
+    if (this.isCreatingReadinessState) return;
+    this.isReadinessStateModalOpen = false;
+  }
+
+  onNewRsMinChange(): void {
+    if (Number(this.newRsMaxTime) < Number(this.newRsMinTime)) {
+      this.newRsMaxTime = Number(this.newRsMinTime);
+    }
+  }
+
+  get newRsPreviewLabel(): string {
+    return this.formatReadinessStateOption({
+      id: 0,
+      title: '',
+      minDays: Number(this.newRsMinTime),
+      maxDays: Number(this.newRsMaxTime),
+      state: this.newRsType,
+      unit: this.newRsUnit
+    });
+  }
+
+  submitCreateReadinessState(): void {
+    const min = Number(this.newRsMinTime);
+    const max = Number(this.newRsMaxTime);
+    if (!Number.isFinite(min) || !Number.isFinite(max) || min < 1 || max > 10 || min > max) {
+      this.readinessStateModalError = this.transloco.translate('listings.fastCreator.messages.rsDaysRangeError');
+      return;
+    }
+
+    this.isCreatingReadinessState = true;
+    this.readinessStateModalError = '';
+
+    this.etsyApi.createReadinessState({
+      readinessState: this.newRsType,
+      minProcessingTime: Math.round(min),
+      maxProcessingTime: Math.round(max),
+      processingTimeUnit: this.newRsUnit
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (created) => {
+        this.isCreatingReadinessState = false;
+        const createdId = Number(created?.readinessStateId ?? created?.readiness_state_id ?? created?.id ?? 0);
+        if (created && createdId > 0) {
+          const normalized = {
+            id: createdId,
+            title: created.title || this.newRsPreviewLabel,
+            minDays: created.minProcessingTime ?? created.min_processing_time ?? Math.round(min),
+            maxDays: created.maxProcessingTime ?? created.max_processing_time ?? Math.round(max),
+            state: created.readinessState ?? created.readiness_state ?? this.newRsType,
+            unit: created.processingTimeUnit ?? created.processing_time_unit ?? this.newRsUnit
+          };
+          const existingIdx = this.readinessStatesList.findIndex(r => r.id === createdId);
+          if (existingIdx >= 0) {
+            this.readinessStatesList[existingIdx] = normalized;
+          } else {
+            this.readinessStatesList = [normalized, ...this.readinessStatesList];
+          }
+          this.selectedReadinessStateId = createdId;
+          this.saveDraftToStorage();
+          this.isReadinessStateModalOpen = false;
+          this.showToast(this.transloco.translate('listings.fastCreator.messages.rsCreatedToast', {
+            label: this.formatReadinessStateOption(normalized)
+          }));
+        } else {
+          this.isReadinessStateModalOpen = false;
+          this.loadReadinessStates();
+        }
+      },
+      error: (err) => {
+        this.isCreatingReadinessState = false;
+        const parsed = extractClientValidationErrors(err, this.transloco.translate('listings.fastCreator.messages.rsCreateError'));
+        this.readinessStateModalError = parsed.summary;
       }
     });
   }
@@ -2936,7 +3270,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
   getPersonalizationValidationError(): string | null {
     if (this.personalizationQuestions.length > 5) return this.transloco.translate('listings.fastCreator.personalization.maxQuestions');
-    for (const question of this.personalizationQuestions) {
+    for (const [index, question] of this.personalizationQuestions.entries()) {
       if (!question.questionText.trim() || question.questionText.trim().length > 45) {
         return this.transloco.translate('listings.fastCreator.personalization.questionTextInvalid');
       }
@@ -2951,8 +3285,22 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
             return this.transloco.translate('listings.fastCreator.personalization.addOnPriceInvalid');
           }
         }
-      } else if (question.instructions != null || (question.options?.filter(option => option.trim()).length || 0) < 2) {
-        return this.transloco.translate('listings.fastCreator.personalization.dropdownOptionsInvalid');
+      } else {
+        // Etsy: dropdown talimat alamaz, en az 2 benzersiz seçenek ister ve her seçenek en fazla 20 karakter olabilir.
+        const number = index + 1;
+        const labels = (question.options || []).map(option => option.trim()).filter(Boolean);
+        if (question.instructions != null) {
+          return this.transloco.translate('listings.fastCreator.personalization.dropdownOptionsInvalid', { number });
+        }
+        if (labels.length < 2) {
+          return this.transloco.translate('listings.fastCreator.personalization.dropdownMinOptions', { number });
+        }
+        if (labels.some(label => label.length > 20)) {
+          return this.transloco.translate('listings.fastCreator.personalization.dropdownOptionTooLong', { number });
+        }
+        if (new Set(labels.map(label => label.toLowerCase())).size !== labels.length) {
+          return this.transloco.translate('listings.fastCreator.personalization.dropdownOptionsDuplicate', { number });
+        }
       }
     }
     return null;
@@ -4191,6 +4539,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     attributesWarning?: string | null;
     personalizationQuestionsCount?: number;
     personalizationWarning?: string | null;
+    activationWarning?: string | null;
     videoStatus?: 'none' | 'uploading' | 'uploaded' | 'error';
     videoProgress?: number;
     videoError?: string | null;
@@ -4388,6 +4737,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
             attributesWarning: res.attributesWarning || null,
             personalizationQuestionsCount: res.personalizationQuestionsCount || 0,
             personalizationWarning: res.personalizationWarning || null,
+            activationWarning: res.activationWarning || null,
             videoStatus: videoSnapshot ? 'uploading' : 'none',
             videoProgress: 0,
             videoError: null,

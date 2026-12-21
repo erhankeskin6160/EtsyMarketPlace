@@ -449,7 +449,7 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
             : order.BuyerEmail.Trim();
         var (phoneCode, phoneNum) = NavlungoShippingFormatHelper.SplitPhone(order.Phone, countryCode);
         string formattedHs = NavlungoShippingHsResolver.Resolve(context.HsCode, countryCode);
-        string currency = string.IsNullOrWhiteSpace(order.Currency) ? "USD" : order.Currency.Trim().ToUpperInvariant();
+        string currency = NavlungoShippingFormatHelper.NormalizeCurrency(order.Currency);
         decimal? declaredUnitOverride = context.DeclaredValueUsd.HasValue && context.DeclaredValueUsd.Value > 0m
             ? Math.Round(context.DeclaredValueUsd.Value, 2, MidpointRounding.AwayFromZero)
             : null;
@@ -468,7 +468,9 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
                     : Math.Max(1, src.Quantity);
                 decimal price = declaredUnitOverride
                     ?? (src.Price > 0m ? Math.Round(src.Price, 2, MidpointRounding.AwayFromZero) : 10.00m);
-                string sku = src.ListingId > 0 ? $"ETSY-{src.ListingId}" : $"ETSY-{safeReceiptId}-{i + 1}";
+                string rawSku = src.ListingId > 0 ? $"ETSY-{src.ListingId}" : $"ETSY-{safeReceiptId}-{i + 1}";
+                string sku = NavlungoEuPidCompliancePolicy.SanitizeIdentifier(rawSku, 100);
+                string mfrPid = NavlungoEuPidCompliancePolicy.SanitizeIdentifier($"MFR-{sku}", 100);
                 products.Add(new NavlungoShippingProductDto
                 {
                     Description = NavlungoPortalShipmentCreationProvider.NormalizeProductDescription(src.Title),
@@ -478,7 +480,7 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
                     Currency = currency,
                     OriginCountry = "TR",
                     MerchantProductIdentifier = sku,
-                    NonStandardisedManufacturerProductIdentifier = $"MFR-{sku}"
+                    NonStandardisedManufacturerProductIdentifier = mfrPid
                 });
             }
         }
@@ -487,7 +489,8 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
             int qty = declaredQtyOverride ?? 1;
             decimal unitPrice = declaredUnitOverride
                 ?? (order.TotalPrice > 0m ? Math.Round(order.TotalPrice, 2, MidpointRounding.AwayFromZero) : 10.00m);
-            string sku = $"ETSY-{safeReceiptId}-1";
+            string sku = NavlungoEuPidCompliancePolicy.SanitizeIdentifier($"ETSY-{safeReceiptId}-1", 100);
+            string mfrPid = NavlungoEuPidCompliancePolicy.SanitizeIdentifier($"MFR-{sku}", 100);
             products.Add(new NavlungoShippingProductDto
             {
                 Description = NavlungoPortalShipmentCreationProvider.NormalizeProductDescription(context.Category),
@@ -497,7 +500,7 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
                 Currency = currency,
                 OriginCountry = "TR",
                 MerchantProductIdentifier = sku,
-                NonStandardisedManufacturerProductIdentifier = $"MFR-{sku}"
+                NonStandardisedManufacturerProductIdentifier = mfrPid
             });
         }
 
@@ -516,11 +519,11 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
             SenderInvoiceAddress = creds.SenderAddress,
             ReceiverAddress = new NavlungoShippingReceiverAddress
             {
-                ContactName = order.BuyerName.Trim().Length >= 5 ? order.BuyerName.Trim() : $"{order.BuyerName.Trim()} Buyer",
+                ContactName = NavlungoShippingFormatHelper.NormalizeContactName(order.BuyerName),
                 CountryCode = countryCode,
-                StateCode = string.IsNullOrWhiteSpace(stateCode) ? null : stateCode,
-                City = order.City.Trim(),
-                PostalCode = order.PostalCode.Trim(),
+                StateCode = countryCode is "US" or "CA" && !string.IsNullOrWhiteSpace(stateCode) ? stateCode : null,
+                City = NavlungoShippingFormatHelper.TruncateMax(order.City, 50),
+                PostalCode = NavlungoShippingFormatHelper.TruncateMax(order.PostalCode, 32),
                 FirstLine = NavlungoShippingFormatHelper.NormalizeAddressLine(order.StreetAddress, 10, 30),
                 SecondLine = string.IsNullOrWhiteSpace(order.SecondAddress) ? null : NavlungoEuPidCompliancePolicy.TruncateLine(order.SecondAddress, 30),
                 Email = email,

@@ -9,7 +9,9 @@ using MediatR;
 using EtsyMarketPlace.Application.Shipping;
 using EtsyMarketPlace.Application.Features.Logistics.Commands.ConnectCarrier;
 using EtsyMarketPlace.Application.Features.Logistics.Commands.CreateCarrierShipment;
+using EtsyMarketPlace.Application.Features.Logistics.Commands.CreateReadinessState;
 using EtsyMarketPlace.Application.Features.Logistics.Commands.CreateReturnPolicy;
+using EtsyMarketPlace.Application.Features.Logistics.Commands.CreateShippingProfile;
 using EtsyMarketPlace.Application.Features.Logistics.Queries.GetCarrierQuotes;
 using EtsyMarketPlace.Application.Features.Logistics.Queries.GetCarrierSessions;
 using EtsyMarketPlace.Application.Features.Logistics.Queries.GetReadinessStates;
@@ -47,6 +49,26 @@ public class EtsyLogisticsController : BaseApiController
         return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
     }
 
+    [HttpPost("shipping-profiles")]
+    [EndpointSummary("Mağazada Yeni Etsy Kargo Profili Oluştur")]
+    public async Task<IActionResult> CreateEtsyShippingProfile(
+        [FromBody] CreateEtsyShippingProfileCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        if (command == null)
+        {
+            return BadRequest(new { success = false, message = "Geçersiz kargo profili oluşturma isteği." });
+        }
+
+        var resolvedShopId = ResolveShopId(command.ShopId, _config);
+        var request = new CreateShippingProfileRequest
+        {
+            Command = command with { ShopId = resolvedShopId }
+        };
+        var response = await _mediator.Send(request, cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
     [HttpGet("readiness-states")]
     [EndpointSummary("Mağazanın Etsy Hazırlık Durumlarını (readiness-state-definitions) Canlı Getir")]
     public async Task<IActionResult> GetEtsyReadinessStates(
@@ -55,6 +77,26 @@ public class EtsyLogisticsController : BaseApiController
     {
         var resolvedShopId = ResolveShopId(shopId, _config);
         var request = new GetReadinessStatesRequest { ShopId = resolvedShopId };
+        var response = await _mediator.Send(request, cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
+    [HttpPost("readiness-states")]
+    [EndpointSummary("Mağazada Yeni Etsy Hazırlık Süresi Profili (readiness-state-definition) Oluştur veya Mevcut Olanı Getir")]
+    public async Task<IActionResult> CreateEtsyReadinessState(
+        [FromBody] CreateEtsyReadinessStateCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        if (command == null)
+        {
+            return BadRequest(new { success = false, message = "Geçersiz hazırlık süresi oluşturma isteği." });
+        }
+
+        var resolvedShopId = ResolveShopId(command.ShopId, _config);
+        var request = new CreateReadinessStateRequest
+        {
+            Command = command with { ShopId = resolvedShopId }
+        };
         var response = await _mediator.Send(request, cancellationToken);
         return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
     }

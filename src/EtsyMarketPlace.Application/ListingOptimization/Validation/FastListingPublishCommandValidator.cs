@@ -107,6 +107,15 @@ public sealed class FastListingPublishCommandValidator : AbstractValidator<FastL
                     .WithMessage("Dropdown questions require at least two non-empty options.");
 
                 question.RuleFor(q => q.Options)
+                    .Must((q, options) => q.QuestionType != "dropdown" || options == null || options.All(option => option.Trim().Length <= 20))
+                    .WithMessage("Dropdown options can be at most 20 characters each (Etsy limit).");
+
+                question.RuleFor(q => q.Options)
+                    .Must((q, options) => q.QuestionType != "dropdown" || options == null ||
+                        options.Select(option => option.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == options.Count)
+                    .WithMessage("Dropdown options must be unique.");
+
+                question.RuleFor(q => q.Options)
                     .Must((q, options) => q.QuestionType != "text_input" || options == null || options.Count == 0)
                     .WithMessage("Text input questions must not include dropdown options.");
 

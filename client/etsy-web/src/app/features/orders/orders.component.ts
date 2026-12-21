@@ -8,6 +8,7 @@ import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@js
 import { ToastrService } from 'ngx-toastr';
 import { OrdersService } from '../../core/services/orders.service';
 import { EtsyApiService } from '../../core/services/etsy-api.service';
+import { AuthService } from '../../core/services/auth.service';
 import {
   OrderFulfillmentItem,
   CarrierQuote,
@@ -36,6 +37,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
   private transloco = inject(TranslocoService);
   private toastr = inject(ToastrService);
   private sanitizer = inject(DomSanitizer);
+  private authService = inject(AuthService);
+
+  readonly isAdmin = this.authService.isAdmin;
 
   readonly navlungoBookmarkletUrl: SafeUrl = this.buildNavlungoBookmarkletUrl();
   readonly arasBookmarkletUrl: SafeUrl = this.buildArasBookmarkletUrl();
@@ -671,7 +675,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
     const customsOpts = {
       hsCode: this.getActiveHsCode(),
       declaredValueUsd: this.customsDeclaredValueUsd,
-      quantity: this.customsQuantity
+      quantity: this.customsQuantity,
+      iossNumber: this.selectedOrder.iossNumber || undefined
     };
 
     this.carrierQuotes = this.ordersService.calculateCarrierQuotes(
@@ -719,7 +724,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
     const customsOpts = {
       hsCode: this.getActiveHsCode(),
       declaredValueUsd: this.customsDeclaredValueUsd > 0 ? this.customsDeclaredValueUsd : 1.00,
-      quantity: this.customsQuantity > 0 ? this.customsQuantity : 1
+      quantity: this.customsQuantity > 0 ? this.customsQuantity : 1,
+      iossNumber: this.selectedOrder.iossNumber || undefined
     };
 
     this.carrierQuotes = this.ordersService.calculateCarrierQuotes(
@@ -1444,7 +1450,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
   openNavlungoApiKeysPortal(): void {
     const url = this.navlungoShippingForm.environment === 'Production'
       ? 'https://ship.navlungo.com/ship/integrations/api-keys'
-      : 'https://ship.qa.navlungo.com/ship/integrations/api-keys';
+      : 'https://ship-qa.navlungo.com/ship/integrations/api-keys';
     window.open(url, '_blank', 'noopener');
   }
 
@@ -1468,7 +1474,12 @@ export class OrdersComponent implements OnInit, OnDestroy {
         }
         this.cdr.detectChanges();
       },
-      error: () => {}
+      error: (err: any) => {
+        if (!err?.status || (err.status >= 400 && err.status < 500 && err.status !== 400)) {
+          this.toastr.error(err?.error?.message || err?.message || 'Navlungo Shipping API ayarları yüklenemedi.');
+        }
+        this.cdr.detectChanges();
+      }
     });
   }
 
@@ -1488,12 +1499,14 @@ export class OrdersComponent implements OnInit, OnDestroy {
       next: res => {
         this.isTestingNavlungoShipping = false;
         this.toastr.success(res?.message || 'Navlungo Shipping API bağlantısı başarıyla doğrulandı!');
+        this.loadNavlungoShippingConfig();
       },
       error: (err: any) => {
         this.isTestingNavlungoShipping = false;
         if (!err?.status) {
           this.toastr.error(err?.error?.message || err?.message || 'Navlungo API testi başarısız.');
         }
+        this.loadNavlungoShippingConfig();
       }
     });
   }
@@ -1563,6 +1576,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
   }
 
   deleteNavlungoShippingApi(): void {
+    if (!confirm('Kayıtlı Navlungo Shipping API kimlik bilgileri ve gönderici adresiniz silinecek. Devam edilsin mi?')) {
+      return;
+    }
     this.isSavingNavlungoShipping = true;
     this.etsyApi.deleteNavlungoShippingConfig().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {

@@ -257,6 +257,52 @@ public sealed class NavlungoOAuthController : BaseApiController
         return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
     }
 
+    [HttpGet("shipping-api/shipments/{reference:long}")]
+    [EndpointSummary("Navlungo Shipping API Gönderi Detayını Getir")]
+    public async Task<IActionResult> GetShippingApiShipment(long reference, CancellationToken cancellationToken = default)
+    {
+        var response = await _mediator.Send(new GetNavlungoShippingShipmentDetailQuery(reference), cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
+    [HttpGet("shipping-api/shipments/{reference:long}/tracking")]
+    [EndpointSummary("Navlungo Shipping API Gönderi Takip Hareketlerini Getir")]
+    public async Task<IActionResult> GetShippingApiTracking(long reference, CancellationToken cancellationToken = default)
+    {
+        var response = await _mediator.Send(new GetNavlungoShippingTrackingQuery(reference), cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
+    [HttpPost("shipping-api/shipments/{reference:long}/documents")]
+    [EndpointSummary("Navlungo Shipping API Belge Kaydı Oluştur ve Yükleme URL'lerini Al")]
+    public async Task<IActionResult> UploadShippingApiDocuments(
+        long reference,
+        [FromBody] NavlungoShippingUploadDocumentsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null)
+            return BadRequest(new { success = false, message = "Belge isteği boş olamaz." });
+
+        var response = await _mediator.Send(new UploadNavlungoShippingDocumentsCommand(reference, request), cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
+    [HttpGet("shipping-api/shipments/{reference:long}/etgb/download-url")]
+    [EndpointSummary("Navlungo Shipping API ETGB Numarası ve İndirme URL'ini Getir")]
+    public async Task<IActionResult> GetShippingApiEtgbUrl(long reference, CancellationToken cancellationToken = default)
+    {
+        var response = await _mediator.Send(new GetNavlungoShippingEtgbUrlQuery(reference), cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
+    [HttpPost("shipping-api/shipments/{reference:long}/void")]
+    [EndpointSummary("Navlungo Shipping API Gönderisini İptal Et")]
+    public async Task<IActionResult> VoidShippingApiShipment(long reference, CancellationToken cancellationToken = default)
+    {
+        var response = await _mediator.Send(new VoidNavlungoShippingShipmentCommand(reference), cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
     private string ResolveRequestOrigin()
     {
         if (Request?.Host.HasValue == true)

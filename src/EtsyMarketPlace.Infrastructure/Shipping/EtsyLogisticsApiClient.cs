@@ -144,6 +144,106 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
         return (true, body, null);
     }
 
+    public async Task<(bool Success, int StatusCode, string? ResponseJson, string? ErrorMessage)> CreateShippingProfileRawAsync(
+        string shopId,
+        CreateEtsyShippingProfileCommand command,
+        CancellationToken ct = default)
+    {
+        var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
+        var url = $"https://api.etsy.com/v3/application/shops/{shopId}/shipping-profiles";
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+
+        var formFields = new List<KeyValuePair<string, string>>
+        {
+            new("title", command.Title.Trim()),
+            new("origin_country_iso", command.OriginCountryIso.Trim().ToUpperInvariant()),
+            new("primary_cost", command.PrimaryCost.ToString("0.##", culture)),
+            new("secondary_cost", command.SecondaryCost.ToString("0.##", culture)),
+            new("min_delivery_days", command.MinDeliveryDays.ToString(culture)),
+            new("max_delivery_days", command.MaxDeliveryDays.ToString(culture))
+        };
+
+        if (!string.IsNullOrWhiteSpace(command.OriginPostalCode))
+        {
+            formFields.Add(new("origin_postal_code", command.OriginPostalCode.Trim()));
+        }
+
+        if (!string.IsNullOrWhiteSpace(command.DestinationCountryIso))
+        {
+            formFields.Add(new("destination_country_iso", command.DestinationCountryIso.Trim().ToUpperInvariant()));
+        }
+        else if (!string.IsNullOrWhiteSpace(command.DestinationRegion))
+        {
+            formFields.Add(new("destination_region", command.DestinationRegion.Trim().ToLowerInvariant()));
+        }
+        else
+        {
+            formFields.Add(new("destination_region", "none"));
+        }
+
+        using var res = await EtsyOutboundGate.SendAsync(shopId, tokenCt =>
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new FormUrlEncodedContent(formFields)
+            };
+            req.Headers.Add("x-api-key", apiKeyHeader);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            return _httpClient.SendAsync(req, tokenCt);
+        }, ct);
+
+        var statusCode = (int)res.StatusCode;
+        var body = await res.Content.ReadAsStringAsync(ct);
+        if (!res.IsSuccessStatusCode)
+        {
+            return (false, statusCode, body, $"Etsy kargo profili oluşturulamadı (HTTP {statusCode}): {body}");
+        }
+
+        return (true, statusCode, body, null);
+    }
+
+    public async Task<(bool Success, int StatusCode, string? ResponseJson, string? ErrorMessage)> CreateReadinessStateRawAsync(
+        string shopId,
+        CreateEtsyReadinessStateCommand command,
+        CancellationToken ct = default)
+    {
+        var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
+        var url = $"https://api.etsy.com/v3/application/shops/{shopId}/readiness-state-definitions";
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+
+        var unit = string.Equals(command.ProcessingTimeUnit?.Trim(), "weeks", StringComparison.OrdinalIgnoreCase)
+            ? "weeks"
+            : "days";
+
+        var formFields = new List<KeyValuePair<string, string>>
+        {
+            new("readiness_state", command.ReadinessState.Trim().ToLowerInvariant()),
+            new("min_processing_time", command.MinProcessingTime.ToString(culture)),
+            new("max_processing_time", command.MaxProcessingTime.ToString(culture)),
+            new("processing_time_unit", unit)
+        };
+
+        using var res = await EtsyOutboundGate.SendAsync(shopId, tokenCt =>
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new FormUrlEncodedContent(formFields)
+            };
+            req.Headers.Add("x-api-key", apiKeyHeader);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            return _httpClient.SendAsync(req, tokenCt);
+        }, ct);
+
+        var statusCode = (int)res.StatusCode;
+        var body = await res.Content.ReadAsStringAsync(ct);
+        if (!res.IsSuccessStatusCode)
+        {
+            return (false, statusCode, body, $"Etsy hazırlık süresi profili oluşturulamadı (HTTP {statusCode}): {body}");
+        }
+
+        return (true, statusCode, body, null);
+    }
+
     public async Task<string?> GetRawActiveListingsJsonAsync(string shopId, CancellationToken ct)
     {
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);

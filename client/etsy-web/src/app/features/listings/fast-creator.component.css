@@ -3425,6 +3425,61 @@ input:checked + .slider:before {
   animation: fadeInModal 0.18s ease-out;
 }
 
+.modal-dialog-logistics {
+  max-width: 520px;
+}
+
+.logistics-stacked {
+  flex-direction: column;
+  gap: 10px;
+}
+
+.logistics-profile-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.logistics-profile-meta .meta-chip {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.logistics-profile-meta .meta-text {
+  color: #cbd5e1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.logistics-profile-meta .meta-id {
+  margin-left: auto;
+  color: #64748b;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+}
+
+.modal-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.modal-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  gap: 10px;
+}
+
 .return-policy-modal-body {
   padding: 18px;
   display: flex;
@@ -4562,6 +4617,10 @@ input:checked + .slider:before {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+}
+.personalization-ai-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .personalization-card-hint,
 .personalization-reasoning {

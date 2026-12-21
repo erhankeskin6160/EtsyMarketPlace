@@ -77,14 +77,51 @@ public sealed class NavlungoShippingSenderAddress
     public IReadOnlyList<string> GetMissingFields()
     {
         var missing = new List<string>();
-        if (string.IsNullOrWhiteSpace(ContactName)) missing.Add("Ad Soyad");
-        if (string.IsNullOrWhiteSpace(City)) missing.Add("Şehir");
-        if (string.IsNullOrWhiteSpace(Town)) missing.Add("İlçe");
-        if (string.IsNullOrWhiteSpace(PostalCode)) missing.Add("Posta Kodu");
-        if (string.IsNullOrWhiteSpace(FirstLine) || FirstLine.Trim().Length < 10) missing.Add("Adres Satırı 1 (en az 10 karakter)");
+        string contact = (ContactName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(contact)) missing.Add("Ad Soyad");
+        else if (contact.Length is < 5 or > 50) missing.Add("Ad Soyad (5-50 karakter)");
+
+        string city = (City ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(city)) missing.Add("Şehir");
+        else if (city.Length > 50) missing.Add("Şehir (en fazla 50 karakter)");
+
+        string town = (Town ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(town)) missing.Add("İlçe");
+        else if (town.Length > 128) missing.Add("İlçe (en fazla 128 karakter)");
+
+        string postal = (PostalCode ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(postal)) missing.Add("Posta Kodu");
+        else if (postal.Length > 32) missing.Add("Posta Kodu (en fazla 32 karakter)");
+
+        string line1 = (FirstLine ?? string.Empty).Trim();
+        if (line1.Length is < 10 or > 30) missing.Add("Adres Satırı 1 (10-30 karakter)");
+
         if (string.IsNullOrWhiteSpace(Email)) missing.Add("E-posta");
-        if (string.IsNullOrWhiteSpace(PhoneNumber)) missing.Add("Telefon");
-        if (string.IsNullOrWhiteSpace(IdentificationNumber)) missing.Add("TCKN / VKN");
+
+        string phone = (PhoneNumber ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(phone)) missing.Add("Telefon");
+        else if (phone.Length is < 5 or > 21) missing.Add("Telefon (5-21 karakter)");
+
+        string idNum = (IdentificationNumber ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(idNum))
+        {
+            missing.Add("TCKN / VKN");
+        }
+        else if (string.Equals((CountryCode ?? "TR").Trim(), "TR", StringComparison.OrdinalIgnoreCase))
+        {
+            string digits = new string(idNum.Where(char.IsDigit).ToArray());
+            bool isCorporate = !string.IsNullOrWhiteSpace(CompanyName);
+            int expectedLen = isCorporate ? 10 : 11;
+            if (digits.Length != expectedLen || digits.Length != idNum.Length)
+            {
+                missing.Add(isCorporate ? "VKN (10 haneli rakam)" : "TCKN (11 haneli rakam)");
+            }
+        }
+        else if (idNum.Length > 64)
+        {
+            missing.Add("Kimlik/Vergi No (en fazla 64 karakter)");
+        }
+
         return missing;
     }
 }
@@ -358,6 +395,220 @@ public sealed class NavlungoShippingCreateLabelResponse
 }
 
 /// <summary>
+/// GET api/shipping/v1/shipments/{reference}/etgb/download-url yanıt modeli (shipment.md).
+/// </summary>
+public sealed class NavlungoShippingEtgbDownloadResponse
+{
+    [JsonPropertyName("reference")]
+    public long Reference { get; set; }
+
+    [JsonPropertyName("etgbNumber")]
+    public string EtgbNumber { get; set; } = string.Empty;
+
+    [JsonPropertyName("fileName")]
+    public string? FileName { get; set; }
+
+    [JsonPropertyName("downloadUrl")]
+    public string? DownloadUrl { get; set; }
+}
+
+/// <summary>
+/// POST api/shipping/v1/shipments/{reference}/void yanıt modeli (shipment.md).
+/// </summary>
+public sealed class NavlungoShippingVoidResponse
+{
+    [JsonPropertyName("reference")]
+    public long Reference { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [JsonPropertyName("cancelledAt")]
+    public string CancelledAt { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// GET api/shipping/v1/shipments?reference={reference} yanıt modeli (shipment.md).
+/// </summary>
+public sealed class NavlungoShippingShipmentDetailResponse
+{
+    [JsonPropertyName("shipmentId")]
+    public Guid ShipmentId { get; set; }
+
+    [JsonPropertyName("reference")]
+    public long Reference { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [JsonPropertyName("trackingNumber")]
+    public string? TrackingNumber { get; set; }
+
+    [JsonPropertyName("carrier")]
+    public string? Carrier { get; set; }
+
+    [JsonPropertyName("serviceType")]
+    public string? ServiceType { get; set; }
+
+    [JsonPropertyName("price")]
+    public NavlungoShippingPriceDto? Price { get; set; }
+
+    [JsonPropertyName("chargeableWeight")]
+    public decimal ChargeableWeight { get; set; }
+
+    [JsonPropertyName("warehouseArrivalDate")]
+    public string? WarehouseArrivalDate { get; set; }
+
+    [JsonPropertyName("dispatchDate")]
+    public string? DispatchDate { get; set; }
+
+    [JsonPropertyName("iossNumber")]
+    public string? IossNumber { get; set; }
+
+    [JsonPropertyName("senderAddress")]
+    public NavlungoShippingDetailAddressDto SenderAddress { get; set; } = new();
+
+    [JsonPropertyName("receiverAddress")]
+    public NavlungoShippingDetailAddressDto ReceiverAddress { get; set; } = new();
+
+    [JsonPropertyName("products")]
+    public List<NavlungoShippingDetailProductDto> Products { get; set; } = new();
+
+    [JsonPropertyName("packages")]
+    public List<NavlungoShippingDetailPackageDto> Packages { get; set; } = new();
+
+    [JsonPropertyName("packageLabels")]
+    public List<string>? PackageLabels { get; set; }
+}
+
+public sealed class NavlungoShippingPriceDto
+{
+    [JsonPropertyName("amount")]
+    public decimal Amount { get; set; }
+
+    [JsonPropertyName("currency")]
+    public string Currency { get; set; } = "USD";
+}
+
+public sealed class NavlungoShippingDetailAddressDto
+{
+    [JsonPropertyName("contactName")] public string ContactName { get; set; } = string.Empty;
+    [JsonPropertyName("companyName")] public string? CompanyName { get; set; }
+    [JsonPropertyName("countryCode")] public string CountryCode { get; set; } = string.Empty;
+    [JsonPropertyName("stateCode")] public string? StateCode { get; set; }
+    [JsonPropertyName("postalCode")] public string? PostalCode { get; set; }
+    [JsonPropertyName("city")] public string City { get; set; } = string.Empty;
+    [JsonPropertyName("town")] public string? Town { get; set; }
+    [JsonPropertyName("firstLine")] public string FirstLine { get; set; } = string.Empty;
+    [JsonPropertyName("secondLine")] public string? SecondLine { get; set; }
+    [JsonPropertyName("thirdLine")] public string? ThirdLine { get; set; }
+    [JsonPropertyName("email")] public string? Email { get; set; }
+    [JsonPropertyName("phoneCode")] public string? PhoneCode { get; set; }
+    [JsonPropertyName("phoneNumber")] public string? PhoneNumber { get; set; }
+}
+
+public sealed class NavlungoShippingDetailProductDto
+{
+    [JsonPropertyName("description")] public string? Description { get; set; }
+    [JsonPropertyName("hsCode")] public string HsCode { get; set; } = string.Empty;
+    [JsonPropertyName("originCountryCode")] public string OriginCountryCode { get; set; } = string.Empty;
+    [JsonPropertyName("unitPrice")] public decimal UnitPrice { get; set; }
+    [JsonPropertyName("currency")] public string Currency { get; set; } = "USD";
+    [JsonPropertyName("quantity")] public int Quantity { get; set; }
+}
+
+public sealed class NavlungoShippingDetailPackageDto
+{
+    [JsonPropertyName("type")] public string Type { get; set; } = "box";
+    [JsonPropertyName("weight")] public decimal Weight { get; set; }
+    [JsonPropertyName("length")] public decimal? Length { get; set; }
+    [JsonPropertyName("height")] public decimal? Height { get; set; }
+    [JsonPropertyName("width")] public decimal? Width { get; set; }
+}
+
+/// <summary>
+/// GET api/shipping/v1/shipments/{reference}/tracking yanıt modeli (cargoTracking.md).
+/// </summary>
+public sealed class NavlungoShippingTrackingResponse
+{
+    [JsonPropertyName("reference")] public long Reference { get; set; }
+    [JsonPropertyName("trackingNumber")] public string TrackingNumber { get; set; } = string.Empty;
+    [JsonPropertyName("lastMileTrackingNumber")] public string? LastMileTrackingNumber { get; set; }
+    [JsonPropertyName("originCountry")] public string OriginCountry { get; set; } = string.Empty;
+    [JsonPropertyName("destinationCountry")] public string DestinationCountry { get; set; } = string.Empty;
+    [JsonPropertyName("pickupDate")] public string? PickupDate { get; set; }
+    [JsonPropertyName("expectedDeliveryDate")] public string? ExpectedDeliveryDate { get; set; }
+    [JsonPropertyName("carrier")] public string Carrier { get; set; } = string.Empty;
+    [JsonPropertyName("originLocation")] public string OriginLocation { get; set; } = string.Empty;
+    [JsonPropertyName("destinationLocation")] public string DestinationLocation { get; set; } = string.Empty;
+    [JsonPropertyName("checkpoints")] public List<NavlungoShippingTrackingCheckpointDto> Checkpoints { get; set; } = new();
+}
+
+public sealed class NavlungoShippingTrackingCheckpointDto
+{
+    [JsonPropertyName("checkpointTime")] public string CheckpointTime { get; set; } = string.Empty;
+    [JsonPropertyName("status")] public string Status { get; set; } = string.Empty;
+    [JsonPropertyName("subStatusMessage")] public string SubStatusMessage { get; set; } = string.Empty;
+    [JsonPropertyName("subStatusDescription")] public string? SubStatusDescription { get; set; }
+    [JsonPropertyName("country")] public string? Country { get; set; }
+    [JsonPropertyName("city")] public string? City { get; set; }
+    [JsonPropertyName("zip")] public string? Zip { get; set; }
+    [JsonPropertyName("location")] public string? Location { get; set; }
+}
+
+/// <summary>
+/// POST api/shipping/v1/shipments/{reference}/documents istek modeli (shipment.md).
+/// </summary>
+public sealed class NavlungoShippingUploadDocumentsRequest
+{
+    [JsonPropertyName("documents")]
+    public List<NavlungoShippingDocumentInputDto> Documents { get; set; } = new();
+}
+
+public sealed class NavlungoShippingDocumentInputDto
+{
+    [JsonPropertyName("fileName")]
+    public string FileName { get; set; } = string.Empty;
+
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = string.Empty;
+
+    [JsonPropertyName("eArchiveInfo")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public NavlungoShippingEArchiveInfoDto? EArchiveInfo { get; set; }
+}
+
+public sealed class NavlungoShippingEArchiveInfoDto
+{
+    [JsonPropertyName("date")]
+    public string Date { get; set; } = string.Empty;
+
+    /// <summary>Tam 16 karakter e-Arşiv fatura numarası.</summary>
+    [JsonPropertyName("number")]
+    public string Number { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// POST api/shipping/v1/shipments/{reference}/documents yanıt modeli (shipment.md).
+/// </summary>
+public sealed class NavlungoShippingUploadDocumentsResponse
+{
+    [JsonPropertyName("documents")]
+    public List<NavlungoShippingDocumentUploadInfoDto> Documents { get; set; } = new();
+
+    [JsonPropertyName("alreadyExistingFileNames")]
+    public List<string> AlreadyExistingFileNames { get; set; } = new();
+}
+
+public sealed class NavlungoShippingDocumentUploadInfoDto
+{
+    [JsonPropertyName("fileName")] public string FileName { get; set; } = string.Empty;
+    [JsonPropertyName("type")] public string Type { get; set; } = string.Empty;
+    [JsonPropertyName("contentType")] public string ContentType { get; set; } = string.Empty;
+    [JsonPropertyName("uploadUrl")] public string UploadUrl { get; set; } = string.Empty;
+}
+
+/// <summary>
 /// Kullanıcının çözümlenmiş (in-memory) Resmî Navlungo Shipping API kimlik bilgileri.
 /// </summary>
 public sealed class NavlungoShippingCredentialsState
@@ -456,5 +707,39 @@ public static class NavlungoShippingFormatHelper
             cleaned = cleaned.PadRight(minLen, '.');
 
         return cleaned.Length <= maxLen ? cleaned : cleaned[..maxLen].TrimEnd();
+    }
+
+    private static readonly HashSet<string> SupportedCurrencies = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "EUR", "USD", "TRY", "GBP", "CAD", "SAR"
+    };
+
+    /// <summary>
+    /// Shipping API v1 contactName sınırı: 5–50 karakter (rates.md).
+    /// </summary>
+    public static string NormalizeContactName(string? raw, string fallback = "Etsy Buyer")
+    {
+        string cleaned = string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
+        if (cleaned.Length < 5)
+            cleaned = $"{cleaned} Buyer".Trim();
+        if (cleaned.Length < 5)
+            cleaned = fallback;
+        return cleaned.Length <= 50 ? cleaned : cleaned[..50].TrimEnd();
+    }
+
+    public static string TruncateMax(string? raw, int maxLen, string fallback = "")
+    {
+        string cleaned = string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
+        return cleaned.Length <= maxLen ? cleaned : cleaned[..maxLen].TrimEnd();
+    }
+
+    /// <summary>
+    /// Shipping API v1 currency enum: EUR, USD, TRY, GBP, CAD, SAR (rates.md).
+    /// Desteklenmeyen para birimleri USD'ye düşürülür.
+    /// </summary>
+    public static string NormalizeCurrency(string? rawCurrency)
+    {
+        string code = (rawCurrency ?? string.Empty).Trim().ToUpperInvariant();
+        return SupportedCurrencies.Contains(code) ? code : "USD";
     }
 }

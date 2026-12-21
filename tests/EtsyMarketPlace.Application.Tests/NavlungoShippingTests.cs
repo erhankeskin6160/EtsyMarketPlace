@@ -580,6 +580,37 @@ content-length: 118";
         Assert.Equal(53.21m, upsExpedited.DdpIncludedTotalUsd);
     }
 
+    [Fact]
+    public void ParseNavlungoResponse_AccumulatesMandatoryEuFeesAndDdpFromValueAddedServices()
+    {
+        string json = @"{
+  ""quotes"": [
+    {
+      ""quoteReference"": ""q-eu-1"",
+      ""lastMile"": ""ups"",
+      ""quotePrice"": { ""amount"": 31.97, ""currency"": { ""value"": ""USD"" } },
+      ""minTransitTime"": 1,
+      ""maxTransitTime"": 3,
+      ""serviceType"": ""Express"",
+      ""valueAddedServices"": [
+        { ""code"": ""customs-tax-duty"", ""isRequired"": true, ""price"": { ""amount"": 3.50, ""currency"": { ""value"": ""USD"" } } },
+        { ""code"": ""union-handling-fee"", ""isRequired"": true, ""price"": { ""amount"": 2.50, ""currency"": { ""value"": ""USD"" } } },
+        { ""code"": ""ddp"", ""isRequired"": false, ""price"": { ""amount"": 12.22, ""currency"": { ""value"": ""USD"" } } },
+        { ""code"": ""insurance"", ""isRequired"": false, ""price"": { ""amount"": 3.00, ""currency"": { ""value"": ""USD"" } } }
+      ]
+    }
+  ]
+}";
+        var offers = NavlungoApiClient.ParseNavlungoResponse(json, new NavlungoQuoteRequest { WeightKg = 0.5 });
+
+        var offer = Assert.Single(offers);
+        Assert.Equal(31.97m, offer.Price);
+        Assert.Equal(18.22m, offer.DdpFeeUsd);
+        Assert.Equal(50.19m, offer.DdpIncludedTotalUsd);
+        Assert.Equal(3.00m, offer.InsuranceFeeUsd);
+        Assert.True(offer.IsDdpRequired);
+    }
+
     private sealed class StubHttpMessageHandler : HttpMessageHandler
     {
         private readonly Func<HttpRequestMessage, HttpResponseMessage> _responseFactory;
