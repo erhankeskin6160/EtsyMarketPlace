@@ -546,12 +546,25 @@ export class OrdersComponent implements OnInit, OnDestroy {
   }
 
   get filteredQuotes(): CarrierQuote[] {
-    if (this.selectedCarrierFilter === 'Tümü') return this.carrierQuotes;
-    const filter = this.selectedCarrierFilter.toLowerCase();
-    return this.carrierQuotes.filter(q => 
-      q.carrierName.toLowerCase().includes(filter) ||
-      q.carrierKey.toLowerCase().includes(filter)
-    );
+    let list: CarrierQuote[];
+    if (this.selectedCarrierFilter === 'Tümü') {
+      list = [...this.carrierQuotes];
+    } else {
+      const filter = this.selectedCarrierFilter.toLowerCase();
+      list = this.carrierQuotes.filter(q =>
+        q.carrierName.toLowerCase().includes(filter) ||
+        q.carrierKey.toLowerCase().includes(filter)
+      );
+    }
+
+    return list.sort((a, b) => {
+      const pa = this.getDisplayPriceUsd(a);
+      const pb = this.getDisplayPriceUsd(b);
+      const va = pa > 0 ? pa : Number.MAX_SAFE_INTEGER;
+      const vb = pb > 0 ? pb : Number.MAX_SAFE_INTEGER;
+      if (va !== vb) return va - vb;
+      return (b.isLive ? 1 : 0) - (a.isLive ? 1 : 0);
+    });
   }
 
   // --- ACTIONS ---
