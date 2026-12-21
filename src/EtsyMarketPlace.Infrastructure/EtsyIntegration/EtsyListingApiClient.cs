@@ -292,14 +292,36 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         return res.IsSuccessStatusCode;
     }
 
-    public async Task<(bool Success, string? ErrorMessage, string? ResponseJson)> UpdateListingInventoryAsync(
+    public async Task<(bool Success, System.Net.HttpStatusCode StatusCode, string? ResponseJson, string? ErrorMessage)> GetListingInventoryAsync(
+        string shopId,
+        long listingId,
+        CancellationToken ct = default)
+    {
+        var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
+        var invUrl = $"https://api.etsy.com/v3/application/listings/{listingId}/inventory";
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, invUrl);
+        req.Headers.Add("x-api-key", apiKeyHeader);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var res = await _httpClient.SendAsync(req, ct);
+        var body = await res.Content.ReadAsStringAsync(ct);
+
+        if (res.IsSuccessStatusCode)
+        {
+            return (true, res.StatusCode, body, null);
+        }
+
+        return (false, res.StatusCode, body, body);
+    }
+
+    public async Task<(bool Success, System.Net.HttpStatusCode StatusCode, string? ResponseJson, string? ErrorMessage)> UpdateListingInventoryWithStatusAsync(
         string shopId,
         long listingId,
         EtsyInventoryPayload payload,
-        CancellationToken ct)
+        CancellationToken ct = default)
     {
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
-        var client = _httpClient;
         var invUrl = $"https://api.etsy.com/v3/application/listings/{listingId}/inventory";
 
         var jsonString = JsonSerializer.Serialize(payload, JsonOptions);
@@ -311,15 +333,30 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         req.Headers.Add("x-api-key", apiKeyHeader);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
 
-        using var res = await client.SendAsync(req, ct);
+        using var res = await _httpClient.SendAsync(req, ct);
+        var body = await res.Content.ReadAsStringAsync(ct);
+
         if (res.IsSuccessStatusCode)
         {
-            var successBody = await res.Content.ReadAsStringAsync(ct);
-            return (true, null, successBody);
+            return (true, res.StatusCode, body, null);
         }
 
-        var errorBody = await res.Content.ReadAsStringAsync(ct);
-        return (false, $"Etsy Envanter Reddi (HTTP {(int)res.StatusCode}): {errorBody}", null);
+        return (false, res.StatusCode, body, body);
+    }
+
+    public async Task<(bool Success, string? ErrorMessage, string? ResponseJson)> UpdateListingInventoryAsync(
+        string shopId,
+        long listingId,
+        EtsyInventoryPayload payload,
+        CancellationToken ct)
+    {
+        var (success, statusCode, responseJson, errorMessage) = await UpdateListingInventoryWithStatusAsync(shopId, listingId, payload, ct);
+        if (success)
+        {
+            return (true, null, responseJson);
+        }
+
+        return (false, $"Etsy Envanter Reddi (HTTP {(int)statusCode}): {errorMessage}", null);
     }
 
     public async Task<(bool Success, string? ErrorMessage, int Count)> UpdateVariationImagesAsync(

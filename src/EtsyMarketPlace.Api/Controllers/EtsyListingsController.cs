@@ -18,6 +18,7 @@ using EtsyMarketPlace.Application.Features.Listings.Commands.SuggestListingVaria
 using EtsyMarketPlace.Application.Features.Listings.Commands.UpdateListing;
 using EtsyMarketPlace.Application.Features.Listings.Commands.UpdateListingState;
 using EtsyMarketPlace.Application.Features.Listings.Images;
+using EtsyMarketPlace.Application.Features.Listings.Inventory;
 using EtsyMarketPlace.Application.Features.Listings.Queries.GetListingAudits;
 using EtsyMarketPlace.Application.Features.Listings.Queries.GetShopListings;
 
@@ -301,6 +302,42 @@ public class EtsyListingsController : BaseApiController
             Items = (request?.Items ?? Array.Empty<UpdateImageAltTextApiItem>())
                 .Select(i => new UpdateImageAltTextItem(i.ListingImageId, i.Rank, i.AltText ?? string.Empty))
                 .ToList()
+        };
+
+        var response = await _mediator.Send(command, cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
+    [HttpGet("listings/{listingId:long}/inventory")]
+    [EndpointSummary("Etsy İlanının Mevcut Varyasyon & Stok (Inventory) Matrisini Getir")]
+    public async Task<IActionResult> GetListingInventory(
+        long listingId,
+        [FromQuery] string? shopId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var resolvedShopId = ResolveShopId(shopId, _config);
+        var query = new GetListingInventoryQuery { ShopId = resolvedShopId, ListingId = listingId };
+        var response = await _mediator.Send(query, cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
+    [HttpPut("listings/{listingId:long}/inventory")]
+    [EndpointSummary("Etsy İlanının Varyasyon & Stok (Inventory) Matrisini Güncelle ve Doğrula")]
+    public async Task<IActionResult> UpdateListingInventory(
+        long listingId,
+        [FromBody] UpdateListingInventoryRequestDto request,
+        [FromQuery] string? shopId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var resolvedShopId = !string.IsNullOrWhiteSpace(request?.ShopId)
+            ? request.ShopId.Trim()
+            : ResolveShopId(shopId, _config);
+
+        var command = new UpdateListingInventoryCommand
+        {
+            ShopId = resolvedShopId,
+            ListingId = listingId,
+            Request = request!
         };
 
         var response = await _mediator.Send(command, cancellationToken);

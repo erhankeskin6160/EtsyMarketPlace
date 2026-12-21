@@ -377,7 +377,52 @@
 
   <!-- 3-COLUMN SPLIT CONSOLE: BEFORE vs AFTER & ACTIONS -->
   <section *ngIf="selectedListing" class="split-console-section">
-    <div class="split-grid">
+    <!-- DETAIL SUB-TABS: SEO & GÖRSEL vs VARYASYONLAR & STOK -->
+    <div class="detail-subtabs-bar" role="tablist">
+      <button
+        type="button"
+        class="detail-subtab-btn"
+        [class.active]="activeDetailTab === 'seo'"
+        (click)="activeDetailTab = 'seo'"
+      >
+        📝 SEO, Görsel & Açıklama
+      </button>
+      <button
+        type="button"
+        class="detail-subtab-btn"
+        [class.active]="activeDetailTab === 'inventory'"
+        (click)="activeDetailTab = 'inventory'"
+      >
+        🎛️ Varyasyonlar & Stok (Etsy Inventory)
+        @if (isLoadingInventory()) {
+          <span class="subtab-pill pill-muted">⏳</span>
+        } @else {
+          @if (selectedInventory(); as inv) {
+            @if (inv.isVariationListing) {
+              <span class="subtab-pill pill-cyan">Varyasyonlu ({{ inv.totalProductCount }})</span>
+            } @else {
+              <span class="subtab-pill pill-muted">Tekil</span>
+            }
+          }
+        }
+      </button>
+    </div>
+
+    @if (activeDetailTab === 'inventory') {
+      <app-listing-variations-editor
+        mode="live-inventory"
+        [listingId]="selectedListing.listingId"
+        [listingTitle]="selectedListing.title"
+        [inventory]="selectedInventory()"
+        [loading]="isLoadingInventory()"
+        [saving]="isSavingInventory()"
+        [errorMessage]="inventoryError()"
+        (reloadRequested)="loadListingInventory(selectedListing.listingId)"
+        (saveInventory)="onSaveListingInventory($event)"
+      />
+    }
+
+    <div *ngIf="activeDetailTab === 'seo'" class="split-grid">
       <!-- SOL SÜTUN: Görsel & Hızlı Aksiyonlar -->
       <div class="col-hub">
         <div class="hub-card">

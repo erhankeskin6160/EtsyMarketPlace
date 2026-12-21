@@ -364,6 +364,106 @@ export interface ListingImageDetailDto {
   altText?: string;
 }
 
+export interface ListingInventoryValueOptionDto {
+  valueId: number | null;
+  value: string;
+}
+
+export interface ListingInventoryVariationGroupDto {
+  propertyId: number;
+  propertyName: string;
+  scaleId: number | null;
+  scaleName: string | null;
+  values: ListingInventoryValueOptionDto[];
+}
+
+export interface ListingInventoryPropertyValueDto {
+  propertyId: number;
+  propertyName: string;
+  scaleId: number | null;
+  scaleName: string | null;
+  valueIds: number[];
+  values: string[];
+}
+
+export interface ListingInventoryProductDto {
+  productId: number | null;
+  sku: string;
+  key: string;
+  propertyValues: ListingInventoryPropertyValueDto[];
+  price: number;
+  quantity: number;
+  isEnabled: boolean;
+  readinessStateId: number | null;
+  offeringId: number | null;
+  currencyCode: string;
+}
+
+export interface ListingInventoryDto {
+  listingId: number;
+  shopId: string;
+  isVariationListing: boolean;
+  currencyCode: string;
+  basePrice: number;
+  totalQuantity: number;
+  activeProductCount: number;
+  totalProductCount: number;
+  defaultReadinessStateId: number | null;
+  priceOnProperty: number[];
+  quantityOnProperty: number[];
+  skuOnProperty: number[];
+  variationGroups: ListingInventoryVariationGroupDto[];
+  products: ListingInventoryProductDto[];
+}
+
+export interface UpdateListingInventoryGroupInput {
+  propertyId: number | null;
+  propertyName: string;
+  scaleId: number | null;
+  values: string[];
+}
+
+export interface UpdateListingInventoryProductInput {
+  key: string;
+  price: number;
+  quantity: number;
+  isEnabled: boolean;
+  sku?: string | null;
+  readinessStateId?: number | null;
+  values?: string[];
+}
+
+export interface UpdateListingInventoryRequestDto {
+  shopId?: string;
+  enableVariations: boolean;
+  groups: UpdateListingInventoryGroupInput[];
+  priceVariesByVariation: boolean;
+  quantityVariesByVariation: boolean;
+  skuVariesByVariation: boolean;
+  basePrice: number;
+  baseQuantity: number;
+  baseSku?: string | null;
+  defaultReadinessStateId?: number | null;
+  priceOnPropertyIds?: number[] | null;
+  quantityOnPropertyIds?: number[] | null;
+  skuOnPropertyIds?: number[] | null;
+  products: UpdateListingInventoryProductInput[];
+}
+
+export interface ListingInventoryDiffSummaryDto {
+  createdCount: number;
+  updatedCount: number;
+  disabledCount: number;
+  removedCount: number;
+  totalCount: number;
+}
+
+export interface UpdateListingInventoryResponseDto {
+  inventory: ListingInventoryDto;
+  summary: ListingInventoryDiffSummaryDto;
+  verifiedWithGet: boolean;
+}
+
 export interface CoverCtrAuditDto {
   overallScore: number;
   contrastScore: number;
@@ -1229,6 +1329,25 @@ export class EtsyApiService {
   getListingImages(listingId: string | number, shopId?: string): Observable<ListingImageDetailDto[]> {
     const id = shopId || this.activeShopId();
     return this.http.get<ListingImageDetailDto[]>(`${this.API_BASE}/api/etsy/listings/${listingId}/images?shopId=${encodeURIComponent(id)}`);
+  }
+
+  getListingInventory(listingId: string | number, shopId?: string): Observable<ListingInventoryDto> {
+    const id = shopId || this.activeShopId();
+    return this.http.get<ListingInventoryDto>(
+      `${this.API_BASE}/api/etsy/listings/${listingId}/inventory?shopId=${encodeURIComponent(id)}`
+    );
+  }
+
+  updateListingInventory(
+    listingId: string | number,
+    payload: UpdateListingInventoryRequestDto,
+    shopId?: string
+  ): Observable<UpdateListingInventoryResponseDto> {
+    const id = shopId || payload.shopId || this.activeShopId();
+    return this.http.put<UpdateListingInventoryResponseDto>(
+      `${this.API_BASE}/api/etsy/listings/${listingId}/inventory?shopId=${encodeURIComponent(id)}`,
+      { ...payload, shopId: id }
+    );
   }
 
   syncListingImages(

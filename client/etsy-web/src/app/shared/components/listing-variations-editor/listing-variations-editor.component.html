@@ -1,0 +1,514 @@
+<div class="inv-editor-shell" [class.compact-mode]="mode() === 'fast-creator'">
+  <!-- TOP STATUS BAR -->
+  <div class="inv-header-bar">
+    <div class="inv-header-left">
+      <div class="inv-title-row">
+        <span class="inv-title-icon">🎛️</span>
+        <h3 class="inv-title">Varyasyonlar & Stok (Etsy Inventory)</h3>
+        @if (enableVariations() && groups().length > 0) {
+          <span class="inv-mode-badge badge-variation">
+            Varyasyonlu · {{ groups().length }} Grup · {{ rows().length }} Kombinasyon
+          </span>
+        } @else {
+          <span class="inv-mode-badge badge-single">
+            Tekil İlan (Varyasyonsuz)
+          </span>
+        }
+      </div>
+      @if (mode() === 'live-inventory' && listingId()) {
+        <div class="inv-subtitle-row">
+          <span class="inv-meta-chip">İlan #{{ listingId() }}</span>
+          <span class="inv-meta-chip">Fiyat: {{ priceRangeLabel() }}</span>
+          <span class="inv-meta-chip">Aktif Stok: {{ totalStock() }} adet</span>
+          @if (defaultReadinessStateId()) {
+            <span class="inv-meta-chip chip-readiness" title="Etsy Hazırlık Süresi Profili (Readiness State) korunuyor">
+              Readiness ID: {{ defaultReadinessStateId() }}
+            </span>
+          }
+        </div>
+      }
+    </div>
+
+    <div class="inv-header-actions">
+      @if (mode() === 'live-inventory') {
+        <button
+          type="button"
+          class="btn-inv-ghost"
+          [disabled]="loading() || saving()"
+          (click)="reloadRequested.emit()"
+          title="Etsy'den güncel envanteri yeniden çek"
+        >
+          <span [class.spin]="loading()">🔄</span> Yenile
+        </button>
+        <button
+          type="button"
+          class="btn-inv-ghost"
+          [disabled]="loading() || saving() || !inventory()"
+          (click)="resetChanges()"
+        >
+          ↺ Geri Al
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- ERROR BANNER (Non-destructive: preserves table edits) -->
+  @if (errorMessage(); as err) {
+    <div class="inv-error-banner" role="alert">
+      <span class="err-icon">⚠️</span>
+      <div class="err-body">
+        <strong>Etsy Envanter Hatası (Tablodaki verileriniz korundu):</strong>
+        <span>{{ err }}</span>
+      </div>
+    </div>
+  }
+
+  <!-- LOADING SKELETON (Only when loading AND no data yet) -->
+  @if (mode() === 'live-inventory' && loading() && !inventory()) {
+    <div class="inv-skeleton-wrap">
+      <div class="skeleton-bar w-60"></div>
+      <div class="skeleton-bar w-100 h-48"></div>
+      <div class="skeleton-bar w-100 h-48"></div>
+      <div class="skeleton-bar w-80"></div>
+    </div>
+  } @else {
+    <!-- VARIATION ENABLE & BASE SINGLE-ITEM CONTROLS -->
+    <div class="inv-toggle-bar">
+      <label class="inv-switch-label">
+        <input
+          type="checkbox"
+          [ngModel]="enableVariations()"
+          (ngModelChange)="onToggleEnableVariations($event)"
+        />
+        <span>Bu ilanda varyasyon kullan (Renk / Boyut / Paket — maks. 2 özellik)</span>
+      </label>
+
+      @if (enableVariations() && groups().length < maxGroups) {
+        <button type="button" class="btn-add-field" (click)="addVariationGroup()">
+          + Add Field (Varyasyon Grubu Ekle)
+        </button>
+      }
+    </div>
+
+    <!-- SINGLE-ITEM MODE (No Variations) -->
+    @if (!enableVariations() || groups().length === 0) {
+      <div class="single-item-card">
+        <div class="single-item-hint">
+          Bu ilan şu an <strong>tekil (varyasyonsuz)</strong> modda. Varyasyon eklemek için yukarıdaki anahtarı açın veya <strong>+ Add Field</strong> butonuna tıklayın.
+        </div>
+        <div class="single-fields-grid">
+          <div class="inv-field">
+            <label>Fiyat (USD)</label>
+            <input
+              type="number"
+              step="0.5"
+              min="0.2"
+              class="inv-input"
+              [ngModel]="basePrice()"
+              (ngModelChange)="onBasePriceChange($event)"
+            />
+            <span class="inv-try-hint">≈ ₺{{ ((basePrice() || 0) * usdTryRate()).toFixed(2) }}</span>
+          </div>
+          <div class="inv-field">
+            <label>Stok Adedi</label>
+            <input
+              type="number"
+              min="1"
+              class="inv-input"
+              [ngModel]="baseQuantity()"
+              (ngModelChange)="onBaseQuantityChange($event)"
+            />
+          </div>
+          <div class="inv-field">
+            <label>SKU (Opsiyonel)</label>
+            <input
+              type="text"
+              class="inv-input"
+              placeholder="Örn: PROD-001"
+              [ngModel]="baseSku()"
+              (ngModelChange)="onBaseSkuChange($event)"
+            />
+          </div>
+        </div>
+      </div>
+    } @else {
+      <!-- VARIATION GROUPS (MAX 2) -->
+      <div class="groups-grid">
+        @for (grp of groups(); track grp.uid; let gIdx = $index) {
+          <div class="group-card">
+            <div class="group-card-head">
+              <div class="group-badge-wrap">
+                <span class="group-num-pill">Özellik {{ gIdx + 1 }}</span>
+                <span class="group-propid-pill">
+                  {{ grp.propertyId ? 'Property #' + grp.propertyId : 'Custom #' + (gIdx === 0 ? 513 : 514) }}
+                </span>
+              </div>
+              <button
+                type="button"
+                class="btn-remove-group"
+                (click)="removeVariationGroup(gIdx)"
+                title="Bu varyasyon grubunu kaldır"
+              >
+                ✕ Grubu Sil
+              </button>
+            </div>
+
+            <!-- Preset Chips -->
+            <div class="preset-chips-row">
+              @for (preset of presets; track preset.label) {
+                <button
+                  type="button"
+                  class="preset-chip-btn"
+                  [class.active]="grp.propertyName.toLowerCase() === preset.propertyName.toLowerCase()"
+                  (click)="applyPresetToGroup(gIdx, preset)"
+                >
+                  {{ preset.label }}
+                </button>
+              }
+            </div>
+
+            <!-- Custom Property Name Input -->
+            <div class="inv-field">
+              <label>Özellik Adı (Etsy property_name)</label>
+              <input
+                type="text"
+                class="inv-input"
+                placeholder="Örn: Color, Edition, Size..."
+                [ngModel]="grp.propertyName"
+                (ngModelChange)="updateGroupName(gIdx, $event)"
+              />
+            </div>
+
+            <!-- Add Value Input -->
+            <div class="inv-field">
+              <label>Seçenek Değerleri (Virgülle toplu veya tek tek ekleyin)</label>
+              <div class="add-val-row">
+                <input
+                  type="text"
+                  class="inv-input"
+                  placeholder="Örn: Matte Black, Olive Green / Orange"
+                  [ngModel]="grp.newValueInput"
+                  (ngModelChange)="updateGroupNewValueInput(gIdx, $event)"
+                  (keyup.enter)="addValuesToGroup(gIdx)"
+                />
+                <button
+                  type="button"
+                  class="btn-add-val"
+                  [disabled]="!grp.newValueInput.trim()"
+                  (click)="addValuesToGroup(gIdx)"
+                >
+                  + Ekle
+                </button>
+              </div>
+            </div>
+
+            <!-- Value Chips -->
+            <div class="val-chips-wrap">
+              @for (val of grp.values; track val; let vIdx = $index) {
+                <span class="val-chip">
+                  <span>{{ val }}</span>
+                  <button
+                    type="button"
+                    class="val-chip-del"
+                    (click)="removeValueFromGroup(gIdx, vIdx)"
+                    [attr.aria-label]="'Sil ' + val"
+                  >
+                    ×
+                  </button>
+                </span>
+              } @empty {
+                <span class="empty-vals-hint">Henüz değer eklenmedi. Yukarıdan değer ekleyip Enter'a basın.</span>
+              }
+            </div>
+          </div>
+        }
+      </div>
+
+      <!-- VARIATION PROPERTY TOGGLES (Price / Quantity / SKU) -->
+      <div class="property-toggles-card">
+        <label class="prop-toggle-item">
+          <input
+            type="checkbox"
+            [ngModel]="priceVaries()"
+            (ngModelChange)="onPriceVariesChange($event)"
+          />
+          <span>💲 Fiyatlar varyasyona göre değişsin</span>
+        </label>
+
+        <label class="prop-toggle-item">
+          <input
+            type="checkbox"
+            [ngModel]="quantityVaries()"
+            (ngModelChange)="onQuantityVariesChange($event)"
+          />
+          <span>📦 Stok varyasyona göre değişsin</span>
+        </label>
+
+        <label class="prop-toggle-item">
+          <input
+            type="checkbox"
+            [ngModel]="skuVaries()"
+            (ngModelChange)="onSkuVariesChange($event)"
+          />
+          <span>🏷️ SKU varyasyona göre değişsin (Opsiyonel)</span>
+        </label>
+      </div>
+
+      <!-- UNIFORM BASE CONTROLS (when price or qty does NOT vary) -->
+      @if (!priceVaries() || !quantityVaries()) {
+        <div class="uniform-defaults-bar">
+          @if (!priceVaries()) {
+            <div class="uniform-field">
+              <label>Tüm Kombinasyonlar İçin Ortak Fiyat (USD)</label>
+              <input
+                type="number"
+                step="0.5"
+                min="0.2"
+                class="inv-input sm"
+                [ngModel]="basePrice()"
+                (ngModelChange)="onBasePriceChange($event)"
+              />
+            </div>
+          }
+          @if (!quantityVaries()) {
+            <div class="uniform-field">
+              <label>Tüm Kombinasyonlar İçin Ortak Stok</label>
+              <input
+                type="number"
+                min="1"
+                class="inv-input sm"
+                [ngModel]="baseQuantity()"
+                (ngModelChange)="onBaseQuantityChange($event)"
+              />
+            </div>
+          }
+        </div>
+      }
+
+      <!-- BULK FILL TOOLBAR -->
+      @if (rows().length > 0) {
+        <div class="bulk-toolbar">
+          <div class="bulk-group">
+            <span class="bulk-label">⚡ Tümüne Uygula:</span>
+            <input
+              type="number"
+              step="0.5"
+              min="0.2"
+              class="inv-input xs"
+              placeholder="Fiyat $"
+              [ngModel]="bulkAllPrice()"
+              (ngModelChange)="bulkAllPrice.set($event)"
+            />
+            <input
+              type="number"
+              min="0"
+              class="inv-input xs"
+              placeholder="Stok"
+              [ngModel]="bulkAllQuantity()"
+              (ngModelChange)="bulkAllQuantity.set($event)"
+            />
+            <button type="button" class="btn-bulk" (click)="applyBulkToAll()">
+              Tümüne Uygula
+            </button>
+          </div>
+
+          <div class="bulk-divider"></div>
+
+          <div class="bulk-group">
+            <span class="bulk-label">🎯 Değere Göre Ata:</span>
+            <select
+              class="inv-select xs"
+              [ngModel]="bulkTargetValue()"
+              (ngModelChange)="bulkTargetValue.set($event)"
+            >
+              <option value="">Varyasyon değeri seçin...</option>
+              @for (opt of allDistinctOptionValues(); track opt.groupName + ':' + opt.value) {
+                <option [value]="opt.value">{{ opt.groupName }}: {{ opt.value }}</option>
+              }
+            </select>
+            <input
+              type="number"
+              step="0.5"
+              min="0.2"
+              class="inv-input xs"
+              placeholder="Fiyat $"
+              [ngModel]="bulkTargetPrice()"
+              (ngModelChange)="bulkTargetPrice.set($event)"
+            />
+            <input
+              type="number"
+              min="0"
+              class="inv-input xs"
+              placeholder="Stok"
+              [ngModel]="bulkTargetQuantity()"
+              (ngModelChange)="bulkTargetQuantity.set($event)"
+            />
+            <button
+              type="button"
+              class="btn-bulk accent"
+              [disabled]="!bulkTargetValue()"
+              (click)="applyBulkToMatchingValue()"
+            >
+              Değere Uygula
+            </button>
+          </div>
+        </div>
+      }
+
+      <!-- COMBINATIONS MATRIX TABLE -->
+      <div class="matrix-table-container">
+        <table class="inv-matrix-table">
+          <thead>
+            <tr>
+              <th>Kombinasyon ({{ rows().length }})</th>
+              <th style="width: 140px;">Fiyat (USD)</th>
+              <th style="width: 105px;">Stok</th>
+              @if (skuVaries()) {
+                <th style="width: 150px;">SKU</th>
+              }
+              <th style="width: 110px; text-align: center;">Durum</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.key; let rIdx = $index) {
+              <tr [class.row-disabled]="!row.isEnabled">
+                <td class="cell-key">
+                  <span class="combo-key-text">{{ row.key }}</span>
+                </td>
+                <td>
+                  <div class="price-input-cell">
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0.2"
+                      class="inv-input cell-input"
+                      [disabled]="!priceVaries()"
+                      [ngModel]="priceVaries() ? row.price : basePrice()"
+                      (ngModelChange)="updateRowField(rIdx, { price: +$event })"
+                    />
+                    <span class="cell-try">≈ ₺{{ (((priceVaries() ? row.price : basePrice()) || 0) * usdTryRate()).toFixed(0) }}</span>
+                  </div>
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    min="0"
+                    class="inv-input cell-input"
+                    [disabled]="!quantityVaries()"
+                    [ngModel]="quantityVaries() ? row.quantity : baseQuantity()"
+                    (ngModelChange)="updateRowField(rIdx, { quantity: +$event })"
+                  />
+                </td>
+                @if (skuVaries()) {
+                  <td>
+                    <input
+                      type="text"
+                      class="inv-input cell-input"
+                      placeholder="SKU..."
+                      [ngModel]="row.sku"
+                      (ngModelChange)="updateRowField(rIdx, { sku: $event })"
+                    />
+                  </td>
+                }
+                <td style="text-align: center;">
+                  <button
+                    type="button"
+                    class="status-toggle-pill"
+                    [class.is-active]="row.isEnabled"
+                    (click)="updateRowField(rIdx, { isEnabled: !row.isEnabled })"
+                  >
+                    {{ row.isEnabled ? 'Aktif' : 'Pasif' }}
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td [attr.colspan]="skuVaries() ? 5 : 4" class="empty-table-cell">
+                  Kombinasyon tablosunu oluşturmak için yukarıdaki varyasyon gruplarına değer ekleyin.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    <!-- VALIDATION WARNING -->
+    @if (validationWarning(); as warn) {
+      <div class="inv-warn-bar">
+        <span>⚠️ {{ warn }}</span>
+      </div>
+    }
+
+    <!-- LIVE INVENTORY FOOTER ACTION -->
+    @if (mode() === 'live-inventory') {
+      <div class="inv-footer-bar">
+        <div class="inv-footer-note">
+          🔒 Bu işlem <strong>yalnızca Etsy Inventory</strong> (varyasyon, fiyat, stok, SKU) verisini günceller; başlık, 13 etiket, açıklama ve görseller korunur.
+        </div>
+        <button
+          type="button"
+          class="btn-save-inventory"
+          [disabled]="saving() || loading() || !!validationWarning()"
+          (click)="openConfirmModal()"
+        >
+          @if (saving()) {
+            <span class="inv-spinner"></span> Etsy'de Güncelleniyor...
+          } @else {
+            🚀 Varyasyonları Etsy'de Güncelle
+          }
+        </button>
+      </div>
+    }
+  }
+
+  <!-- CONFIRMATION SUMMARY MODAL -->
+  @if (showConfirmModal()) {
+    <div class="inv-modal-backdrop" (click)="closeConfirmModal()">
+      <div class="inv-modal-card" (click)="$event.stopPropagation()">
+        <div class="inv-modal-head">
+          <h4>🚀 Etsy Inventory Güncelleme Onayı</h4>
+          <button type="button" class="inv-modal-close" (click)="closeConfirmModal()">✕</button>
+        </div>
+
+        <div class="inv-modal-body">
+          <p class="inv-modal-intro">
+            <strong>#{{ listingId() }}</strong> numaralı ilanın güncel tam kombinasyon matrisi Etsy'ye gönderilecek ve ardından <code>GET</code> ile doğrulanacaktır.
+          </p>
+
+          @if (diffPreview(); as diff) {
+            <div class="diff-summary-grid">
+              <div class="diff-box created">
+                <span class="diff-num">+{{ diff.createdCount }}</span>
+                <span class="diff-lbl">Oluşturulacak</span>
+              </div>
+              <div class="diff-box updated">
+                <span class="diff-num">{{ diff.updatedCount }}</span>
+                <span class="diff-lbl">Güncellenecek</span>
+              </div>
+              <div class="diff-box disabled">
+                <span class="diff-num">{{ diff.disabledCount }}</span>
+                <span class="diff-lbl">Pasif Satır</span>
+              </div>
+              <div class="diff-box removed">
+                <span class="diff-num">-{{ diff.removedCount }}</span>
+                <span class="diff-lbl">Silinecek</span>
+              </div>
+            </div>
+          }
+
+          <div class="inv-modal-safe-note">
+            ✓ Başlık, 13 etiket, malzeme, açıklama ve görsellere dokunulmaz.
+          </div>
+        </div>
+
+        <div class="inv-modal-foot">
+          <button type="button" class="btn-inv-ghost" (click)="closeConfirmModal()">Vazgeç</button>
+          <button type="button" class="btn-save-inventory" (click)="confirmSave()">
+            Onayla ve Etsy'ye Gönder
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

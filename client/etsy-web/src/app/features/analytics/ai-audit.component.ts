@@ -11,13 +11,16 @@ import {
   SyncListingImageItemDto,
   CoverCtrAuditDto,
   AnalyzeListingImagesResultDto,
-  UpdateListingImageAltTextItemDto
+  UpdateListingImageAltTextItemDto,
+  ListingInventoryDto,
+  UpdateListingInventoryRequestDto
 } from '../../core/services/etsy-api.service';
 import { AiSettingsService } from '../../core/services/ai-settings.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { ReviewRefundTabComponent } from './conversion/review-refund-tab.component';
 import { VideoStudioTabComponent } from './conversion/video-studio-tab.component';
+import { ListingVariationsEditorComponent } from '../../shared/components/listing-variations-editor/listing-variations-editor.component';
 
 type FilterType = 'all' | 'lowSeo' | 'missingTags' | 'hasAudit' | 'zeroFav';
 type SortColumn = 'seoScore' | 'aiScore' | 'tags' | 'price' | 'favorites' | 'stock';
@@ -36,7 +39,7 @@ export interface EditableListingImage {
 @Component({
   selector: 'app-ai-audit',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoDirective, ReviewRefundTabComponent, VideoStudioTabComponent],
+  imports: [CommonModule, FormsModule, TranslocoDirective, ReviewRefundTabComponent, VideoStudioTabComponent, ListingVariationsEditorComponent],
   providers: [provideTranslocoScope('analytics')],
   templateUrl: './ai-audit.component.html',
   styleUrls: ['./ai-audit.component.css']
@@ -49,6 +52,13 @@ export class AiAuditComponent implements OnInit {
   aiSettings = inject(AiSettingsService);
   readonly Math = Math;
   activeStudioTab: 'seo' | 'reviews' | 'video' = 'seo';
+  activeDetailTab: 'seo' | 'inventory' = 'seo';
+
+  // Live Listing Variations & Inventory State
+  selectedInventory = signal<ListingInventoryDto | null>(null);
+  isLoadingInventory = signal<boolean>(false);
+  isSavingInventory = signal<boolean>(false);
+  inventoryError = signal<string | null>(null);
 
   // Listing Image Management State
   listingImages: EditableListingImage[] = [];
@@ -221,6 +231,7 @@ export class AiAuditComponent implements OnInit {
     this.inlineUpdateError = null;
     this.showConfirmPushModal = false;
     this.loadListingImages(listing);
+    this.loadListingInventory(listing.listingId);
 
     if (listing.savedAudit || (listing.hasSavedAudit && listing.resultJson)) {
       this.populateFromAudit(listing.savedAudit || {
@@ -1192,6 +1203,60 @@ ${baseDesc}
         this.isSavingAltText = false;
         const msg = err?.error?.message || err?.error?.error || err?.message || this.transloco.translate('analytics.aiAudit.messages.altTextFallbackError');
         this.showToast(this.transloco.translate('analytics.aiAudit.messages.altTextSaveError', { message: msg }), 'error');
+      }
+    });
+  }
+
+  // ── Live Listing Inventory (Etsy OpenAPI v3) ──────────────────────────────
+  loadListingInventory(listingId: number): void {
+    if (!listingId) return;
+    this.isLoadingInventory.set(true);
+    this.inventoryError.set(null);
+    if (this.selectedInventory()?.listingId !== listingId) {
+      this.selectedInventory.set(null);
+    }
+
+    this.etsyApi.getListingInventory(listingId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (inv) => {
+        if (this.selectedListing?.listingId !== listingId) return;
+        this.isLoadingInventory.set(false);
+        this.selectedInventory.set(inv);
+      },
+      error: (err) => {
+        if (this.selectedListing?.listingId !== listingId) return;
+        this.isLoadingInventory.set(false);
+        const msg = err?.error?.message || err?.error?.error || err?.message || 'Envanter bilgisi alınamadı.';
+        this.inventoryError.set(msg);
+      }
+    });
+  }
+
+  onSaveListingInventory(payload: UpdateListingInventoryRequestDto): void {
+    const targetListing = this.selectedListing;
+    if (!targetListing || this.isSavingInventory()) return;
+
+    this.isSavingInventory.set(true);
+    this.inventoryError.set(null);
+
+    this.etsyApi.updateListingInventory(targetListing.listingId, payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res) => {
+        this.isSavingInventory.set(false);
+        if (this.selectedListing?.listingId === targetListing.listingId && res?.inventory) {
+          this.selectedInventory.set(res.inventory);
+          targetListing.priceAmount = res.inventory.basePrice;
+          targetListing.quantity = res.inventory.totalQuantity;
+        }
+        const sum = res?.summary;
+        const detail = sum
+          ? `(+${sum.createdCount} yeni, ${sum.updatedCount} güncellendi, -${sum.removedCount} silindi)`
+          : '';
+        this.showToast(`Varyasyonlar Etsy'de güncellendi ve doğrulandı ${detail}`.trim(), 'success');
+      },
+      error: (err) => {
+        this.isSavingInventory.set(false);
+        const msg = err?.error?.message || err?.error?.error || err?.message || 'Etsy envanter güncellemesi reddedildi.';
+        this.inventoryError.set(msg);
+        this.showToast(msg, 'error');
       }
     });
   }

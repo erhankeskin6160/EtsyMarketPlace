@@ -45,6 +45,24 @@ public interface IEtsyListingApiClient
         EtsyInventoryPayload payload,
         CancellationToken cancellationToken = default);
 
+    Task<(bool Success, System.Net.HttpStatusCode StatusCode, string? ResponseJson, string? ErrorMessage)> GetListingInventoryAsync(
+        string shopId,
+        long listingId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<(bool, System.Net.HttpStatusCode, string?, string?)>((false, System.Net.HttpStatusCode.NotImplemented, null, "Not implemented."));
+
+    Task<(bool Success, System.Net.HttpStatusCode StatusCode, string? ResponseJson, string? ErrorMessage)> UpdateListingInventoryWithStatusAsync(
+        string shopId,
+        long listingId,
+        EtsyInventoryPayload payload,
+        CancellationToken cancellationToken = default) =>
+        UpdateListingInventoryAsync(shopId, listingId, payload, cancellationToken)
+            .ContinueWith(t =>
+            {
+                var r = t.Result;
+                return (r.Success, r.Success ? System.Net.HttpStatusCode.OK : System.Net.HttpStatusCode.BadRequest, r.ResponseJson, r.ErrorMessage);
+            }, cancellationToken);
+
     Task<(bool Success, string? ErrorMessage, int Count)> UpdateVariationImagesAsync(
         string shopId,
         long listingId,

@@ -6,7 +6,8 @@ import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { Router, ActivatedRoute } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { LocaleFormatService } from '../../core/i18n/locale-format.service';
-import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPricingAgentResultDto, AgentCarrierQuoteSummaryDto, CompetitorListingInventoryDto, EtsyTaxonomyPropertyDto, CreateListingAttributePayload, CreateListingPersonalizationQuestionPayload, EtsyListingVideoDto, FastCreatorDraftDetailDto, FastCreatorDraftSummaryDto, SaveFastCreatorDraftRequestDto } from '../../core/services/etsy-api.service';
+import { EtsyApiService, EtsyTaxonomyItemDto, EtsyReturnPolicyDto, VariationPricingAgentResultDto, AgentCarrierQuoteSummaryDto, CompetitorListingInventoryDto, EtsyTaxonomyPropertyDto, CreateListingAttributePayload, CreateListingPersonalizationQuestionPayload, EtsyListingVideoDto, FastCreatorDraftDetailDto, FastCreatorDraftSummaryDto, SaveFastCreatorDraftRequestDto, UpdateListingInventoryRequestDto } from '../../core/services/etsy-api.service';
+import { ListingVariationsEditorComponent } from '../../shared/components/listing-variations-editor/listing-variations-editor.component';
 import { AiSettingsService, ClonedMarketListing } from '../../core/services/ai-settings.service';
 import { ExtensionBridgeService } from '../../core/services/extension-bridge.service';
 import { EtsyListingAiService, CategoryAiSuggestion, TaxonomyCandidateItem, AiDescriptionContext, AiShippingContext, DescriptionVariantsResult, AiTitleSuggestionOption, AiSuggestedPersonalizationQuestion, PrePublishAiAuditResult } from '../../core/services/etsy-listing-ai.service';
@@ -117,7 +118,7 @@ export interface VariationRow {
 @Component({
   selector: 'app-fast-creator',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoDirective, AiLogoComponent, PricingCompetitorsDrawerComponent, CompetitorAiMatrixComponent, ListingVideoUploaderComponent],
+  imports: [CommonModule, FormsModule, TranslocoDirective, AiLogoComponent, PricingCompetitorsDrawerComponent, CompetitorAiMatrixComponent, ListingVideoUploaderComponent, ListingVariationsEditorComponent],
   providers: [provideTranslocoScope('listings')],
   templateUrl: './fast-creator.component.html',
   styleUrls: ['./fast-creator.component.css']
@@ -242,6 +243,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
   // --- COLUMN 3: VARYASYONLAR & KONTROL ---
   enableVariations = false;
+  useSharedVariationsEditor = false;
+  sharedVariationSeed: UpdateListingInventoryRequestDto | null = null;
   showVariationImportBox = false;
   variationPasteInput = '';
   extensionListingUrlInput = '';
@@ -3852,6 +3855,106 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
   dismissVariationAiAnalysis(): void {
     this.variationAiAnalysis = null;
+  }
+
+  toggleSharedVariationsEditor(): void {
+    this.useSharedVariationsEditor = !this.useSharedVariationsEditor;
+    if (this.useSharedVariationsEditor) {
+      this.syncFastCreatorToSharedSeed();
+    }
+  }
+
+  private syncFastCreatorToSharedSeed(): void {
+    const groups: Array<{ propertyId: number | null; propertyName: string; scaleId: number | null; values: string[] }> = [];
+    if (this.enableVariations) {
+      if (this.varOptions1.length > 0 || (this.varType1 || '').trim()) {
+        groups.push({
+          propertyId: null,
+          propertyName: (this.varType1 || 'Color').trim(),
+          scaleId: null,
+          values: [...this.varOptions1]
+        });
+      }
+      if (this.enableVar2 && (this.varOptions2.length > 0 || (this.varType2 || '').trim())) {
+        groups.push({
+          propertyId: null,
+          propertyName: (this.varType2 || 'Edition').trim(),
+          scaleId: null,
+          values: [...this.varOptions2]
+        });
+      }
+    }
+
+    this.sharedVariationSeed = {
+      enableVariations: this.enableVariations,
+      groups,
+      priceVariesByVariation: this.customVariationPricing,
+      quantityVariesByVariation: this.customVariationPricing,
+      skuVariesByVariation: false,
+      basePrice: Number(this.priceUsd) || 25,
+      baseQuantity: Number(this.quantity) || 10,
+      baseSku: '',
+      defaultReadinessStateId: this.selectedReadinessStateId,
+      products: this.variationRows.map(r => ({
+        key: r.key,
+        price: Number(r.price) || Number(this.priceUsd) || 25,
+        quantity: Number(r.quantity) || 1,
+        isEnabled: r.active,
+        sku: ''
+      }))
+    };
+  }
+
+  onSharedVariationsChanged(state: UpdateListingInventoryRequestDto): void {
+    const existingMeta = new Map(this.variationRows.map(r => [r.key.trim().toLowerCase(), r]));
+    this.enableVariations = state.enableVariations;
+    this.customVariationPricing = state.priceVariesByVariation || state.quantityVariesByVariation;
+
+    if (!state.enableVariations || state.groups.length === 0) {
+      this.varValues1 = '';
+      this.enableVar2 = false;
+      this.varValues2 = '';
+      this.variationRows = [];
+      if (state.basePrice > 0) {
+        this.priceUsd = state.basePrice;
+        this.updatePriceTry();
+      }
+      if (state.baseQuantity > 0) {
+        this.quantity = state.baseQuantity;
+      }
+      this.saveDraftToStorage();
+      return;
+    }
+
+    this.varType1 = state.groups[0].propertyName || 'Color';
+    this.varValues1 = state.groups[0].values.join(', ');
+    if (state.groups.length >= 2) {
+      this.enableVar2 = true;
+      this.varType2 = state.groups[1].propertyName || 'Edition';
+      this.varValues2 = state.groups[1].values.join(', ');
+    } else {
+      this.enableVar2 = false;
+      this.varValues2 = '';
+    }
+
+    this.excludedVariationKeys = [];
+    this.variationRows = (state.products || []).map(p => {
+      const prev = existingMeta.get(p.key.trim().toLowerCase());
+      return {
+        key: p.key,
+        price: Number(p.price) || Number(state.basePrice) || 0,
+        quantity: Number(p.quantity) || 0,
+        active: p.isEnabled,
+        imageRank: prev?.imageRank,
+        agentNetProfitUsd: prev?.agentNetProfitUsd,
+        agentNetMarginPct: prev?.agentNetMarginPct,
+        agentTierLabel: prev?.agentTierLabel,
+        agentShippingUsd: prev?.agentShippingUsd
+      };
+    });
+
+    this.onVariationRowChange();
+    this.saveDraftToStorage();
   }
 
   removeVariationGroup(groupIndex: 1 | 2): void {

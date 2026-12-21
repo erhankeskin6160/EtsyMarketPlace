@@ -937,7 +937,10 @@
                 <input type="checkbox" [(ngModel)]="enableVariations" (change)="onVariationsToggled()" />
                 <span>{{ t('listings.fastCreator.colControl.enableVariationsLabel') }}</span>
               </label>
-              <div style="display: flex; align-items: center; gap: 6px;">
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <button type="button" (click)="toggleSharedVariationsEditor()" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; background: rgba(34, 211, 238, 0.15); border: 1px solid rgba(34, 211, 238, 0.45); color: #67e8f9; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-weight: 600;">
+                  {{ useSharedVariationsEditor ? '✕ Klasik Görünüm' : '🎛️ Add Field / Edit Modu' }}
+                </button>
                 <button type="button" (click)="showVariationImportBox = !showVariationImportBox" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); color: #34d399; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
                   {{ t('listings.fastCreator.colControl.importEtsyBtn') }}
                 </button>
@@ -1046,7 +1049,16 @@
               <p *ngIf="va.warning" class="var-ai-analysis-warn">⚠️ {{ va.warning }}</p>
             </div>
 
-            <div *ngIf="enableVariations" class="var-options-box">
+            <div *ngIf="useSharedVariationsEditor" style="margin-bottom: 10px;">
+              <app-listing-variations-editor
+                mode="fast-creator"
+                [externalSeed]="sharedVariationSeed"
+                [usdTryRate]="usdTryRate"
+                (stateChanged)="onSharedVariationsChanged($event)"
+              />
+            </div>
+
+            <div *ngIf="enableVariations && !useSharedVariationsEditor" class="var-options-box">
               <div class="field-wrap">
                 <div class="field-header-row">
                   <label>{{ t('listings.fastCreator.colControl.varType1Label') }}</label>
