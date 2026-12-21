@@ -52,7 +52,8 @@ export class AiAuditComponent implements OnInit {
   aiSettings = inject(AiSettingsService);
   readonly Math = Math;
   activeStudioTab: 'seo' | 'reviews' | 'video' = 'seo';
-  activeDetailTab: 'seo' | 'inventory' = 'seo';
+  activeDetailTab: 'seo' | 'images' | 'inventory' = 'seo';
+  showBeforeDiff = false;
 
   // Live Listing Variations & Inventory State
   selectedInventory = signal<ListingInventoryDto | null>(null);
