@@ -375,16 +375,16 @@
                   <button
                     type="button"
                     class="bento-ws-tab"
-                    [class.active]="activeWorkspaceTab === 'carriers'"
-                    (click)="activeWorkspaceTab = 'carriers'">
-                    🚚 Taşıyıcı Teklifleri ({{ filteredQuotes.length }})
+                    [class.active]="activeWorkspaceTab === 'details'"
+                    (click)="activeWorkspaceTab = 'details'">
+                    📦 Adres, Paket & GTİP
                   </button>
                   <button
                     type="button"
                     class="bento-ws-tab"
-                    [class.active]="activeWorkspaceTab === 'details'"
-                    (click)="activeWorkspaceTab = 'details'">
-                    📦 Adres, Paket & GTİP
+                    [class.active]="activeWorkspaceTab === 'carriers'"
+                    (click)="activeWorkspaceTab = 'carriers'">
+                    🚚 Taşıyıcı Teklifleri ({{ filteredQuotes.length }})
                   </button>
                 </div>
                 <div class="bento-selected-offer-inline">

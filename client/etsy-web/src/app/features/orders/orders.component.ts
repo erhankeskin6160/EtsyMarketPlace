@@ -40,7 +40,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
 
   readonly isAdmin = this.authService.isAdmin;
-  activeWorkspaceTab: 'carriers' | 'details' = 'carriers';
+  activeWorkspaceTab: 'carriers' | 'details' = 'details';
 
   getBrokerLogoUrl(carrierKeyOrName?: string): string {
     const k = (carrierKeyOrName || '').toLowerCase();
