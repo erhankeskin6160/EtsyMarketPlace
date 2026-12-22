@@ -51,6 +51,22 @@ export class OrdersComponent implements OnInit, OnDestroy {
     return '';
   }
 
+  getShippingCarrierLogoUrl(quote: { serviceType?: string; serviceCode?: string; carrierKey?: string; carrierName?: string; logoUrl?: string } | null | undefined): string {
+    if (!quote) return '';
+    const text = `${quote.serviceType || ''} ${quote.serviceCode || ''}`.toLowerCase();
+    if (text.includes('fedex') || text.includes('fed ex')) return 'assets/shipping/fedex.png';
+    if (/\bups\b/.test(text) || text.includes('ups ') || text.includes('ups-') || text.includes('ups_')) return 'assets/shipping/ups.jpg';
+    if (text.includes('widect') || text.includes('turkish') || /\bthy\b/.test(text)) return 'assets/shipping/widect.png';
+    if (quote.logoUrl) {
+      const lowerUrl = quote.logoUrl.toLowerCase();
+      if (lowerUrl.includes('fedex')) return 'assets/shipping/fedex.png';
+      if (lowerUrl.includes('ups')) return 'assets/shipping/ups.jpg';
+      if (lowerUrl.includes('widect')) return 'assets/shipping/widect.png';
+      return quote.logoUrl;
+    }
+    return this.getBrokerLogoUrl(quote.carrierKey || quote.carrierName);
+  }
+
   getOrderPrimaryThumb(order: OrderFulfillmentItem | null | undefined): string {
     return order?.items?.[0]?.imageUrl || '';
   }

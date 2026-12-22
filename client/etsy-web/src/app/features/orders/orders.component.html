@@ -908,8 +908,8 @@
                 <div class="tile-left">
                   <div class="quote-logo-frame">
                     <img
-                      [src]="quote.logoUrl || getBrokerLogoUrl(quote.carrierKey)"
-                      [alt]="quote.carrierName"
+                      [src]="getShippingCarrierLogoUrl(quote)"
+                      [alt]="quote.serviceType || quote.carrierName"
                       class="quote-tile-logo"
                       (error)="onQuoteLogoError($event, quote.carrierKey)"
                     />
@@ -921,7 +921,7 @@
                       <span *ngIf="quote.isRecommended" class="recommended-badge">{{ t('orders.quotes.recommendedBadge') }}</span>
                     </div>
                     <div class="tile-meta-line">
-                      <img *ngIf="getBrokerLogoUrl(quote.carrierKey) as brokerImg" [src]="brokerImg" [alt]="quote.carrierName" class="broker-inline-logo" />
+                      <img *ngIf="getShippingCarrierLogoUrl(quote) as carrierImg" [src]="carrierImg" [alt]="quote.serviceType || quote.carrierName" class="broker-inline-logo" (error)="onQuoteLogoError($event, quote.carrierKey)" />
                       <span class="tile-carrier-sub">{{ quote.carrierName }} • {{ quote.estimatedDays }}</span>
                       <span class="trust-badge" [class.live]="quote.isLive">
                         {{ quote.quoteSourceBadge || (quote.isLive ? t('orders.quotes.liveQuoteBadge') : t('orders.quotes.estimatedTariffBadge')) }}
