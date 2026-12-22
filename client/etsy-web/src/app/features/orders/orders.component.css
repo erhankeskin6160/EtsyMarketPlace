@@ -3298,12 +3298,15 @@
   width: 100% !important;
   min-width: 0 !important;
   min-height: 0 !important;
-  overflow: hidden !important;
+  height: 100% !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding-bottom: 84px !important;
 }
 
 .bento-right-studio .order-detail-header-card {
-  padding: 10px 14px !important;
-  margin-bottom: 8px !important;
+  padding: 8px 14px !important;
+  margin-bottom: 6px !important;
   flex-shrink: 0 !important;
 }
 
@@ -3311,7 +3314,7 @@
   display: flex !important;
   flex-direction: column !important;
   align-items: stretch !important;
-  gap: 8px !important;
+  gap: 6px !important;
 }
 
 .bento-workspace-bar {
@@ -3320,7 +3323,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  padding-top: 7px;
+  padding-top: 6px;
   border-top: 1px solid rgba(148, 163, 184, 0.16);
 }
 
@@ -3337,7 +3340,8 @@
   width: 100% !important;
   min-width: 0 !important;
   max-width: none !important;
-  flex: 1 1 auto !important;
+  flex: 0 0 auto !important;
+  height: auto !important;
   min-height: 0 !important;
   display: flex !important;
   flex-direction: column !important;
@@ -3345,7 +3349,7 @@
   background: transparent !important;
   margin-top: 0 !important;
   padding: 0 !important;
-  overflow: hidden !important;
+  overflow: visible !important;
 }
 
 .bento-quotes-pane .quotes-head-bar {
@@ -3366,16 +3370,23 @@
 }
 
 .bento-quotes-pane .carrier-filter-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  background: rgba(11, 15, 26, 0.96) !important;
+  backdrop-filter: blur(8px);
   padding: 6px 12px !important;
   gap: 6px !important;
   flex-shrink: 0 !important;
 }
 
-.quotes-scroll-area {
-  padding: 10px 12px 108px !important;
+.bento-quotes-pane .quotes-scroll-area {
+  flex: none !important;
+  overflow: visible !important;
+  padding: 10px 12px 16px !important;
 }
 
-@media (min-width: 1440px) {
+@media (min-width: 1280px) {
   .bento-quotes-pane .quotes-scroll-area {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3388,8 +3399,17 @@
   }
 }
 
-.detail-scroll {
-  padding-bottom: 108px !important;
+.bento-quotes-pane .barcode-preview-section {
+  flex-shrink: 0 !important;
+  margin: 4px 12px 8px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(148, 163, 184, 0.14) !important;
+}
+
+.bento-right-studio .detail-scroll {
+  flex: none !important;
+  overflow: visible !important;
+  padding-bottom: 24px !important;
 }
 
 .bento-tab-hidden {
