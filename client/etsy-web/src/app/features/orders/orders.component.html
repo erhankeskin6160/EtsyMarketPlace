@@ -260,9 +260,13 @@
 
                   <div class="buyer-name-line">
                     <span class="buyer-name-text">{{ order.buyerName }}</span>
-                    <span class="country-pill" [title]="order.country || order.countryCode">
-                      <span [class]="getFlagClass(order.countryCode)"></span>
-                      {{ order.countryCode }}
+                    <span class="country-pill flag-only-pill" [title]="(order.country || order.countryCode) + ' (' + order.countryCode + ')'">
+                      <img
+                        [src]="getFlagUrl(order.countryCode)"
+                        [alt]="order.countryCode"
+                        class="country-flag-icon"
+                        loading="lazy"
+                      />
                     </span>
                   </div>
 
@@ -351,9 +355,12 @@
                   </div>
                   <div class="badge-group">
                     <span class="badge-etsy">{{ t('orders.detail.fromEtsy') }}</span>
-                    <span class="badge-country">
-                      <span [class]="getFlagClass(selectedOrder.countryCode)"></span>
-                      {{ selectedOrder.countryCode }}
+                    <span class="badge-country flag-only-pill" [title]="(selectedOrder.country || selectedOrder.countryCode) + ' (' + selectedOrder.countryCode + ')'">
+                      <img
+                        [src]="getFlagUrl(selectedOrder.countryCode)"
+                        [alt]="selectedOrder.countryCode"
+                        class="country-flag-icon hero-flag"
+                      />
                     </span>
                     <span class="export-mode-tag">
                       {{ selectedOrder.exportType || t('orders.queue.defaultExportType') }}

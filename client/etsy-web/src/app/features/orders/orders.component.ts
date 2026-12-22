@@ -63,7 +63,14 @@ export class OrdersComponent implements OnInit, OnDestroy {
 
   getFlagClass(countryCode?: string): string {
     const code = (countryCode || 'us').trim().toLowerCase();
-    return `fi fi-${code}`;
+    return `fi fi-${code === 'uk' ? 'gb' : code}`;
+  }
+
+  getFlagUrl(countryCode?: string): string {
+    const raw = (countryCode || 'us').trim().toLowerCase();
+    const normalized = raw === 'uk' ? 'gb' : raw.replace(/[^a-z]/g, '');
+    const iso = normalized.length === 2 ? normalized : 'us';
+    return `/assets/flags/${iso}.svg`;
   }
 
   onQuoteLogoError(event: Event, carrierKey?: string): void {
