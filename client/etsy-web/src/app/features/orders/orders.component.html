@@ -836,16 +836,22 @@
               </button>
             </div>
 
-            <!-- Non-blocking Carrier Token Warning Banner with Retry Action (Graceful Degradation) -->
+            <!-- Non-blocking Carrier Token Warning Banner with Retry & Dismiss Action -->
             <div *ngIf="carrierWarningMessage" class="carrier-session-warning-banner" [title]="t('orders.quotes.tokenWarningTitle')">
-              <span class="warn-banner-text">⚠️ {{ carrierWarningMessage }}</span>
-              <button type="button" class="ui-retry-btn ui-retry-btn-sm" (click)="openSessionModal(carrierSessions[0])">Oturum Aç</button>
+              <span class="warn-banner-text">{{ carrierWarningMessage.startsWith('⚠️') ? carrierWarningMessage : '⚠️ ' + carrierWarningMessage }}</span>
+              <div class="warn-banner-actions">
+                <button type="button" class="ui-retry-btn ui-retry-btn-sm" (click)="openSessionModal(carrierSessions[0])">Oturum Aç</button>
+                <button type="button" class="ui-banner-close-btn" (click)="dismissCarrierWarning($event)" aria-label="Uyarıyı kapat" title="Kapat">✕</button>
+              </div>
             </div>
 
-            <!-- Non-blocking Live Quotes Error Banner with Retry -->
+            <!-- Non-blocking Live Quotes Error Banner with Retry & Dismiss -->
             <div *ngIf="quotesErrorMessage" class="carrier-session-warning-banner">
-              <span class="warn-banner-text">⚠️ {{ quotesErrorMessage }}</span>
-              <button type="button" class="ui-retry-btn ui-retry-btn-sm" (click)="loadQuotesForSelected()">Yeniden Dene</button>
+              <span class="warn-banner-text">{{ quotesErrorMessage.startsWith('⚠️') ? quotesErrorMessage : '⚠️ ' + quotesErrorMessage }}</span>
+              <div class="warn-banner-actions">
+                <button type="button" class="ui-retry-btn ui-retry-btn-sm" (click)="loadQuotesForSelected()">Yeniden Dene</button>
+                <button type="button" class="ui-banner-close-btn" (click)="quotesErrorMessage = null; $event.stopPropagation()" aria-label="Uyarıyı kapat" title="Kapat">✕</button>
+              </div>
             </div>
 
             <!-- Live Carrier Fetching Status Strip -->
@@ -1210,6 +1216,7 @@
           </span>
           <span *ngIf="saveSuccessMessage" class="save-toast">
             ✓ {{ saveSuccessMessage }}
+            <button type="button" class="save-toast-close" (click)="saveSuccessMessage = null" aria-label="Bildirimi kapat" title="Kapat">✕</button>
           </span>
         </div>
 

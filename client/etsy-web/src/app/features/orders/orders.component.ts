@@ -515,7 +515,15 @@ export class OrdersComponent implements OnInit, OnDestroy {
     ).length;
   }
 
+  isCarrierWarningDismissed = false;
+
+  dismissCarrierWarning(event?: Event): void {
+    event?.stopPropagation();
+    this.isCarrierWarningDismissed = true;
+  }
+
   get carrierWarningMessage(): string | null {
+    if (this.isCarrierWarningDismissed) return null;
     const isArasLive = this.ordersService.isCarrierSessionLive('aras');
     if (!isArasLive) {
       const aras = this.carrierSessions.find(s => s.id === 'aras');
