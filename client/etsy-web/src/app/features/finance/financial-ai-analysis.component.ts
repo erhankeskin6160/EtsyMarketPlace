@@ -49,28 +49,39 @@ interface FinancialInsight {
   template: `
     <ng-container *transloco="let t">
       <div class="fin-container">
-        <!-- HEADER -->
+        <!-- HEADER + TOOLBAR -->
         <header class="page-header">
-          <div class="header-left">
-            <div class="icon-box">🧠</div>
-            <div>
-              <div class="title-row">
-                <h1 class="page-title">{{ t('finance.aiAnalysis.title') }}</h1>
-                @if (forecast()?.usedAi) {
-                  <span class="ai-status-badge live">
-                    ✓ {{ forecast()!.provider }} · {{ forecast()!.model }}
-                  </span>
-                } @else if (forecast()) {
-                  <span class="ai-status-badge ledger">
-                    {{ t('finance.aiAnalysis.liveLedgerBadge') }}
-                  </span>
-                }
+          <div class="header-top">
+            <div class="header-left">
+              <div class="icon-box" aria-hidden="true">🧠</div>
+              <div class="title-block">
+                <div class="title-row">
+                  <h1 class="page-title">{{ t('finance.aiAnalysis.title') }}</h1>
+                  @if (forecast()?.usedAi) {
+                    <span class="ai-status-badge live">
+                      ✓ {{ forecast()!.provider }} · {{ forecast()!.model }}
+                    </span>
+                  } @else if (forecast()) {
+                    <span class="ai-status-badge ledger">
+                      {{ t('finance.aiAnalysis.liveLedgerBadge') }}
+                    </span>
+                  }
+                </div>
+                <p class="page-subtitle">{{ t('finance.aiAnalysis.subtitle') }}</p>
               </div>
-              <p class="page-subtitle">{{ t('finance.aiAnalysis.subtitle') }}</p>
             </div>
+
+            <!-- Primary CTA -->
+            <button type="button" class="btn-run-audit" [disabled]="aiScanning()" (click)="runLiveAiCfoScan()">
+              @if (aiScanning()) {
+                ⏳ {{ t('finance.aiAnalysis.aiScanningBtn') }}
+              } @else {
+                {{ t('finance.aiAnalysis.runAuditBtn') }}
+              }
+            </button>
           </div>
 
-          <div class="header-actions">
+          <div class="header-toolbar">
             <!-- Period Switcher -->
             <div class="period-group" role="group">
               <button
@@ -99,24 +110,17 @@ interface FinancialInsight {
               </button>
             </div>
 
-            <!-- Export Buttons (Faz 2) -->
+            <!-- Export Actions -->
             @if (forecast()) {
-              <button type="button" class="btn-secondary" (click)="exportMarkdownReport()" [title]="t('finance.aiAnalysis.exportMdBtn')">
-                ⬇️ {{ t('finance.aiAnalysis.exportMdBtn') }}
-              </button>
-              <button type="button" class="btn-secondary" (click)="printReport()" [title]="t('finance.aiAnalysis.exportPdfBtn')">
-                🖨️ {{ t('finance.aiAnalysis.exportPdfBtn') }}
-              </button>
+              <div class="export-group">
+                <button type="button" class="btn-secondary" (click)="exportMarkdownReport()" [title]="t('finance.aiAnalysis.exportMdBtn')">
+                  ⬇️ {{ t('finance.aiAnalysis.exportMdBtn') }}
+                </button>
+                <button type="button" class="btn-secondary" (click)="printReport()" [title]="t('finance.aiAnalysis.exportPdfBtn')">
+                  🖨️ {{ t('finance.aiAnalysis.exportPdfBtn') }}
+                </button>
+              </div>
             }
-
-            <!-- Live AI CFO Scan -->
-            <button type="button" class="btn-run-audit" [disabled]="aiScanning()" (click)="runLiveAiCfoScan()">
-              @if (aiScanning()) {
-                ⏳ {{ t('finance.aiAnalysis.aiScanningBtn') }}
-              } @else {
-                {{ t('finance.aiAnalysis.runAuditBtn') }}
-              }
-            </button>
           </div>
         </header>
 
@@ -355,18 +359,24 @@ interface FinancialInsight {
     }
     .page-header {
       display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .header-top {
+      display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 16px;
+      gap: 14px;
     }
-    .header-left { display: flex; align-items: center; gap: 14px; }
+    .header-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .title-block { min-width: 0; }
     .icon-box {
-      font-size: 2rem;
-      background: rgba(168, 85, 247, 0.15);
-      border: 1px solid rgba(168, 85, 247, 0.35);
-      width: 50px;
-      height: 50px;
+      font-size: 1.8rem;
+      background: rgba(139, 92, 246, 0.14);
+      border: 1px solid rgba(139, 92, 246, 0.3);
+      width: 48px;
+      height: 48px;
       border-radius: 12px;
       display: flex;
       align-items: center;
@@ -374,19 +384,29 @@ interface FinancialInsight {
       flex-shrink: 0;
     }
     .title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-    .page-title { font-size: 1.4rem; font-weight: 800; color: #fff; margin: 0; }
-    .page-subtitle { font-size: 0.82rem; color: #94a3b8; margin: 4px 0 0 0; }
+    .page-title { font-size: 1.38rem; font-weight: 800; color: #fff; margin: 0; text-wrap: balance; }
+    .page-subtitle { font-size: 0.82rem; color: #94a3b8; margin: 4px 0 0 0; text-wrap: pretty; }
+
+    .header-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .export-group { display: flex; align-items: center; gap: 8px; }
 
     .ai-status-badge {
-      font-size: 0.7rem;
-      font-weight: 700;
-      padding: 3px 10px;
-      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 6px;
     }
-    .ai-status-badge.live { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
-    .ai-status-badge.ledger { background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.32); }
+    .ai-status-badge.live { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.32); }
+    .ai-status-badge.ledger { background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
 
-    .header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
     .period-group {
       display: inline-flex;
       background: rgba(15, 23, 42, 0.8);
@@ -398,40 +418,40 @@ interface FinancialInsight {
       background: transparent;
       border: none;
       color: #94a3b8;
-      padding: 6px 11px;
+      padding: 6px 12px;
       border-radius: 6px;
-      font-size: 0.76rem;
+      font-size: 0.78rem;
       font-weight: 600;
       cursor: pointer;
     }
     .period-btn.active { background: #7c3aed; color: #fff; }
 
     .btn-secondary {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       color: #e2e8f0;
-      padding: 8px 12px;
+      padding: 7px 12px;
       border-radius: 8px;
-      font-size: 0.76rem;
+      font-size: 0.78rem;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s ease;
+      transition: opacity 150ms ease-out;
     }
-    .btn-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
+    .btn-secondary:hover:not(:disabled) { opacity: 0.85; }
     .btn-run-audit {
-      background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+      background: #7c3aed;
       color: #fff;
-      border: none;
+      border: 1px solid rgba(167, 139, 250, 0.4);
       padding: 9px 18px;
       border-radius: 8px;
-      font-size: 0.8rem;
+      font-size: 0.82rem;
       font-weight: 700;
       cursor: pointer;
-      box-shadow: 0 4px 14px rgba(139, 92, 246, 0.35);
-      transition: all 0.2s;
+      white-space: nowrap;
+      transition: opacity 150ms ease-out;
     }
-    .btn-run-audit:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
-    .btn-run-audit:disabled { opacity: 0.65; cursor: wait; }
+    .btn-run-audit:hover:not(:disabled) { opacity: 0.92; }
+    .btn-run-audit:disabled { opacity: 0.6; cursor: wait; }
 
     .toast-box {
       padding: 11px 16px;
@@ -500,9 +520,9 @@ interface FinancialInsight {
       display: flex;
       flex-direction: column;
     }
-    .kpi-label { font-size: 0.7rem; color: #94a3b8; font-weight: 700; letter-spacing: 0.04em; }
-    .kpi-val { font-size: 1.55rem; font-weight: 800; margin: 5px 0; font-family: ui-monospace, SFMono-Regular, monospace; }
-    .kpi-sub { font-size: 0.72rem; color: #94a3b8; }
+    .kpi-label { font-size: 0.75rem; color: #94a3b8; font-weight: 700; }
+    .kpi-val { font-size: 1.55rem; font-weight: 800; margin: 5px 0; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 0.76rem; color: #94a3b8; font-variant-numeric: tabular-nums; }
     .text-green { color: #34d399; }
     .text-blue { color: #38bdf8; }
     .text-orange { color: #f97316; }
@@ -511,25 +531,28 @@ interface FinancialInsight {
 
     .cockpit-tabs {
       display: flex;
-      gap: 8px;
+      gap: 4px;
       overflow-x: auto;
-      padding-bottom: 6px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     }
     .tab-btn {
-      background: rgba(17, 24, 39, 0.65);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
       color: #94a3b8;
-      padding: 9px 15px;
-      border-radius: 10px;
-      font-size: 0.8rem;
+      padding: 10px 14px;
+      font-size: 0.82rem;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
-      transition: all 0.15s ease;
+      transition: color 150ms ease-out, border-color 150ms ease-out;
     }
-    .tab-btn:hover { color: #fff; border-color: rgba(139, 92, 246, 0.4); }
-    .tab-btn.active { background: #7c3aed; color: #fff; border-color: #8b5cf6; }
+    .tab-btn:hover { color: #f8fafc; }
+    .tab-btn.active { color: #fff; border-bottom-color: #8b5cf6; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .skeleton-card { animation: none; }
+    }
 
     .cfo-brief-grid {
       display: grid;
@@ -727,7 +750,9 @@ export class FinancialAiAnalysisComponent implements OnInit {
     const gross = Number(perf?.grossSalesUsd ?? perf?.grossSales ?? 0);
     if (!perf) return this.transloco.translate('finance.aiAnalysis.waitingLedger');
     if (gross <= 0) return this.transloco.translate('finance.aiAnalysis.noCompletedSales');
-    return this.transloco.translate('finance.aiAnalysis.baseGrossProjection', { gross: gross.toFixed(2) });
+    const fc = this.forecast();
+    const growthPct = fc ? fc.monthlyGrowthPct : 12;
+    return `${this.formatMoney(gross)} (+%${growthPct})`;
   });
 
   ngOnInit(): void {

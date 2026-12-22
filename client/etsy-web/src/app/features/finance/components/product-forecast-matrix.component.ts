@@ -124,8 +124,8 @@ import { AiProductForecastItemDto } from '../../../core/models/accounting.models
     }
     .intent-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 84px; }
     .intent-track { height: 6px; border-radius: 999px; background: rgba(15, 23, 42, 0.9); overflow: hidden; }
-    .intent-fill { height: 100%; background: linear-gradient(90deg, #8b5cf6, #34d399); border-radius: 999px; }
-    .mono { font-family: ui-monospace, SFMono-Regular, monospace; white-space: nowrap; }
+    .intent-fill { height: 100%; background: #10b981; border-radius: 999px; }
+    .mono { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .text-right { text-align: right; }
     .text-green { color: #34d399; }
     .text-red { color: #f87171; }

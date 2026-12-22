@@ -257,7 +257,7 @@ import { AiCroElasticitySummaryDto, AiTrafficFunnelSnapshotDto } from '../../../
       font-weight: 700;
     }
     .note-sub { font-size: 0.72rem; color: #94a3b8; margin-top: 3px; }
-    .mono { font-family: ui-monospace, SFMono-Regular, monospace; }
+    .mono { font-variant-numeric: tabular-nums; }
     .text-green { color: #34d399; }
     .text-blue { color: #38bdf8; }
     .text-orange { color: #f97316; }

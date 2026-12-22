@@ -201,29 +201,42 @@ Chart.register(...registerables);
       cursor: pointer;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      transition: border-color 0.2s ease, transform 0.15s ease, background 0.2s ease;
+      gap: 8px;
+      transition: border-color 150ms ease-out;
     }
-    .scenario-card:hover { transform: translateY(-1px); border-color: rgba(139, 92, 246, 0.45); }
+    .scenario-card:hover { border-color: rgba(139, 92, 246, 0.45); }
     .scenario-card.active {
-      border: 2px solid #8b5cf6;
-      background: rgba(139, 92, 246, 0.1);
+      border-color: #8b5cf6;
+      box-shadow: inset 0 0 0 1px #8b5cf6;
+      background: rgba(139, 92, 246, 0.09);
     }
-    .sc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .sc-title { font-size: 0.84rem; font-weight: 700; color: #fff; }
+    .sc-top {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .sc-title { font-size: 0.88rem; font-weight: 700; color: #fff; text-wrap: balance; line-height: 1.3; }
     .sc-badge {
-      font-size: 0.68rem;
-      font-weight: 700;
+      font-size: 0.75rem;
+      font-weight: 600;
       padding: 2px 8px;
-      border-radius: 999px;
-      background: rgba(139, 92, 246, 0.18);
+      border-radius: 6px;
+      background: rgba(139, 92, 246, 0.16);
       color: #c4b5fd;
+      line-height: 1.3;
     }
-    .scenario-card.conservative .sc-badge { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
-    .scenario-card.optimistic .sc-badge { background: rgba(16, 185, 129, 0.18); color: #34d399; }
-    .sc-profit { font-size: 1.35rem; font-weight: 800; color: #34d399; font-family: ui-monospace, SFMono-Regular, monospace; }
-    .sc-sub { font-size: 0.74rem; color: #94a3b8; }
-    .sc-driver { font-size: 0.74rem; color: #cbd5e1; margin: 2px 0 0 0; line-height: 1.4; }
+    .scenario-card.conservative .sc-badge { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+    .scenario-card.optimistic .sc-badge { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+    .sc-profit {
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: #34d399;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+    .sc-sub { font-size: 0.76rem; color: #94a3b8; font-variant-numeric: tabular-nums; }
+    .sc-driver { font-size: 0.78rem; color: #cbd5e1; margin: 0; line-height: 1.45; text-wrap: pretty; }
 
     .chart-whatif-grid {
       display: grid;
@@ -303,7 +316,7 @@ Chart.register(...registerables);
       color: #cbd5e1;
       white-space: nowrap;
     }
-    .mono { font-family: ui-monospace, SFMono-Regular, monospace; }
+    .mono { font-variant-numeric: tabular-nums; }
     .text-green { color: #34d399 !important; }
     .text-blue { color: #38bdf8 !important; }
     .text-orange { color: #f97316 !important; }
