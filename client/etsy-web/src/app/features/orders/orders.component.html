@@ -172,13 +172,15 @@
               class="queue-chip" 
               [class.active]="activeTab === 'unfulfilled'" 
               (click)="activeTab = 'unfulfilled'">
-              {{ t('orders.queue.tabUnfulfilled') }}
+              <span>{{ t('orders.queue.tabUnfulfilled') }}</span>
+              <span class="queue-chip-badge" *ngIf="unfulfilledCount > 0">{{ unfulfilledCount }}</span>
             </button>
             <button 
               class="queue-chip" 
               [class.active]="activeTab === 'shipped'" 
               (click)="activeTab = 'shipped'">
-              {{ t('orders.queue.tabShipped') }}
+              <span>{{ t('orders.queue.tabShipped') }}</span>
+              <span class="queue-chip-count-muted" *ngIf="shippedCount > 0">({{ shippedCount }})</span>
             </button>
             <button 
               class="queue-chip alert-chip" 

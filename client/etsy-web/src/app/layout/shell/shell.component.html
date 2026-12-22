@@ -92,6 +92,12 @@
              [title]="t(item.titleKey)">
             <span class="nav-icon"><i [class]="'fa-solid ' + item.icon"></i></span>
             <span class="nav-text" *ngIf="!apiService.isSidebarCollapsed()">{{ t(item.titleKey) }}</span>
+            <span class="nav-pending-badge"
+                  *ngIf="item.id === 'orders_shipping' && ordersService.pendingOrdersCount() > 0"
+                  [class.compact]="apiService.isSidebarCollapsed()"
+                  [title]="ordersService.pendingOrdersCount() + ' bekleyen sipariş'">
+              {{ ordersService.pendingOrdersCount() }}
+            </span>
             <span class="nav-lock-tag"
                   *ngIf="!subscriptionService.isFeatureAllowed(item.id) && !apiService.isSidebarCollapsed()"
                   [title]="t('shell.lockedModuleTitle', { plan: subscriptionService.getRequiredPlanBadge(item.id) })">

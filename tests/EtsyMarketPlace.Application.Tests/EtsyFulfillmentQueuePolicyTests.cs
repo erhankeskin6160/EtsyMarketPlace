@@ -45,8 +45,8 @@ public sealed class EtsyFulfillmentQueuePolicyTests
         => Assert.True(EtsyFulfillmentQueuePolicy.ShouldInclude(Receipt(Now.AddDays(-3), wasShipped: false), Now));
 
     [Fact]
-    public void ShouldInclude_ShippedWithoutTracking_True()
-        => Assert.True(EtsyFulfillmentQueuePolicy.ShouldInclude(Receipt(Now.AddDays(-3), wasShipped: true), Now));
+    public void ShouldInclude_ShippedWithoutTracking_False()
+        => Assert.False(EtsyFulfillmentQueuePolicy.ShouldInclude(Receipt(Now.AddDays(-3), wasShipped: true), Now));
 
     [Fact]
     public void ShouldInclude_ShippedWithTracking_False()
@@ -54,8 +54,8 @@ public sealed class EtsyFulfillmentQueuePolicyTests
             Receipt(Now.AddDays(-3), wasShipped: true, "TRK-1"), Now));
 
     [Fact]
-    public void ShouldInclude_BlankTrackingCountsAsMissing_True()
-        => Assert.True(EtsyFulfillmentQueuePolicy.ShouldInclude(
+    public void ShouldInclude_ShippedWithBlankTracking_False()
+        => Assert.False(EtsyFulfillmentQueuePolicy.ShouldInclude(
             Receipt(Now.AddDays(-3), wasShipped: true, "   "), Now));
 
     [Fact]

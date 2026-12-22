@@ -458,7 +458,11 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
             : (receipt.TryGetProperty("phone", out var pProp) ? pProp.GetString() ?? string.Empty : string.Empty);
 
         string ioss = receipt.TryGetProperty("ioss_number", out var iossProp) ? iossProp.GetString() ?? string.Empty : string.Empty;
-        bool wasShipped = receipt.TryGetProperty("was_shipped", out var wsProp) && wsProp.ValueKind == JsonValueKind.True;
+        bool wasShipped = (receipt.TryGetProperty("is_shipped", out var isProp) && isProp.ValueKind == JsonValueKind.True) ||
+                          (receipt.TryGetProperty("was_shipped", out var wsProp) && wsProp.ValueKind == JsonValueKind.True);
+        bool isCanceled = (receipt.TryGetProperty("is_canceled", out var icProp) && icProp.ValueKind == JsonValueKind.True) ||
+                          (receipt.TryGetProperty("was_canceled", out var wcProp) && wcProp.ValueKind == JsonValueKind.True);
+        string etsyStatus = receipt.TryGetProperty("status", out var stProp) ? stProp.GetString() ?? string.Empty : string.Empty;
 
         return new EtsyFulfillmentReceipt(
             receiptId,
@@ -483,7 +487,9 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
             shippingCost,
             discountAmt,
             taxCost,
-            isFromOffsiteAds);
+            isFromOffsiteAds,
+            isCanceled,
+            etsyStatus);
     }
 
     private static (decimal Amount, string Currency) ReadMoney(JsonElement parent, string propertyName)

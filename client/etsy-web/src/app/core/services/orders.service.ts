@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { TRANSLOCO_LOADER, TranslocoService } from '@jsverse/transloco';
 import { ToastrService } from 'ngx-toastr';
 import { BehaviorSubject, Observable, of } from 'rxjs';
@@ -18,8 +18,14 @@ export class OrdersService {
   private readonly toastr = inject(ToastrService, { optional: true });
   private ordersSubject = new BehaviorSubject<OrderFulfillmentItem[]>([]);
   public orders$ = this.ordersSubject.asObservable();
+  public readonly pendingOrdersCount = signal<number>(0);
   public ordersLoading = false;
   public ordersLoadError: string | null = null;
+
+  private publishOrders(orders: OrderFulfillmentItem[]): void {
+    this.ordersSubject.next(orders);
+    this.pendingOrdersCount.set(orders.filter(o => o.status === 'unfulfilled').length);
+  }
 
   private selectedOrderSubject = new BehaviorSubject<OrderFulfillmentItem | null>(null);
   public selectedOrder$ = this.selectedOrderSubject.asObservable();
@@ -561,7 +567,12 @@ export class OrdersService {
             return;
           }
 
-          const liveOrders: OrderFulfillmentItem[] = rawItems.map((item: any) => {
+          const liveOrders: OrderFulfillmentItem[] = rawItems
+            .filter((item: any) => {
+              const st = String(item.status || '').trim().toLowerCase();
+              return !Boolean(item.isCanceled) && st !== 'canceled' && st !== 'cancelled';
+            })
+            .map((item: any) => {
             const hasAddress = Boolean(
               item.streetAddress && item.streetAddress.trim().length > 0 &&
               item.city && item.city.trim().length > 0
@@ -610,7 +621,16 @@ export class OrdersService {
             const rawTracking = (item.trackingCode || item.trackingNumber || '').trim();
             const hasValidTracking = Boolean(rawTracking && !/^no[\s_-]?tracking$/i.test(rawTracking) && rawTracking.toLowerCase() !== 'none');
             const tracking = hasValidTracking ? rawTracking : '';
-            const isShipped = hasValidTracking && (item.status === 'shipped' || item.status === 'Shipped' || item.status === 'Fulfilled' || Boolean(item.wasShipped));
+            const rawStatus = String(item.status || '').trim().toLowerCase();
+            const isShipped = (
+              rawStatus === 'shipped' ||
+              rawStatus === 'fulfilled' ||
+              rawStatus === 'completed' ||
+              rawStatus === 'delivered' ||
+              Boolean(item.wasShipped) ||
+              Boolean(item.isShipped) ||
+              hasValidTracking
+            );
             const rawBuyer = (item.buyerName || '').trim();
             const isInvalidBuyer = !rawBuyer || /^(?:day|days|ago|\d+\s*days?\s*ago|today|yesterday|overdue|select\s*all)$/i.test(rawBuyer) || rawBuyer.length < 2;
             const cleanBuyerName = !isInvalidBuyer ? rawBuyer : this.t('core.orders.defaultBuyerName', 'Etsy Alıcısı');
@@ -693,7 +713,7 @@ export class OrdersService {
             };
           });
 
-          this.ordersSubject.next(liveOrders);
+          this.publishOrders(liveOrders);
           const selected = this.selectedOrderSubject.value;
           this.selectedOrderSubject.next((selected && liveOrders.find(order => order.orderId === selected.orderId)) || liveOrders[0] || null);
           for (const order of liveOrders) {
@@ -749,7 +769,7 @@ export class OrdersService {
             ]
           }));
 
-          this.ordersSubject.next(liveOrders);
+          this.publishOrders(liveOrders);
           const selected = this.selectedOrderSubject.value;
           this.selectedOrderSubject.next((selected && liveOrders.find(order => order.orderId === selected.orderId)) || liveOrders[0] || null);
           for (const order of liveOrders) {

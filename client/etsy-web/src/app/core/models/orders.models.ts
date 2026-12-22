@@ -121,7 +121,7 @@ export interface OrderFulfillmentItem {
   isVatCollected?: boolean;
   exportType?: string;
   orderDate: string;
-  status: 'unfulfilled' | 'shipped' | 'delivered';
+  status: 'unfulfilled' | 'shipped' | 'delivered' | 'canceled';
   currency: string;
   totalAmount: number;
   productCost: number;

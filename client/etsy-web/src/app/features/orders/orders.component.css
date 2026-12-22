@@ -3509,6 +3509,39 @@
   overflow: visible !important;
 }
 
+.queue-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.queue-chip-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f97316;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.queue-chip.active .queue-chip-badge {
+  background: #ffffff;
+  color: #1d4ed8;
+}
+
+.queue-chip-count-muted {
+  font-size: 0.68rem;
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+
 .order-card-flex {
   display: flex;
   align-items: flex-start;

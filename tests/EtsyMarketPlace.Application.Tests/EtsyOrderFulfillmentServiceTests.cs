@@ -241,10 +241,10 @@ public sealed class EtsyOrderFulfillmentServiceTests
         // Assert
         Assert.Equal(2, result.Count);
 
-        // 301 nolu sipariş No tracking olduğu için Bekleyen (unfulfilled) olmalıdır
-        var unfulfilledOrder = Assert.Single(result, o => o.ReceiptId == 301);
-        Assert.Equal("unfulfilled", unfulfilledOrder.Status);
-        Assert.True(string.IsNullOrWhiteSpace(unfulfilledOrder.TrackingCode));
+        // 301 nolu sipariş Etsy'de WasShipped=true olduğu için (takip kodu "No tracking" olsa bile) Gönderildi (shipped) olmalı ve sahte takip kodu temizlenmelidir
+        var shippedNoTrackingOrder = Assert.Single(result, o => o.ReceiptId == 301);
+        Assert.Equal("shipped", shippedNoTrackingOrder.Status);
+        Assert.True(string.IsNullOrWhiteSpace(shippedNoTrackingOrder.TrackingCode));
 
         // 302 nolu sipariş gerçek takip kodu olduğu için Gönderildi (shipped) olmalıdır
         var shippedOrder = Assert.Single(result, o => o.ReceiptId == 302);

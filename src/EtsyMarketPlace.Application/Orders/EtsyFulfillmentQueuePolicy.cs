@@ -31,12 +31,56 @@ public static class EtsyFulfillmentQueuePolicy
             return false;
         }
 
-        return !receipt.WasShipped || !HasTracking(receipt);
+        return string.Equals(
+            ResolveFulfillmentStatus(receipt, receipt.TrackingCodes?.FirstOrDefault()),
+            "unfulfilled",
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Etsy OpenAPI v3 sipariş durumunu (<c>is_shipped</c>, <c>was_shipped</c>, <c>is_canceled</c>, <c>status</c>)
+    /// ve geçerli kargo takip kodunu birlikte değerlendirerek kesin gönderim durumunu belirler.
+    /// </summary>
+    public static string ResolveFulfillmentStatus(EtsyFulfillmentReceipt receipt, string? localTrackingCode)
+    {
+        if (receipt == null)
+        {
+            return "unfulfilled";
+        }
+
+        if (receipt.IsCanceled ||
+            string.Equals(receipt.EtsyStatus, "Canceled", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(receipt.EtsyStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+        {
+            return "canceled";
+        }
+
+        bool hasValidTracking = IsValidTrackingCode(localTrackingCode) || HasTracking(receipt);
+        bool isCompletedOnEtsy = string.Equals(receipt.EtsyStatus, "Completed", StringComparison.OrdinalIgnoreCase);
+
+        return (receipt.WasShipped || isCompletedOnEtsy || hasValidTracking)
+            ? "shipped"
+            : "unfulfilled";
+    }
+
+    /// <summary>Takip numarasının gerçek ve geçerli olup olmadığını doğrular ("No tracking" ve "none" hariç).</summary>
+    public static bool IsValidTrackingCode(string? trackingCode)
+    {
+        if (string.IsNullOrWhiteSpace(trackingCode))
+        {
+            return false;
+        }
+
+        var trimmed = trackingCode.Trim();
+        return !trimmed.Equals("No tracking", StringComparison.OrdinalIgnoreCase) &&
+               !trimmed.Equals("No-tracking", StringComparison.OrdinalIgnoreCase) &&
+               !trimmed.Equals("No_tracking", StringComparison.OrdinalIgnoreCase) &&
+               !trimmed.Equals("none", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Siparişte geçerli bir takip numarası var mı?</summary>
     public static bool HasTracking(EtsyFulfillmentReceipt receipt)
-        => receipt.TrackingCodes.Any(code => !string.IsNullOrWhiteSpace(code));
+        => receipt.TrackingCodes != null && receipt.TrackingCodes.Any(IsValidTrackingCode);
 
     /// <summary>Canlı siparişi arayüzün kullandığı kuyruk öğesine çevirir.</summary>
     public static EtsyOrderFulfillmentItem ToQueueItem(EtsyFulfillmentReceipt receipt)

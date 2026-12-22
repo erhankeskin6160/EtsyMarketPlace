@@ -112,20 +112,12 @@ public sealed class EtsyOrderFulfillmentService : IEtsyOrderFulfillmentService
             if (receipt.TrackingCodes != null && receipt.TrackingCodes.Count > 0)
             {
                 var candidate = receipt.TrackingCodes[0]?.Trim();
-                if (!string.IsNullOrWhiteSpace(candidate) && !candidate.Equals("No tracking", StringComparison.OrdinalIgnoreCase))
-                {
-                    item.TrackingCode = candidate;
-                }
-                else
-                {
-                    item.TrackingCode = string.Empty;
-                }
+                item.TrackingCode = EtsyFulfillmentQueuePolicy.IsValidTrackingCode(candidate)
+                    ? candidate!
+                    : string.Empty;
             }
 
-            bool hasValidTracking = !string.IsNullOrWhiteSpace(item.TrackingCode) &&
-                                    !string.Equals(item.TrackingCode.Trim(), "No tracking", StringComparison.OrdinalIgnoreCase);
-
-            item.Status = hasValidTracking ? "shipped" : "unfulfilled";
+            item.Status = EtsyFulfillmentQueuePolicy.ResolveFulfillmentStatus(receipt, item.TrackingCode);
 
             // Yerel kayıtlı adres / maliyet / GTİP / takip no düzeltmesi varsa uygula
             if (savedAddresses != null && savedAddresses.TryGetValue(item.ReceiptId, out var savedRecord))
@@ -141,12 +133,14 @@ public sealed class EtsyOrderFulfillmentService : IEtsyOrderFulfillmentService
                 if (finCost.PackagingCost > 0m) item.PackagingCostUsd = Math.Round(finCost.PackagingCost, 2);
             }
 
-            // Kural: "New" siparişleri ve "Completed" olup takip kodu olmayan siparişler kesinlikle Bekleyen (unfulfilled) sekmesindedir.
-            // Sadece ve sadece gerçek, geçerli bir kargo takip numarası olanlar Gönderildi (shipped) sekmesine geçer.
-            bool finalHasValidTracking = !string.IsNullOrWhiteSpace(item.TrackingCode) &&
-                                         !string.Equals(item.TrackingCode.Trim(), "No tracking", StringComparison.OrdinalIgnoreCase);
+            // Etsy OpenAPI v3 is_shipped / status == "Completed" / is_canceled ve yerel takip koduyla kesin durum çözümü
+            item.Status = EtsyFulfillmentQueuePolicy.ResolveFulfillmentStatus(receipt, item.TrackingCode);
 
-            item.Status = finalHasValidTracking ? "shipped" : "unfulfilled";
+            // İptal edilen siparişleri kargo karşılama kuyruğundan hariç tut
+            if (string.Equals(item.Status, "canceled", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
 
             // Eksik adres tespiti
             bool isMissing = string.IsNullOrWhiteSpace(item.StreetAddress) || string.IsNullOrWhiteSpace(item.City);
@@ -193,15 +187,13 @@ public sealed class EtsyOrderFulfillmentService : IEtsyOrderFulfillmentService
         if (receipt.TrackingCodes != null && receipt.TrackingCodes.Count > 0)
         {
             var candidate = receipt.TrackingCodes[0]?.Trim();
-            if (!string.IsNullOrWhiteSpace(candidate) && !candidate.Equals("No tracking", StringComparison.OrdinalIgnoreCase))
+            if (EtsyFulfillmentQueuePolicy.IsValidTrackingCode(candidate))
             {
-                item.TrackingCode = candidate;
+                item.TrackingCode = candidate!;
             }
         }
 
-        bool hasValidTracking = !string.IsNullOrWhiteSpace(item.TrackingCode) &&
-                                !string.Equals(item.TrackingCode.Trim(), "No tracking", StringComparison.OrdinalIgnoreCase);
-        item.Status = hasValidTracking ? "shipped" : "unfulfilled";
+        item.Status = EtsyFulfillmentQueuePolicy.ResolveFulfillmentStatus(receipt, item.TrackingCode);
 
         if (_addressRepository != null)
         {

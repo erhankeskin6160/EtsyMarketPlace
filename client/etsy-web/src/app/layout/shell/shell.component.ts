@@ -9,6 +9,7 @@ import { EtsyApiService } from '../../core/services/etsy-api.service';
 import { AiSettingsService } from '../../core/services/ai-settings.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
 import { BreakpointService } from '../../core/services/breakpoint.service';
+import { OrdersService } from '../../core/services/orders.service';
 
 import { FloatingCopilotComponent } from '../copilot/floating-copilot.component';
 import { AiModelsSettingsComponent } from '../../features/settings/ai-models-settings.component';
@@ -38,6 +39,7 @@ export class ShellComponent implements OnInit {
   aiService = inject(AiSettingsService);
   subscriptionService = inject(SubscriptionService);
   breakpointService = inject(BreakpointService);
+  ordersService = inject(OrdersService);
   router = inject(Router);
 
   isRateModalOpen = false;

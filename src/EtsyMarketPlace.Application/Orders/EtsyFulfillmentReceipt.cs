@@ -31,7 +31,9 @@ public sealed record EtsyFulfillmentReceipt(
     decimal ShippingCost = 0m,
     decimal DiscountAmt = 0m,
     decimal TaxCost = 0m,
-    bool IsFromOffsiteAds = false);
+    bool IsFromOffsiteAds = false,
+    bool IsCanceled = false,
+    string EtsyStatus = "");
 
 /// <summary>Receipt içindeki tek bir ürün satırı.</summary>
 public sealed record EtsyFulfillmentLine(
