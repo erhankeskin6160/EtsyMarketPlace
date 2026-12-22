@@ -2,9 +2,11 @@ namespace EtsyMarketPlace.Application.Tests;
 
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using EtsyMarketPlace.Application.EtsyIntegration;
+using EtsyMarketPlace.Application.Features.Commands.Financials.GenerateAiFinancialForecast;
 using EtsyMarketPlace.Application.ListingOptimization;
 using Xunit;
 
@@ -196,6 +198,95 @@ public sealed class EtsyFinancialAnalysisServiceTests
         var baseline = Assert.Single(result.Scenarios!, s => s.ScenarioCode == "baseline");
         Assert.Equal(result.ExpectedNetProfitUsd, baseline.ExpectedNetProfitUsd);
         Assert.Equal(result.ExpectedMarginPct, baseline.ExpectedMarginPct);
+    }
+
+    [Fact]
+    public async Task GenerateAiForecastAsync_PopulatesCroGuardrailAndBreakEvenMetrics()
+    {
+        var reporting = new StubReportingService
+        {
+            Performance = new FinancialPerformance(
+                DateTimeOffset.UtcNow.AddDays(-30), DateTimeOffset.UtcNow, "USD",
+                850m, 110m, 25m, 35m, 180m, 95m, 0m, 405m, 47.6m)
+        };
+
+        var service = new EtsyFinancialAnalysisService(reporting, new StubLedgerReportService());
+        var cmd = new AiFinancialForecastCommand(
+            ShopId: "53236321",
+            StartDate: DateTimeOffset.UtcNow.AddDays(-30),
+            EndDate: DateTimeOffset.UtcNow,
+            Provider: "Offline",
+            ExchangeRate: 51.0m,
+            CurrentOrderCount: 18,
+            HistoricalViews: 1600,
+            HistoricalVisits: 1020,
+            HistoricalFavorites: 112,
+            HistoricalAddToCarts: 52);
+
+        var result = await service.GenerateAiForecastAsync(cmd);
+
+        Assert.True(result.HealthScore is >= 25 and <= 100);
+        Assert.False(string.IsNullOrWhiteSpace(result.HealthGrade));
+        Assert.True(result.BreakEvenOrdersPerMonth >= 1);
+        Assert.True(result.BreakEvenRevenueUsd > 0m);
+        Assert.Equal(Math.Round(result.BreakEvenRevenueUsd * 51.0m, 2), result.BreakEvenRevenueTry);
+
+        Assert.NotNull(result.CroElasticity);
+        var guardrail = result.CroElasticity!.CouponGuardrail;
+        Assert.True(guardrail.MaxSafeCouponStandardPct >= guardrail.MaxSafeCouponWithOffsiteAdsPct);
+        Assert.NotEmpty(result.CroElasticity.ElasticityScenarios);
+        Assert.NotEmpty(result.CroElasticity.OfferLadderTiers);
+        Assert.NotEmpty(result.CroElasticity.EventUrgencyHooks);
+    }
+
+    [Fact]
+    public async Task GenerateAiFinancialForecastHandler_DispatchesCommandAndReturnsSuccessResponse()
+    {
+        var reporting = new StubReportingService
+        {
+            Performance = new FinancialPerformance(
+                DateTimeOffset.UtcNow.AddDays(-30), DateTimeOffset.UtcNow, "USD",
+                600m, 80m, 15m, 20m, 120m, 60m, 0m, 305m, 50.8m)
+        };
+        var service = new EtsyFinancialAnalysisService(reporting, new StubLedgerReportService());
+        var handler = new GenerateAiFinancialForecastHandler(service);
+
+        var cmd = new AiFinancialForecastCommand(
+            ShopId: "53236321",
+            StartDate: DateTimeOffset.UtcNow.AddDays(-30),
+            EndDate: DateTimeOffset.UtcNow,
+            Provider: "Offline",
+            ExchangeRate: 50.0m,
+            CurrentOrderCount: 12);
+
+        var response = await handler.Handle(new GenerateAiFinancialForecastRequest(cmd), CancellationToken.None);
+
+        Assert.True(response.Success);
+        Assert.Equal((int)HttpStatusCode.OK, response.StatusCode);
+        var dto = Assert.IsType<AiFinancialForecastResultDto>(response.Data);
+        Assert.Equal("53236321", dto.ShopId);
+        Assert.NotNull(dto.HorizonProjections);
+        Assert.Equal(4, dto.HorizonProjections!.Count);
+    }
+
+    [Fact]
+    public async Task GenerateAiFinancialForecastHandler_ReturnsTimeoutWhenCancelled()
+    {
+        var reporting = new StubReportingService
+        {
+            Performance = new FinancialPerformance(
+                DateTimeOffset.UtcNow.AddDays(-30), DateTimeOffset.UtcNow, "USD",
+                100m, 10m, 0m, 0m, 20m, 10m, 0m, 60m, 60m)
+        };
+        var handler = new GenerateAiFinancialForecastHandler(new EtsyFinancialAnalysisService(reporting, new StubLedgerReportService()));
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var cmd = new AiFinancialForecastCommand("53236321", DateTimeOffset.UtcNow.AddDays(-30), DateTimeOffset.UtcNow);
+        var response = await handler.Handle(new GenerateAiFinancialForecastRequest(cmd), cts.Token);
+
+        Assert.False(response.Success);
+        Assert.Equal((int)HttpStatusCode.RequestTimeout, response.StatusCode);
     }
 
     private sealed class StubLlmClient : IGeminiListingApiClient

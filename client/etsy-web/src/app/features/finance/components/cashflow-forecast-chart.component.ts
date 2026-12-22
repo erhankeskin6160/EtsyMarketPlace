@@ -1,0 +1,513 @@
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnDestroy,
+  ViewChild,
+  computed,
+  effect,
+  input,
+  output,
+  signal
+} from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { TranslocoDirective } from '@jsverse/transloco';
+import { Chart, registerables } from 'chart.js';
+import { AiForecastHorizonItemDto, AiForecastScenarioItemDto } from '../../../core/models/accounting.models';
+
+Chart.register(...registerables);
+
+@Component({
+  selector: 'app-cashflow-forecast-chart',
+  standalone: true,
+  imports: [CommonModule, FormsModule, TranslocoDirective],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <ng-container *transloco="let t">
+      <div class="forecast-stack">
+        <!-- 3 SCENARIO MATRIX -->
+        @if (scenarios().length > 0) {
+          <div class="scenarios-grid">
+            @for (sc of scenarios(); track sc.scenarioCode) {
+              <button
+                type="button"
+                class="scenario-card"
+                [class.active]="selectedScenarioCode() === sc.scenarioCode"
+                [class.conservative]="sc.scenarioCode === 'conservative'"
+                [class.optimistic]="sc.scenarioCode === 'optimistic'"
+                (click)="scenarioSelected.emit(sc.scenarioCode)"
+              >
+                <div class="sc-top">
+                  <span class="sc-title">{{ sc.scenarioTitle }}</span>
+                  <span class="sc-badge">{{ sc.badgeText }}</span>
+                </div>
+                <div class="sc-profit" [class.text-red]="sc.expectedNetProfitUsd < 0">
+                  {{ formatMoney(sc.expectedNetProfitUsd) }}
+                </div>
+                <div class="sc-sub">
+                  {{ t('finance.aiAnalysis.scenarioMeta', { gross: formatMoney(sc.expectedGrossUsd), orders: sc.estimatedOrders, margin: sc.expectedMarginPct }) }}
+                </div>
+                <p class="sc-driver">{{ sc.keyDriverSummary }}</p>
+              </button>
+            }
+          </div>
+        }
+
+        <!-- CHART.JS + WHAT-IF SIMULATOR ROW -->
+        <div class="chart-whatif-grid">
+          <div class="panel-card chart-panel">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title">{{ t('finance.aiAnalysis.cashflowChartTitle') }}</h3>
+                <p class="panel-sub">{{ t('finance.aiAnalysis.cashflowChartSub') }}</p>
+              </div>
+              <span class="scenario-pill">{{ activeScenarioLabel() }}</span>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas #forecastCanvas></canvas>
+            </div>
+          </div>
+
+          <!-- WHAT-IF INTERACTIVE SIMULATOR (FAZ 2) -->
+          <div class="panel-card whatif-panel">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title">🎛️ {{ t('finance.aiAnalysis.whatIfTitle') }}</h3>
+                <p class="panel-sub">{{ t('finance.aiAnalysis.whatIfSub') }}</p>
+              </div>
+              @if (hasWhatIfChange()) {
+                <button type="button" class="btn-reset" (click)="resetWhatIf()">
+                  {{ t('finance.aiAnalysis.whatIfReset') }}
+                </button>
+              }
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-row">
+                <span>{{ t('finance.aiAnalysis.whatIfPriceLabel') }}</span>
+                <strong [class.text-green]="priceDeltaPct() > 0" [class.text-orange]="priceDeltaPct() < 0">
+                  {{ priceDeltaPct() > 0 ? '+' : '' }}{{ priceDeltaPct() }}%
+                </strong>
+              </div>
+              <input type="range" min="-15" max="25" step="1" [ngModel]="priceDeltaPct()" (ngModelChange)="priceDeltaPct.set($event)" />
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-row">
+                <span>{{ t('finance.aiAnalysis.whatIfAdLabel') }}</span>
+                <strong class="text-purple">{{ adDeltaPct() > 0 ? '+' : '' }}{{ adDeltaPct() }}%</strong>
+              </div>
+              <input type="range" min="-30" max="60" step="5" [ngModel]="adDeltaPct()" (ngModelChange)="adDeltaPct.set($event)" />
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-row">
+                <span>{{ t('finance.aiAnalysis.whatIfCouponLabel') }}</span>
+                <strong [class.text-red]="couponPct() > maxSafeCouponWithOffsite()">{{ couponPct() }}%</strong>
+              </div>
+              <input type="range" min="0" max="25" step="1" [ngModel]="couponPct()" (ngModelChange)="couponPct.set($event)" />
+            </div>
+
+            <div class="sim-output">
+              <div class="sim-kv">
+                <span>{{ t('finance.aiAnalysis.whatIfSimProfit') }}</span>
+                <strong [class.text-green]="whatIfResult().netProfitUsd >= 0" [class.text-red]="whatIfResult().netProfitUsd < 0">
+                  {{ formatMoney(whatIfResult().netProfitUsd) }}
+                </strong>
+              </div>
+              <div class="sim-kv">
+                <span>{{ t('finance.aiAnalysis.whatIfDelta') }}</span>
+                <strong [class.text-green]="whatIfResult().deltaUsd >= 0" [class.text-red]="whatIfResult().deltaUsd < 0">
+                  {{ whatIfResult().deltaUsd >= 0 ? '+' : '' }}{{ formatMoney(whatIfResult().deltaUsd) }}
+                </strong>
+              </div>
+              <div class="sim-kv">
+                <span>{{ t('finance.aiAnalysis.whatIfMargin') }}</span>
+                <strong>%{{ whatIfResult().marginPct }}</strong>
+              </div>
+            </div>
+
+            @if (couponPct() > maxSafeCouponWithOffsite()) {
+              <div class="guardrail-warn">
+                ⚠️ {{ t('finance.aiAnalysis.whatIfOffsiteWarn', { maxSafe: maxSafeCouponWithOffsite() }) }}
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- MULTI-HORIZON TABLE -->
+        <div class="panel-card">
+          <h3 class="panel-title">{{ t('finance.aiAnalysis.projectionTitle') }}</h3>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>{{ t('finance.aiAnalysis.colPeriod') }}</th>
+                  <th>{{ t('finance.aiAnalysis.colEstOrders') }}</th>
+                  <th>{{ t('finance.aiAnalysis.colGrossRevenue') }}</th>
+                  <th>{{ t('finance.aiAnalysis.colFeesAndAds') }}</th>
+                  <th>{{ t('finance.aiAnalysis.colProductionShipping') }}</th>
+                  <th>{{ t('finance.aiAnalysis.colEstNetProfit') }}</th>
+                  <th>{{ t('finance.aiAnalysis.colEstBankPayout') }}</th>
+                  <th>{{ t('finance.aiAnalysis.colReserveRelease') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of adjustedHorizons(); track row.horizonCode) {
+                  <tr>
+                    <td><strong>{{ row.horizonTitle }}</strong></td>
+                    <td>{{ t('finance.aiAnalysis.ordersUnit', { count: row.estimatedOrders }) }}</td>
+                    <td class="mono">{{ formatMoney(row.expectedGrossUsd) }}</td>
+                    <td class="mono text-orange">-{{ formatMoney(row.expectedFeesAndAdsUsd) }}</td>
+                    <td class="mono text-orange">-{{ formatMoney(row.expectedCostsUsd) }}</td>
+                    <td class="mono" [class.text-green]="row.expectedNetProfitUsd >= 0" [class.text-red]="row.expectedNetProfitUsd < 0">
+                      <strong>{{ formatMoney(row.expectedNetProfitUsd) }}</strong>
+                    </td>
+                    <td>
+                      <span class="conf-pill high">
+                        ₺{{ row.estimatedBankPayoutTry | number:'1.0-0' }} (%{{ row.expectedMarginPct }})
+                      </span>
+                    </td>
+                    <td class="mono text-blue">₺{{ row.estimatedReserveReleaseTry | number:'1.0-0' }}</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="8" class="empty-cell">{{ t('finance.aiAnalysis.projectionEmpty') }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+  `,
+  styles: [`
+    .forecast-stack { display: flex; flex-direction: column; gap: 18px; }
+    .scenarios-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .scenario-card {
+      text-align: left;
+      background: rgba(17, 24, 39, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 16px;
+      color: #e2e8f0;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color 0.2s ease, transform 0.15s ease, background 0.2s ease;
+    }
+    .scenario-card:hover { transform: translateY(-1px); border-color: rgba(139, 92, 246, 0.45); }
+    .scenario-card.active {
+      border: 2px solid #8b5cf6;
+      background: rgba(139, 92, 246, 0.1);
+    }
+    .sc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .sc-title { font-size: 0.84rem; font-weight: 700; color: #fff; }
+    .sc-badge {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(139, 92, 246, 0.18);
+      color: #c4b5fd;
+    }
+    .scenario-card.conservative .sc-badge { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+    .scenario-card.optimistic .sc-badge { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+    .sc-profit { font-size: 1.35rem; font-weight: 800; color: #34d399; font-family: ui-monospace, SFMono-Regular, monospace; }
+    .sc-sub { font-size: 0.74rem; color: #94a3b8; }
+    .sc-driver { font-size: 0.74rem; color: #cbd5e1; margin: 2px 0 0 0; line-height: 1.4; }
+
+    .chart-whatif-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      gap: 16px;
+    }
+    .panel-card {
+      background: rgba(17, 24, 39, 0.76);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 18px 20px;
+      min-width: 0;
+    }
+    .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+    .panel-title { font-size: 1rem; font-weight: 700; color: #fff; margin: 0; }
+    .panel-sub { font-size: 0.76rem; color: #94a3b8; margin: 3px 0 0 0; }
+    .scenario-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: #38bdf8;
+      white-space: nowrap;
+    }
+    .chart-canvas-wrap { position: relative; height: 260px; width: 100%; }
+
+    .whatif-panel { display: flex; flex-direction: column; gap: 12px; }
+    .btn-reset {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #cbd5e1;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .slider-group { display: flex; flex-direction: column; gap: 5px; }
+    .slider-row { display: flex; justify-content: space-between; font-size: 0.78rem; color: #cbd5e1; }
+    .slider-group input[type="range"] { width: 100%; accent-color: #8b5cf6; cursor: pointer; }
+
+    .sim-output {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: 2px;
+    }
+    .sim-kv { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; color: #94a3b8; }
+    .sim-kv strong { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.9rem; color: #fff; }
+    .guardrail-warn {
+      font-size: 0.74rem;
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.32);
+      border-radius: 8px;
+      padding: 8px 10px;
+      line-height: 1.4;
+    }
+
+    .table-responsive { overflow-x: auto; margin-top: 12px; }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; text-align: left; }
+    .data-table th {
+      padding: 10px 12px;
+      color: #94a3b8;
+      font-weight: 600;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      white-space: nowrap;
+    }
+    .data-table td {
+      padding: 11px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      color: #cbd5e1;
+      white-space: nowrap;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, monospace; }
+    .text-green { color: #34d399 !important; }
+    .text-blue { color: #38bdf8 !important; }
+    .text-orange { color: #f97316 !important; }
+    .text-purple { color: #c084fc !important; }
+    .text-red { color: #f87171 !important; }
+    .conf-pill.high {
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-weight: 700;
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+    }
+    .empty-cell { text-align: center; color: #94a3b8; padding: 22px !important; white-space: normal !important; }
+
+    @media (max-width: 1024px) {
+      .scenarios-grid, .chart-whatif-grid { grid-template-columns: 1fr; }
+    }
+  `]
+})
+export class CashflowForecastChartComponent implements AfterViewInit, OnDestroy {
+  @ViewChild('forecastCanvas') private canvasRef?: ElementRef<HTMLCanvasElement>;
+
+  readonly horizons = input<AiForecastHorizonItemDto[]>([]);
+  readonly scenarios = input<AiForecastScenarioItemDto[]>([]);
+  readonly selectedScenarioCode = input<string>('baseline');
+  readonly maxSafeCouponWithOffsite = input<number>(12);
+  readonly isTry = input<boolean>(true);
+  readonly exchangeRate = input<number>(49.5);
+
+  readonly scenarioSelected = output<string>();
+
+  // What-If interactive sliders
+  readonly priceDeltaPct = signal<number>(0);
+  readonly adDeltaPct = signal<number>(0);
+  readonly couponPct = signal<number>(0);
+
+  private chartInstance: Chart | null = null;
+  private viewReady = signal(false);
+
+  readonly hasWhatIfChange = computed(() =>
+    this.priceDeltaPct() !== 0 || this.adDeltaPct() !== 0 || this.couponPct() !== 0
+  );
+
+  readonly scenarioMultiplier = computed(() => {
+    const code = this.selectedScenarioCode();
+    const list = this.scenarios();
+    const base = list.find(s => s.scenarioCode === 'baseline');
+    const selected = list.find(s => s.scenarioCode === code);
+    if (base && selected && base.expectedGrossUsd > 0) {
+      return selected.expectedGrossUsd / base.expectedGrossUsd;
+    }
+    if (code === 'conservative') return 0.85;
+    if (code === 'optimistic') return 1.18;
+    return 1.0;
+  });
+
+  readonly activeScenarioLabel = computed(() => {
+    const sc = this.scenarios().find(s => s.scenarioCode === this.selectedScenarioCode());
+    return sc ? `${sc.scenarioTitle} (${sc.badgeText})` : 'Baz';
+  });
+
+  readonly adjustedHorizons = computed<AiForecastHorizonItemDto[]>(() => {
+    const mult = this.scenarioMultiplier();
+    return this.horizons().map(h => {
+      const gross = Number((h.expectedGrossUsd * mult).toFixed(2));
+      const fees = Number((h.expectedFeesAndAdsUsd * mult).toFixed(2));
+      const costs = Number((h.expectedCostsUsd * mult).toFixed(2));
+      const profit = Number((gross - fees - costs).toFixed(2));
+      const margin = gross > 0 ? Number(((profit / gross) * 100).toFixed(1)) : 0;
+      return {
+        ...h,
+        estimatedOrders: Math.max(0, Math.round(h.estimatedOrders * mult)),
+        expectedGrossUsd: gross,
+        expectedGrossTry: Number((gross * this.exchangeRate()).toFixed(2)),
+        expectedFeesAndAdsUsd: fees,
+        expectedCostsUsd: costs,
+        expectedNetProfitUsd: profit,
+        expectedNetProfitTry: Number((profit * this.exchangeRate()).toFixed(2)),
+        expectedMarginPct: margin,
+        estimatedBankPayoutTry: Number((h.estimatedBankPayoutTry * mult).toFixed(2)),
+        estimatedReserveReleaseTry: Number((h.estimatedReserveReleaseTry * mult).toFixed(2))
+      };
+    });
+  });
+
+  readonly whatIfResult = computed(() => {
+    const first = this.adjustedHorizons()[0];
+    if (!first || first.expectedGrossUsd <= 0) {
+      return { netProfitUsd: 0, deltaUsd: 0, marginPct: 0 };
+    }
+
+    const priceFactor = 1 + this.priceDeltaPct() / 100;
+    const couponFactor = 1 - this.couponPct() / 100;
+    // Price elasticity approximation: +10% price slightly reduces order volume (~-3.5%), ad increase lifts volume (~+0.35x)
+    const volumeElasticity = Math.max(0.5, 1 - this.priceDeltaPct() * 0.0035 + this.adDeltaPct() * 0.0035 + this.couponPct() * 0.008);
+
+    const simGross = first.expectedGrossUsd * priceFactor * couponFactor * volumeElasticity;
+    const baseFeeRatio = first.expectedFeesAndAdsUsd / first.expectedGrossUsd;
+    const adBump = (this.adDeltaPct() / 100) * 0.06;
+    const simFees = simGross * Math.max(0.1, baseFeeRatio + adBump);
+    const simCosts = first.expectedCostsUsd * volumeElasticity;
+    const simProfit = Number((simGross - simFees - simCosts).toFixed(2));
+    const delta = Number((simProfit - first.expectedNetProfitUsd).toFixed(2));
+    const margin = simGross > 0 ? Number(((simProfit / simGross) * 100).toFixed(1)) : 0;
+    return { netProfitUsd: simProfit, deltaUsd: delta, marginPct: margin };
+  });
+
+  constructor() {
+    effect(() => {
+      const ready = this.viewReady();
+      const rows = this.adjustedHorizons();
+      const isTry = this.isTry();
+      const rate = this.exchangeRate();
+      if (ready) {
+        this.renderChart(rows, isTry, rate);
+      }
+    });
+  }
+
+  ngAfterViewInit(): void {
+    this.viewReady.set(true);
+  }
+
+  ngOnDestroy(): void {
+    this.chartInstance?.destroy();
+    this.chartInstance = null;
+  }
+
+  resetWhatIf(): void {
+    this.priceDeltaPct.set(0);
+    this.adDeltaPct.set(0);
+    this.couponPct.set(0);
+  }
+
+  formatMoney(usd: number): string {
+    if (this.isTry()) {
+      return '₺' + (usd * this.exchangeRate()).toLocaleString('tr-TR', { maximumFractionDigits: 0 });
+    }
+    return '$' + usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  private renderChart(rows: AiForecastHorizonItemDto[], isTry: boolean, rate: number): void {
+    const canvas = this.canvasRef?.nativeElement;
+    if (!canvas) return;
+
+    this.chartInstance?.destroy();
+    const mult = isTry ? rate : 1;
+    const sym = isTry ? '₺' : '$';
+
+    this.chartInstance = new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels: rows.map(r => r.horizonTitle),
+        datasets: [
+          {
+            label: `Brüt Ciro (${sym})`,
+            data: rows.map(r => Number((r.expectedGrossUsd * mult).toFixed(2))),
+            backgroundColor: 'rgba(56, 189, 248, 0.78)',
+            borderColor: '#38bdf8',
+            borderWidth: 1,
+            borderRadius: 6
+          },
+          {
+            label: `Net Kâr (${sym})`,
+            data: rows.map(r => Number((r.expectedNetProfitUsd * mult).toFixed(2))),
+            backgroundColor: 'rgba(52, 211, 153, 0.85)',
+            borderColor: '#34d399',
+            borderWidth: 1,
+            borderRadius: 6
+          },
+          {
+            label: `Kesinti & Maliyet (${sym})`,
+            data: rows.map(r => Number(((r.expectedFeesAndAdsUsd + r.expectedCostsUsd) * mult).toFixed(2))),
+            backgroundColor: 'rgba(249, 115, 22, 0.55)',
+            borderColor: '#f97316',
+            borderWidth: 1,
+            borderRadius: 6
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            labels: { color: '#cbd5e1', font: { size: 11 } }
+          }
+        },
+        scales: {
+          x: {
+            ticks: { color: '#94a3b8', font: { size: 11 } },
+            grid: { color: 'rgba(255,255,255,0.04)' }
+          },
+          y: {
+            ticks: {
+              color: '#94a3b8',
+              font: { size: 11 },
+              callback: (v) => `${sym}${Number(v).toLocaleString(isTry ? 'tr-TR' : 'en-US')}`
+            },
+            grid: { color: 'rgba(255,255,255,0.06)' }
+          }
+        }
+      }
+    });
+  }
+}

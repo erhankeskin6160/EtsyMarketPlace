@@ -12,6 +12,7 @@ using MediatR;
 using EtsyMarketPlace.Api.Models;
 using EtsyMarketPlace.Api.Services;
 using EtsyMarketPlace.Application.EtsyIntegration;
+using EtsyMarketPlace.Application.Features.Commands.Financials.GenerateAiFinancialForecast;
 using EtsyMarketPlace.Application.Features.Commands.Financials.ImportFullFinancials;
 using EtsyMarketPlace.Application.Features.Queries.Financials.GetBankPayouts;
 using EtsyMarketPlace.Application.Features.Queries.Financials.GetFinancialPerformance;
@@ -184,8 +185,8 @@ public class EtsyFinancialsController : BaseApiController
 
         var resolvedShopId = ResolveShopId(request.ShopId, _config);
         var normalizedCommand = request with { ShopId = resolvedShopId };
-        var result = await _analysis.GenerateAiForecastAsync(normalizedCommand, cancellationToken);
-        return Ok(result);
+        var response = await _mediator.Send(new GenerateAiFinancialForecastRequest(normalizedCommand), cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
     }
 
     [HttpGet("etsy/orders/unfulfilled-cost-alerts")]
