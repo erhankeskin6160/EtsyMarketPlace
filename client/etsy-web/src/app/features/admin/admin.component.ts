@@ -57,14 +57,75 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
         </div>
       </section>
 
+      <!-- ADMIN TABS BAR -->
+      <nav class="admin-tabs-bar" role="tablist" aria-label="Admin Panel Sections">
+        <button type="button" role="tab" class="admin-tab-btn" [class.active]="activeTab === 'users'" (click)="activeTab = 'users'">
+          <i class="fa-solid fa-users" aria-hidden="true"></i>
+          <span>{{ t('admin.tabs.users') }}</span>
+          <span class="tab-count">{{ users.length }}</span>
+        </button>
+        <button type="button" role="tab" class="admin-tab-btn" [class.active]="activeTab === 'billing'" (click)="activeTab = 'billing'">
+          <i class="fa-solid fa-gem" aria-hidden="true"></i>
+          <span>{{ t('admin.tabs.billing') }}</span>
+          <span class="tab-count">{{ plans.length }}</span>
+        </button>
+        <button type="button" role="tab" class="admin-tab-btn" [class.active]="activeTab === 'integrations'" (click)="activeTab = 'integrations'">
+          <i class="fa-solid fa-plug" aria-hidden="true"></i>
+          <span>{{ t('admin.tabs.integrations') }}</span>
+          <span class="tab-count">2</span>
+        </button>
+        <button type="button" role="tab" class="admin-tab-btn" [class.active]="activeTab === 'audit'" (click)="activeTab = 'audit'">
+          <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+          <span>{{ t('admin.tabs.audit') }}</span>
+          <span class="tab-count">{{ logs.length }}</span>
+        </button>
+      </nav>
+
+      <!-- LOAD ERROR BANNER (ZERO-MOCK) -->
+      <div *ngIf="usersLoadError" class="admin-error-banner" role="alert">
+        <div>
+          <strong>{{ t('admin.header.loadErrorTitle') }}:</strong> {{ usersLoadError }}
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="loadData()">
+          <i class="fa-solid fa-rotate-right" aria-hidden="true"></i> {{ t('admin.header.retryBtn') }}
+        </button>
+      </div>
+
       <!-- USERS MANAGEMENT TABLE -->
-      <section class="glass-card users-section">
+      <section class="glass-card users-section" *ngIf="activeTab === 'users'">
         <div class="table-header">
           <div>
             <h3 class="section-title">{{ t('admin.users.title') }}</h3>
             <span class="section-sub">{{ t('admin.users.subtitle') }}</span>
           </div>
-          <span class="badge badge-admin">{{ t('admin.users.countBadge', { count: users.length }) }}</span>
+          <span class="badge badge-admin">{{ t('admin.users.countBadge', { count: filteredUsers.length }) }}</span>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-search">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input type="text"
+                   [(ngModel)]="userSearchTerm"
+                   [placeholder]="t('admin.filters.userSearchPlaceholder')"
+                   [attr.aria-label]="t('admin.filters.userSearchPlaceholder')" />
+          </div>
+          <select [(ngModel)]="userRoleFilter" class="form-select role-select" aria-label="Role filter">
+            <option value="all">{{ t('admin.filters.allRoles') }}</option>
+            <option value="Admin">{{ t('admin.users.roleAdmin') }}</option>
+            <option value="StoreOwner">{{ t('admin.users.roleStoreOwner') }}</option>
+            <option value="Demo">{{ t('admin.users.roleDemo') }}</option>
+          </select>
+          <select [(ngModel)]="userStatusFilter" class="form-select role-select" aria-label="Status filter">
+            <option value="all">{{ t('admin.filters.allStatuses') }}</option>
+            <option value="active">{{ t('admin.filters.statusActiveOnly') }}</option>
+            <option value="suspended">{{ t('admin.filters.statusSuspendedOnly') }}</option>
+          </select>
+          <button *ngIf="userSearchTerm || userRoleFilter !== 'all' || userStatusFilter !== 'all'"
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  (click)="clearUserFilters()">
+            {{ t('admin.filters.clearBtn') }}
+          </button>
         </div>
 
         <div class="table-responsive">
@@ -82,7 +143,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let u of users">
+              <tr *ngFor="let u of filteredUsers">
                 <td>
                   <div class="user-cell">
                     <span class="user-avatar-sm">{{ u.username.charAt(0).toUpperCase() }}</span>
@@ -124,9 +185,22 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
                   </span>
                 </td>
                 <td>
-                  <button class="btn btn-secondary btn-sm" (click)="toggleStatus(u)">
-                    {{ u.isActive ? t('admin.users.suspendBtn') : t('admin.users.activateBtn') }}
-                  </button>
+                  <div class="user-action-group">
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="openShopQuotaModal(u)">
+                      <i class="fa-solid fa-store" aria-hidden="true"></i> {{ t('admin.users.editShopBtn') }}
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="openPasswordModal(u)">
+                      <i class="fa-solid fa-key" aria-hidden="true"></i> {{ t('admin.users.resetPasswordBtn') }}
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="toggleStatus(u)">
+                      {{ u.isActive ? t('admin.users.suspendBtn') : t('admin.users.activateBtn') }}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr *ngIf="!loadingUsers && filteredUsers.length === 0">
+                <td colspan="8" class="empty-table-cell">
+                  {{ t('admin.filters.emptyUsers') }}
                 </td>
               </tr>
             </tbody>
@@ -135,7 +209,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       </section>
 
       <!-- SUBSCRIPTION PLANS MANAGEMENT SECTION -->
-      <section class="glass-card users-section">
+      <section class="glass-card users-section" *ngIf="activeTab === 'billing'">
         <div class="table-header">
           <div>
             <h3 class="section-title">{{ t('admin.plans.title') }}</h3>
@@ -173,7 +247,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       </section>
 
       <!-- PAYMENT GATEWAY CONFIGURATION SECTION (IYZICO / PAYTR / STRIPE) -->
-      <section class="glass-card users-section payment-settings-card" id="payment-gateway-settings">
+      <section class="glass-card users-section payment-settings-card" id="payment-gateway-settings" *ngIf="activeTab === 'billing'">
         <div class="table-header">
           <div>
             <h3 class="section-title" id="payment-gateway-heading">
@@ -378,7 +452,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       </section>
 
       <!-- RESMÎ NAVLUNGO STORE API (OAUTH2 PLATFORM AYARLARI) -->
-      <section class="glass-card users-section">
+      <section class="glass-card users-section" *ngIf="activeTab === 'integrations'">
         <div class="table-header">
           <div>
             <h3 class="section-title">🚚 Resmî Navlungo Store API (OAuth2 Uygulama Ayarları)</h3>
@@ -472,7 +546,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       </section>
 
       <!-- SHOPIER TEK TIK AKTARIM (SADECE ADMIN) -->
-      <section class="glass-card users-section" aria-labelledby="shopier-admin-heading">
+      <section class="glass-card users-section" aria-labelledby="shopier-admin-heading" *ngIf="activeTab === 'integrations'">
         <div class="table-header">
           <div>
             <h3 class="section-title" id="shopier-admin-heading">
@@ -583,13 +657,38 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       </section>
 
       <!-- AUDIT LOGS SECTION -->
-      <section class="glass-card audit-section">
+      <section class="glass-card audit-section" *ngIf="activeTab === 'audit'">
         <div class="table-header">
           <div>
             <h3 class="section-title">{{ t('admin.audit.title') }}</h3>
             <span class="section-sub">{{ t('admin.audit.subtitle') }}</span>
           </div>
-          <span class="badge badge-cyan">{{ t('admin.audit.countBadge', { count: logs.length }) }}</span>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span class="badge badge-cyan">{{ t('admin.audit.countBadge', { count: filteredLogs.length }) }}</span>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="exportAuditLogsCsv()" [disabled]="filteredLogs.length === 0">
+              <i class="fa-solid fa-file-csv" aria-hidden="true"></i> {{ t('admin.filters.exportCsvBtn') }}
+            </button>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-search">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input type="text"
+                   [(ngModel)]="auditSearchTerm"
+                   [placeholder]="t('admin.filters.auditSearchPlaceholder')"
+                   [attr.aria-label]="t('admin.filters.auditSearchPlaceholder')" />
+          </div>
+          <select [(ngModel)]="auditActionFilter" class="form-select role-select" aria-label="Audit action filter">
+            <option value="all">{{ t('admin.filters.allActions') }}</option>
+            <option *ngFor="let act of uniqueAuditActions" [value]="act">{{ act }}</option>
+          </select>
+          <button *ngIf="auditSearchTerm || auditActionFilter !== 'all'"
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  (click)="auditSearchTerm = ''; auditActionFilter = 'all'">
+            {{ t('admin.filters.clearBtn') }}
+          </button>
         </div>
 
         <div class="table-responsive">
@@ -604,7 +703,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let log of logs">
+              <tr *ngFor="let log of filteredLogs">
                 <td class="text-muted">{{ log.timestamp | date:'dd.MM.yyyy HH:mm:ss' }}</td>
                 <td><b>{{ log.username }}</b></td>
                 <td>
@@ -615,10 +714,126 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
                 <td>{{ log.details }}</td>
                 <td class="text-muted"><code>{{ log.ipAddress || '127.0.0.1' }}</code></td>
               </tr>
+              <tr *ngIf="filteredLogs.length === 0">
+                <td colspan="5" class="empty-table-cell">
+                  {{ t('admin.filters.emptyLogs') }}
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
       </section>
+
+      <!-- SHOP ASSIGNMENT & AI QUOTA MODAL -->
+      <div class="admin-modal-backdrop" *ngIf="shopModalUser" (click)="closeShopQuotaModal()">
+        <div class="admin-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+          <div class="admin-modal-header">
+            <div>
+              <h3>{{ t('admin.shopModal.title') }}</h3>
+              <p class="section-sub">{{ t('admin.shopModal.subtitle', { username: shopModalUser.username }) }}</p>
+            </div>
+            <button type="button" class="btn-close-toast" (click)="closeShopQuotaModal()" aria-label="Close">✕</button>
+          </div>
+
+          <div class="admin-modal-body">
+            <div class="modal-field-block">
+              <label class="modal-label">{{ t('admin.shopModal.assignedLabel') }}</label>
+              <div class="shop-chip-list">
+                <span class="shop-chip" *ngFor="let sid of shopModalShops">
+                  🏬 {{ sid }}
+                  <button type="button" class="chip-remove" (click)="removeShopFromModal(sid)" aria-label="Remove shop">✕</button>
+                </span>
+                <span class="text-muted" *ngIf="shopModalShops.length === 0">{{ t('admin.shopModal.noShops') }}</span>
+              </div>
+              <div class="shop-add-row">
+                <input type="text"
+                       [(ngModel)]="newShopIdInput"
+                       (keydown.enter)="addShopToModal()"
+                       class="form-control pg-input"
+                       [placeholder]="t('admin.shopModal.addShopPlaceholder')" />
+                <button type="button" class="btn btn-secondary" (click)="addShopToModal()">
+                  {{ t('admin.shopModal.addShopBtn') }}
+                </button>
+              </div>
+            </div>
+
+            <div class="modal-field-block">
+              <label class="modal-label" for="modal-ai-quota">{{ t('admin.shopModal.quotaLabel') }}</label>
+              <input id="modal-ai-quota"
+                     type="number"
+                     min="0"
+                     step="10000"
+                     [(ngModel)]="shopModalQuota"
+                     class="form-control pg-input" />
+              <div class="quota-presets">
+                <button type="button" class="btn btn-secondary btn-sm" (click)="shopModalQuota = 100000">100K</button>
+                <button type="button" class="btn btn-secondary btn-sm" (click)="shopModalQuota = 500000">500K</button>
+                <button type="button" class="btn btn-secondary btn-sm" (click)="shopModalQuota = 2000000">2M</button>
+                <button type="button" class="btn btn-secondary btn-sm" (click)="shopModalQuota = 5000000">5M</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-modal-footer">
+            <button type="button" class="btn btn-secondary" (click)="closeShopQuotaModal()">{{ t('admin.shopModal.cancelBtn') }}</button>
+            <button type="button" class="btn pg-btn-save" (click)="saveShopQuotaModal()" [disabled]="savingShopModal">
+              {{ savingShopModal ? t('admin.shopModal.savingBtn') : t('admin.shopModal.saveBtn') }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PASSWORD RESET MODAL -->
+      <div class="admin-modal-backdrop" *ngIf="passwordModalUser" (click)="closePasswordModal()">
+        <div class="admin-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+          <div class="admin-modal-header">
+            <div>
+              <h3>{{ t('admin.passwordModal.title') }}</h3>
+              <p class="section-sub">{{ t('admin.passwordModal.subtitle', { username: passwordModalUser.username }) }}</p>
+            </div>
+            <button type="button" class="btn-close-toast" (click)="closePasswordModal()" aria-label="Close">✕</button>
+          </div>
+
+          <div class="admin-modal-body">
+            <div class="modal-field-block">
+              <div class="pg-label-row">
+                <label class="modal-label" for="modal-new-pwd">{{ t('admin.passwordModal.newPasswordLabel') }}</label>
+                <button type="button" class="btn btn-secondary btn-sm" (click)="generateStrongPassword()">
+                  <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> {{ t('admin.passwordModal.generateBtn') }}
+                </button>
+              </div>
+              <div class="shop-add-row">
+                <input id="modal-new-pwd"
+                       [type]="showResetPassword ? 'text' : 'password'"
+                       [(ngModel)]="newPasswordInput"
+                       class="form-control pg-input"
+                       autocomplete="new-password" />
+                <button type="button" class="btn btn-secondary" (click)="showResetPassword = !showResetPassword" aria-label="Toggle password visibility">
+                  <i class="fa-solid" [ngClass]="showResetPassword ? 'fa-eye-slash' : 'fa-eye'" aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="modal-field-block">
+              <label class="modal-label" for="modal-confirm-pwd">{{ t('admin.passwordModal.confirmPasswordLabel') }}</label>
+              <input id="modal-confirm-pwd"
+                     [type]="showResetPassword ? 'text' : 'password'"
+                     [(ngModel)]="confirmPasswordInput"
+                     class="form-control pg-input"
+                     autocomplete="new-password" />
+            </div>
+
+            <div *ngIf="passwordModalError" class="modal-inline-error">{{ passwordModalError }}</div>
+          </div>
+
+          <div class="admin-modal-footer">
+            <button type="button" class="btn btn-secondary" (click)="closePasswordModal()">{{ t('admin.passwordModal.cancelBtn') }}</button>
+            <button type="button" class="btn pg-btn-save" (click)="submitPasswordReset()" [disabled]="resettingPassword">
+              {{ resettingPassword ? t('admin.passwordModal.savingBtn') : t('admin.passwordModal.saveBtn') }}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
     </ng-container>
   `,
@@ -908,6 +1123,171 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .pg-btn-save:hover:not(:disabled) { background: #fb923c; }
     .pg-btn-save:disabled { opacity: 0.6; cursor: not-allowed; }
 
+    /* ADMIN TABS BAR */
+    .admin-tabs-bar {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      -webkit-overflow-scrolling: touch;
+    }
+    .admin-tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(15, 23, 42, 0.7);
+      color: #94a3b8;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .admin-tab-btn:hover { color: #f8fafc; border-color: rgba(249, 115, 22, 0.45); }
+    .admin-tab-btn.active {
+      background: linear-gradient(135deg, #f97316, #ea580c);
+      color: #fff;
+      border-color: #f97316;
+    }
+    .tab-count {
+      font-size: 0.72rem;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(2, 6, 23, 0.35);
+    }
+
+    /* ERROR BANNER (ZERO-MOCK) */
+    .admin-error-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+      font-size: 0.85rem;
+    }
+
+    /* FILTER BAR */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .filter-search {
+      position: relative;
+      flex: 1;
+      min-width: 220px;
+    }
+    .filter-search i {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #94a3b8;
+      font-size: 0.8rem;
+    }
+    .filter-search input {
+      width: 100%;
+      background: #0a0e17;
+      border: 1px solid #263042;
+      color: #f8fafc;
+      padding: 8px 12px 8px 32px;
+      border-radius: 6px;
+      font-size: 0.84rem;
+    }
+    .user-action-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .empty-table-cell {
+      text-align: center;
+      color: #94a3b8;
+      padding: 28px 12px !important;
+      font-size: 0.86rem;
+    }
+
+    /* ADMIN MODALS */
+    .admin-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1200;
+      padding: 16px;
+    }
+    .admin-modal {
+      width: 100%;
+      max-width: 520px;
+      background: #0f172a;
+      border: 1px solid #263042;
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .admin-modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .admin-modal-header h3 { margin: 0; font-size: 1.05rem; color: #f8fafc; }
+    .admin-modal-body { display: flex; flex-direction: column; gap: 14px; }
+    .admin-modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .modal-field-block { display: flex; flex-direction: column; gap: 6px; }
+    .modal-label { font-size: 0.8rem; font-weight: 600; color: #cbd5e1; }
+    .shop-chip-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px; align-items: center; }
+    .shop-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: #141923;
+      border: 1px solid #263042;
+      color: #f8fafc;
+      font-size: 0.78rem;
+    }
+    .chip-remove {
+      background: transparent;
+      border: none;
+      color: #f87171;
+      cursor: pointer;
+      padding: 0 2px;
+      font-size: 0.78rem;
+    }
+    .shop-add-row { display: flex; gap: 8px; }
+    .shop-add-row input { flex: 1; }
+    .quota-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+    .modal-inline-error {
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 0.8rem;
+    }
+
     @media (max-width: 767.98px) {
       .admin-header,
       .admin-tabs,
@@ -942,16 +1322,220 @@ export class AdminComponent implements OnInit {
   shopierService = inject(ShopierService);
   subscriptionService = inject(SubscriptionService);
 
+  activeTab: 'users' | 'billing' | 'integrations' | 'audit' = 'users';
+  loadingUsers = false;
+  usersLoadError: string | null = null;
+
+  // Filters
+  userSearchTerm = '';
+  userRoleFilter = 'all';
+  userStatusFilter: 'all' | 'active' | 'suspended' = 'all';
+  auditSearchTerm = '';
+  auditActionFilter = 'all';
+
+  // Shop Assignment & AI Quota Modal
+  shopModalUser: User | null = null;
+  shopModalShops: string[] = [];
+  newShopIdInput = '';
+  shopModalQuota = 0;
+  savingShopModal = false;
+
+  // Password Reset Modal
+  passwordModalUser: User | null = null;
+  newPasswordInput = '';
+  confirmPasswordInput = '';
+  showResetPassword = false;
+  resettingPassword = false;
+  passwordModalError: string | null = null;
+
   users: User[] = [];
   plans: SubscriptionPlan[] = [];
   logs: AuditLog[] = [];
   stats: SystemStats = {
-    totalUsers: 1,
-    activeUsers: 1,
-    totalShops: 1,
-    totalUsedAiTokens: 124500,
-    auditLogCount: 1
+    totalUsers: 0,
+    activeUsers: 0,
+    totalShops: 0,
+    totalUsedAiTokens: 0,
+    auditLogCount: 0
   };
+
+  get filteredUsers(): User[] {
+    const q = this.userSearchTerm.trim().toLowerCase();
+    return this.users.filter(u => {
+      if (this.userRoleFilter !== 'all') {
+        const isRoleMatch = this.userRoleFilter === 'Admin'
+          ? (u.role === 'Admin' || u.role === 'SuperAdmin')
+          : u.role === this.userRoleFilter;
+        if (!isRoleMatch) return false;
+      }
+      if (this.userStatusFilter === 'active' && !u.isActive) return false;
+      if (this.userStatusFilter === 'suspended' && u.isActive) return false;
+      if (!q) return true;
+      return (
+        (u.username || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
+        (u.assignedShopIds || []).some(sid => sid.toLowerCase().includes(q))
+      );
+    });
+  }
+
+  get uniqueAuditActions(): string[] {
+    return Array.from(new Set(this.logs.map(l => l.action).filter(Boolean))).sort();
+  }
+
+  get filteredLogs(): AuditLog[] {
+    const q = this.auditSearchTerm.trim().toLowerCase();
+    return this.logs.filter(l => {
+      if (this.auditActionFilter !== 'all' && l.action !== this.auditActionFilter) return false;
+      if (!q) return true;
+      return (
+        (l.username || '').toLowerCase().includes(q) ||
+        (l.action || '').toLowerCase().includes(q) ||
+        (l.details || '').toLowerCase().includes(q) ||
+        (l.ipAddress || '').toLowerCase().includes(q)
+      );
+    });
+  }
+
+  clearUserFilters(): void {
+    this.userSearchTerm = '';
+    this.userRoleFilter = 'all';
+    this.userStatusFilter = 'all';
+  }
+
+  openShopQuotaModal(user: User): void {
+    this.shopModalUser = user;
+    this.shopModalShops = [...(user.assignedShopIds || [])];
+    this.newShopIdInput = '';
+    this.shopModalQuota = Number(user.monthlyAiTokenQuota) || 0;
+  }
+
+  closeShopQuotaModal(): void {
+    this.shopModalUser = null;
+    this.newShopIdInput = '';
+  }
+
+  addShopToModal(): void {
+    const trimmed = this.newShopIdInput.trim();
+    if (!trimmed) return;
+    if (!this.shopModalShops.some(s => s.toLowerCase() === trimmed.toLowerCase())) {
+      this.shopModalShops = [...this.shopModalShops, trimmed];
+    }
+    this.newShopIdInput = '';
+  }
+
+  removeShopFromModal(shopId: string): void {
+    this.shopModalShops = this.shopModalShops.filter(s => s !== shopId);
+  }
+
+  saveShopQuotaModal(): void {
+    if (!this.shopModalUser || this.savingShopModal) return;
+    const target = this.shopModalUser;
+    this.savingShopModal = true;
+    const req: UpdateUserRequest = {
+      email: target.email,
+      role: target.role,
+      assignedShopIds: this.shopModalShops,
+      monthlyAiTokenQuota: Math.max(0, Number(this.shopModalQuota) || 0),
+      isActive: target.isActive,
+      subscriptionPlanId: target.subscriptionPlanId
+    };
+    this.apiService.updateAdminUser(target.id, req).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.savingShopModal = false;
+        target.assignedShopIds = [...this.shopModalShops];
+        target.monthlyAiTokenQuota = req.monthlyAiTokenQuota;
+        this.closeShopQuotaModal();
+        this.showToast(this.transloco.translate('admin.toast.userSaved', {
+          username: target.username,
+          role: target.role
+        }), 'success');
+        this.loadData();
+      },
+      error: err => {
+        this.savingShopModal = false;
+        const msg = err?.error?.message || err?.error?.error || err?.message || this.transloco.translate('admin.toast.userSaveDefaultError');
+        this.showToast(this.transloco.translate('admin.toast.userSaveError', { message: msg }), 'error');
+      }
+    });
+  }
+
+  openPasswordModal(user: User): void {
+    this.passwordModalUser = user;
+    this.newPasswordInput = '';
+    this.confirmPasswordInput = '';
+    this.showResetPassword = false;
+    this.passwordModalError = null;
+  }
+
+  closePasswordModal(): void {
+    this.passwordModalUser = null;
+    this.newPasswordInput = '';
+    this.confirmPasswordInput = '';
+    this.passwordModalError = null;
+  }
+
+  generateStrongPassword(): void {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
+    let pwd = '';
+    for (let i = 0; i < 14; i++) {
+      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    this.newPasswordInput = pwd;
+    this.confirmPasswordInput = pwd;
+    this.showResetPassword = true;
+    this.passwordModalError = null;
+  }
+
+  submitPasswordReset(): void {
+    if (!this.passwordModalUser || this.resettingPassword) return;
+    if (this.newPasswordInput.length < 6) {
+      this.passwordModalError = this.transloco.translate('admin.passwordModal.minLengthError');
+      return;
+    }
+    if (this.newPasswordInput !== this.confirmPasswordInput) {
+      this.passwordModalError = this.transloco.translate('admin.passwordModal.mismatchError');
+      return;
+    }
+
+    const target = this.passwordModalUser;
+    this.passwordModalError = null;
+    this.resettingPassword = true;
+    this.apiService.resetAdminUserPassword(target.id, this.newPasswordInput)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.resettingPassword = false;
+          this.closePasswordModal();
+          this.showToast(this.transloco.translate('admin.toast.passwordResetSuccess', { username: target.username }), 'success');
+          this.loadData();
+        },
+        error: err => {
+          this.resettingPassword = false;
+          const msg = err?.error?.message || err?.message || 'Error';
+          this.passwordModalError = msg;
+          this.showToast(this.transloco.translate('admin.toast.passwordResetError', { message: msg }), 'error');
+        }
+      });
+  }
+
+  exportAuditLogsCsv(): void {
+    const rows = this.filteredLogs;
+    if (rows.length === 0) return;
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const header = ['Timestamp', 'Username', 'Action', 'Details', 'IpAddress'];
+    const lines = [
+      header.join(','),
+      ...rows.map(r => [r.timestamp, r.username, r.action, r.details || '', r.ipAddress || ''].map(esc).join(','))
+    ];
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   toastMessage: string | null = null;
   toastType: 'success' | 'error' | 'info' = 'info';
@@ -1115,21 +1699,16 @@ export class AdminComponent implements OnInit {
   }
 
   loadData(): void {
+    this.loadingUsers = true;
+    this.usersLoadError = null;
     this.apiService.getAdminUsers().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: res => this.users = res,
-      error: () => {
-        // Fallback default admin user
-        this.users = [{
-          id: 'admin-1',
-          username: 'admin',
-          email: 'admin@etsymarketplace.local',
-          role: 'Admin',
-          assignedShopIds: ['53236321'],
-          monthlyAiTokenQuota: 2000000,
-          usedAiTokens: 124500,
-          isActive: true,
-          createdAt: new Date().toISOString()
-        }];
+      next: res => {
+        this.users = res || [];
+        this.loadingUsers = false;
+      },
+      error: err => {
+        this.loadingUsers = false;
+        this.usersLoadError = err?.error?.message || err?.message || 'Kullanıcı listesi alınamadı.';
       }
     });
 

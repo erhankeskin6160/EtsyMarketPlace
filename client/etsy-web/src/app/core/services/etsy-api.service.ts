@@ -1053,6 +1053,13 @@ export class EtsyApiService {
     return this.http.put<{ success: boolean; message: string }>(`${this.API_BASE}/api/admin/users/${id}`, req);
   }
 
+  resetAdminUserPassword(id: string, newPassword: string): Observable<{ success: boolean; userId: string; username: string }> {
+    return this.http.put<{ success: boolean; userId: string; username: string }>(
+      `${this.API_BASE}/api/admin/users/${encodeURIComponent(id)}/password`,
+      { newPassword }
+    );
+  }
+
   toggleUserStatus(id: string): Observable<{ success: boolean; isActive: boolean }> {
     return this.http.post<{ success: boolean; isActive: boolean }>(`${this.API_BASE}/api/admin/users/${id}/toggle-status`, {});
   }

@@ -1,6 +1,8 @@
 namespace EtsyMarketPlace.Application.Features.Admin.Commands.UpdateUser;
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,19 +31,50 @@ public class UpdateUserCommandHandler(
             ? SubscriptionPlanCode.Normalize(request.Request.SubscriptionPlanId)
             : existingUser.SubscriptionPlanId;
 
+        var normalizedShops = NormalizeShopIds(request.Request.AssignedShopIds, existingUser.AssignedShopIds);
+        var sanitizedQuota = Math.Max(0, request.Request.MonthlyAiTokenQuota);
+
         var updated = existingUser with
         {
             Email = request.Request.Email.Trim().ToLowerInvariant(),
-            Role = request.Request.Role,
-            AssignedShopIds = request.Request.AssignedShopIds ?? existingUser.AssignedShopIds,
-            MonthlyAiTokenQuota = request.Request.MonthlyAiTokenQuota,
+            Role = request.Request.Role.Trim(),
+            AssignedShopIds = normalizedShops,
+            MonthlyAiTokenQuota = sanitizedQuota,
             IsActive = request.Request.IsActive,
             SubscriptionPlanId = nextPlanId
         };
 
         await userRepo.UpdateUserAsync(updated, cancellationToken);
-        await userRepo.AddAuditLogAsync(new AuditLogEntry(0, request.AdminId ?? "admin", request.AdminName ?? "Admin", "UpdateUser", $"Kullanıcı güncellendi: {existingUser.Username} ({updated.Role}, Paket: {updated.SubscriptionPlanId})", request.RemoteIpAddress, DateTimeOffset.UtcNow), cancellationToken);
+        await userRepo.AddAuditLogAsync(
+            new AuditLogEntry(
+                0,
+                request.AdminId ?? "admin",
+                request.AdminName ?? "Admin",
+                "UpdateUser",
+                $"Kullanıcı güncellendi: {existingUser.Username} (Rol: {updated.Role}, Paket: {updated.SubscriptionPlanId}, Mağaza: {normalizedShops.Count}, Kota: {sanitizedQuota})",
+                request.RemoteIpAddress,
+                DateTimeOffset.UtcNow),
+            cancellationToken);
 
-        return ServiceResponse.CreateSuccess("Kullanıcı başarıyla güncellendi.", new { success = true });
+        return ServiceResponse.CreateSuccess("Kullanıcı başarıyla güncellendi.", new
+        {
+            success = true,
+            assignedShopIds = normalizedShops,
+            monthlyAiTokenQuota = sanitizedQuota
+        });
+    }
+
+    private static List<string> NormalizeShopIds(
+        IReadOnlyList<string>? requested,
+        List<string> fallback)
+    {
+        if (requested is null)
+            return fallback;
+
+        return requested
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 }

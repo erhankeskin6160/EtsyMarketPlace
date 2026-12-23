@@ -3,7 +3,52 @@
     "badge": "👑 SUPER ADMIN COMMAND CENTER",
     "title": "Enterprise User, Role & Security Management",
     "subtitle": "Manage all platform users, shop assignments, AI quotas, and audit logs",
-    "refreshBtn": "🔄 Refresh Data"
+    "refreshBtn": "🔄 Refresh Data",
+    "loadErrorTitle": "Failed to load admin data",
+    "retryBtn": "Retry"
+  },
+  "tabs": {
+    "users": "Users & Roles",
+    "billing": "Billing & Payments",
+    "integrations": "Integrations",
+    "audit": "Audit Logs"
+  },
+  "filters": {
+    "userSearchPlaceholder": "Search username, email, or shop ID...",
+    "allRoles": "All Roles",
+    "allStatuses": "All Statuses",
+    "statusActiveOnly": "Active Only",
+    "statusSuspendedOnly": "Suspended Only",
+    "clearBtn": "Clear",
+    "emptyUsers": "No users match the current filter.",
+    "auditSearchPlaceholder": "Search user, action details, or IP...",
+    "allActions": "All Actions",
+    "exportCsvBtn": "Export CSV",
+    "emptyLogs": "No audit logs match the current filter."
+  },
+  "shopModal": {
+    "title": "Shop Assignment & Monthly AI Quota",
+    "subtitle": "Manage assigned shops and monthly AI token limit for {{username}}",
+    "assignedLabel": "Assigned Shops",
+    "noShops": "No shops assigned yet",
+    "addShopPlaceholder": "New Etsy Shop ID (e.g., 53236321)",
+    "addShopBtn": "Add",
+    "quotaLabel": "Monthly AI Token Quota",
+    "saveBtn": "Save Changes",
+    "savingBtn": "Saving...",
+    "cancelBtn": "Cancel"
+  },
+  "passwordModal": {
+    "title": "Reset User Password",
+    "subtitle": "Set a new password for {{username}} (min. 6 characters)",
+    "newPasswordLabel": "New Password",
+    "confirmPasswordLabel": "Confirm New Password",
+    "generateBtn": "Generate Strong Password",
+    "mismatchError": "Passwords do not match.",
+    "minLengthError": "Password must be at least 6 characters.",
+    "saveBtn": "Update Password",
+    "savingBtn": "Updating...",
+    "cancelBtn": "Cancel"
   },
   "stats": {
     "totalUsersLabel": "Total Registered Users",
@@ -39,7 +84,9 @@
     "statusActive": "ACTIVE",
     "statusSuspended": "SUSPENDED",
     "suspendBtn": "🛑 Suspend",
-    "activateBtn": "✅ Activate"
+    "activateBtn": "✅ Activate",
+    "editShopBtn": "Shops/Quota",
+    "resetPasswordBtn": "Password"
   },
   "plans": {
     "title": "💎 SaaS Subscription Plans, Pricing & Quota Management",
@@ -115,6 +162,8 @@
     "statusSuspendedWord": "suspended",
     "userStatusToggled": "✓ Account \"{{username}}\" has been {{status}}.",
     "userStatusDefaultError": "Failed to change status",
-    "userStatusError": "⚠️ Failed to change account status: {{message}}"
+    "userStatusError": "⚠️ Failed to change account status: {{message}}",
+    "passwordResetSuccess": "✓ Password for \"{{username}}\" has been updated.",
+    "passwordResetError": "⚠️ Failed to update password: {{message}}"
   }
 }

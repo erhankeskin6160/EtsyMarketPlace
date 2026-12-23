@@ -3,7 +3,52 @@
     "badge": "👑 SUPER ADMIN KOMUTA MERKEZİ",
     "title": "Kurumsal Kullanıcı, Rol & Güvenlik Yönetimi",
     "subtitle": "Platformdaki tüm kullanıcıları, mağaza eşlemelerini, AI kotalarını ve audit kayıtlarını yönetin",
-    "refreshBtn": "🔄 Verileri Yenile"
+    "refreshBtn": "🔄 Verileri Yenile",
+    "loadErrorTitle": "Admin verileri yüklenemedi",
+    "retryBtn": "Tekrar Dene"
+  },
+  "tabs": {
+    "users": "Kullanıcılar & Roller",
+    "billing": "Abonelik & Ödeme",
+    "integrations": "Entegrasyonlar",
+    "audit": "Audit Günlüğü"
+  },
+  "filters": {
+    "userSearchPlaceholder": "Kullanıcı adı, e-posta veya mağaza ID ara...",
+    "allRoles": "Tüm Roller",
+    "allStatuses": "Tüm Durumlar",
+    "statusActiveOnly": "Sadece Aktif",
+    "statusSuspendedOnly": "Sadece Askıda",
+    "clearBtn": "Temizle",
+    "emptyUsers": "Filtreye uyan kullanıcı bulunamadı.",
+    "auditSearchPlaceholder": "Kullanıcı, aksiyon detayı veya IP ara...",
+    "allActions": "Tüm Aksiyonlar",
+    "exportCsvBtn": "CSV İndir",
+    "emptyLogs": "Filtreye uyan audit kaydı bulunamadı."
+  },
+  "shopModal": {
+    "title": "Mağaza Atama & Aylık AI Kota",
+    "subtitle": "{{username}} kullanıcısının erişebileceği mağazaları ve aylık AI token limitini düzenleyin",
+    "assignedLabel": "Atanmış Mağazalar",
+    "noShops": "Henüz mağaza atanmamış",
+    "addShopPlaceholder": "Yeni Etsy Mağaza ID (örn: 53236321)",
+    "addShopBtn": "Ekle",
+    "quotaLabel": "Aylık AI Token Kotası",
+    "saveBtn": "Değişiklikleri Kaydet",
+    "savingBtn": "Kaydediliyor...",
+    "cancelBtn": "İptal"
+  },
+  "passwordModal": {
+    "title": "Kullanıcı Şifresini Sıfırla",
+    "subtitle": "{{username}} için yeni şifre belirleyin (en az 6 karakter)",
+    "newPasswordLabel": "Yeni Şifre",
+    "confirmPasswordLabel": "Yeni Şifre (Tekrar)",
+    "generateBtn": "Güçlü Şifre Üret",
+    "mismatchError": "Şifreler eşleşmiyor.",
+    "minLengthError": "Şifre en az 6 karakter olmalıdır.",
+    "saveBtn": "Şifreyi Güncelle",
+    "savingBtn": "Güncelleniyor...",
+    "cancelBtn": "İptal"
   },
   "stats": {
     "totalUsersLabel": "Toplam Kayıtlı Kullanıcı",
@@ -39,7 +84,9 @@
     "statusActive": "AKTİF",
     "statusSuspended": "ASKIDA",
     "suspendBtn": "🛑 Askıya Al",
-    "activateBtn": "✅ Aktifleştir"
+    "activateBtn": "✅ Aktifleştir",
+    "editShopBtn": "Mağaza/Kota",
+    "resetPasswordBtn": "Şifre"
   },
   "plans": {
     "title": "💎 SaaS Abonelik Paketleri, Fiyat & Kota Yönetimi",
@@ -115,6 +162,8 @@
     "statusSuspendedWord": "askıya alındı",
     "userStatusToggled": "✓ \"{{username}}\" hesabı {{status}}.",
     "userStatusDefaultError": "Durum değiştirilemedi",
-    "userStatusError": "⚠️ Hesap durumu değiştirilemedi: {{message}}"
+    "userStatusError": "⚠️ Hesap durumu değiştirilemedi: {{message}}",
+    "passwordResetSuccess": "✓ \"{{username}}\" kullanıcısının şifresi başarıyla güncellendi.",
+    "passwordResetError": "⚠️ Şifre güncellenemedi: {{message}}"
   }
 }
