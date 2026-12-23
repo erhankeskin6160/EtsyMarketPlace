@@ -99,8 +99,16 @@ export class ShellComponent implements OnInit {
   }
 
   isNavItemVisible(item: { id: string }): boolean {
-    if (item.id === 'shopier_export') {
-      return this.featureFlagService.isEnabled('shopier_export', false);
+    const defaultHiddenKeys = new Set([
+      'shopier_export',
+      'viral_3d',
+      'shop_vault',
+      'automation',
+      'external',
+      'ai_usage'
+    ]);
+    if (defaultHiddenKeys.has(item.id)) {
+      return this.featureFlagService.isEnabled(item.id, false);
     }
     return this.featureFlagService.isEnabled(item.id, true);
   }
@@ -190,10 +198,7 @@ export class ShellComponent implements OnInit {
     {
       titleKey: 'shell.categories.shippingHub',
       items: [
-        { id: 'aras', titleKey: 'shell.nav.aras', icon: 'fa-truck', route: '/shipping/aras' },
-        { id: 'shipentegra', titleKey: 'shell.nav.shipentegra', icon: 'fa-box', route: '/shipping/shipentegra' },
-        { id: 'navlungo', titleKey: 'shell.nav.navlungo', icon: 'fa-ship', route: '/shipping/navlungo' },
-        { id: 'shiptomore', titleKey: 'shell.nav.shiptomore', icon: 'fa-plane-departure', route: '/shipping/shiptomore' }
+        { id: 'shipping_hub', titleKey: 'shell.nav.shipping_hub', icon: 'fa-truck-plane', route: '/shipping' }
       ]
     },
     {

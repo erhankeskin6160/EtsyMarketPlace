@@ -80,8 +80,8 @@ public static class DefaultFeatureFlagCatalog
             "viral_3d",
             "Viral 3D Model Radar",
             "Research",
-            "3D baskı trendlerini ve viral ürünleri tarar.",
-            FeatureFlagRolloutModes.Public),
+            "3D baskı trendlerini ve viral ürünleri tarar (niş modül).",
+            FeatureFlagRolloutModes.AdminOnly),
         new(
             "competitor_spy",
             "Rakip Mağaza Casusu",
@@ -93,7 +93,25 @@ public static class DefaultFeatureFlagCatalog
             "Mağaza Yedek & Transfer (Vault)",
             "Tools",
             "Mağaza ilanlarını şifreli arşivleme ve anti-ban görsel koruma.",
-            FeatureFlagRolloutModes.Public),
+            FeatureFlagRolloutModes.AdminOnly),
+        new(
+            "automation",
+            "Otomasyon Zamanlayıcı",
+            "Tools",
+            "Arka plan görev zamanlayıcısı (masaüstü/VDS odaklı).",
+            FeatureFlagRolloutModes.AdminOnly),
+        new(
+            "external",
+            "Dış Pazar Yeri Bulucu",
+            "Research",
+            "Etsy dışı arbitraj/pazar tarama aracı.",
+            FeatureFlagRolloutModes.AdminOnly),
+        new(
+            "ai_usage",
+            "AI Kullanım & Token Paneli",
+            "Tools",
+            "Detaylı AI token ve maliyet geçmişi (son kullanıcı için sadeleştirilmiş).",
+            FeatureFlagRolloutModes.AdminOnly),
         new(
             "financial_ai",
             "Finansal AI Analiz & Tahmin",

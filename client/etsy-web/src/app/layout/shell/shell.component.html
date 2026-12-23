@@ -186,17 +186,16 @@
       </div>
 
       <div class="header-right">
-        <!-- Quick Support / Bug Report Button -->
-        <button type="button" class="header-control-btn desktop-header-control" (click)="openSupportModal()" title="Destek / Hata Bildir">
+        <!-- Quick Support / Bug Report Button (compact icon) -->
+        <button type="button" class="header-control-btn desktop-header-control header-icon-only" (click)="openSupportModal()" title="Destek / Hata Bildir" aria-label="Destek / Hata Bildir">
           <i class="fa-solid fa-life-ring" aria-hidden="true"></i>
-          <span>Destek</span>
         </button>
 
         <!-- Language Switcher (EN | TR) -->
         <app-language-switcher class="desktop-header-control"></app-language-switcher>
 
-        <!-- Active SaaS Subscription Tier Pill -->
-        <button class="header-control-btn desktop-header-control"
+        <!-- Active SaaS Subscription Tier Pill (compact on medium screens) -->
+        <button class="header-control-btn desktop-header-control hide-on-laptop"
                 (click)="router.navigate(['/settings/subscription'])"
                 [title]="t('shell.subscriptionTooltip')">
           <span class="plan-dot"></span>
@@ -204,9 +203,9 @@
         </button>
 
         <!-- Active AI Model Hub Badge -->
-        <button class="header-control-btn desktop-header-control" (click)="aiService.openAiSettingsModal()" [title]="t('shell.aiHubTooltip')">
+        <button class="header-control-btn desktop-header-control ai-model-hub-badge" (click)="aiService.openAiSettingsModal()" [title]="t('shell.aiHubTooltip')">
           <app-ai-logo [provider]="aiService.activeProvider()" [size]="15"></app-ai-logo>
-          <span>{{ aiService.activeBadgeTextClean() }}</span>
+          <span class="ai-badge-label">{{ aiService.activeBadgeTextClean() }}</span>
           <i class="fa-solid fa-chevron-down header-chevron"></i>
         </button>
 

@@ -195,6 +195,11 @@ export const routes: Routes = [
 
       // Shipping & Logistics Modules (4-Carrier Hub)
       {
+        path: 'shipping',
+        canActivate: [subscriptionFeatureGuard('shipping_hub')],
+        loadComponent: () => import('./features/shipping/shipping-hub.component').then(m => m.ShippingHubComponent)
+      },
+      {
         path: 'shipping/aras',
         canActivate: [subscriptionFeatureGuard('shipping_hub')],
         loadComponent: () => import('./features/shipping/shipping-hub.component').then(m => m.ShippingHubComponent)

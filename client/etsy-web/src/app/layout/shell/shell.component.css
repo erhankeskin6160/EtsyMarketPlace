@@ -347,9 +347,19 @@
   display: none;
 }
 
+.header-icon-only {
+  padding: 5px 9px;
+}
+
+.ai-badge-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (max-width: 1580px) {
   .ai-model-hub-badge {
-    max-width: 165px;
+    max-width: 150px;
     overflow: hidden;
   }
   .ai-model-hub-badge span {
@@ -360,6 +370,9 @@
 }
 
 @media (max-width: 1440px) {
+  .hide-on-laptop {
+    display: none !important;
+  }
   .top-header {
     padding: 0 12px;
     gap: 8px;
