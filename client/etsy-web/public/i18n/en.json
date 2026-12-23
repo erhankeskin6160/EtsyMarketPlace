@@ -1,4 +1,32 @@
 {
+  "adminShell": {
+    "brandTitle": "Admin Control",
+    "brandSub": "Control Plane",
+    "backToSeller": "Back to Seller Cockpit",
+    "backToSellerShort": "Seller App",
+    "headerBadge": "Admin / SuperAdmin Only",
+    "headerTitle": "EtsyMarketPlace Admin Console",
+    "impersonatingLabel": "Read-Only Support View",
+    "stopImpersonating": "Return to Admin",
+    "categories": {
+      "management": "Management",
+      "platform": "Platform & Modules",
+      "operations": "Operations & Enterprise",
+      "security": "Security & System"
+    },
+    "nav": {
+      "users": "Users & Roles",
+      "billing": "Billing & Payments",
+      "integrations": "Integrations",
+      "shopier": "Shopier Export",
+      "featureFlags": "Feature Flags",
+      "operations": "Operations & AI",
+      "enterprise": "Enterprise & Support",
+      "audit": "Audit Logs",
+      "logs": "System Logs",
+      "update": "System Update"
+    }
+  },
   "common": {
     "appTitle": "Etsy Enterprise Web Studio - Command Center",
     "languageSwitcherAria": "Select application language",

@@ -68,14 +68,9 @@
 
     <!-- Admin Link (Only for Admin role) -->
     <div class="admin-quick-strip" *ngIf="authService.isAdmin() && (!apiService.isSidebarCollapsed() || breakpointService.isCompactLayout())">
-      <a routerLink="/admin" routerLinkActive="active-nav" class="admin-link">
+      <a routerLink="/admin/users" routerLinkActive="active-nav" class="admin-link">
         <span class="nav-icon"><i class="fa-solid fa-crown text-amber-400"></i></span>
         <span class="nav-text">{{ t('shell.adminPanel') }}</span>
-        <span class="badge badge-admin">{{ t('shell.adminBadge') }}</span>
-      </a>
-      <a routerLink="/admin/shopier" routerLinkActive="active-nav" class="admin-link" style="margin-top:6px;">
-        <span class="nav-icon"><i class="fa-solid fa-bag-shopping text-orange-400"></i></span>
-        <span class="nav-text">{{ t('shell.nav.shopier_export') }}</span>
         <span class="badge badge-admin">{{ t('shell.adminBadge') }}</span>
       </a>
     </div>

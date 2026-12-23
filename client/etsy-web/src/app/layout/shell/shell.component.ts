@@ -202,9 +202,7 @@ export class ShellComponent implements OnInit {
         { id: 'subscription', titleKey: 'shell.nav.subscription', icon: 'fa-layer-group', route: '/settings/subscription' },
         { id: 'ai_models', titleKey: 'shell.nav.ai_models', icon: 'fa-sliders', route: '/settings/ai-models' },
         { id: 'notifications', titleKey: 'shell.nav.notifications', icon: 'fa-paper-plane', route: '/settings/notifications' },
-        { id: 'api', titleKey: 'shell.nav.api', icon: 'fa-key', route: '/settings/etsy-api' },
-        { id: 'update', titleKey: 'shell.nav.update', icon: 'fa-arrows-rotate', route: '/settings/update' },
-        { id: 'logs', titleKey: 'shell.nav.logs', icon: 'fa-terminal', route: '/system/logs' }
+        { id: 'api', titleKey: 'shell.nav.api', icon: 'fa-key', route: '/settings/etsy-api' }
       ]
     }
   ];

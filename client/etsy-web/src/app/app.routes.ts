@@ -15,7 +15,64 @@ export const routes: Routes = [
     loadComponent: () => import('./features/auth/register.component').then(m => m.RegisterComponent)
   },
 
-  // Protected App Shell Routes
+  // Dedicated Admin Control Plane Shell (Only Admin / SuperAdmin)
+  {
+    path: 'admin',
+    canActivate: [authGuard, adminGuard],
+    loadComponent: () => import('./layout/admin-shell/admin-shell.component').then(m => m.AdminShellComponent),
+    children: [
+      { path: '', redirectTo: 'users', pathMatch: 'full' },
+      {
+        path: 'users',
+        data: { tab: 'users' },
+        loadComponent: () => import('./features/admin/admin.component').then(m => m.AdminComponent)
+      },
+      {
+        path: 'billing',
+        data: { tab: 'billing' },
+        loadComponent: () => import('./features/admin/admin.component').then(m => m.AdminComponent)
+      },
+      {
+        path: 'integrations',
+        data: { tab: 'integrations' },
+        loadComponent: () => import('./features/admin/admin.component').then(m => m.AdminComponent)
+      },
+      {
+        path: 'feature-flags',
+        data: { tab: 'flags' },
+        loadComponent: () => import('./features/admin/admin.component').then(m => m.AdminComponent)
+      },
+      {
+        path: 'operations',
+        data: { tab: 'operations' },
+        loadComponent: () => import('./features/admin/admin.component').then(m => m.AdminComponent)
+      },
+      {
+        path: 'enterprise',
+        data: { tab: 'enterprise' },
+        loadComponent: () => import('./features/admin/admin.component').then(m => m.AdminComponent)
+      },
+      {
+        path: 'audit',
+        data: { tab: 'audit' },
+        loadComponent: () => import('./features/admin/admin.component').then(m => m.AdminComponent)
+      },
+      {
+        path: 'shopier',
+        loadComponent: () => import('./features/shopier/shopier-export.component').then(m => m.ShopierExportComponent)
+      },
+      {
+        path: 'logs',
+        loadComponent: () => import('./features/system/system-logs.component').then(m => m.SystemLogsComponent)
+      },
+      {
+        path: 'update',
+        loadComponent: () => import('./features/system/system-update.component').then(m => m.SystemUpdateComponent)
+      }
+    ]
+  },
+
+  // Protected App Shell Routes (End-User / Seller Cockpit)
   {
     path: '',
     component: ShellComponent,
@@ -25,16 +82,6 @@ export const routes: Routes = [
       {
         path: 'dashboard',
         loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent)
-      },
-      {
-        path: 'admin',
-        canActivate: [adminGuard],
-        loadComponent: () => import('./features/admin/admin.component').then(m => m.AdminComponent)
-      },
-      {
-        path: 'admin/shopier',
-        canActivate: [adminGuard],
-        loadComponent: () => import('./features/shopier/shopier-export.component').then(m => m.ShopierExportComponent)
       },
 
       // Core Interactive Modules
@@ -187,11 +234,13 @@ export const routes: Routes = [
       },
       {
         path: 'settings/update',
-        loadComponent: () => import('./features/system/system-update.component').then(m => m.SystemUpdateComponent)
+        redirectTo: '/admin/update',
+        pathMatch: 'full'
       },
       {
         path: 'system/logs',
-        loadComponent: () => import('./features/system/system-logs.component').then(m => m.SystemLogsComponent)
+        redirectTo: '/admin/logs',
+        pathMatch: 'full'
       }
     ]
   },

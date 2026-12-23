@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { RouterModule, ActivatedRoute } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { EtsyApiService } from '../../core/services/etsy-api.service';
 import {
@@ -1718,6 +1718,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 })
 export class AdminComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
+  private route = inject(ActivatedRoute);
   private transloco = inject(TranslocoService);
   apiService = inject(EtsyApiService);
   operationsService = inject(AdminOperationsService);
@@ -2121,6 +2122,12 @@ export class AdminComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.route.data.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(d => {
+      const tab = d['tab'];
+      if (tab === 'users' || tab === 'billing' || tab === 'integrations' || tab === 'flags' || tab === 'operations' || tab === 'enterprise' || tab === 'audit') {
+        this.activeTab = tab;
+      }
+    });
     this.loadData();
   }
 

@@ -1,4 +1,32 @@
 {
+  "adminShell": {
+    "brandTitle": "Admin Kontrol",
+    "brandSub": "Yönetici Paneli",
+    "backToSeller": "Satıcı Kokpitine Dön",
+    "backToSellerShort": "Satıcı Paneli",
+    "headerBadge": "Yalnızca Admin / SuperAdmin",
+    "headerTitle": "EtsyMarketPlace Yönetim Merkezi",
+    "impersonatingLabel": "Salt-Okunur Destek Görünümü",
+    "stopImpersonating": "Admin'e Dön",
+    "categories": {
+      "management": "Yönetim",
+      "platform": "Platform & Modüller",
+      "operations": "Operasyon & Kurumsal",
+      "security": "Güvenlik & Sistem"
+    },
+    "nav": {
+      "users": "Kullanıcılar & Roller",
+      "billing": "Abonelik & Ödeme",
+      "integrations": "Entegrasyonlar",
+      "shopier": "Shopier Aktarım",
+      "featureFlags": "Özellik Bayrakları",
+      "operations": "Operasyon & AI",
+      "enterprise": "Kurumsal & Destek",
+      "audit": "Audit Günlüğü",
+      "logs": "Sistem Logları",
+      "update": "Sistem Güncelleme"
+    }
+  },
   "common": {
     "appTitle": "Etsy Enterprise Web Studio - Komuta Merkezi",
     "languageSwitcherAria": "Uygulama dilini seçin",
