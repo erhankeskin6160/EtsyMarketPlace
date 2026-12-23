@@ -238,6 +238,14 @@ builder.Services.AddScoped<EtsyMarketPlace.Application.AiGateway.IEvrenAiGateway
 builder.Services.AddScoped<EtsyMarketPlace.Application.ListingOptimization.IFastListingPublishService, EtsyMarketPlace.Application.ListingOptimization.FastListingPublishService>();
 builder.Services.AddScoped<EtsyMarketPlace.Application.ListingOptimization.IEtsyListingService, EtsyMarketPlace.Application.ListingOptimization.EtsyListingService>();
 builder.Services.AddScoped<EtsyMarketPlace.Application.ListingOptimization.IAiListingOptimizerUseCase, EtsyMarketPlace.Application.ListingOptimization.AiListingOptimizationUseCase>();
+builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shopier.IShopierApiClient, EtsyMarketPlace.Infrastructure.Shopier.ShopierApiClient>(client =>
+{
+    client.BaseAddress = new Uri(EtsyMarketPlace.Infrastructure.Shopier.ShopierApiClient.BaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(45);
+});
+builder.Services.AddScoped<EtsyMarketPlace.Application.Shopier.IShopierSettingsStore, EtsyMarketPlace.Infrastructure.Shopier.ShopierSettingsStore>();
+builder.Services.AddScoped<EtsyMarketPlace.Application.Shopier.IShopierListingTranslator, EtsyMarketPlace.Infrastructure.Shopier.ShopierListingTranslator>();
+builder.Services.AddScoped<EtsyMarketPlace.Application.Shopier.IShopierExportService, EtsyMarketPlace.Application.Shopier.ShopierExportService>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.IEtsyLogisticsApiClient, EtsyMarketPlace.Infrastructure.Shipping.EtsyLogisticsApiClient>();
 builder.Services.AddScoped<EtsyMarketPlace.Application.Shipping.IEtsyLogisticsService, EtsyMarketPlace.Application.Shipping.EtsyLogisticsService>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.IShipEntegraApiClient, EtsyMarketPlace.Infrastructure.Shipping.ShipEntegraApiClient>();
