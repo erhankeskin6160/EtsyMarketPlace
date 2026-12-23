@@ -9,6 +9,7 @@ import {
   AdminOperationsService
 } from '../../core/services/admin-operations.service';
 import { FeatureFlagDto, FeatureFlagService, FeatureRolloutMode } from '../../core/services/feature-flag.service';
+import { EnterpriseService, SupportTicketDto } from '../../core/services/enterprise.service';
 import { ShopierService, ShopierSettingsDto } from '../../core/services/shopier.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
 import { PaymentGatewaySettings, SubscriptionPlan } from '../../core/models/subscription.models';
@@ -88,6 +89,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
           <i class="fa-solid fa-heart-pulse" aria-hidden="true"></i>
           <span>{{ t('admin.tabs.operations') }}</span>
           <span class="tab-count">{{ operationsOverview?.totalShopsCount || 0 }}</span>
+        </button>
+        <button type="button" role="tab" class="admin-tab-btn" [class.active]="activeTab === 'enterprise'" (click)="activeTab = 'enterprise'">
+          <i class="fa-solid fa-bullhorn" aria-hidden="true"></i>
+          <span>{{ t('admin.tabs.enterprise') }}</span>
+          <span class="tab-count">{{ supportTickets.length }}</span>
         </button>
         <button type="button" role="tab" class="admin-tab-btn" [class.active]="activeTab === 'audit'" (click)="activeTab = 'audit'">
           <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
@@ -206,6 +212,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
                     </button>
                     <button type="button" class="btn btn-secondary btn-sm" (click)="openPasswordModal(u)">
                       <i class="fa-solid fa-key" aria-hidden="true"></i> {{ t('admin.users.resetPasswordBtn') }}
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="startImpersonate(u)">
+                      <i class="fa-solid fa-eye" aria-hidden="true"></i> {{ t('admin.enterprise.impersonateBtn') }}
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="forceLogout(u)">
+                      <i class="fa-solid fa-power-off" aria-hidden="true"></i> {{ t('admin.enterprise.forceLogoutBtn') }}
                     </button>
                     <button type="button" class="btn btn-secondary btn-sm" (click)="toggleStatus(u)">
                       {{ u.isActive ? t('admin.users.suspendBtn') : t('admin.users.activateBtn') }}
@@ -921,6 +933,111 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
         </section>
       </ng-container>
 
+      <!-- ENTERPRISE: ANNOUNCEMENT, MAINTENANCE & SUPPORT TICKETS -->
+      <ng-container *ngIf="activeTab === 'enterprise'">
+        <section class="glass-card users-section">
+          <div class="table-header">
+            <div>
+              <h3 class="section-title">{{ t('admin.enterprise.govTitle') }}</h3>
+              <span class="section-sub">{{ t('admin.enterprise.govSubtitle') }}</span>
+            </div>
+          </div>
+
+          <form (ngSubmit)="saveGovernance()" class="pg-form">
+            <div class="pg-fields-grid">
+              <div class="pg-field">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input type="checkbox" name="govMaint" [(ngModel)]="governanceForm.maintenanceModeEnabled" />
+                  <span>{{ t('admin.enterprise.maintenanceToggle') }}</span>
+                </label>
+                <input type="text" name="govMaintMsg" [(ngModel)]="governanceForm.maintenanceMessage" class="form-control pg-input" [placeholder]="t('admin.enterprise.maintenanceMsgLabel')" />
+              </div>
+
+              <div class="pg-field">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input type="checkbox" name="govAnn" [(ngModel)]="governanceForm.announcementEnabled" />
+                  <span>{{ t('admin.enterprise.announcementToggle') }}</span>
+                </label>
+                <select name="govSeverity" [(ngModel)]="governanceForm.announcementSeverity" class="form-select role-select pg-input">
+                  <option value="info">Info</option>
+                  <option value="success">Success</option>
+                  <option value="warning">Warning</option>
+                  <option value="danger">Danger</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="pg-field">
+              <label>{{ t('admin.enterprise.announcementMsgLabel') }}</label>
+              <input type="text" name="govAnnMsg" [(ngModel)]="governanceForm.announcementMessage" class="form-control pg-input" placeholder="Örn: Yeni Shopier Tek Tıkla Aktarım modülü yayında!" />
+            </div>
+
+            <div class="pg-footer-actions">
+              <span class="pg-hint-note">Değişiklikler Audit Diff olarak kaydedilir ve kullanıcılara anında yansır.</span>
+              <button type="submit" class="btn pg-btn-save" [disabled]="savingGovernance">
+                <i class="fa-solid" [ngClass]="savingGovernance ? 'fa-spinner fa-spin' : 'fa-floppy-disk'" aria-hidden="true"></i>
+                {{ savingGovernance ? t('admin.enterprise.savingGovBtn') : t('admin.enterprise.saveGovBtn') }}
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section class="glass-card users-section">
+          <div class="table-header">
+            <div>
+              <h3 class="section-title">{{ t('admin.enterprise.ticketsTitle') }}</h3>
+              <span class="section-sub">{{ t('admin.enterprise.ticketsSubtitle') }}</span>
+            </div>
+            <span class="badge badge-cyan">{{ supportTickets.length }}</span>
+          </div>
+
+          <div class="table-responsive">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>ID / Tarih</th>
+                  <th>Kullanıcı / Mağaza</th>
+                  <th>Konu &amp; Mesaj</th>
+                  <th>Durum</th>
+                  <th>İşlem</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let tkt of supportTickets">
+                  <td>
+                    <code>{{ tkt.id }}</code>
+                    <div class="text-muted">{{ tkt.createdAt | date:'dd.MM.yyyy HH:mm' }}</div>
+                  </td>
+                  <td>
+                    <b>{{ tkt.username }}</b>
+                    <div class="text-muted">🏬 {{ tkt.shopId }} · {{ tkt.pageRoute }}</div>
+                  </td>
+                  <td>
+                    <div><b>[{{ tkt.category }}] {{ tkt.subject }}</b></div>
+                    <div class="text-muted">{{ tkt.message }}</div>
+                  </td>
+                  <td>
+                    <select [(ngModel)]="tkt.status" class="form-select role-select">
+                      <option value="Open">Open</option>
+                      <option value="InProgress">InProgress</option>
+                      <option value="Resolved">Resolved</option>
+                    </select>
+                  </td>
+                  <td>
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="updateTicket(tkt)">
+                      <i class="fa-solid fa-check" aria-hidden="true"></i> Kaydet
+                    </button>
+                  </td>
+                </tr>
+                <tr *ngIf="supportTickets.length === 0">
+                  <td colspan="5" class="empty-table-cell">{{ t('admin.enterprise.noTickets') }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </ng-container>
+
       <!-- AUDIT LOGS SECTION -->
       <section class="glass-card audit-section" *ngIf="activeTab === 'audit'">
         <div class="table-header">
@@ -1604,11 +1721,21 @@ export class AdminComponent implements OnInit {
   private transloco = inject(TranslocoService);
   apiService = inject(EtsyApiService);
   operationsService = inject(AdminOperationsService);
+  enterpriseService = inject(EnterpriseService);
   featureFlagService = inject(FeatureFlagService);
   shopierService = inject(ShopierService);
   subscriptionService = inject(SubscriptionService);
 
-  activeTab: 'users' | 'billing' | 'integrations' | 'flags' | 'operations' | 'audit' = 'users';
+  activeTab: 'users' | 'billing' | 'integrations' | 'flags' | 'operations' | 'enterprise' | 'audit' = 'users';
+  supportTickets: SupportTicketDto[] = [];
+  savingGovernance = false;
+  governanceForm = {
+    maintenanceModeEnabled: false,
+    maintenanceMessage: 'Sistem planlı bakım çalışması nedeniyle kısa süreliğine güncellenmektedir.',
+    announcementEnabled: false,
+    announcementMessage: '',
+    announcementSeverity: 'info'
+  };
   featureFlags: Array<FeatureFlagDto & { betaUserIdsText: string; betaShopIdsText: string }> = [];
   savingFlagKey: string | null = null;
   operationsOverview: AdminOperationsOverviewDto | null = null;
@@ -2053,6 +2180,84 @@ export class AdminComponent implements OnInit {
     });
 
     this.loadOperationsOverview();
+    this.loadEnterpriseData();
+  }
+
+  loadEnterpriseData(): void {
+    this.enterpriseService.getGovernance().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: g => {
+        this.governanceForm = {
+          maintenanceModeEnabled: g.maintenanceModeEnabled,
+          maintenanceMessage: g.maintenanceMessage || '',
+          announcementEnabled: g.announcementEnabled,
+          announcementMessage: g.announcementMessage || '',
+          announcementSeverity: g.announcementSeverity || 'info'
+        };
+      },
+      error: () => {}
+    });
+
+    this.enterpriseService.getSupportTickets().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: list => this.supportTickets = list || [],
+      error: () => {}
+    });
+  }
+
+  saveGovernance(): void {
+    if (this.savingGovernance) return;
+    this.savingGovernance = true;
+    this.enterpriseService.saveGovernance({
+      maintenanceModeEnabled: this.governanceForm.maintenanceModeEnabled,
+      maintenanceMessage: this.governanceForm.maintenanceMessage,
+      announcementEnabled: this.governanceForm.announcementEnabled,
+      announcementMessage: this.governanceForm.announcementMessage,
+      announcementSeverity: this.governanceForm.announcementSeverity
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.savingGovernance = false;
+        this.showToast(this.transloco.translate('admin.enterprise.govSavedToast'), 'success');
+      },
+      error: err => {
+        this.savingGovernance = false;
+        this.showToast(err?.error?.message || err?.message || 'Kaydedilemedi.', 'error');
+      }
+    });
+  }
+
+  startImpersonate(user: User): void {
+    this.enterpriseService.startReadOnlyImpersonation(user.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.showToast(this.transloco.translate('admin.enterprise.impersonateToast', { username: user.username }), 'info');
+      },
+      error: err => {
+        this.showToast(err?.error?.message || err?.message || 'Destek görünümü başlatılamadı.', 'error');
+      }
+    });
+  }
+
+  forceLogout(user: User): void {
+    this.enterpriseService.forceLogoutUser(user.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.showToast(this.transloco.translate('admin.enterprise.forceLogoutToast', { username: user.username }), 'success');
+        this.loadData();
+      },
+      error: err => {
+        this.showToast(err?.error?.message || err?.message || 'Oturum sonlandırılamadı.', 'error');
+      }
+    });
+  }
+
+  updateTicket(tkt: SupportTicketDto): void {
+    this.enterpriseService.updateSupportTicket(tkt.id, tkt.status, tkt.adminNote || undefined)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.showToast(this.transloco.translate('admin.enterprise.ticketUpdatedToast', { id: tkt.id }), 'success');
+        },
+        error: err => {
+          this.showToast(err?.error?.message || err?.message || 'Güncellenemedi.', 'error');
+        }
+      });
   }
 
   loadOperationsOverview(): void {

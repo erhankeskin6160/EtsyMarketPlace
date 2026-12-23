@@ -1,7 +1,7 @@
 # 🧭 Admin Paneli Geliştirme Yol Haritası (Control Plane)
 
-> **Durum:** 🟢 **Aşama 3 Tamamlandı** → 🟣 **Sırada: Aşama 4 (Kurumsal SaaS: Güvenlik, Destek & Bakım Modu)**  
-> **Genel İlerleme:** `4 / 5` kilometre taşı tamamlandı (**%80**)  
+> **Durum:** 🎉 **TÜM AŞAMALAR TAMAMLANDI (Aşama 0 → Aşama 4)**  
+> **Genel İlerleme:** `5 / 5` kilometre taşı tamamlandı (**%100**)  
 > **Son Güncelleme:** 23 Aralık 2026
 
 ![Admin Paneli Yol Haritası](assets/admin-panel-roadmap.jpg)
@@ -11,13 +11,13 @@ flowchart LR
     P0["✅ Aşama 0<br/>Shopier Admin-Only<br/>(TAMAMLANDI)"] --> P1["✅ Aşama 1<br/>Hızlı Kazanım<br/>(TAMAMLANDI)"]
     P1 --> P2["✅ Aşama 2<br/>Feature Flags<br/>(TAMAMLANDI)"]
     P2 --> P3["✅ Aşama 3<br/>Operasyon & AI<br/>(TAMAMLANDI)"]
-    P3 --> P4["🟠 Aşama 4<br/>Kurumsal SaaS<br/>(SIRADAKİ)"]
+    P3 --> P4["✅ Aşama 4<br/>Kurumsal SaaS<br/>(TAMAMLANDI)"]
 
     style P0 fill:#064e3b,stroke:#10b981,color:#ecfdf5
     style P1 fill:#064e3b,stroke:#10b981,color:#ecfdf5
     style P2 fill:#064e3b,stroke:#10b981,color:#ecfdf5
     style P3 fill:#064e3b,stroke:#10b981,color:#ecfdf5
-    style P4 fill:#7c2d12,stroke:#f97316,color:#fff7ed
+    style P4 fill:#064e3b,stroke:#10b981,color:#ecfdf5
 ```
 
 ---
@@ -75,11 +75,11 @@ flowchart LR
 
 ---
 
-## 🟠 Aşama 4 — Kurumsal SaaS: Güvenlik, Destek & Bakım Modu *(SIRADAKİ)*
+## ✅ Aşama 4 — Kurumsal SaaS: Güvenlik, Destek & Bakım Modu *(Tamamlandı)*
 > **Hedef:** Müşteri desteği, denetim izi ve planlı bakım süreçlerini kurumsal olgunluğa taşımak.
 
-- [ ] **Gelişmiş Audit Diff & Oturum Yönetimi:** Kritik değişikliklerde (rol, fiyat, API anahtarı) `Önce / Sonra` diff kaydı + aktif kullanıcı oturumunu tek tıkla sonlandırma
-- [ ] **Salt-Okunur Kullanıcı Görünümü (Read-Only Impersonate):** Destek verirken müşterinin kokpitini yazma izni olmadan birebir görme (audit log'a kaydedilir)
-- [ ] **Global Sistem Duyuru Banner'ı:** Tüm kullanıcılara üst şeritte tarih aralıklı duyuru yayınlama (örn. *"Shopier aktarımı yayında!"*)
-- [ ] **Bakım Modu Anahtarı (Maintenance Mode):** Adminler erişmeye devam ederken son kullanıcılara şık bakım ekranı gösterme
-- [ ] **İç Destek / Hata Bildirim Kutusu:** Kullanıcının aktif mağaza ID'si ve ekran bağlamıyla admin paneline düşen destek kayıtları
+- [x] **Gelişmiş Audit Diff & Oturum Yönetimi:** Kritik değişikliklerde (`UpdateUser`, `UpdateSystemGovernance`) `Önce -> Sonra` diff kaydı + aktif kullanıcı oturumunu tek tıkla sonlandırma (`POST /api/admin/enterprise/users/{id}/force-logout`)
+- [x] **Salt-Okunur Kullanıcı Görünümü (Read-Only Impersonate):** Destek verirken müşterinin mağaza/kokpit bağlamını yazma izni olmadan inceleme (`POST /api/admin/enterprise/impersonate/{userId}` + AuditLog)
+- [x] **Global Sistem Duyuru Banner'ı:** Tüm kullanıcılara üst şeritte önem seviyeli duyuru yayınlama (`GET /api/system/public-state`)
+- [x] **Bakım Modu Anahtarı (Maintenance Mode):** Adminler erişmeye devam ederken son kullanıcılara bakım ekranı gösterme
+- [x] **İç Destek / Hata Bildirim Kutusu:** Kullanıcının aktif mağaza ID'si ve sayfa rotasıyla admin paneline düşen destek kayıtları (`POST /api/support/tickets`, `GET/PUT /api/admin/enterprise/tickets`)

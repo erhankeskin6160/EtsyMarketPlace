@@ -249,6 +249,9 @@ builder.Services.AddScoped<EtsyMarketPlace.Application.Shopier.IShopierExportSer
 builder.Services.AddScoped<EtsyMarketPlace.Application.FeatureFlags.IFeatureFlagRepository, EtsyMarketPlace.Infrastructure.Persistence.Repositories.EfPostgreSqlFeatureFlagRepository>();
 builder.Services.AddScoped<EtsyMarketPlace.Application.FeatureFlags.IFeatureFlagEvaluator, EtsyMarketPlace.Application.FeatureFlags.FeatureFlagEvaluator>();
 builder.Services.AddScoped<EtsyMarketPlace.Application.AdminOperations.IAiGovernancePolicyStore, EtsyMarketPlace.Infrastructure.Persistence.Repositories.EfPostgreSqlAiGovernancePolicyStore>();
+builder.Services.AddScoped<EtsyMarketPlace.Application.AdminEnterprise.ISystemGovernanceStore, EtsyMarketPlace.Infrastructure.Persistence.Repositories.EfPostgreSqlSystemGovernanceStore>();
+builder.Services.AddScoped<EtsyMarketPlace.Application.AdminEnterprise.ISupportTicketStore, EtsyMarketPlace.Infrastructure.Persistence.Repositories.EfPostgreSqlSupportTicketStore>();
+builder.Services.AddSingleton<EtsyMarketPlace.Application.AdminEnterprise.ISessionRevocationService, EtsyMarketPlace.Infrastructure.Persistence.Repositories.InMemorySessionRevocationService>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.IEtsyLogisticsApiClient, EtsyMarketPlace.Infrastructure.Shipping.EtsyLogisticsApiClient>();
 builder.Services.AddScoped<EtsyMarketPlace.Application.Shipping.IEtsyLogisticsService, EtsyMarketPlace.Application.Shipping.EtsyLogisticsService>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.IShipEntegraApiClient, EtsyMarketPlace.Infrastructure.Shipping.ShipEntegraApiClient>();

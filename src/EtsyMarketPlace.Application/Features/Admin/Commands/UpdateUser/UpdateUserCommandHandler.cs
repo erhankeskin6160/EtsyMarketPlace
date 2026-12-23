@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using EtsyMarketPlace.Application.AdminEnterprise;
 using EtsyMarketPlace.Application.Auth;
 using EtsyMarketPlace.Application.Common.Models;
 using EtsyMarketPlace.Domain.Subscriptions;
@@ -44,6 +45,13 @@ public class UpdateUserCommandHandler(
             SubscriptionPlanId = nextPlanId
         };
 
+        var diff = AuditDiffFormatter.BuildDiff(
+            ("Rol", existingUser.Role, updated.Role),
+            ("Paket", existingUser.SubscriptionPlanId, updated.SubscriptionPlanId),
+            ("Mağaza", existingUser.AssignedShopIds, updated.AssignedShopIds),
+            ("Kota", existingUser.MonthlyAiTokenQuota, updated.MonthlyAiTokenQuota),
+            ("Aktif", existingUser.IsActive, updated.IsActive));
+
         await userRepo.UpdateUserAsync(updated, cancellationToken);
         await userRepo.AddAuditLogAsync(
             new AuditLogEntry(
@@ -51,7 +59,7 @@ public class UpdateUserCommandHandler(
                 request.AdminId ?? "admin",
                 request.AdminName ?? "Admin",
                 "UpdateUser",
-                $"Kullanıcı güncellendi: {existingUser.Username} (Rol: {updated.Role}, Paket: {updated.SubscriptionPlanId}, Mağaza: {normalizedShops.Count}, Kota: {sanitizedQuota})",
+                $"Kullanıcı güncellendi: {existingUser.Username} (Mağaza: {normalizedShops.Count}, Kota: {sanitizedQuota}) | {diff}",
                 request.RemoteIpAddress,
                 DateTimeOffset.UtcNow),
             cancellationToken);

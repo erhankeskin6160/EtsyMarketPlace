@@ -13,7 +13,28 @@
     "integrations": "Integrations",
     "flags": "Feature Flags",
     "operations": "Operations & AI",
+    "enterprise": "Enterprise & Support",
     "audit": "Audit Logs"
+  },
+  "enterprise": {
+    "govTitle": "📢 Global Announcement Banner & 🛠️ Maintenance Mode",
+    "govSubtitle": "Publish scheduled announcements to all users or enable maintenance mode (Admins retain full access)",
+    "maintenanceToggle": "Enable Maintenance Mode (show maintenance screen to end users)",
+    "maintenanceMsgLabel": "Maintenance Message",
+    "announcementToggle": "Show Global Announcement Banner",
+    "announcementSeverityLabel": "Announcement Severity",
+    "announcementMsgLabel": "Announcement Message",
+    "saveGovBtn": "Save System Settings",
+    "savingGovBtn": "Saving...",
+    "govSavedToast": "✓ Global announcement & maintenance settings saved.",
+    "ticketsTitle": "🎫 Support & Bug Reports Inbox",
+    "ticketsSubtitle": "Incoming user tickets with active shop and page route context",
+    "noTickets": "No support tickets submitted yet.",
+    "impersonateBtn": "Inspect",
+    "forceLogoutBtn": "Force Logout",
+    "impersonateToast": "👁️ Read-only support view started for \"{{username}}\".",
+    "forceLogoutToast": "✓ Active sessions revoked for \"{{username}}\".",
+    "ticketUpdatedToast": "✓ Support ticket ({{id}}) updated."
   },
   "operations": {
     "title": "🩺 Shop OAuth Health & 429 Telemetry",

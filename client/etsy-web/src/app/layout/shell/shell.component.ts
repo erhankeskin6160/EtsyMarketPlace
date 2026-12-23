@@ -9,6 +9,7 @@ import { EtsyApiService } from '../../core/services/etsy-api.service';
 import { AiSettingsService } from '../../core/services/ai-settings.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
 import { FeatureFlagService } from '../../core/services/feature-flag.service';
+import { EnterpriseService } from '../../core/services/enterprise.service';
 import { BreakpointService } from '../../core/services/breakpoint.service';
 import { OrdersService } from '../../core/services/orders.service';
 
@@ -40,6 +41,7 @@ export class ShellComponent implements OnInit {
   aiService = inject(AiSettingsService);
   subscriptionService = inject(SubscriptionService);
   featureFlagService = inject(FeatureFlagService);
+  enterpriseService = inject(EnterpriseService);
   breakpointService = inject(BreakpointService);
   ordersService = inject(OrdersService);
   router = inject(Router);
@@ -48,10 +50,52 @@ export class ShellComponent implements OnInit {
   tempRate = 48.25;
   isShopDropdownOpen = false;
 
+  // Support ticket modal
+  isSupportModalOpen = false;
+  supportCategory = 'Hata';
+  supportSubject = '';
+  supportMessage = '';
+  submittingSupport = false;
+  supportFeedback: string | null = null;
+
   ngOnInit(): void {
     this.subscriptionService.loadPlans().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
     this.subscriptionService.fetchMySubscription().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
     this.featureFlagService.loadMyFlags().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+    this.enterpriseService.loadPublicState().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+  }
+
+  openSupportModal(): void {
+    this.supportSubject = '';
+    this.supportMessage = '';
+    this.supportFeedback = null;
+    this.isSupportModalOpen = true;
+  }
+
+  closeSupportModal(): void {
+    this.isSupportModalOpen = false;
+  }
+
+  submitSupportTicket(): void {
+    if (this.submittingSupport || !this.supportSubject.trim() || !this.supportMessage.trim()) return;
+    this.submittingSupport = true;
+    this.enterpriseService.submitSupportTicket({
+      shopId: this.apiService.activeShopId(),
+      pageRoute: this.router.url,
+      category: this.supportCategory,
+      subject: this.supportSubject.trim(),
+      message: this.supportMessage.trim()
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: tkt => {
+        this.submittingSupport = false;
+        this.supportFeedback = `Talebiniz alındı (${tkt.id}).`;
+        setTimeout(() => this.closeSupportModal(), 1200);
+      },
+      error: err => {
+        this.submittingSupport = false;
+        this.supportFeedback = err?.error?.message || 'Talep gönderilemedi.';
+      }
+    });
   }
 
   isNavItemVisible(item: { id: string }): boolean {

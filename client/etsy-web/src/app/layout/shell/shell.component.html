@@ -140,8 +140,40 @@
 
   <!-- MAIN VIEWPORT -->
   <div class="main-viewport">
+    <!-- READ-ONLY IMPERSONATION STRIP (ADMIN SUPPORT VIEW) -->
+    <div *ngIf="enterpriseService.impersonatedUser() as imp"
+         style="background:rgba(139,92,246,0.22);border-bottom:1px solid rgba(167,139,250,0.5);color:#ede9fe;padding:8px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:0.82rem;">
+      <span>
+        <i class="fa-solid fa-eye" aria-hidden="true"></i>
+        <strong>Salt-Okunur Destek Görünümü:</strong> {{ imp.username }} ({{ imp.email }}) · Rol: {{ imp.role }}
+      </span>
+      <button type="button" class="btn btn-secondary btn-sm" (click)="enterpriseService.stopImpersonation()">
+        Admin Görünümüne Dön
+      </button>
+    </div>
+
+    <!-- GLOBAL ANNOUNCEMENT BANNER -->
+    <div *ngIf="enterpriseService.publicState()?.showAnnouncement && !enterpriseService.announcementDismissed()"
+         style="background:rgba(249,115,22,0.16);border-bottom:1px solid rgba(249,115,22,0.45);color:#ffedd5;padding:8px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:0.83rem;">
+      <span>
+        <i class="fa-solid fa-bullhorn" aria-hidden="true"></i>
+        {{ enterpriseService.publicState()?.announcementMessage }}
+      </span>
+      <button type="button" style="background:transparent;border:none;color:inherit;cursor:pointer;" (click)="enterpriseService.dismissAnnouncement()" aria-label="Duyuruyu kapat">✕</button>
+    </div>
+
+    <!-- MAINTENANCE MODE OVERLAY (NON-ADMIN USERS) -->
+    <div *ngIf="enterpriseService.publicState()?.maintenanceModeEnabled && !authService.isAdmin()"
+         style="flex:1;display:flex;align-items:center;justify-content:center;padding:32px;text-align:center;">
+      <div style="max-width:480px;background:rgba(15,23,42,0.92);border:1px solid rgba(245,158,11,0.45);border-radius:14px;padding:32px;">
+        <div style="font-size:2.2rem;margin-bottom:10px;">🛠️</div>
+        <h2 style="margin:0 0 8px;color:#f8fafc;">Planlı Bakım Çalışması</h2>
+        <p style="margin:0;color:#cbd5e1;font-size:0.9rem;">{{ enterpriseService.publicState()?.maintenanceMessage }}</p>
+      </div>
+    </div>
+
     <!-- TOP HEADER BAR -->
-    <header class="top-header">
+    <header class="top-header" *ngIf="!enterpriseService.publicState()?.maintenanceModeEnabled || authService.isAdmin()">
       <div class="header-left">
         <button
           *ngIf="breakpointService.isCompactLayout()"
@@ -159,6 +191,12 @@
       </div>
 
       <div class="header-right">
+        <!-- Quick Support / Bug Report Button -->
+        <button type="button" class="header-control-btn desktop-header-control" (click)="openSupportModal()" title="Destek / Hata Bildir">
+          <i class="fa-solid fa-life-ring" aria-hidden="true"></i>
+          <span>Destek</span>
+        </button>
+
         <!-- Language Switcher (EN | TR) -->
         <app-language-switcher class="desktop-header-control"></app-language-switcher>
 
@@ -317,6 +355,33 @@
         <span>{{ t('shell.mobile.navMenu') }}</span>
       </button>
     </nav>
+  </div>
+</div>
+
+<!-- SUPPORT TICKET MODAL -->
+<div class="modal-backdrop" *ngIf="isSupportModalOpen" (click)="closeSupportModal()">
+  <div class="modal-dialog r-modal-sheet" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3><i class="fa-solid fa-life-ring mr-2 text-orange-400"></i>Destek &amp; Hata Bildirimi</h3>
+      <button class="modal-close" (click)="closeSupportModal()" [attr.aria-label]="t('common.close')">&times;</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+      <select class="form-input" [(ngModel)]="supportCategory">
+        <option value="Hata">Hata Bildirimi</option>
+        <option value="Öneri">Özellik Önerisi</option>
+        <option value="Etsy/Kargo">Etsy / Kargo Desteği</option>
+        <option value="Genel">Genel Destek</option>
+      </select>
+      <input type="text" class="form-input" [(ngModel)]="supportSubject" maxlength="160" placeholder="Kısa konu başlığı..." />
+      <textarea class="form-input" [(ngModel)]="supportMessage" rows="4" maxlength="2000" placeholder="Yaşadığınız durumu veya talebinizi yazın..."></textarea>
+      <div *ngIf="supportFeedback" style="font-size:0.82rem;color:#6ee7b7;">{{ supportFeedback }}</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" (click)="closeSupportModal()">{{ t('common.cancel') }}</button>
+      <button class="btn btn-orange" (click)="submitSupportTicket()" [disabled]="submittingSupport || !supportSubject.trim() || !supportMessage.trim()">
+        {{ submittingSupport ? '...' : 'Gönder' }}
+      </button>
+    </div>
   </div>
 </div>
 

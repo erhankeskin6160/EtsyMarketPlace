@@ -13,7 +13,28 @@
     "integrations": "Entegrasyonlar",
     "flags": "Özellik Bayrakları",
     "operations": "Operasyon & AI",
+    "enterprise": "Kurumsal & Destek",
     "audit": "Audit Günlüğü"
+  },
+  "enterprise": {
+    "govTitle": "📢 Global Duyuru Bannerı & 🛠️ Bakım Modu",
+    "govSubtitle": "Tüm kullanıcılara tarih aralıklı duyuru yayınlayın veya planlı bakım modunu açın (Adminler etkilenmez)",
+    "maintenanceToggle": "Bakım Modunu Aktifleştir (Son kullanıcıya bakım ekranı göster)",
+    "maintenanceMsgLabel": "Bakım Ekranı Mesajı",
+    "announcementToggle": "Global Duyuru Bannerını Göster",
+    "announcementSeverityLabel": "Duyuru Seviyesi",
+    "announcementMsgLabel": "Duyuru Metni",
+    "saveGovBtn": "Sistem Ayarlarını Kaydet",
+    "savingGovBtn": "Kaydediliyor...",
+    "govSavedToast": "✓ Global duyuru ve bakım modu ayarları kaydedildi.",
+    "ticketsTitle": "🎫 Gelen Destek & Hata Bildirimleri",
+    "ticketsSubtitle": "Kullanıcıların aktif mağaza ve sayfa bağlamıyla gönderdiği destek talepleri",
+    "noTickets": "Henüz gelen destek talebi bulunmuyor.",
+    "impersonateBtn": "İncele",
+    "forceLogoutBtn": "Oturum Düşür",
+    "impersonateToast": "👁️ \"{{username}}\" için salt-okunur destek görünümü başlatıldı.",
+    "forceLogoutToast": "✓ \"{{username}}\" kullanıcısının aktif oturumları sonlandırıldı.",
+    "ticketUpdatedToast": "✓ Destek talebi ({{id}}) güncellendi."
   },
   "operations": {
     "title": "🩺 Mağaza OAuth Sağlığı & 429 Telemetri",
