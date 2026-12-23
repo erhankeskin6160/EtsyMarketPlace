@@ -16,6 +16,7 @@ public sealed class ShopierControllerAuthorizationTests
         Assert.True(File.Exists(controllerPath), $"ShopierController.cs bulunamadı: {controllerPath}");
         var source = File.ReadAllText(controllerPath);
 
-        Assert.Matches(new Regex(@"\[Authorize\s*\(\s*Roles\s*=\s*(EtsyMarketPlace\.Application\.Auth\.)?UserRoles\.AdminRoles\s*\)\]"), source);
+        Assert.Contains("[Authorize]", source);
+        Assert.Matches(new Regex(@"\[RequireFeatureFlag\s*\(\s*""shopier_export""\s*\)\]"), source);
     }
 }

@@ -1,7 +1,7 @@
 # 🧭 Admin Paneli Geliştirme Yol Haritası (Control Plane)
 
-> **Durum:** 🟢 **Aşama 1 Tamamlandı** → 🟠 **Sırada: Aşama 2 (Feature Flags & Kademeli Yayın)**  
-> **Genel İlerleme:** `2 / 5` kilometre taşı tamamlandı (**%40**)  
+> **Durum:** 🟢 **Aşama 2 Tamamlandı** → 🔵 **Sırada: Aşama 3 (Operasyon, OAuth Sağlık & AI Maliyet)**  
+> **Genel İlerleme:** `3 / 5` kilometre taşı tamamlandı (**%60**)  
 > **Son Güncelleme:** 23 Aralık 2026
 
 ![Admin Paneli Yol Haritası](assets/admin-panel-roadmap.jpg)
@@ -9,14 +9,14 @@
 ```mermaid
 flowchart LR
     P0["✅ Aşama 0<br/>Shopier Admin-Only<br/>(TAMAMLANDI)"] --> P1["✅ Aşama 1<br/>Hızlı Kazanım<br/>(TAMAMLANDI)"]
-    P1 --> P2["🟠 Aşama 2<br/>Feature Flags<br/>(SIRADAKİ)"]
-    P2 --> P3["🔵 Aşama 3<br/>Operasyon & AI<br/>(PLANLANDI)"]
+    P1 --> P2["✅ Aşama 2<br/>Feature Flags<br/>(TAMAMLANDI)"]
+    P2 --> P3["🟠 Aşama 3<br/>Operasyon & AI<br/>(SIRADAKİ)"]
     P3 --> P4["🟣 Aşama 4<br/>Kurumsal SaaS<br/>(PLANLANDI)"]
 
     style P0 fill:#064e3b,stroke:#10b981,color:#ecfdf5
     style P1 fill:#064e3b,stroke:#10b981,color:#ecfdf5
-    style P2 fill:#7c2d12,stroke:#f97316,color:#fff7ed
-    style P3 fill:#164e63,stroke:#06b6d4,color:#ecfeff
+    style P2 fill:#064e3b,stroke:#10b981,color:#ecfdf5
+    style P3 fill:#7c2d12,stroke:#f97316,color:#fff7ed
     style P4 fill:#3b0764,stroke:#a855f7,color:#faf5ff
 ```
 
@@ -48,22 +48,23 @@ flowchart LR
 
 ---
 
-## 🟠 Aşama 2 — Feature Flags & Kademeli Yayın Kontrolü *(SIRADAKİ)*
+## ✅ Aşama 2 — Feature Flags & Kademeli Yayın Kontrolü *(Tamamlandı)*
 > **Hedef:** Deploy almadan veya kod değiştirmeden Shopier dahil tüm modülleri tek tıkla **Kapalı / Sadece Admin / Beta (Seçili Kullanıcı) / Herkese Açık** durumuna alabilmek.
 
-- [ ] **Domain & DB:** `FeatureFlag` varlığı + EF Core PostgreSQL migration (`module_key`, `rollout_mode`, `beta_user_ids`, `beta_shop_ids`, `updated_by`, `updated_at`)
-- [ ] **Application (CQRS):** `GetFeatureFlagsQuery`, `UpdateFeatureFlagCommand`, `EvaluateFeatureAccessService` + FluentValidation + xUnit testleri
-- [ ] **API (`AdminController` + `FeaturesController`):**
+- [x] **Domain & DB:** `FeatureFlagEntity` + EF Core PostgreSQL migration (`AddFeatureFlags` — `feature_flags` tablosu)
+- [x] **Application (CQRS):** `GetMyFeatureFlagsQuery`, `GetAllFeatureFlagsQuery`, `UpdateFeatureFlagCommand`, `FeatureFlagEvaluator` + FluentValidation + xUnit testleri
+- [x] **API (`FeatureFlagsController` + `RequireFeatureFlagAttribute`):**
   - `GET /api/features/me` (aktif kullanıcının görebileceği modül haritası)
   - `GET /api/admin/feature-flags` ve `PUT /api/admin/feature-flags/{key}`
-- [ ] **Angular Admin Sekmesi (`Özellik Bayrakları`):**
+  - `ShopierController` üzerine `[RequireFeatureFlag("shopier_export")]` dinamik koruması
+- [x] **Angular Admin Sekmesi (`Özellik Bayrakları`):**
   - Shopier (`shopier_export`), AI Audit, Viral 3D, Navlungo OAuth vb. modüller için 4 kademeli yayın seçici (`Kapalı` / `Sadece Admin` / `Beta` / `Herkese Açık`)
-  - Beta kullanıcı/mağaza ID chip editörü
-- [ ] **Dinamik Navbar & Guard Entegrasyonu:** `ShellComponent` ve route guard'ların canlı `FeatureFlagService` üzerinden menüyü otomatik göstermesi/gizlemesi
+  - Beta kullanıcı/mağaza ID listesi editörü
+- [x] **Dinamik Navbar & Guard Entegrasyonu:** `ShellComponent` ve `featureFlagGuard` üzerinden canlı menü görünürlüğü ve rota koruması
 
 ---
 
-## 🔵 Aşama 3 — Operasyon, OAuth Sağlık & AI Maliyet Kokpiti *(Planlandı)*
+## 🟠 Aşama 3 — Operasyon, OAuth Sağlık & AI Maliyet Kokpiti *(SIRADAKİ)*
 > **Hedef:** Kesintileri, süresi dolan Etsy token'larını ve aşırı AI harcamalarını müşteriden önce yakalamak.
 
 - [ ] **Bağlı Mağaza & OAuth Sağlık Tablosu:** Tüm mağazaların Etsy token geçerlilik süresi, son senkronizasyon zamanı, kargo (Aras/ShipEntegra/Navlungo/Shiptomore) ve Shopier bağlantı durumu

@@ -8,6 +8,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { EtsyApiService } from '../../core/services/etsy-api.service';
 import { AiSettingsService } from '../../core/services/ai-settings.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
+import { FeatureFlagService } from '../../core/services/feature-flag.service';
 import { BreakpointService } from '../../core/services/breakpoint.service';
 import { OrdersService } from '../../core/services/orders.service';
 
@@ -38,6 +39,7 @@ export class ShellComponent implements OnInit {
   apiService = inject(EtsyApiService);
   aiService = inject(AiSettingsService);
   subscriptionService = inject(SubscriptionService);
+  featureFlagService = inject(FeatureFlagService);
   breakpointService = inject(BreakpointService);
   ordersService = inject(OrdersService);
   router = inject(Router);
@@ -49,6 +51,14 @@ export class ShellComponent implements OnInit {
   ngOnInit(): void {
     this.subscriptionService.loadPlans().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
     this.subscriptionService.fetchMySubscription().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+    this.featureFlagService.loadMyFlags().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+  }
+
+  isNavItemVisible(item: { id: string }): boolean {
+    if (item.id === 'shopier_export') {
+      return this.featureFlagService.isEnabled('shopier_export', false);
+    }
+    return this.featureFlagService.isEnabled(item.id, true);
   }
 
   onNavItemClick(event: Event, item: { id: string; route: string }): void {
@@ -127,6 +137,7 @@ export class ShellComponent implements OnInit {
         { id: 'profit', titleKey: 'shell.nav.profit', icon: 'fa-sack-dollar', route: '/finance/profit' },
         { id: 'automation', titleKey: 'shell.nav.automation', icon: 'fa-gears', route: '/tools/automation' },
         { id: 'batch', titleKey: 'shell.nav.batch', icon: 'fa-boxes-stacked', route: '/tools/batch' },
+        { id: 'shopier_export', titleKey: 'shell.nav.shopier_export', icon: 'fa-bag-shopping', route: '/tools/shopier' },
         { id: 'shop_vault', titleKey: 'shell.nav.shop_vault', icon: 'fa-shield-halved', route: '/tools/vault' },
         { id: 'tracking', titleKey: 'shell.nav.tracking', icon: 'fa-location-crosshairs', route: '/tools/tracking' },
         { id: 'ai_usage', titleKey: 'shell.nav.ai_usage', icon: 'fa-chart-simple', route: '/tools/ai-usage' }

@@ -88,7 +88,8 @@
         <div class="category-divider" *ngIf="apiService.isSidebarCollapsed()"></div>
 
         <nav class="nav-list">
-          <a *ngFor="let item of cat.items"
+          <ng-container *ngFor="let item of cat.items">
+          <a *ngIf="isNavItemVisible(item)"
              [routerLink]="item.route"
              routerLinkActive="active-nav"
              (click)="onNavItemClick($event, item)"
@@ -110,6 +111,7 @@
               <span>{{ subscriptionService.getRequiredPlanBadge(item.id) }}</span>
             </span>
           </a>
+          </ng-container>
         </nav>
       </div>
     </div>

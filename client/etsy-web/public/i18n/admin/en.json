@@ -11,7 +11,24 @@
     "users": "Users & Roles",
     "billing": "Billing & Payments",
     "integrations": "Integrations",
+    "flags": "Feature Flags",
     "audit": "Audit Logs"
+  },
+  "flags": {
+    "title": "🚩 Feature Flags & Progressive Rollout",
+    "subtitle": "Toggle modules between Disabled, Admin Only, Beta, or Public without redeploying; changes immediately reflect in the navbar and API.",
+    "countBadge": "{{count}} Modules",
+    "modeDisabled": "⛔ Disabled",
+    "modeAdminOnly": "🔒 Admin Only",
+    "modeBeta": "🧪 Beta (Whitelisted Users / Shops)",
+    "modePublic": "🌍 Public",
+    "betaUsersLabel": "Beta User IDs (comma-separated)",
+    "betaShopsLabel": "Beta Shop IDs (comma-separated)",
+    "saveBtn": "Save",
+    "savingBtn": "Saving...",
+    "updatedBy": "Last updated by: {{user}}",
+    "savedToast": "✓ \"{{name}}\" rollout mode updated to \"{{mode}}\".",
+    "saveErrorToast": "⚠️ Failed to update feature flag: {{message}}"
   },
   "filters": {
     "userSearchPlaceholder": "Search username, email, or shop ID...",

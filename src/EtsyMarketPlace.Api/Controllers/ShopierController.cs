@@ -4,7 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using EtsyMarketPlace.Application.Auth;
+using EtsyMarketPlace.Api.Filters;
 using EtsyMarketPlace.Application.Features.Shopier;
 using EtsyMarketPlace.Application.Shopier;
 using MediatR;
@@ -12,7 +12,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 
-[Authorize(Roles = UserRoles.AdminRoles)]
+[Authorize]
+[RequireFeatureFlag("shopier_export")]
 [ApiController]
 [Route("api/v{version:apiVersion}/shopier")]
 [Route("api/shopier")]

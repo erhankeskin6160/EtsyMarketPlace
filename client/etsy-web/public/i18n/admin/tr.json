@@ -11,7 +11,24 @@
     "users": "Kullanıcılar & Roller",
     "billing": "Abonelik & Ödeme",
     "integrations": "Entegrasyonlar",
+    "flags": "Özellik Bayrakları",
     "audit": "Audit Günlüğü"
+  },
+  "flags": {
+    "title": "🚩 Özellik Bayrakları & Kademeli Yayına Alma",
+    "subtitle": "Deploy almadan modülleri Kapalı, Sadece Admin, Beta veya Herkese Açık durumuna alın; değişiklikler navbar ve API'ye anında yansır.",
+    "countBadge": "{{count}} Modül",
+    "modeDisabled": "⛔ Kapalı (Disabled)",
+    "modeAdminOnly": "🔒 Sadece Admin (AdminOnly)",
+    "modeBeta": "🧪 Beta (Seçili Kullanıcı / Mağaza)",
+    "modePublic": "🌍 Herkese Açık (Public)",
+    "betaUsersLabel": "Beta Kullanıcı ID'leri (virgülle ayırın)",
+    "betaShopsLabel": "Beta Mağaza ID'leri (virgülle ayırın)",
+    "saveBtn": "Kaydet",
+    "savingBtn": "Kaydediliyor...",
+    "updatedBy": "Son güncelleme: {{user}}",
+    "savedToast": "✓ \"{{name}}\" yayın modu \"{{mode}}\" olarak güncellendi.",
+    "saveErrorToast": "⚠️ Özellik bayrağı güncellenemedi: {{message}}"
   },
   "filters": {
     "userSearchPlaceholder": "Kullanıcı adı, e-posta veya mağaza ID ara...",

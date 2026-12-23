@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { EtsyApiService } from '../../core/services/etsy-api.service';
+import { FeatureFlagDto, FeatureFlagService, FeatureRolloutMode } from '../../core/services/feature-flag.service';
 import { ShopierService, ShopierSettingsDto } from '../../core/services/shopier.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
 import { PaymentGatewaySettings, SubscriptionPlan } from '../../core/models/subscription.models';
@@ -73,6 +74,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
           <i class="fa-solid fa-plug" aria-hidden="true"></i>
           <span>{{ t('admin.tabs.integrations') }}</span>
           <span class="tab-count">2</span>
+        </button>
+        <button type="button" role="tab" class="admin-tab-btn" [class.active]="activeTab === 'flags'" (click)="activeTab = 'flags'">
+          <i class="fa-solid fa-flag" aria-hidden="true"></i>
+          <span>{{ t('admin.tabs.flags') }}</span>
+          <span class="tab-count">{{ featureFlags.length }}</span>
         </button>
         <button type="button" role="tab" class="admin-tab-btn" [class.active]="activeTab === 'audit'" (click)="activeTab = 'audit'">
           <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
@@ -654,6 +660,63 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
             </div>
           </div>
         </form>
+      </section>
+
+      <!-- FEATURE FLAGS SECTION -->
+      <section class="glass-card users-section" *ngIf="activeTab === 'flags'">
+        <div class="table-header">
+          <div>
+            <h3 class="section-title">{{ t('admin.flags.title') }}</h3>
+            <span class="section-sub">{{ t('admin.flags.subtitle') }}</span>
+          </div>
+          <span class="badge badge-admin">{{ t('admin.flags.countBadge', { count: featureFlags.length }) }}</span>
+        </div>
+
+        <div class="flags-list">
+          <div class="flag-row" *ngFor="let f of featureFlags">
+            <div class="flag-info">
+              <div class="flag-title-line">
+                <strong>{{ f.displayName }}</strong>
+                <code class="flag-key">{{ f.key }}</code>
+                <span class="badge"
+                      [class.badge-success]="f.rolloutMode === 'Public'"
+                      [class.badge-danger]="f.rolloutMode === 'Disabled'"
+                      [class.badge-admin]="f.rolloutMode === 'AdminOnly'"
+                      [class.badge-cyan]="f.rolloutMode === 'Beta'">
+                  {{ f.rolloutMode }}
+                </span>
+              </div>
+              <p class="section-sub">{{ f.description }}</p>
+              <div class="flag-beta-grid" *ngIf="f.rolloutMode === 'Beta'">
+                <div class="pg-field">
+                  <label>{{ t('admin.flags.betaUsersLabel') }}</label>
+                  <input type="text" [(ngModel)]="f.betaUserIdsText" class="form-control pg-input" placeholder="user-id-1, user-id-2" />
+                </div>
+                <div class="pg-field">
+                  <label>{{ t('admin.flags.betaShopsLabel') }}</label>
+                  <input type="text" [(ngModel)]="f.betaShopIdsText" class="form-control pg-input" placeholder="53236321, 54891234" />
+                </div>
+              </div>
+              <small class="text-muted">{{ t('admin.flags.updatedBy', { user: f.updatedBy }) }} · {{ f.updatedAt | date:'dd.MM.yyyy HH:mm' }}</small>
+            </div>
+
+            <div class="flag-controls">
+              <select [(ngModel)]="f.rolloutMode" class="form-select role-select" [attr.aria-label]="f.displayName">
+                <option value="Disabled">{{ t('admin.flags.modeDisabled') }}</option>
+                <option value="AdminOnly">{{ t('admin.flags.modeAdminOnly') }}</option>
+                <option value="Beta">{{ t('admin.flags.modeBeta') }}</option>
+                <option value="Public">{{ t('admin.flags.modePublic') }}</option>
+              </select>
+              <button type="button"
+                      class="btn pg-btn-save"
+                      (click)="saveFeatureFlag(f)"
+                      [disabled]="savingFlagKey === f.key">
+                <i class="fa-solid" [ngClass]="savingFlagKey === f.key ? 'fa-spinner fa-spin' : 'fa-floppy-disk'" aria-hidden="true"></i>
+                {{ savingFlagKey === f.key ? t('admin.flags.savingBtn') : t('admin.flags.saveBtn') }}
+              </button>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- AUDIT LOGS SECTION -->
@@ -1288,6 +1351,25 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       font-size: 0.8rem;
     }
 
+    /* FEATURE FLAGS */
+    .flags-list { display: flex; flex-direction: column; gap: 12px; }
+    .flag-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: #0b0f18;
+      border: 1px solid #222b3d;
+    }
+    .flag-info { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 6px; }
+    .flag-title-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: #f8fafc; font-size: 0.92rem; }
+    .flag-key { font-size: 0.75rem; padding: 2px 6px; border-radius: 4px; background: #141923; color: #94a3b8; }
+    .flag-beta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 6px; }
+    .flag-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
     @media (max-width: 767.98px) {
       .admin-header,
       .admin-tabs,
@@ -1319,10 +1401,13 @@ export class AdminComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   apiService = inject(EtsyApiService);
+  featureFlagService = inject(FeatureFlagService);
   shopierService = inject(ShopierService);
   subscriptionService = inject(SubscriptionService);
 
-  activeTab: 'users' | 'billing' | 'integrations' | 'audit' = 'users';
+  activeTab: 'users' | 'billing' | 'integrations' | 'flags' | 'audit' = 'users';
+  featureFlags: Array<FeatureFlagDto & { betaUserIdsText: string; betaShopIdsText: string }> = [];
+  savingFlagKey: string | null = null;
   loadingUsers = false;
   usersLoadError: string | null = null;
 
@@ -1741,6 +1826,56 @@ export class AdminComponent implements OnInit {
       next: cfg => this.hydrateShopierSettings(cfg),
       error: () => {}
     });
+
+    this.featureFlagService.getAdminFlags().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: flags => {
+        this.featureFlags = (flags || []).map(f => ({
+          ...f,
+          betaUserIdsText: (f.betaUserIds || []).join(', '),
+          betaShopIdsText: (f.betaShopIds || []).join(', ')
+        }));
+      },
+      error: () => {}
+    });
+  }
+
+  saveFeatureFlag(flag: FeatureFlagDto & { betaUserIdsText: string; betaShopIdsText: string }): void {
+    if (this.savingFlagKey) return;
+    this.savingFlagKey = flag.key;
+    const parseCsv = (txt: string) =>
+      (txt || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+
+    this.featureFlagService
+      .updateAdminFlag(flag.key, {
+        rolloutMode: flag.rolloutMode as FeatureRolloutMode,
+        betaUserIds: parseCsv(flag.betaUserIdsText),
+        betaShopIds: parseCsv(flag.betaShopIdsText)
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: updated => {
+          this.savingFlagKey = null;
+          flag.rolloutMode = updated.rolloutMode;
+          flag.betaUserIds = updated.betaUserIds;
+          flag.betaShopIds = updated.betaShopIds;
+          flag.betaUserIdsText = (updated.betaUserIds || []).join(', ');
+          flag.betaShopIdsText = (updated.betaShopIds || []).join(', ');
+          flag.updatedBy = updated.updatedBy;
+          flag.updatedAt = updated.updatedAt;
+          this.showToast(
+            this.transloco.translate('admin.flags.savedToast', { name: updated.displayName, mode: updated.rolloutMode }),
+            'success'
+          );
+        },
+        error: err => {
+          this.savingFlagKey = null;
+          const msg = err?.error?.message || err?.message || 'Error';
+          this.showToast(this.transloco.translate('admin.flags.saveErrorToast', { message: msg }), 'error');
+        }
+      });
   }
 
   onSandboxChanged(isSandbox: boolean): void {

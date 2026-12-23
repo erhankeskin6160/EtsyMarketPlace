@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { ShellComponent } from './layout/shell/shell.component';
 import { authGuard, adminGuard } from './core/guards/auth.guard';
+import { featureFlagGuard } from './core/guards/feature-flag.guard';
 import { subscriptionFeatureGuard } from './core/guards/subscription.guard';
 
 export const routes: Routes = [
@@ -133,7 +134,7 @@ export const routes: Routes = [
       },
       {
         path: 'tools/shopier',
-        canActivate: [adminGuard],
+        canActivate: [featureFlagGuard('shopier_export', false)],
         loadComponent: () => import('./features/shopier/shopier-export.component').then(m => m.ShopierExportComponent)
       },
       {

@@ -59,6 +59,7 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
     public DbSet<PaymentGatewayConfig> PaymentGatewayConfigs => Set<PaymentGatewayConfig>();
     public DbSet<FastCreatorDraftEntity> FastCreatorDrafts => Set<FastCreatorDraftEntity>();
     public DbSet<FastCreatorDraftImageEntity> FastCreatorDraftImages => Set<FastCreatorDraftImageEntity>();
+    public DbSet<FeatureFlagEntity> FeatureFlags => Set<FeatureFlagEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -842,6 +843,21 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
                 .HasForeignKey(e => new { e.UserId, e.DraftId })
                 .HasPrincipalKey(e => new { e.UserId, e.Id })
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<FeatureFlagEntity>(entity =>
+        {
+            entity.ToTable("feature_flags");
+            entity.HasKey(e => e.Key);
+            entity.Property(e => e.Key).HasColumnName("key").HasMaxLength(100).IsRequired();
+            entity.Property(e => e.DisplayName).HasColumnName("display_name").HasMaxLength(160).IsRequired();
+            entity.Property(e => e.Category).HasColumnName("category").HasMaxLength(60).IsRequired();
+            entity.Property(e => e.Description).HasColumnName("description").HasColumnType("text");
+            entity.Property(e => e.RolloutMode).HasColumnName("rollout_mode").HasMaxLength(32).HasDefaultValue(FeatureFlagRolloutModes.Public).IsRequired();
+            entity.Property(e => e.BetaUserIdsJson).HasColumnName("beta_user_ids_json").HasColumnType("text").HasDefaultValue("[]");
+            entity.Property(e => e.BetaShopIdsJson).HasColumnName("beta_shop_ids_json").HasColumnType("text").HasDefaultValue("[]");
+            entity.Property(e => e.UpdatedBy).HasColumnName("updated_by").HasMaxLength(128).HasDefaultValue("system");
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp with time zone");
         });
     }
 }
