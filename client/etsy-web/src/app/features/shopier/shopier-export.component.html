@@ -1,0 +1,313 @@
+<div class="shopier-page">
+  <!-- PAGE HEADER -->
+  <header class="page-header">
+    <div>
+      <h1>Shopier Tek Tıkla Aktarım</h1>
+      <p class="subtitle">
+        Aktif Etsy ilanlarınızı AI ile doğal Türkçe'ye çevirin, canlı kurla TL fiyatlandırın ve tek tıkla Shopier'e yükleyin.
+      </p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn btn-secondary" (click)="settingsExpanded.set(!settingsExpanded())">
+        <i class="fa-solid fa-sliders"></i>
+        <span>{{ settings()?.hasToken ? 'Shopier Ayarları' : 'Token Bağla' }}</span>
+        <span class="dot" [class.connected]="settings()?.isConnected"></span>
+      </button>
+      <button type="button" class="btn btn-secondary" (click)="loadListings()" [disabled]="loadingListings()">
+        <i class="fa-solid fa-arrows-rotate" [class.fa-spin]="loadingListings()"></i>
+        <span>Yenile</span>
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary"
+        (click)="exportSelectedBatch()"
+        [disabled]="selectedCount() === 0 || batchExporting()">
+        <i class="fa-solid" [ngClass]="batchExporting() ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'"></i>
+        <span>Seçilenleri Aktar ({{ selectedCount() }})</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- STATUS BANNER -->
+  <div *ngIf="statusBanner() as b" class="status-banner" [ngClass]="'banner-' + b.type" role="status">
+    <i class="fa-solid"
+       [ngClass]="b.type === 'success' ? 'fa-circle-check' : b.type === 'error' ? 'fa-triangle-exclamation' : 'fa-circle-info'"></i>
+    <span class="banner-text">{{ b.message }}</span>
+    <button type="button" class="banner-close" (click)="dismissBanner()" aria-label="Bildirimi kapat">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  </div>
+
+  <!-- SHOPIER SETTINGS PANEL -->
+  <section class="card settings-card" *ngIf="settingsExpanded()">
+    <div class="card-header">
+      <div>
+        <h2>Shopier REST API v1 Bağlantı &amp; Fiyatlandırma</h2>
+        <p class="muted">
+          Shopier panelinizde <strong>Hesap → Personal Access Token → Generate</strong> (2FA açık olmalı) adımlarından aldığınız token şifreli olarak saklanır.
+        </p>
+      </div>
+      <span class="badge" [class.badge-ok]="settings()?.isConnected" [class.badge-warn]="!settings()?.isConnected">
+        {{ settings()?.isConnected ? 'Bağlı (' + (settings()?.tokenMasked || '') + ')' : settings()?.hasToken ? 'Kayıtlı — Test Edilmedi' : 'Bağlı Değil' }}
+      </span>
+    </div>
+
+    <div class="settings-grid">
+      <label class="field span-2">
+        <span>Personal Access Token (PAT)</span>
+        <input
+          type="password"
+          [(ngModel)]="patInput"
+          [placeholder]="settings()?.hasToken ? 'Değiştirmek için yeni token girin (' + settings()?.tokenMasked + ')' : 'Shopier PAT token yapıştırın'"
+          autocomplete="off" />
+      </label>
+
+      <label class="field">
+        <span>Varsayılan Kâr Marjı (%)</span>
+        <input type="number" [(ngModel)]="marginPercent" step="1" min="-50" max="500" />
+      </label>
+
+      <label class="field">
+        <span>Sabit Kargo Payı (TL)</span>
+        <input type="number" [(ngModel)]="fixedShippingFeeTry" step="5" min="0" />
+      </label>
+
+      <label class="field">
+        <span>Özel USD/TL Kuru (opsiyonel)</span>
+        <input type="number" [(ngModel)]="customExchangeRate" step="0.1" min="0" placeholder="Boşsa canlı kur kullanılır" />
+      </label>
+
+      <label class="field">
+        <span>Kargo Ödeyen</span>
+        <select [(ngModel)]="shippingPayer">
+          <option value="sellerPays">Satıcı Öder (Ücretsiz Kargo)</option>
+          <option value="buyerPays">Alıcı Öder</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="checkbox-row">
+      <label class="checkbox-field">
+        <input type="checkbox" [(ngModel)]="roundTo90" />
+        <span>TL fiyatlarını <strong>.90</strong>'a yuvarla</span>
+      </label>
+      <label class="checkbox-field">
+        <input type="checkbox" [(ngModel)]="customListing" />
+        <span>Özel link olarak yükle (vitrinde gizli / <code>customListing</code>)</span>
+      </label>
+    </div>
+
+    <div class="card-actions">
+      <button type="button" class="btn btn-secondary" (click)="testConnection()" [disabled]="testingConnection()">
+        <i class="fa-solid" [ngClass]="testingConnection() ? 'fa-spinner fa-spin' : 'fa-plug-circle-check'"></i>
+        <span>Bağlantıyı Test Et</span>
+      </button>
+      <button type="button" class="btn btn-primary" (click)="saveSettings()" [disabled]="savingSettings()">
+        <i class="fa-solid" [ngClass]="savingSettings() ? 'fa-spinner fa-spin' : 'fa-floppy-disk'"></i>
+        <span>Ayarları Kaydet</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- BATCH SUMMARY -->
+  <section class="card summary-card" *ngIf="batchSummary() as s">
+    <div class="summary-stats">
+      <span class="stat-pill">Toplam: <strong>{{ s.totalRequested }}</strong></span>
+      <span class="stat-pill stat-ok">Başarılı: <strong>{{ s.succeededCount }}</strong></span>
+      <span class="stat-pill stat-err" *ngIf="s.failedCount > 0">Hatalı: <strong>{{ s.failedCount }}</strong></span>
+    </div>
+    <button type="button" class="btn btn-ghost" (click)="batchSummary.set(null)">Kapat</button>
+  </section>
+
+  <!-- FILTER BAR -->
+  <div class="toolbar">
+    <div class="search-box">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input
+        type="text"
+        [ngModel]="searchTerm()"
+        (ngModelChange)="searchTerm.set($event)"
+        placeholder="Başlık, etiket veya ilan ID ara..."
+        aria-label="İlan ara" />
+    </div>
+    <div class="toolbar-meta">
+      <span>Aktif Mağaza: <strong>{{ activeShopId() }}</strong></span>
+      <span class="sep">•</span>
+      <span><strong>{{ filteredListings().length }}</strong> ilan listeleniyor</span>
+    </div>
+  </div>
+
+  <!-- LISTINGS TABLE -->
+  <section class="card table-card">
+    <div *ngIf="loadingListings()" class="empty-state">
+      <i class="fa-solid fa-spinner fa-spin fa-2x"></i>
+      <p>Canlı Etsy ilanları yükleniyor...</p>
+    </div>
+
+    <div *ngIf="!loadingListings() && filteredListings().length === 0" class="empty-state">
+      <i class="fa-solid fa-box-open fa-2x"></i>
+      <p>Listelenecek aktif Etsy ilanı bulunamadı.</p>
+    </div>
+
+    <div class="table-responsive" *ngIf="!loadingListings() && filteredListings().length > 0">
+      <table class="listings-table">
+        <thead>
+          <tr>
+            <th class="col-check">
+              <input
+                type="checkbox"
+                [checked]="filteredListings().length > 0 && selectedCount() >= filteredListings().length"
+                (change)="toggleSelectAll()"
+                aria-label="Tümünü seç" />
+            </th>
+            <th>Ürün</th>
+            <th>Etsy Fiyat</th>
+            <th>Tahmini Shopier (TL)</th>
+            <th>Stok</th>
+            <th>Durum</th>
+            <th class="col-actions">İşlem</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let item of filteredListings()">
+            <td class="col-check">
+              <input
+                type="checkbox"
+                [checked]="selectedIds().has(item.listingId)"
+                (change)="toggleSelect(item.listingId)"
+                [attr.aria-label]="'Seç: ' + item.title" />
+            </td>
+            <td class="col-product">
+              <img
+                *ngIf="item.thumbnail || item.primaryImageUrl"
+                [src]="item.thumbnail || item.primaryImageUrl"
+                [alt]="item.title"
+                class="thumb"
+                loading="lazy" />
+              <div class="product-meta">
+                <div class="product-title" [title]="item.title">{{ item.title }}</div>
+                <div class="product-sub">
+                  ID: {{ item.listingId }} • {{ item.images.length || 0 }} görsel
+                </div>
+              </div>
+            </td>
+            <td class="mono">{{ item.priceAmount || item.price | number:'1.2-2' }} {{ item.currencyCode || item.currency || 'USD' }}</td>
+            <td class="mono price-try">{{ estimatedTry(item) | number:'1.2-2' }} ₺</td>
+            <td class="mono">{{ item.quantity }}</td>
+            <td>
+              <ng-container *ngIf="getResult(item.listingId) as res; else idleState">
+                <span class="badge" [class.badge-ok]="res.success" [class.badge-err]="!res.success" [title]="res.errorMessage || res.message">
+                  {{ res.success ? 'Yüklendi' : 'Hata' }}
+                </span>
+                <a *ngIf="res.success && res.shopierProductUrl" [href]="res.shopierProductUrl" target="_blank" rel="noopener" class="ext-link">
+                  Aç <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                </a>
+              </ng-container>
+              <ng-template #idleState>
+                <span class="badge badge-idle">Hazır</span>
+              </ng-template>
+            </td>
+            <td class="col-actions">
+              <button
+                type="button"
+                class="btn btn-sm btn-secondary"
+                (click)="openPreview(item)"
+                [disabled]="busyListingId() === item.listingId">
+                <i class="fa-solid fa-language"></i>
+                <span>Çevir &amp; Önizle</span>
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-primary"
+                (click)="quickExport(item)"
+                [disabled]="busyListingId() === item.listingId || batchExporting()">
+                <i class="fa-solid" [ngClass]="busyListingId() === item.listingId ? 'fa-spinner fa-spin' : 'fa-bolt'"></i>
+                <span>Tek Tık Aktar</span>
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- PREVIEW & EDIT MODAL -->
+  <div class="modal-backdrop" *ngIf="previewOpen()" (click)="closePreview()">
+    <div class="modal-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <div>
+          <h2>Türkçe Çeviri &amp; Shopier Önizleme</h2>
+          <p class="muted" *ngIf="preview() as p">
+            {{ p.translationProvider }} / {{ p.translationModel }} • Kur: 1$ = {{ p.exchangeRateUsed | number:'1.2-2' }} ₺
+          </p>
+        </div>
+        <button type="button" class="banner-close" (click)="closePreview()" aria-label="Kapat">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div *ngIf="previewLoading()" class="empty-state">
+        <i class="fa-solid fa-wand-magic-sparkles fa-spin fa-2x"></i>
+        <p>Etsy ilanı AI ile Türkçe'ye çevriliyor...</p>
+      </div>
+
+      <div *ngIf="!previewLoading() && preview() as p" class="modal-body">
+        <div class="warnings-box" *ngIf="p.warnings?.length">
+          <strong>Çeviri Notları:</strong>
+          <ul>
+            <li *ngFor="let w of p.warnings">{{ w }}</li>
+          </ul>
+        </div>
+
+        <label class="field">
+          <span>Türkçe Ürün Başlığı (maks. 140 karakter)</span>
+          <input type="text" [(ngModel)]="editTitle" maxlength="140" />
+          <small class="muted">{{ editTitle.length }}/140</small>
+        </label>
+
+        <label class="field">
+          <span>Türkçe Ürün Açıklaması</span>
+          <textarea [(ngModel)]="editDescription" rows="8"></textarea>
+        </label>
+
+        <div class="modal-grid">
+          <label class="field">
+            <span>Shopier Satış Fiyatı (TL)</span>
+            <input type="number" [(ngModel)]="editPriceTry" step="0.1" min="0.01" />
+            <small class="muted">Orijinal: {{ p.originalPrice | number:'1.2-2' }} {{ p.originalCurrency }}</small>
+          </label>
+
+          <label class="field">
+            <span>Stok Adedi</span>
+            <input type="number" [(ngModel)]="editStock" min="0" />
+          </label>
+
+          <label class="field">
+            <span>Kargo Ödeyen</span>
+            <select [(ngModel)]="editShippingPayer">
+              <option value="sellerPays">Satıcı Öder</option>
+              <option value="buyerPays">Alıcı Öder</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="checkbox-field">
+          <input type="checkbox" [(ngModel)]="editCustomListing" />
+          <span>Vitrinde gizle (yalnızca direkt link ile erişilsin)</span>
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" (click)="closePreview()">İptal</button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            (click)="confirmPreviewExport()"
+            [disabled]="busyListingId() === p.listingId || !editTitle.trim() || editPriceTry <= 0">
+            <i class="fa-solid" [ngClass]="busyListingId() === p.listingId ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'"></i>
+            <span>Onayla ve Shopier'e Yükle</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

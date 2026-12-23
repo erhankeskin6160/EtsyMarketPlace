@@ -127,6 +127,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/tools/batch-queue.component').then(m => m.BatchQueueComponent)
       },
       {
+        path: 'tools/shopier',
+        loadComponent: () => import('./features/shopier/shopier-export.component').then(m => m.ShopierExportComponent)
+      },
+      {
         path: 'tools/tracking',
         loadComponent: () => import('./features/tools/live-tracking.component').then(m => m.LiveTrackingRadarComponent)
       },
