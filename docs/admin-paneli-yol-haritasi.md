@@ -1,7 +1,7 @@
 # 🧭 Admin Paneli Geliştirme Yol Haritası (Control Plane)
 
-> **Durum:** 🟢 **Aşama 2 Tamamlandı** → 🔵 **Sırada: Aşama 3 (Operasyon, OAuth Sağlık & AI Maliyet)**  
-> **Genel İlerleme:** `3 / 5` kilometre taşı tamamlandı (**%60**)  
+> **Durum:** 🟢 **Aşama 3 Tamamlandı** → 🟣 **Sırada: Aşama 4 (Kurumsal SaaS: Güvenlik, Destek & Bakım Modu)**  
+> **Genel İlerleme:** `4 / 5` kilometre taşı tamamlandı (**%80**)  
 > **Son Güncelleme:** 23 Aralık 2026
 
 ![Admin Paneli Yol Haritası](assets/admin-panel-roadmap.jpg)
@@ -10,14 +10,14 @@
 flowchart LR
     P0["✅ Aşama 0<br/>Shopier Admin-Only<br/>(TAMAMLANDI)"] --> P1["✅ Aşama 1<br/>Hızlı Kazanım<br/>(TAMAMLANDI)"]
     P1 --> P2["✅ Aşama 2<br/>Feature Flags<br/>(TAMAMLANDI)"]
-    P2 --> P3["🟠 Aşama 3<br/>Operasyon & AI<br/>(SIRADAKİ)"]
-    P3 --> P4["🟣 Aşama 4<br/>Kurumsal SaaS<br/>(PLANLANDI)"]
+    P2 --> P3["✅ Aşama 3<br/>Operasyon & AI<br/>(TAMAMLANDI)"]
+    P3 --> P4["🟠 Aşama 4<br/>Kurumsal SaaS<br/>(SIRADAKİ)"]
 
     style P0 fill:#064e3b,stroke:#10b981,color:#ecfdf5
     style P1 fill:#064e3b,stroke:#10b981,color:#ecfdf5
     style P2 fill:#064e3b,stroke:#10b981,color:#ecfdf5
-    style P3 fill:#7c2d12,stroke:#f97316,color:#fff7ed
-    style P4 fill:#3b0764,stroke:#a855f7,color:#faf5ff
+    style P3 fill:#064e3b,stroke:#10b981,color:#ecfdf5
+    style P4 fill:#7c2d12,stroke:#f97316,color:#fff7ed
 ```
 
 ---
@@ -64,18 +64,18 @@ flowchart LR
 
 ---
 
-## 🟠 Aşama 3 — Operasyon, OAuth Sağlık & AI Maliyet Kokpiti *(SIRADAKİ)*
+## ✅ Aşama 3 — Operasyon, OAuth Sağlık & AI Maliyet Kokpiti *(Tamamlandı)*
 > **Hedef:** Kesintileri, süresi dolan Etsy token'larını ve aşırı AI harcamalarını müşteriden önce yakalamak.
 
-- [ ] **Bağlı Mağaza & OAuth Sağlık Tablosu:** Tüm mağazaların Etsy token geçerlilik süresi, son senkronizasyon zamanı, kargo (Aras/ShipEntegra/Navlungo/Shiptomore) ve Shopier bağlantı durumu
-- [ ] **Admin Hızlı Kurtarma Aksiyonları:** Seçili mağaza için "Token Yenile" ve "Finans/Sipariş Senkronizasyonu Zorla" butonları
-- [ ] **Etsy API 429 & Rate Limit Telemetrisi:** `ApiResilienceTelemetry` canlı kuyruk derinliği, 429 sayısı ve bekleme grafiği
-- [ ] **AI Maliyet & Sağlayıcı Analizi:** Gemini, OpenAI, DeepSeek, Claude, Evren bazlı token tüketimi, tahmini USD/TL maliyet ve hata oranı
-- [ ] **Global AI Fallback & Bütçe Eşiği:** Birincil model hata/429 verirse yedek modele otomatik geçiş + aylık harcama alarmı
+- [x] **Bağlı Mağaza & OAuth Sağlık Tablosu:** Tüm mağazaların Etsy token geçerlilik süresi, kalan dakika, kargo (Aras/ShipEntegra/Navlungo/Shiptomore) ve Shopier bağlantı durumu
+- [x] **Admin Hızlı Kurtarma Aksiyonları:** Seçili mağaza için "Token Yenile" (`POST /api/admin/operations/shops/{shopId}/refresh-token`) ve "Sync Zorla" (`POST /api/admin/operations/shops/{shopId}/force-sync`) + AuditLog kaydı
+- [x] **Etsy API 429 & Rate Limit Telemetrisi:** `IEtsyRateLimitStatusProvider` canlı günlük/saniyelik kota ve `Retry-After` görünümü
+- [x] **AI Maliyet & Sağlayıcı Analizi:** Gemini, OpenAI, DeepSeek, Claude, Evren bazlı token tüketimi, USD/TL maliyet ve hata oranı (`7 / 30 / 90 Gün`)
+- [x] **Global AI Fallback & Bütçe Eşiği:** Birincil/yedek sağlayıcı, 429 otomatik fallback ve aylık USD bütçe uyarı politikası (`PUT /api/admin/operations/ai-governance`)
 
 ---
 
-## 🟣 Aşama 4 — Kurumsal SaaS: Güvenlik, Destek & Bakım Modu *(Planlandı)*
+## 🟠 Aşama 4 — Kurumsal SaaS: Güvenlik, Destek & Bakım Modu *(SIRADAKİ)*
 > **Hedef:** Müşteri desteği, denetim izi ve planlı bakım süreçlerini kurumsal olgunluğa taşımak.
 
 - [ ] **Gelişmiş Audit Diff & Oturum Yönetimi:** Kritik değişikliklerde (rol, fiyat, API anahtarı) `Önce / Sonra` diff kaydı + aktif kullanıcı oturumunu tek tıkla sonlandırma

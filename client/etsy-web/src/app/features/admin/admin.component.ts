@@ -4,6 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { EtsyApiService } from '../../core/services/etsy-api.service';
+import {
+  AdminOperationsOverviewDto,
+  AdminOperationsService
+} from '../../core/services/admin-operations.service';
 import { FeatureFlagDto, FeatureFlagService, FeatureRolloutMode } from '../../core/services/feature-flag.service';
 import { ShopierService, ShopierSettingsDto } from '../../core/services/shopier.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
@@ -79,6 +83,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
           <i class="fa-solid fa-flag" aria-hidden="true"></i>
           <span>{{ t('admin.tabs.flags') }}</span>
           <span class="tab-count">{{ featureFlags.length }}</span>
+        </button>
+        <button type="button" role="tab" class="admin-tab-btn" [class.active]="activeTab === 'operations'" (click)="activeTab = 'operations'">
+          <i class="fa-solid fa-heart-pulse" aria-hidden="true"></i>
+          <span>{{ t('admin.tabs.operations') }}</span>
+          <span class="tab-count">{{ operationsOverview?.totalShopsCount || 0 }}</span>
         </button>
         <button type="button" role="tab" class="admin-tab-btn" [class.active]="activeTab === 'audit'" (click)="activeTab = 'audit'">
           <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
@@ -718,6 +727,199 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
           </div>
         </div>
       </section>
+
+      <!-- OPERATIONS, OAUTH HEALTH & AI COST SECTION -->
+      <ng-container *ngIf="activeTab === 'operations'">
+        <section class="stats-strip" *ngIf="operationsOverview as ops">
+          <div class="glass-card stat-box">
+            <span class="stat-label">{{ t('admin.operations.kpiHealthy') }}</span>
+            <span class="stat-number text-emerald">{{ ops.healthyShopsCount }} / {{ ops.totalShopsCount }}</span>
+          </div>
+          <div class="glass-card stat-box">
+            <span class="stat-label">{{ t('admin.operations.kpiAttention') }}</span>
+            <span class="stat-number" [class.text-orange]="ops.expiringOrExpiredShopsCount > 0">{{ ops.expiringOrExpiredShopsCount }}</span>
+          </div>
+          <div class="glass-card stat-box">
+            <span class="stat-label">{{ t('admin.operations.kpiRateLimited') }}</span>
+            <span class="stat-number text-cyan">{{ ops.rateLimitedShopsCount }}</span>
+          </div>
+          <div class="glass-card stat-box">
+            <span class="stat-label">{{ t('admin.operations.kpiAiSpend') }} ({{ ops.periodDays }}d)</span>
+            <span class="stat-number text-purple">\${{ ops.periodCostUsd | number:'1.2-4' }}</span>
+            <span class="stat-sub">{{ ops.periodCostTry | number:'1.2-2' }} ₺ · {{ ops.budgetUtilizationPercent }}%</span>
+          </div>
+        </section>
+
+        <section class="glass-card users-section">
+          <div class="table-header">
+            <div>
+              <h3 class="section-title">{{ t('admin.operations.title') }}</h3>
+              <span class="section-sub">{{ t('admin.operations.subtitle') }}</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" [ngClass]="opsPeriodDays === 7 ? 'pg-btn-save' : 'btn-secondary'" (click)="changeOpsPeriod(7)">{{ t('admin.operations.days7') }}</button>
+              <button type="button" class="btn btn-sm" [ngClass]="opsPeriodDays === 30 ? 'pg-btn-save' : 'btn-secondary'" (click)="changeOpsPeriod(30)">{{ t('admin.operations.days30') }}</button>
+              <button type="button" class="btn btn-sm" [ngClass]="opsPeriodDays === 90 ? 'pg-btn-save' : 'btn-secondary'" (click)="changeOpsPeriod(90)">{{ t('admin.operations.days90') }}</button>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>{{ t('admin.operations.colShop') }}</th>
+                  <th>{{ t('admin.operations.colToken') }}</th>
+                  <th>{{ t('admin.operations.colRate') }}</th>
+                  <th>{{ t('admin.operations.colLinks') }}</th>
+                  <th>{{ t('admin.operations.colActions') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let s of operationsOverview?.shops || []">
+                  <td>
+                    <b>{{ s.shopName }}</b>
+                    <div class="text-muted">ID: {{ s.shopId }}</div>
+                  </td>
+                  <td>
+                    <span class="badge"
+                          [class.badge-success]="s.tokenHealthStatus === 'Healthy'"
+                          [class.badge-admin]="s.tokenHealthStatus === 'ExpiringSoon'"
+                          [class.badge-danger]="s.tokenHealthStatus === 'Expired' || s.tokenHealthStatus === 'Missing'">
+                      {{ s.tokenHealthStatus }}
+                    </span>
+                    <div class="text-muted" *ngIf="s.minutesUntilExpiry !== null && s.minutesUntilExpiry !== undefined">
+                      {{ s.minutesUntilExpiry }} dk
+                    </div>
+                  </td>
+                  <td>
+                    <ng-container *ngIf="s.rateLimit as rl; else noRateSnap">
+                      <code>{{ rl.remainingToday ?? '-' }} / {{ rl.dailyLimit ?? '-' }}</code>
+                      <div class="text-muted" *ngIf="rl.retryAfterSeconds">Retry: {{ rl.retryAfterSeconds }}s</div>
+                    </ng-container>
+                    <ng-template #noRateSnap><span class="text-muted">—</span></ng-template>
+                  </td>
+                  <td>
+                    <div class="shop-tags">
+                      <span class="shop-tag" *ngFor="let c of s.connectedCarriers">🚚 {{ c }}</span>
+                      <span class="shop-tag" *ngIf="s.shopierConnected">🛍️ Shopier</span>
+                      <span class="text-muted" *ngIf="!s.shopierConnected && s.connectedCarriers.length === 0">—</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="user-action-group">
+                      <button type="button" class="btn btn-secondary btn-sm" (click)="refreshShopToken(s.shopId)" [disabled]="opsBusyShopId === s.shopId">
+                        <i class="fa-solid fa-rotate" [class.fa-spin]="opsBusyShopId === s.shopId" aria-hidden="true"></i>
+                        {{ t('admin.operations.refreshTokenBtn') }}
+                      </button>
+                      <button type="button" class="btn btn-secondary btn-sm" (click)="forceSyncShop(s.shopId)" [disabled]="opsBusyShopId === s.shopId">
+                        <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+                        {{ t('admin.operations.forceSyncBtn') }}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                <tr *ngIf="(operationsOverview?.shops?.length || 0) === 0">
+                  <td colspan="5" class="empty-table-cell">{{ t('admin.operations.noShops') }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="glass-card users-section">
+          <div class="table-header">
+            <div>
+              <h3 class="section-title">{{ t('admin.operations.aiCostTitle') }}</h3>
+              <span class="section-sub">{{ t('admin.operations.aiCostSubtitle') }}</span>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>{{ t('admin.operations.colProvider') }}</th>
+                  <th>{{ t('admin.operations.colRequests') }}</th>
+                  <th>{{ t('admin.operations.colErrorRate') }}</th>
+                  <th>{{ t('admin.operations.colTokens') }}</th>
+                  <th>{{ t('admin.operations.colCost') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let p of operationsOverview?.aiProviders || []">
+                  <td><b>{{ p.provider }}</b></td>
+                  <td>{{ p.requestCount | number }}</td>
+                  <td>
+                    <span class="badge" [class.badge-success]="p.errorRatePercent === 0" [class.badge-danger]="p.errorRatePercent > 5">
+                      {{ p.errorRatePercent }}% ({{ p.errorCount }})
+                    </span>
+                  </td>
+                  <td>{{ p.totalTokens | number }}</td>
+                  <td><code>\${{ p.totalCostUsd | number:'1.2-4' }}</code> / {{ p.totalCostTry | number:'1.2-2' }} ₺</td>
+                </tr>
+                <tr *ngIf="(operationsOverview?.aiProviders?.length || 0) === 0">
+                  <td colspan="5" class="empty-table-cell">{{ t('admin.operations.noAiUsage') }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="glass-card users-section">
+          <div class="table-header">
+            <div>
+              <h3 class="section-title">{{ t('admin.operations.policyTitle') }}</h3>
+              <span class="section-sub">{{ t('admin.operations.policySubtitle') }}</span>
+            </div>
+          </div>
+
+          <form (ngSubmit)="saveAiPolicy()" class="pg-form">
+            <div class="pg-fields-grid">
+              <div class="pg-field">
+                <label>{{ t('admin.operations.primaryProviderLabel') }}</label>
+                <select name="aiPrimary" [(ngModel)]="aiPolicyForm.primaryProvider" class="form-select role-select pg-input">
+                  <option value="Gemini">Gemini</option>
+                  <option value="OpenAI">OpenAI</option>
+                  <option value="DeepSeek">DeepSeek</option>
+                  <option value="Claude">Claude</option>
+                  <option value="Evren">Evren</option>
+                  <option value="Grok">Grok</option>
+                </select>
+              </div>
+              <div class="pg-field">
+                <label>{{ t('admin.operations.fallbackProviderLabel') }}</label>
+                <select name="aiFallback" [(ngModel)]="aiPolicyForm.fallbackProvider" class="form-select role-select pg-input">
+                  <option value="DeepSeek">DeepSeek</option>
+                  <option value="Gemini">Gemini</option>
+                  <option value="OpenAI">OpenAI</option>
+                  <option value="Claude">Claude</option>
+                  <option value="Evren">Evren</option>
+                  <option value="Offline">Offline</option>
+                </select>
+              </div>
+              <div class="pg-field">
+                <label>{{ t('admin.operations.budgetLimitLabel') }}</label>
+                <input type="number" name="aiBudget" [(ngModel)]="aiPolicyForm.monthlyBudgetLimitUsd" min="0" step="5" class="form-control pg-input" />
+              </div>
+              <div class="pg-field">
+                <label>{{ t('admin.operations.warningThresholdLabel') }}</label>
+                <input type="number" name="aiWarn" [(ngModel)]="aiPolicyForm.warningThresholdPercent" min="10" max="100" class="form-control pg-input" />
+              </div>
+            </div>
+
+            <div class="pg-footer-actions">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.84rem;">
+                <input type="checkbox" name="aiAutoFallback" [(ngModel)]="aiPolicyForm.autoFallbackOn429" />
+                <span>{{ t('admin.operations.autoFallbackLabel') }}</span>
+              </label>
+              <button type="submit" class="btn pg-btn-save" [disabled]="savingAiPolicy">
+                <i class="fa-solid" [ngClass]="savingAiPolicy ? 'fa-spinner fa-spin' : 'fa-floppy-disk'" aria-hidden="true"></i>
+                {{ savingAiPolicy ? t('admin.operations.savingPolicyBtn') : t('admin.operations.savePolicyBtn') }}
+              </button>
+            </div>
+          </form>
+        </section>
+      </ng-container>
 
       <!-- AUDIT LOGS SECTION -->
       <section class="glass-card audit-section" *ngIf="activeTab === 'audit'">
@@ -1401,13 +1603,25 @@ export class AdminComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   apiService = inject(EtsyApiService);
+  operationsService = inject(AdminOperationsService);
   featureFlagService = inject(FeatureFlagService);
   shopierService = inject(ShopierService);
   subscriptionService = inject(SubscriptionService);
 
-  activeTab: 'users' | 'billing' | 'integrations' | 'flags' | 'audit' = 'users';
+  activeTab: 'users' | 'billing' | 'integrations' | 'flags' | 'operations' | 'audit' = 'users';
   featureFlags: Array<FeatureFlagDto & { betaUserIdsText: string; betaShopIdsText: string }> = [];
   savingFlagKey: string | null = null;
+  operationsOverview: AdminOperationsOverviewDto | null = null;
+  opsPeriodDays = 30;
+  opsBusyShopId: string | null = null;
+  savingAiPolicy = false;
+  aiPolicyForm = {
+    primaryProvider: 'Gemini',
+    fallbackProvider: 'DeepSeek',
+    autoFallbackOn429: true,
+    monthlyBudgetLimitUsd: 50,
+    warningThresholdPercent: 80
+  };
   loadingUsers = false;
   usersLoadError: string | null = null;
 
@@ -1836,6 +2050,85 @@ export class AdminComponent implements OnInit {
         }));
       },
       error: () => {}
+    });
+
+    this.loadOperationsOverview();
+  }
+
+  loadOperationsOverview(): void {
+    this.operationsService.getOverview(this.opsPeriodDays).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ops => {
+        this.operationsOverview = ops;
+        if (ops?.aiPolicy) {
+          this.aiPolicyForm = {
+            primaryProvider: ops.aiPolicy.primaryProvider || 'Gemini',
+            fallbackProvider: ops.aiPolicy.fallbackProvider || 'DeepSeek',
+            autoFallbackOn429: ops.aiPolicy.autoFallbackOn429,
+            monthlyBudgetLimitUsd: ops.aiPolicy.monthlyBudgetLimitUsd,
+            warningThresholdPercent: ops.aiPolicy.warningThresholdPercent
+          };
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  changeOpsPeriod(days: number): void {
+    this.opsPeriodDays = days;
+    this.loadOperationsOverview();
+  }
+
+  refreshShopToken(shopId: string): void {
+    if (this.opsBusyShopId) return;
+    this.opsBusyShopId = shopId;
+    this.operationsService.refreshShopToken(shopId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.opsBusyShopId = null;
+        this.showToast(this.transloco.translate('admin.operations.tokenRefreshedToast', { shopId }), 'success');
+        this.loadOperationsOverview();
+      },
+      error: err => {
+        this.opsBusyShopId = null;
+        this.showToast(err?.error?.message || err?.message || 'Token yenilenemedi.', 'error');
+      }
+    });
+  }
+
+  forceSyncShop(shopId: string): void {
+    if (this.opsBusyShopId) return;
+    this.opsBusyShopId = shopId;
+    this.operationsService.forceSyncShop(shopId, 7).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.opsBusyShopId = null;
+        this.showToast(this.transloco.translate('admin.operations.syncCompletedToast', { shopId }), 'success');
+        this.loadOperationsOverview();
+      },
+      error: err => {
+        this.opsBusyShopId = null;
+        this.showToast(err?.error?.message || err?.message || 'Senkronizasyon başarısız.', 'error');
+      }
+    });
+  }
+
+  saveAiPolicy(): void {
+    if (this.savingAiPolicy) return;
+    this.savingAiPolicy = true;
+    this.operationsService.saveAiGovernancePolicy({
+      primaryProvider: this.aiPolicyForm.primaryProvider,
+      fallbackProvider: this.aiPolicyForm.fallbackProvider,
+      autoFallbackOn429: this.aiPolicyForm.autoFallbackOn429,
+      monthlyBudgetLimitUsd: Number(this.aiPolicyForm.monthlyBudgetLimitUsd) || 0,
+      warningThresholdPercent: Number(this.aiPolicyForm.warningThresholdPercent) || 80
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.savingAiPolicy = false;
+        this.showToast(this.transloco.translate('admin.operations.policySavedToast'), 'success');
+        this.loadOperationsOverview();
+      },
+      error: err => {
+        this.savingAiPolicy = false;
+        this.showToast(err?.error?.message || err?.message || 'AI politikası kaydedilemedi.', 'error');
+      }
     });
   }
 

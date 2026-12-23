@@ -248,6 +248,7 @@ builder.Services.AddScoped<EtsyMarketPlace.Application.Shopier.IShopierListingTr
 builder.Services.AddScoped<EtsyMarketPlace.Application.Shopier.IShopierExportService, EtsyMarketPlace.Application.Shopier.ShopierExportService>();
 builder.Services.AddScoped<EtsyMarketPlace.Application.FeatureFlags.IFeatureFlagRepository, EtsyMarketPlace.Infrastructure.Persistence.Repositories.EfPostgreSqlFeatureFlagRepository>();
 builder.Services.AddScoped<EtsyMarketPlace.Application.FeatureFlags.IFeatureFlagEvaluator, EtsyMarketPlace.Application.FeatureFlags.FeatureFlagEvaluator>();
+builder.Services.AddScoped<EtsyMarketPlace.Application.AdminOperations.IAiGovernancePolicyStore, EtsyMarketPlace.Infrastructure.Persistence.Repositories.EfPostgreSqlAiGovernancePolicyStore>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.IEtsyLogisticsApiClient, EtsyMarketPlace.Infrastructure.Shipping.EtsyLogisticsApiClient>();
 builder.Services.AddScoped<EtsyMarketPlace.Application.Shipping.IEtsyLogisticsService, EtsyMarketPlace.Application.Shipping.EtsyLogisticsService>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Shipping.IShipEntegraApiClient, EtsyMarketPlace.Infrastructure.Shipping.ShipEntegraApiClient>();
