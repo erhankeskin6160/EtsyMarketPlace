@@ -1,8 +1,10 @@
 import { Component, OnInit, inject, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { EtsyApiService } from '../../core/services/etsy-api.service';
+import { ShopierService, ShopierSettingsDto } from '../../core/services/shopier.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
 import { PaymentGatewaySettings, SubscriptionPlan } from '../../core/models/subscription.models';
 import { User, AuditLog, SystemStats, UpdateUserRequest } from '../../core/models/auth.models';
@@ -11,7 +13,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 @Component({
   selector: 'app-admin',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoDirective],
+  imports: [CommonModule, FormsModule, RouterModule, TranslocoDirective],
   providers: [provideTranslocoScope('admin')],
   template: `
     <ng-container *transloco="let t">
@@ -469,6 +471,117 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
         </form>
       </section>
 
+      <!-- SHOPIER TEK TIK AKTARIM (SADECE ADMIN) -->
+      <section class="glass-card users-section" aria-labelledby="shopier-admin-heading">
+        <div class="table-header">
+          <div>
+            <h3 class="section-title" id="shopier-admin-heading">
+              <i class="fa-solid fa-bag-shopping" aria-hidden="true"></i> Shopier Tek Tıkla Aktarım (Sadece Admin)
+            </h3>
+            <span class="section-sub">
+              Bu modül şu an yalnızca Admin/SuperAdmin rollerine açıktır; son kullanıcıların navbar ve API erişimi kapalıdır.
+            </span>
+          </div>
+          <span class="badge" [class.badge-success]="shopierAdminSettings?.isConnected" [class.badge-danger]="!shopierAdminSettings?.isConnected">
+            {{ shopierAdminSettings?.isConnected ? ('Bağlı · ' + (shopierAdminSettings?.tokenMasked || '')) : shopierAdminSettings?.hasToken ? 'Kayıtlı — Test Edilmedi' : 'Bağlı Değil' }}
+          </span>
+        </div>
+
+        <form (ngSubmit)="saveShopierAdminConfig()" class="pg-form">
+          <div class="pg-fields-grid">
+            <div class="pg-field">
+              <div class="pg-label-row">
+                <label for="shopier-pat">Shopier Personal Access Token (PAT)</label>
+                <span *ngIf="shopierAdminSettings?.hasToken" class="pg-saved-badge">
+                  Kayıtlı ({{ shopierAdminSettings?.tokenMasked }})
+                </span>
+              </div>
+              <input id="shopier-pat"
+                     name="shopierPat"
+                     type="password"
+                     class="form-control pg-input"
+                     [(ngModel)]="shopierConfigForm.personalAccessToken"
+                     autocomplete="off"
+                     placeholder="Shopier → Hesap → Personal Access Token" />
+            </div>
+
+            <div class="pg-field">
+              <label for="shopier-payer">Kargo Ödeyen</label>
+              <select id="shopier-payer" name="shopierPayer" [(ngModel)]="shopierConfigForm.defaultShippingPayer" class="form-select role-select pg-input">
+                <option value="sellerPays">Satıcı Öder (sellerPays)</option>
+                <option value="buyerPays">Alıcı Öder (buyerPays)</option>
+              </select>
+            </div>
+
+            <div class="pg-field">
+              <label for="shopier-margin">Varsayılan Kâr Marjı (%)</label>
+              <input id="shopier-margin"
+                     name="shopierMargin"
+                     type="number"
+                     step="1"
+                     min="-50"
+                     max="500"
+                     class="form-control pg-input"
+                     [(ngModel)]="shopierConfigForm.defaultMarginPercent" />
+            </div>
+
+            <div class="pg-field">
+              <label for="shopier-shipping">Sabit Kargo Payı (TL)</label>
+              <input id="shopier-shipping"
+                     name="shopierShipping"
+                     type="number"
+                     step="5"
+                     min="0"
+                     class="form-control pg-input"
+                     [(ngModel)]="shopierConfigForm.fixedShippingFeeTry" />
+            </div>
+
+            <div class="pg-field">
+              <label for="shopier-rate">Özel USD/TL Kuru (Opsiyonel)</label>
+              <input id="shopier-rate"
+                     name="shopierRate"
+                     type="number"
+                     step="0.1"
+                     min="0"
+                     class="form-control pg-input"
+                     [(ngModel)]="shopierConfigForm.customExchangeRate"
+                     placeholder="Boş bırakılırsa canlı kur kullanılır" />
+            </div>
+
+            <div class="pg-field" style="justify-content:center;gap:8px;">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;">
+                <input type="checkbox" name="shopierRound" [(ngModel)]="shopierConfigForm.defaultRoundTo90" />
+                <span>TL fiyatlarını <strong>.90</strong>'a yuvarla</span>
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;">
+                <input type="checkbox" name="shopierCustomListing" [(ngModel)]="shopierConfigForm.defaultCustomListing" />
+                <span>Özel link olarak yükle (vitrinde gizli)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="pg-footer-actions" style="flex-wrap:wrap;gap:10px;">
+            <span class="pg-hint-note">
+              Hazır olduğunda <code>adminGuard</code> + <code>[Authorize(Roles = UserRoles.AdminRoles)]</code> kaldırılarak son kullanıcı navbar'ına taşınabilir.
+            </span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary" (click)="testShopierAdminConnection()" [disabled]="testingShopierConnection">
+                <i class="fa-solid" [ngClass]="testingShopierConnection ? 'fa-spinner fa-spin' : 'fa-plug-circle-check'" aria-hidden="true"></i>
+                Bağlantıyı Test Et
+              </button>
+              <button type="submit" class="btn pg-btn-save" [disabled]="savingShopierConfig">
+                <i class="fa-solid" [ngClass]="savingShopierConfig ? 'fa-spinner fa-spin' : 'fa-floppy-disk'" aria-hidden="true"></i>
+                {{ savingShopierConfig ? 'Kaydediliyor...' : 'Shopier Ayarlarını Kaydet' }}
+              </button>
+              <a routerLink="/admin/shopier" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
+                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                Aktarım Ekranını Aç
+              </a>
+            </div>
+          </div>
+        </form>
+      </section>
+
       <!-- AUDIT LOGS SECTION -->
       <section class="glass-card audit-section">
         <div class="table-header">
@@ -826,6 +939,7 @@ export class AdminComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   apiService = inject(EtsyApiService);
+  shopierService = inject(ShopierService);
   subscriptionService = inject(SubscriptionService);
 
   users: User[] = [];
@@ -913,6 +1027,79 @@ export class AdminComponent implements OnInit {
     };
   }
 
+  shopierAdminSettings: ShopierSettingsDto | null = null;
+  savingShopierConfig = false;
+  testingShopierConnection = false;
+  shopierConfigForm = {
+    personalAccessToken: '',
+    defaultMarginPercent: 0,
+    fixedShippingFeeTry: 0,
+    customExchangeRate: null as number | null,
+    defaultShippingPayer: 'sellerPays' as 'sellerPays' | 'buyerPays',
+    defaultCustomListing: false,
+    defaultRoundTo90: true
+  };
+
+  saveShopierAdminConfig(): void {
+    if (this.savingShopierConfig) return;
+    this.savingShopierConfig = true;
+    this.shopierService.saveSettings({
+      personalAccessToken: this.shopierConfigForm.personalAccessToken.trim() || null,
+      defaultMarginPercent: Number(this.shopierConfigForm.defaultMarginPercent) || 0,
+      fixedShippingFeeTry: Number(this.shopierConfigForm.fixedShippingFeeTry) || 0,
+      customExchangeRate: this.shopierConfigForm.customExchangeRate && this.shopierConfigForm.customExchangeRate > 0
+        ? Number(this.shopierConfigForm.customExchangeRate)
+        : null,
+      defaultShippingPayer: this.shopierConfigForm.defaultShippingPayer,
+      defaultCustomListing: this.shopierConfigForm.defaultCustomListing,
+      defaultRoundTo90: this.shopierConfigForm.defaultRoundTo90
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: saved => {
+        this.savingShopierConfig = false;
+        this.hydrateShopierSettings(saved);
+        this.showToast('Shopier ayarları şifreli olarak kaydedildi.', 'success');
+      },
+      error: err => {
+        this.savingShopierConfig = false;
+        this.showToast(err?.error?.message || err?.message || 'Shopier ayarları kaydedilemedi.', 'error');
+      }
+    });
+  }
+
+  testShopierAdminConnection(): void {
+    if (this.testingShopierConnection) return;
+    this.testingShopierConnection = true;
+    this.shopierService.testConnection(this.shopierConfigForm.personalAccessToken.trim() || undefined)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: res => {
+          this.testingShopierConnection = false;
+          this.showToast(res.message || 'Shopier bağlantısı doğrulandı.', 'success');
+          this.shopierService.getSettings().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: cfg => this.hydrateShopierSettings(cfg),
+            error: () => {}
+          });
+        },
+        error: err => {
+          this.testingShopierConnection = false;
+          this.showToast(err?.error?.message || err?.message || 'Shopier bağlantısı başarısız.', 'error');
+        }
+      });
+  }
+
+  private hydrateShopierSettings(cfg: ShopierSettingsDto): void {
+    this.shopierAdminSettings = cfg;
+    this.shopierConfigForm = {
+      personalAccessToken: '',
+      defaultMarginPercent: cfg.defaultMarginPercent ?? 0,
+      fixedShippingFeeTry: cfg.fixedShippingFeeTry ?? 0,
+      customExchangeRate: cfg.customExchangeRate ?? null,
+      defaultShippingPayer: cfg.defaultShippingPayer === 'buyerPays' ? 'buyerPays' : 'sellerPays',
+      defaultCustomListing: !!cfg.defaultCustomListing,
+      defaultRoundTo90: cfg.defaultRoundTo90 !== false
+    };
+  }
+
   showToast(message: string, type: 'success' | 'error' | 'info' = 'info'): void {
     this.toastMessage = message;
     this.toastType = type;
@@ -968,6 +1155,11 @@ export class AdminComponent implements OnInit {
 
     this.apiService.getAdminNavlungoConfig().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: cfg => this.hydrateNavlungoConfig(cfg),
+      error: () => {}
+    });
+
+    this.shopierService.getSettings().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: cfg => this.hydrateShopierSettings(cfg),
       error: () => {}
     });
   }

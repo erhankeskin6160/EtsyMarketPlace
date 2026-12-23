@@ -30,6 +30,11 @@ export const routes: Routes = [
         canActivate: [adminGuard],
         loadComponent: () => import('./features/admin/admin.component').then(m => m.AdminComponent)
       },
+      {
+        path: 'admin/shopier',
+        canActivate: [adminGuard],
+        loadComponent: () => import('./features/shopier/shopier-export.component').then(m => m.ShopierExportComponent)
+      },
 
       // Core Interactive Modules
       {
@@ -128,6 +133,7 @@ export const routes: Routes = [
       },
       {
         path: 'tools/shopier',
+        canActivate: [adminGuard],
         loadComponent: () => import('./features/shopier/shopier-export.component').then(m => m.ShopierExportComponent)
       },
       {

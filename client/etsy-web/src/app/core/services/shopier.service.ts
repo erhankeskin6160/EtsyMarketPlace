@@ -104,7 +104,7 @@ export class ShopierService {
   private readonly http = inject(HttpClient);
   private readonly etsyApi = inject(EtsyApiService);
   private readonly aiSettings = inject(AiSettingsService);
-  private readonly baseUrl = `${environment.apiBaseUrl}/shopier`;
+  private readonly baseUrl = `${environment.apiBaseUrl}/api/shopier`;
 
   private buildHeaders(): HttpHeaders {
     let headers = new HttpHeaders({ 'X-Etsy-Shop-Id': this.etsyApi.activeShopId() });
@@ -147,7 +147,7 @@ export class ShopierService {
     const params = new HttpParams()
       .set('shopId', this.getActiveShopId())
       .set('limit', String(limit));
-    return this.http.get<ShopierListingItemDto[]>(`${environment.apiBaseUrl}/etsy/shop/listings`, {
+    return this.http.get<ShopierListingItemDto[]>(`${environment.apiBaseUrl}/api/etsy/shop/listings`, {
       params,
       headers: this.buildHeaders()
     });
