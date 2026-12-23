@@ -193,33 +193,6 @@ export const routes: Routes = [
         loadComponent: () => import('./features/tools/ai-usage-dashboard.component').then(m => m.AiUsageDashboardComponent)
       },
 
-      // Shipping & Logistics Modules (4-Carrier Hub)
-      {
-        path: 'shipping',
-        canActivate: [subscriptionFeatureGuard('shipping_hub')],
-        loadComponent: () => import('./features/shipping/shipping-hub.component').then(m => m.ShippingHubComponent)
-      },
-      {
-        path: 'shipping/aras',
-        canActivate: [subscriptionFeatureGuard('shipping_hub')],
-        loadComponent: () => import('./features/shipping/shipping-hub.component').then(m => m.ShippingHubComponent)
-      },
-      {
-        path: 'shipping/shipentegra',
-        canActivate: [subscriptionFeatureGuard('shipping_hub')],
-        loadComponent: () => import('./features/shipping/shipping-hub.component').then(m => m.ShippingHubComponent)
-      },
-      {
-        path: 'shipping/navlungo',
-        canActivate: [subscriptionFeatureGuard('shipping_hub')],
-        loadComponent: () => import('./features/shipping/shipping-hub.component').then(m => m.ShippingHubComponent)
-      },
-      {
-        path: 'shipping/shiptomore',
-        canActivate: [subscriptionFeatureGuard('shipping_hub')],
-        loadComponent: () => import('./features/shipping/shipping-hub.component').then(m => m.ShippingHubComponent)
-      },
-
       // System & Settings Modules
       {
         path: 'settings/subscription',

@@ -196,12 +196,6 @@ export class ShellComponent implements OnInit {
       ]
     },
     {
-      titleKey: 'shell.categories.shippingHub',
-      items: [
-        { id: 'shipping_hub', titleKey: 'shell.nav.shipping_hub', icon: 'fa-truck-plane', route: '/shipping' }
-      ]
-    },
-    {
       titleKey: 'shell.categories.systemSettings',
       items: [
         { id: 'subscription', titleKey: 'shell.nav.subscription', icon: 'fa-layer-group', route: '/settings/subscription' },
