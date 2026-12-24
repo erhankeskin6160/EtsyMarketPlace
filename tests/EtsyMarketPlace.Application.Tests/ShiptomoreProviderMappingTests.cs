@@ -224,4 +224,26 @@ public sealed class ShiptomoreProviderMappingTests
         Assert.Equal("Shiptomore", provider.ProviderName);
         Assert.True(provider.IsCreationSupported);
     }
+
+    [Theory]
+    [InlineData("FedEx", "fedex:economy")]
+    [InlineData("FedEx", "fedex: economy")]
+    [InlineData("UPS", "ups:express-saver")]
+    [InlineData("UPS", "ups: express-saver")]
+    public async Task CreateShipment_RejectsKnownInvalidFallbackServiceSlugs_BeforeCallingApi(
+        string subCarrier,
+        string serviceCode)
+    {
+        var api = new StubApi();
+        var provider = new ShiptomoreOfficialShipmentCreationProvider(api);
+        var ctx = Context();
+        ctx.SelectedSubCarrier = subCarrier;
+        ctx.SelectedServiceCode = serviceCode;
+
+        var result = await provider.CreateShipmentAsync(ctx);
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("tahmini tarifeye aittir", result.ErrorMessage);
+        Assert.Null(api.LastRequest);
+    }
 }

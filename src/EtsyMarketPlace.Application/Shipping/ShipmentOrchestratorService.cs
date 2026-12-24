@@ -962,13 +962,13 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             decimal stmEco = Math.Round((decimal)((10.90 + extraUnits * 2.15) * mult), 2);
             decimal stmExp = Math.Round((decimal)((13.45 + extraUnits * 2.55) * mult), 2);
 
-            var (ecoFee, ecoListFee, ecoLabel) = ResolveCarrierDdpProcessingFee("shiptomore", "FedEx", "economy");
+            var (ecoFee, ecoListFee, ecoLabel) = ResolveCarrierDdpProcessingFee("shiptomore", "FedEx", "fedex_express_3day");
             var stmEcoQuote = new UnifiedCarrierQuoteDto
             {
                 CarrierKey = "shiptomore",
                 CarrierName = "Shiptomore",
-                ServiceCode = "fedex: economy",
-                ServiceType = "FedEx Economy — Shiptomore",
+                ServiceCode = "fedex:fedex_express_3day",
+                ServiceType = "FedEx Express — Shiptomore",
                 SubCarrier = "FedEx",
                 EstimatedDays = "3-6 İş Günü",
                 PriceUsd = stmEco,
@@ -983,13 +983,13 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                 ecoFee, ecoListFee, ecoLabel, stmCustomsBadge, usdTry);
             quotes.Add(stmEcoQuote);
 
-            var (expFee, expListFee, expLabel) = ResolveCarrierDdpProcessingFee("shiptomore", "UPS", "express-saver");
+            var (expFee, expListFee, expLabel) = ResolveCarrierDdpProcessingFee("shiptomore", "UPS", "ups_express_3day");
             var stmExpQuote = new UnifiedCarrierQuoteDto
             {
                 CarrierKey = "shiptomore",
                 CarrierName = "Shiptomore",
-                ServiceCode = "ups: express-saver",
-                ServiceType = "UPS Express Saver — Shiptomore",
+                ServiceCode = "ups:ups_express_3day",
+                ServiceType = "UPS Express — Shiptomore",
                 SubCarrier = "UPS",
                 EstimatedDays = "2-4 İş Günü",
                 PriceUsd = stmExp,
@@ -1268,9 +1268,19 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         ShiptomoreQuoteRequest request,
         CancellationToken ct)
     {
+        if (!api.HasCredentials)
+        {
+            return (new List<ShiptomoreQuoteOffer>(), "Shiptomore API kimlik bilgileri tanımlı değil; canlı teklif alınamadı.");
+        }
+
         try
         {
             var offers = await new ShiptomoreOfficialQuoteSource(api).GetQuotesAsync(request, ct).ConfigureAwait(false);
+            if (offers.Count == 0)
+            {
+                return (offers, "Shiptomore canlı teklifi boş döndü (bu paket/ülke için canlı tarife dönmedi).");
+            }
+
             return (offers, null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

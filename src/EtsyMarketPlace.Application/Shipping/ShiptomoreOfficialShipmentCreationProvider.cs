@@ -89,6 +89,13 @@ public sealed class ShiptomoreOfficialShipmentCreationProvider : IShipmentCreati
 
         var request = BuildRequest(context);
 
+        if (IsKnownInvalidFallbackSlug(request.ProviderSlug, request.ServiceSlug))
+        {
+            return Fail(
+                $"Seçili Shiptomore servisi ('{request.ProviderSlug}:{request.ServiceSlug}') tahmini tarifeye aittir ve canlı API tarafından desteklenmiyor. " +
+                "Lütfen teklifleri yenileyip 'Canlı teklif' rozetli bir Shiptomore servisi seçin.");
+        }
+
         if ((request.ReceiverCountryCode == "US" || request.ReceiverCountryCode == "CA" || request.ReceiverCountryCode == "IE")
             && string.IsNullOrWhiteSpace(request.ReceiverStateCode))
         {
@@ -352,6 +359,14 @@ public sealed class ShiptomoreOfficialShipmentCreationProvider : IShipmentCreati
         IsSuccess = false,
         ErrorMessage = message
     };
+
+    private static bool IsKnownInvalidFallbackSlug(string? providerSlug, string? serviceSlug)
+    {
+        string provider = (providerSlug ?? string.Empty).Trim().ToLowerInvariant();
+        string service = (serviceSlug ?? string.Empty).Trim().ToLowerInvariant();
+        return (provider == "fedex" && service == "economy")
+            || (provider == "ups" && service == "express-saver");
+    }
     /// <summary>
     /// Alıcı eyalet kodunu çözümler. US, CA, IE için zorunludur.
     /// State alanı doluysa doğrudan alır; boşsa şehir veya tam adres metninden regex ile kurtarmayı dener.

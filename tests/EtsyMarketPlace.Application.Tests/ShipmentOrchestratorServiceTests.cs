@@ -241,7 +241,7 @@ public sealed class ShipmentOrchestratorServiceTests
     private sealed class FakeShiptomoreOfficialApi : IShiptomoreOfficialApi
     {
         public string BaseUrl { get; set; } = "https://dev.shiptomore.com";
-        public bool HasCredentials => true;
+        public bool HasCredentials { get; set; } = true;
         public List<ShiptomorePriceOption> PriceOptionsToReturn { get; set; } = new();
         public List<ShiptomoreHsCode> HsCodesToReturn { get; set; } = new();
         public Exception? PriceCalculationException { get; set; }
@@ -835,9 +835,71 @@ public sealed class ShipmentOrchestratorServiceTests
         {
             Assert.False(q.IsLive);
             Assert.Equal("Tahmini tarife", q.QuoteSourceBadge);
+            Assert.DoesNotContain(" ", q.ServiceCode);
+            Assert.NotEqual("fedex:economy", q.ServiceCode);
+            Assert.NotEqual("ups:express-saver", q.ServiceCode);
         });
+        Assert.Contains(stmFallbackQuotes, q => q.ServiceCode == "fedex:fedex_express_3day");
+        Assert.Contains(stmFallbackQuotes, q => q.ServiceCode == "ups:ups_express_3day");
         Assert.NotNull(res.WarningMessage);
         Assert.Contains("Shiptomore", res.WarningMessage);
         Assert.Contains("422", res.WarningMessage);
+    }
+
+    [Fact]
+    public async Task GetCarrierQuotesAsync_WhenShiptomoreReturnsEmptyLiveList_PopulatesWarningMessage()
+    {
+        var manager = new ShipmentCreationManager();
+        var fakeLogisticsApi = new FakeEtsyLogisticsApiClient();
+        var emptyShiptomore = new FakeShiptomoreOfficialApi
+        {
+            HasCredentials = true,
+            PriceOptionsToReturn = new List<ShiptomorePriceOption>()
+        };
+
+        var orchestrator = new ShipmentOrchestratorService(
+            manager,
+            fakeLogisticsApi,
+            shiptomoreApi: emptyShiptomore);
+
+        var res = await orchestrator.GetCarrierQuotesAsync(new CarrierQuotesQuery
+        {
+            CountryCode = "US",
+            WeightKg = 0.4,
+            WidthCm = 21,
+            LengthCm = 26,
+            HeightCm = 16
+        });
+
+        Assert.NotNull(res.WarningMessage);
+        Assert.Contains("Shiptomore canlı teklifi boş döndü", res.WarningMessage);
+    }
+
+    [Fact]
+    public async Task GetCarrierQuotesAsync_WhenShiptomoreHasNoCredentials_PopulatesWarningMessage()
+    {
+        var manager = new ShipmentCreationManager();
+        var fakeLogisticsApi = new FakeEtsyLogisticsApiClient();
+        var unconfiguredShiptomore = new FakeShiptomoreOfficialApi
+        {
+            HasCredentials = false
+        };
+
+        var orchestrator = new ShipmentOrchestratorService(
+            manager,
+            fakeLogisticsApi,
+            shiptomoreApi: unconfiguredShiptomore);
+
+        var res = await orchestrator.GetCarrierQuotesAsync(new CarrierQuotesQuery
+        {
+            CountryCode = "US",
+            WeightKg = 0.4,
+            WidthCm = 15,
+            LengthCm = 20,
+            HeightCm = 10
+        });
+
+        Assert.NotNull(res.WarningMessage);
+        Assert.Contains("Shiptomore API kimlik bilgileri tanımlı değil", res.WarningMessage);
     }
 }

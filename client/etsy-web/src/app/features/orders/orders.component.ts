@@ -785,6 +785,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
       ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: (res) => {
           this.isLoadingQuotes = false;
+          this.quotesErrorMessage = res?.warningMessage?.trim() || null;
           if (res && res.quotes && res.quotes.length > 0) {
             this.carrierQuotes = res.quotes;
             this.syncSelectedQuoteCost();
@@ -828,6 +829,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
     ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.isLoadingQuotes = false;
+        this.quotesErrorMessage = res?.warningMessage?.trim() || null;
         if (res && res.quotes && res.quotes.length > 0) {
           this.carrierQuotes = res.quotes;
           this.syncSelectedQuoteCost();
@@ -964,6 +966,13 @@ export class OrdersComponent implements OnInit, OnDestroy {
     const serviceCode = quote?.serviceCode || quote?.quoteId || 'STANDART';
     const serviceType = quote?.serviceType || 'Express';
     const subCarrier = quote?.subCarrier || 'FedEx';
+
+    if (carrierKey === 'shiptomore' && quote && quote.isLive === false) {
+      this.toastr.warning(
+        'Seçili Shiptomore teklifi "Tahmini tarife" olduğu için gönderi oluşturulamaz. Lütfen teklifleri yenileyip "Canlı teklif" rozetli bir servis seçin.'
+      );
+      return;
+    }
 
     if (carrierKey === 'shiptomore' && this.notifyEtsyOnShipment && !this.selectedOrder.phone?.trim()) {
       this.toastr.warning(this.transloco.translate('orders.messages.alertStmPhoneRequired'));
