@@ -1142,111 +1142,14 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         };
     }
 
-    private static readonly (string Code, string Category, string Description, string Keywords)[] CuratedHsCatalog =
-    [
-        ("3926400000", "3D Baskı & Figür", "Plastikten / PLA / Reçineden 3D Baskı Heykelcik, Biblolar ve Süs Eşyası", "3d print pla resin figure figurine statue decor miniature dragon"),
-        ("3926909990", "3D Baskı & Aparat", "Plastikten Diğer Eşyalar (Stand, Tutucu, Organizer, Yedek Parça)", "plastic holder stand mount organizer clip bracket custom 3d"),
-        ("9503007000", "Oyuncak & Hobi", "Plastik Oyuncaklar, Eklemli 3D Figürler (Articulated Fidget / Toy)", "toy fidget articulated flexi game puzzle"),
-        ("9405210000", "Aydınlatma & Lamba", "LED Masa Lambası, Gece Lambası, Lithophane / 3D Baskı Aydınlatma", "lamp led light nightlight lithophane lampshade"),
-        ("6912002510", "Seramik & Kupa", "Seramik / Porselen Kahve Kupası, Bardak ve Sofra Eşyası (Mug)", "mug cup ceramic coffee tea tableware"),
-        ("4420190000", "Ahşap & Dekor", "Ahşap Dekoratif Süs Eşyası, Lazer Kesim Duvar Dekoru ve Heykelcik", "wood wooden laser cut sign wall art plaque"),
-        ("7117199000", "Takı & Aksesuar", "Bijuteri, Kolye, Küpe, Bileklik ve Metal/Plastik Takılar", "jewelry necklace earring bracelet ring pendant charm"),
-        ("7113110000", "Gümüş Takı", "925 Ayar Gümüş Takı ve Mücevherat (Kolye, Yüzük, Küpe)", "silver 925 sterling ring necklace jewelry"),
-        ("6109100012", "Tekstil & Giyim", "Pamuklu Baskılı Tişört, Sweatshirt ve Örme Giyim Eşyası", "t-shirt shirt tee hoodie sweatshirt apparel cotton"),
-        ("4202229000", "Çanta & Cüzdan", "Bez Çanta (Tote Bag), Deri/Tekstil Cüzdan ve Kılıf", "bag tote wallet pouch purse leather case"),
-        ("4911910040", "Tablo & Poster", "Basılı Sanat Posteri, Kanvas Tablo, Fotoğraf ve Sticker", "poster print canvas art sticker decal paper"),
-        ("8306290000", "Metal Dekor", "Adi Metalden Duvar Sanatı, Dekoratif Metal Tablo ve Heykelcik", "metal wall art iron steel decor sculpture"),
-        ("3406000000", "Mum & Kokulu Ürün", "El Yapımı Soya Mumu, Dekoratif Kokulu Mum", "candle soy wax scented aroma"),
-        ("6307909891", "Ev Tekstili", "Dekoratif Yastık Kılıfı, Makrome ve Dokuma Ev Tekstili", "pillow cushion macrame tapestry textile woven"),
-        ("3924104000", "Mutfak & Sunum", "Plastik Mutfak Gereçleri, Kurabiye Kalıbı (Cookie Cutter)", "cookie cutter kitchen coaster tray")
-    ];
-
     public IReadOnlyList<HsCodeSearchItemDto> SearchHsCodes(string? query, int limit = 25)
-    {
-        int take = Math.Clamp(limit, 1, 50);
-        string q = (query ?? string.Empty).Trim();
-        string digitsOnly = new string(q.Where(char.IsDigit).ToArray());
-        string lower = q.ToLowerInvariant();
-
-        var results = new List<HsCodeSearchItemDto>();
-
-        foreach (var item in CuratedHsCatalog)
-        {
-            if (string.IsNullOrWhiteSpace(q) ||
-                item.Code.Contains(digitsOnly, StringComparison.OrdinalIgnoreCase) && digitsOnly.Length > 0 ||
-                item.Description.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                item.Category.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                item.Keywords.Contains(lower, StringComparison.OrdinalIgnoreCase) ||
-                lower.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(tok =>
-                    tok.Length >= 2 && (
-                        item.Description.Contains(tok, StringComparison.OrdinalIgnoreCase) ||
-                        item.Keywords.Contains(tok, StringComparison.OrdinalIgnoreCase) ||
-                        item.Category.Contains(tok, StringComparison.OrdinalIgnoreCase))))
-            {
-                results.Add(new HsCodeSearchItemDto
-                {
-                    Code = item.Code,
-                    FormattedCode = ShipEntegraHsCodeCatalog.Format(item.Code),
-                    Category = item.Category,
-                    Description = item.Description,
-                    IsUsValidated = ShipEntegraHsCodeCatalog.IsUsCode(item.Code)
-                });
-            }
-        }
-
-        // Eğer kullanıcı rakam girdiyse gömülü 23.457 ABD HTS kataloğundan da eşleşmeleri ekle
-        if (digitsOnly.Length >= 4 && results.Count < take)
-        {
-            string formattedPrefix = ShipEntegraHsCodeCatalog.Format(digitsOnly);
-            try
-            {
-                var usMatches = ShipEntegraHsCodeCatalog.AllUsCodes
-                    .Where(c => c.StartsWith(formattedPrefix, StringComparison.Ordinal))
-                    .Take(take - results.Count);
-
-                foreach (string formatted in usMatches)
-                {
-                    string rawDigits = new string(formatted.Where(char.IsDigit).ToArray());
-                    if (results.Any(r => r.Code == rawDigits)) continue;
-
-                    results.Add(new HsCodeSearchItemDto
-                    {
-                        Code = rawDigits,
-                        FormattedCode = formatted,
-                        Category = "ABD HTS Gümrük Kataloğu",
-                        Description = $"ABD Gümrük Tarife Kodu ({formatted}) — Doğrulanmış HTS",
-                        IsUsValidated = true
-                    });
-                }
-            }
-            catch { }
-        }
-
-        return results.Take(take).ToList();
-    }
+        => HsCodeCatalogSearchService.Search(query, limit);
 
     private static string ResolveProviderName(string? carrierKey)
-    {
-        string k = (carrierKey ?? string.Empty).Trim().ToLowerInvariant();
-        if (k.Contains("shipentegra")) return "ShipEntegra";
-        if (k.Contains("aras")) return "Aras Global";
-        if (k.Contains("shiptomore")) return "Shiptomore";
-        if (k.Contains("navlungo")) return "Navlungo";
-        return carrierKey ?? string.Empty;
-    }
+        => CarrierCustomsAndNamingHelper.ResolveProviderName(carrierKey);
 
     private static string MapCarrierNameForEtsy(string carrierKey, string subCarrier)
-    {
-        string sub = (subCarrier ?? string.Empty).Trim().ToLowerInvariant();
-        if (sub.Contains("fedex")) return "FedEx";
-        if (sub.Contains("ups")) return "UPS";
-        if (sub.Contains("dhl")) return "DHL";
-        if (sub.Contains("usps")) return "USPS";
-        if (sub.Contains("widect") || sub.Contains("aras")) return "Aras Cargo";
-        if (carrierKey.Contains("shipentegra")) return "ShipEntegra";
-        if (carrierKey.Contains("shiptomore")) return "Ship to More";
-        return !string.IsNullOrWhiteSpace(subCarrier) ? subCarrier : "Other";
-    }
+        => CarrierCustomsAndNamingHelper.MapCarrierNameForEtsy(carrierKey, subCarrier);
 
     private static async Task<IReadOnlyList<ShiptomoreHsCode>> SafeSearchShiptomoreHsAsync(
         IShiptomoreOfficialApi api,
@@ -1505,7 +1408,9 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                     SearchReference = res.Data.Reference.ToString(),
                     Carrier = string.IsNullOrWhiteSpace(carrierShort) ? "Navlungo" : carrierShort.Trim(),
                     CustomerName = r.Description ?? string.Empty,
-                    ServiceName = !string.IsNullOrWhiteSpace(r.Description) ? r.Description.Trim() : r.ServiceType,
+                    ServiceName = !string.IsNullOrWhiteSpace(r.Description)
+                        ? r.Description.Trim()
+                        : (!string.IsNullOrWhiteSpace(r.ServiceType) ? r.ServiceType.Trim() : "Express"),
                     ServiceType = !string.IsNullOrWhiteSpace(r.ServiceType) ? r.ServiceType.Trim() : "Express",
                     DeliveryEstimate = days,
                     Price = r.Price,
@@ -1669,60 +1574,8 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         decimal declaredTotalUsd = 1m,
         decimal generalDutyRatePercent = 0m,
         decimal additionalDutyRatePercent = 0m)
-    {
-        if (carrierKey == "navlungo" && navDdpFeeUsd > 0m)
-        {
-            decimal expectedTax = Math.Round(declaredTotalUsd * (generalDutyRatePercent / 100m), 2, MidpointRounding.AwayFromZero)
-                                + Math.Round(declaredTotalUsd * (additionalDutyRatePercent / 100m), 2, MidpointRounding.AwayFromZero);
-            decimal inferredProcessing = Math.Round(Math.Max(0m, navDdpFeeUsd - expectedTax), 2, MidpointRounding.AwayFromZero);
-            string navLbl = (subCarrier ?? string.Empty).Contains("widect", StringComparison.OrdinalIgnoreCase)
-                ? "Navlungo DDP Hizmeti (Widect)"
-                : "Navlungo DDP Hizmeti (Express)";
-            return (inferredProcessing, null, navLbl);
-        }
-
-        if (stmOffer != null && stmOffer.DdpFeeUsd > 0m)
-        {
-            decimal? listFee = stmOffer.DdpFeeUnDiscountedUsd.HasValue && stmOffer.DdpFeeUnDiscountedUsd.Value > stmOffer.DdpFeeUsd
-                ? Math.Round(stmOffer.DdpFeeUnDiscountedUsd.Value, 2)
-                : null;
-            string label = !string.IsNullOrWhiteSpace(stmOffer.DdpFeeName)
-                ? stmOffer.DdpFeeName!
-                : "DDP Taşıyıcı İşlem Bedeli";
-            return (Math.Round(stmOffer.DdpFeeUsd, 2), listFee, label);
-        }
-
-        string sub = $"{subCarrier} {serviceCode}".ToLowerInvariant();
-        if (carrierKey == "aras")
-        {
-            // panel.arasglobalcargo.com Step 5 (Gönderici Öder / DDP) canlı kalibrasyonu:
-            // Gümrük İşlem Bedeli ($1.50 Widect / $2.50 Express) + Yoğun Dönem Ücreti ($1.00) + Aras Global Hizmet Bedeli ($0.25)
-            if (sub.Contains("widect") || sub.Contains("eco"))
-                return (2.75m, null, "Aras DDP ($1.50) + Yoğun Dönem ($1.00) + Hizmet ($0.25)");
-            return (3.75m, null, "Aras DDP ($2.50) + Yoğun Dönem ($1.00) + Hizmet ($0.25)");
-        }
-
-        if (carrierKey == "navlungo")
-        {
-            if (sub.Contains("widect") || sub.Contains("eco"))
-                return (1.50m, null, "Navlungo DDP Hizmeti (Widect)");
-            return (4.50m, null, "Navlungo DDP Hizmeti (Express)");
-        }
-
-        if (sub.Contains("fedex"))
-        {
-            decimal? fedexList = carrierKey == "shiptomore" ? 4.50m : null;
-            return (2.50m, fedexList, "DDP Taşıyıcı İşlem Bedeli (FedEx)");
-        }
-
-        if (sub.Contains("widect") || sub.Contains("eco"))
-            return (0.45m, null, "DDP Ücreti (Widect)");
-
-        if (sub.Contains("ups") || sub.Contains("dhl") || sub.Contains("express"))
-            return (1.45m, null, "DDP Taşıyıcı İşlem Bedeli (Express)");
-
-        return (1.45m, null, "DDP Taşıyıcı İşlem Bedeli");
-    }
+        => CarrierCustomsAndNamingHelper.ResolveCarrierDdpProcessingFee(
+            carrierKey, subCarrier, serviceCode, stmOffer, navDdpFeeUsd, declaredTotalUsd, generalDutyRatePercent, additionalDutyRatePercent);
 
     private static void ApplyCustomsBreakdownToQuote(
         UnifiedCarrierQuoteDto quote,
@@ -1736,29 +1589,7 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         string processingFeeLabel,
         string customsSourceBadge,
         decimal usdTry)
-    {
-        decimal generalDutyUsd = Math.Round(declaredTotalUsd * (generalRatePercent / 100m), 2, MidpointRounding.AwayFromZero);
-        decimal additionalDutyUsd = Math.Round(declaredTotalUsd * (additionalRatePercent / 100m), 2, MidpointRounding.AwayFromZero);
-        decimal taxSubtotal = Math.Round(generalDutyUsd + additionalDutyUsd, 2);
-        decimal fastCustomsUsd = Math.Round(taxSubtotal + processingFeeUsd, 2);
-        decimal grandTotalUsd = Math.Round(quote.PriceUsd + fastCustomsUsd, 2);
-
-        quote.HasCustomsBreakdown = true;
-        quote.CustomsSourceBadge = customsSourceBadge;
-        quote.DeclaredValueUsd = declaredTotalUsd;
-        quote.HsCode = hsCode;
-        quote.GeneralDutyRatePercent = Math.Round(generalRatePercent, 2);
-        quote.GeneralDutyUsd = generalDutyUsd;
-        quote.AdditionalDutyRatePercent = Math.Round(additionalRatePercent, 2);
-        quote.AdditionalDutyUsd = additionalDutyUsd;
-        quote.AdditionalDutyHtsCode = additionalHtsCode;
-        quote.TaxAndDutySubtotalUsd = taxSubtotal;
-        quote.CarrierProcessingFeeUsd = Math.Round(processingFeeUsd, 2);
-        quote.CarrierProcessingFeeLabel = processingFeeLabel;
-        quote.CarrierProcessingFeeListUsd = processingFeeListUsd;
-        quote.FastCustomsPaymentUsd = fastCustomsUsd;
-        quote.FastCustomsPaymentTry = Math.Round(fastCustomsUsd * usdTry, 2);
-        quote.GrandTotalUsd = grandTotalUsd;
-        quote.GrandTotalTry = Math.Round(grandTotalUsd * usdTry, 2);
-    }
+        => CarrierCustomsAndNamingHelper.ApplyCustomsBreakdownToQuote(
+            quote, declaredTotalUsd, hsCode, generalRatePercent, additionalRatePercent, additionalHtsCode,
+            processingFeeUsd, processingFeeListUsd, processingFeeLabel, customsSourceBadge, usdTry);
 }

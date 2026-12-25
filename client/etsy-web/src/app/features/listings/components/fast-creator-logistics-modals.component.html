@@ -1,0 +1,220 @@
+<ng-container *transloco="let t">
+  <!-- MODAL 4: CREATE RETURN POLICY -->
+  <div class="modal-backdrop-creator" *ngIf="vm.isReturnPolicyModalOpen" (click)="vm.closeReturnPolicyModal()">
+    <div class="modal-dialog-return-policy" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <h3>{{ t('listings.fastCreator.modals.rpTitle') }}</h3>
+        <button type="button" class="btn-close-dlg" (click)="vm.closeReturnPolicyModal()" [disabled]="vm.isCreatingReturnPolicy">✕</button>
+      </div>
+
+      <div class="return-policy-modal-body">
+        <div class="rp-hint-box">
+          {{ t('listings.fastCreator.modals.rpHint') }}
+        </div>
+
+        <div class="rp-toggle-card">
+          <label class="rp-check-row">
+            <input type="checkbox" [(ngModel)]="vm.newPolicyAcceptsReturns" [disabled]="vm.isCreatingReturnPolicy" />
+            <span>{{ t('listings.fastCreator.modals.rpAcceptsReturns') }}</span>
+          </label>
+
+          <label class="rp-check-row">
+            <input type="checkbox" [(ngModel)]="vm.newPolicyAcceptsExchanges" [disabled]="vm.isCreatingReturnPolicy" />
+            <span>{{ t('listings.fastCreator.modals.rpAcceptsExchanges') }}</span>
+          </label>
+        </div>
+
+        <div class="field-wrap full" *ngIf="vm.newPolicyAcceptsReturns || vm.newPolicyAcceptsExchanges">
+          <label>{{ t('listings.fastCreator.modals.rpDeadlineLabel') }}</label>
+          <select class="std-select" [(ngModel)]="vm.newPolicyDeadline" [disabled]="vm.isCreatingReturnPolicy">
+            <option *ngFor="let days of vm.returnPolicyDeadlineOptions" [ngValue]="days">
+              {{ t('listings.fastCreator.modals.rpDaysUnit', { days }) }}
+            </option>
+          </select>
+        </div>
+
+        <div class="rp-preview-badge">
+          <span>{{ t('listings.fastCreator.modals.rpPreviewLabel') }}</span>
+          <strong>{{ vm.newPolicyPreviewTitle }}</strong>
+        </div>
+
+        <div class="rp-error-banner" *ngIf="vm.returnPolicyModalError">
+          ⚠️ {{ vm.returnPolicyModalError }}
+        </div>
+      </div>
+
+      <div class="rp-modal-footer">
+        <button type="button" class="btn-rp-cancel" (click)="vm.closeReturnPolicyModal()" [disabled]="vm.isCreatingReturnPolicy">
+          {{ t('listings.fastCreator.modals.rpCancelBtn') }}
+        </button>
+        <button type="button" class="btn-rp-submit" (click)="vm.submitCreateReturnPolicy()" [disabled]="vm.isCreatingReturnPolicy">
+          {{ vm.isCreatingReturnPolicy ? t('listings.fastCreator.modals.rpCreatingBtn') : t('listings.fastCreator.modals.rpSubmitBtn') }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: CREATE SHIPPING PROFILE -->
+  <div class="modal-backdrop-creator" *ngIf="vm.isShippingProfileModalOpen" (click)="vm.closeShippingProfileModal()">
+    <div class="modal-dialog-return-policy modal-dialog-logistics" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <h3>{{ t('listings.fastCreator.modals.spTitle') }}</h3>
+        <button type="button" class="btn-close-dlg" (click)="vm.closeShippingProfileModal()" [disabled]="vm.isCreatingShippingProfile">✕</button>
+      </div>
+
+      <div class="return-policy-modal-body">
+        <div class="rp-hint-box">
+          {{ t('listings.fastCreator.modals.spHint') }}
+        </div>
+
+        <div class="field-wrap full">
+          <label>{{ t('listings.fastCreator.modals.spDeliveryRangeLabel') }}</label>
+          <div class="modal-grid-2">
+            <div class="field-wrap">
+              <label class="sub-label">{{ t('listings.fastCreator.modals.spMinDaysLabel') }}</label>
+              <input type="number" min="1" max="45" class="std-input" [(ngModel)]="vm.newSpMinDeliveryDays" (ngModelChange)="vm.onNewSpMinDeliveryDaysChange()" [disabled]="vm.isCreatingShippingProfile" />
+            </div>
+            <div class="field-wrap">
+              <label class="sub-label">{{ t('listings.fastCreator.modals.spMaxDaysLabel') }}</label>
+              <input type="number" min="1" max="45" class="std-input" [(ngModel)]="vm.newSpMaxDeliveryDays" [disabled]="vm.isCreatingShippingProfile" />
+            </div>
+          </div>
+        </div>
+
+        <div class="rp-toggle-card">
+          <label class="rp-check-row">
+            <input type="checkbox" [(ngModel)]="vm.newSpFreeShipping" (ngModelChange)="vm.onNewSpFreeShippingChange()" [disabled]="vm.isCreatingShippingProfile" />
+            <span>{{ t('listings.fastCreator.modals.spFreeShipping') }}</span>
+          </label>
+        </div>
+
+        <div class="modal-grid-2" *ngIf="!vm.newSpFreeShipping">
+          <div class="field-wrap">
+            <label class="sub-label">{{ t('listings.fastCreator.modals.spPrimaryCostLabel') }}</label>
+            <input type="number" min="0" step="0.5" class="std-input" [(ngModel)]="vm.newSpPrimaryCost" [disabled]="vm.isCreatingShippingProfile" />
+          </div>
+          <div class="field-wrap">
+            <label class="sub-label">{{ t('listings.fastCreator.modals.spSecondaryCostLabel') }}</label>
+            <input type="number" min="0" step="0.5" class="std-input" [(ngModel)]="vm.newSpSecondaryCost" [disabled]="vm.isCreatingShippingProfile" />
+          </div>
+        </div>
+
+        <div class="modal-grid-2">
+          <div class="field-wrap">
+            <label class="sub-label">{{ t('listings.fastCreator.modals.spOriginCountryLabel') }}</label>
+            <select class="std-select" [(ngModel)]="vm.newSpOriginCountry" [disabled]="vm.isCreatingShippingProfile">
+              <option *ngFor="let iso of vm.shippingOriginOptions" [value]="iso">{{ iso }}</option>
+            </select>
+          </div>
+          <div class="field-wrap">
+            <label class="sub-label">{{ t('listings.fastCreator.modals.spDestinationLabel') }}</label>
+            <select class="std-select" [(ngModel)]="vm.newSpDestinationKey" [disabled]="vm.isCreatingShippingProfile">
+              <option value="region:none">{{ t('listings.fastCreator.modals.spDestEverywhere') }}</option>
+              <option value="country:US">{{ t('listings.fastCreator.modals.spDestUs') }}</option>
+              <option value="region:eu">{{ t('listings.fastCreator.modals.spDestEu') }}</option>
+              <option value="region:non_eu">{{ t('listings.fastCreator.modals.spDestNonEu') }}</option>
+              <option value="country:GB">{{ t('listings.fastCreator.modals.spDestGb') }}</option>
+              <option value="country:CA">{{ t('listings.fastCreator.modals.spDestCa') }}</option>
+              <option value="country:DE">{{ t('listings.fastCreator.modals.spDestDe') }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-wrap full" *ngIf="vm.newSpOriginCountry === 'US' || vm.newSpOriginCountry === 'CA'">
+          <label class="sub-label">{{ t('listings.fastCreator.modals.spOriginPostalLabel') }}</label>
+          <input type="text" class="std-input" [(ngModel)]="vm.newSpOriginPostalCode" placeholder="10001" [disabled]="vm.isCreatingShippingProfile" />
+        </div>
+
+        <div class="field-wrap full">
+          <label class="sub-label">{{ t('listings.fastCreator.modals.spNameLabel') }}</label>
+          <input type="text" maxlength="120" class="std-input" [(ngModel)]="vm.newSpTitle" [placeholder]="t('listings.fastCreator.modals.spNamePlaceholder')" [disabled]="vm.isCreatingShippingProfile" />
+        </div>
+
+        <div class="rp-preview-badge">
+          <span>{{ t('listings.fastCreator.modals.spPreviewLabel') }}</span>
+          <strong>🚚 {{ vm.newSpPreviewLabel }}</strong>
+        </div>
+
+        <div class="rp-error-banner" *ngIf="vm.shippingProfileModalError">
+          ⚠️ {{ vm.shippingProfileModalError }}
+        </div>
+      </div>
+
+      <div class="rp-modal-footer">
+        <button type="button" class="btn-rp-cancel" (click)="vm.closeShippingProfileModal()" [disabled]="vm.isCreatingShippingProfile">
+          {{ t('listings.fastCreator.modals.rpCancelBtn') }}
+        </button>
+        <button type="button" class="btn-rp-submit" (click)="vm.submitCreateShippingProfile()" [disabled]="vm.isCreatingShippingProfile">
+          {{ vm.isCreatingShippingProfile ? t('listings.fastCreator.modals.rpCreatingBtn') : t('listings.fastCreator.modals.rpSubmitBtn') }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 6: CREATE READINESS STATE -->
+  <div class="modal-backdrop-creator" *ngIf="vm.isReadinessStateModalOpen" (click)="vm.closeReadinessStateModal()">
+    <div class="modal-dialog-return-policy" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <h3>{{ t('listings.fastCreator.modals.rsTitle') }}</h3>
+        <button type="button" class="btn-close-dlg" (click)="vm.closeReadinessStateModal()" [disabled]="vm.isCreatingReadinessState">✕</button>
+      </div>
+
+      <div class="return-policy-modal-body">
+        <div class="rp-hint-box">
+          {{ t('listings.fastCreator.modals.rsHint') }}
+        </div>
+
+        <div class="field-wrap full">
+          <label>{{ t('listings.fastCreator.modals.rsTypeLabel') }}</label>
+          <select class="std-select" [(ngModel)]="vm.newRsType" [disabled]="vm.isCreatingReadinessState">
+            <option value="made_to_order">{{ t('listings.fastCreator.modals.rsTypeMadeToOrder') }}</option>
+            <option value="ready_to_ship">{{ t('listings.fastCreator.modals.rsTypeReadyToShip') }}</option>
+          </select>
+        </div>
+
+        <div class="field-wrap full">
+          <label>{{ t('listings.fastCreator.modals.rsRangeLabel') }}</label>
+          <div class="modal-grid-3">
+            <div class="field-wrap">
+              <label class="sub-label">{{ t('listings.fastCreator.modals.rsMinLabel') }}</label>
+              <select class="std-select" [(ngModel)]="vm.newRsMinTime" (ngModelChange)="vm.onNewRsMinChange()" [disabled]="vm.isCreatingReadinessState">
+                <option *ngFor="let n of vm.readinessDurationOptions" [ngValue]="n">{{ n }}</option>
+              </select>
+            </div>
+            <div class="field-wrap">
+              <label class="sub-label">{{ t('listings.fastCreator.modals.rsMaxLabel') }}</label>
+              <select class="std-select" [(ngModel)]="vm.newRsMaxTime" [disabled]="vm.isCreatingReadinessState">
+                <option *ngFor="let n of vm.readinessDurationOptions" [ngValue]="n" [disabled]="n < vm.newRsMinTime">{{ n }}</option>
+              </select>
+            </div>
+            <div class="field-wrap">
+              <label class="sub-label">{{ t('listings.fastCreator.modals.rsUnitLabel') }}</label>
+              <select class="std-select" [(ngModel)]="vm.newRsUnit" [disabled]="vm.isCreatingReadinessState">
+                <option value="days">{{ t('listings.fastCreator.modals.rsUnitDays') }}</option>
+                <option value="weeks">{{ t('listings.fastCreator.modals.rsUnitWeeks') }}</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="rp-preview-badge">
+          <span>{{ t('listings.fastCreator.modals.rsPreviewLabel') }}</span>
+          <strong>⏱️ {{ vm.newRsPreviewLabel }}</strong>
+        </div>
+
+        <div class="rp-error-banner" *ngIf="vm.readinessStateModalError">
+          ⚠️ {{ vm.readinessStateModalError }}
+        </div>
+      </div>
+
+      <div class="rp-modal-footer">
+        <button type="button" class="btn-rp-cancel" (click)="vm.closeReadinessStateModal()" [disabled]="vm.isCreatingReadinessState">
+          {{ t('listings.fastCreator.modals.rpCancelBtn') }}
+        </button>
+        <button type="button" class="btn-rp-submit" (click)="vm.submitCreateReadinessState()" [disabled]="vm.isCreatingReadinessState">
+          {{ vm.isCreatingReadinessState ? t('listings.fastCreator.modals.rpCreatingBtn') : t('listings.fastCreator.modals.rpSubmitBtn') }}
+        </button>
+      </div>
+    </div>
+  </div>
+</ng-container>

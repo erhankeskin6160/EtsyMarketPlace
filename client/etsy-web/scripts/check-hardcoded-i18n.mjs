@@ -4,6 +4,11 @@ import { join } from 'node:path';
 const GUARDED_FILES = [
   'src/app/features/listings/fast-creator.component.html',
   'src/app/features/listings/fast-creator.component.ts',
+  'src/app/features/listings/components/fast-creator-net-profit-card.component.html',
+  'src/app/features/listings/components/fast-creator-scorecard-panel.component.html',
+  'src/app/features/listings/components/fast-creator-publish-modals.component.html',
+  'src/app/features/listings/components/fast-creator-logistics-modals.component.html',
+  'src/app/features/listings/components/fast-creator-shipping-drawer.component.html',
   'src/app/features/listings/components/competitor-ai-matrix.component.ts',
   'src/app/features/listings/components/listing-video-uploader.component.ts',
   'src/app/core/utils/listing-video-media.util.ts',

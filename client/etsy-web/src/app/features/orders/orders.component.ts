@@ -17,7 +17,9 @@ import {
   GtipCodeItem
 } from '../../core/models/orders.models';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { CountrySelectComponent } from '../../core/components/country-select.component';
+import { OrdersCarrierQuotesPaneComponent } from './components/orders-carrier-quotes-pane.component';
+import { OrdersCarrierModalsComponent } from './components/orders-carrier-modals.component';
+import { OrdersAddressAndLabelModalsComponent } from './components/orders-address-and-label-modals.component';
 import {
   WorldCountry,
   findCountryByCode,
@@ -27,7 +29,14 @@ import {
 @Component({
   selector: 'app-orders',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoDirective, CountrySelectComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    TranslocoDirective,
+    OrdersCarrierQuotesPaneComponent,
+    OrdersCarrierModalsComponent,
+    OrdersAddressAndLabelModalsComponent
+  ],
   providers: [provideTranslocoScope('orders')],
   templateUrl: './orders.component.html',
   styleUrl: './orders.component.css'

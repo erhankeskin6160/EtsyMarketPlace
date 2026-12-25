@@ -304,7 +304,7 @@ export interface CompetitorPriceBandViewModel {
                 [class.tier-opportunity]="tagItem.tier === 'opportunity'"
                 [class.tier-saturated]="tagItem.tier === 'saturated'"
                 (click)="onChipClick($event, tagItem.tag)"
-                [title]="(tagItem.avgSales ?? 0) > 0
+                [title]="tagItem.avgSales > 0
                   ? t('listings.competitorMatrix.usedByCompetitorsStatsTitle', { count: tagItem.count, avgSales: roundNumber(tagItem.avgSales) })
                   : t('listings.competitorMatrix.usedByCompetitorsTitle', { count: tagItem.count })">
                 <span *ngIf="isUsed(tagItem.tag)" class="check-mark">✓</span>

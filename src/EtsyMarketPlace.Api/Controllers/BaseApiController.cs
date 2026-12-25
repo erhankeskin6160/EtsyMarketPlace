@@ -1,4 +1,5 @@
 using Asp.Versioning;
+using EtsyMarketPlace.Application.Common.Models;
 using Microsoft.AspNetCore.Mvc;
 
 namespace EtsyMarketPlace.Api.Controllers;
@@ -21,4 +22,17 @@ public abstract class BaseApiController : ControllerBase
 
         return config["Etsy:DefaultShopId"] ?? config["Etsy:ShopId"] ?? "53236321";
     }
+
+    protected string ResolveShopId(string? bodyShopId, string? queryShopId, IConfiguration config)
+        => !string.IsNullOrWhiteSpace(bodyShopId) && bodyShopId != "523236321"
+            ? bodyShopId.Trim()
+            : ResolveShopId(queryShopId, config);
+
+    protected IActionResult FromServiceResponse(ServiceResponse response)
+        => response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+
+    protected IActionResult FromErrorOrOk(ServiceResponse response)
+        => response.Success
+            ? Ok(response.Data)
+            : StatusCode(response.StatusCode, new { error = response.Message });
 }

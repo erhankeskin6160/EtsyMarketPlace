@@ -1,0 +1,412 @@
+<ng-container *transloco="let t">
+  <div class="quotes-region bento-quotes-pane" *ngIf="vm.selectedOrder as selectedOrder" [class.bento-tab-hidden]="vm.activeWorkspaceTab !== 'carriers'">
+
+    <div class="region-header-bar quotes-head-bar">
+      <div class="quotes-title-row">
+        <div class="title-with-count">
+          <span class="region-label">{{ t('orders.quotes.title') }}</span>
+          <span class="quotes-count-badge">{{ t('orders.quotes.countBadge', { count: vm.carrierQuotes.length }) }}</span>
+        </div>
+        <span class="quotes-live-split-pill">{{ t('orders.quotes.liveSplit', { live: vm.liveQuotesCount, estimated: vm.estimatedQuotesCount }) }}</span>
+      </div>
+
+      <!-- Görüntüleme Modu: Sadece Navlun (DDP: False) vs Gümrük Dahil (DDP: True) -->
+      <div class="quotes-mode-bar">
+        <div class="mode-pill-group">
+          <button
+            type="button"
+            class="mode-switch-btn"
+            [class.active]="vm.quoteDisplayMode === 'freight_only'"
+            (click)="vm.setQuoteDisplayMode('freight_only')">
+            {{ t('orders.quotes.modeFreightOnly') }}
+          </button>
+          <button
+            type="button"
+            class="mode-switch-btn ddp"
+            [class.active]="vm.quoteDisplayMode === 'all_in_ddp'"
+            (click)="vm.setQuoteDisplayMode('all_in_ddp')">
+            {{ t('orders.quotes.modeAllInDdp') }}
+          </button>
+        </div>
+        <button type="button" class="btn-toggle-all-details" (click)="vm.toggleAllQuoteDetails()">
+          {{ vm.showAllQuoteDetails ? t('orders.quotes.collapseAll') : t('orders.quotes.expandAll') }}
+        </button>
+        <button
+          *ngIf="vm.selectedCarrierFilter === 'Navlungo' || vm.selectedCarrierFilter === 'Tümü'"
+          type="button"
+          class="btn-toggle-all-details"
+          [disabled]="vm.isCapturingBrowserToken"
+          (click)="vm.triggerNavlungoBrowserCapture(false)"
+          [title]="t('orders.quotes.refreshNavlungoTitle')">
+          {{ vm.isCapturingBrowserToken ? t('orders.quotes.refreshing') : t('orders.quotes.refreshNavlungoBtn') }}
+        </button>
+      </div>
+
+      <!-- Non-blocking Carrier Token Warning Banner -->
+      <div *ngIf="vm.carrierWarningMessage" class="carrier-session-warning-banner" [title]="t('orders.quotes.tokenWarningTitle')">
+        <span class="warn-banner-text">{{ vm.carrierWarningMessage.startsWith('⚠️') ? vm.carrierWarningMessage : '⚠️ ' + vm.carrierWarningMessage }}</span>
+        <div class="warn-banner-actions">
+          <button type="button" class="ui-retry-btn ui-retry-btn-sm" (click)="vm.openSessionModal(vm.carrierSessions[0])">Oturum Aç</button>
+          <button type="button" class="ui-banner-close-btn" (click)="vm.dismissCarrierWarning($event)" aria-label="Uyarıyı kapat" title="Kapat">✕</button>
+        </div>
+      </div>
+
+      <!-- Non-blocking Live Quotes Error Banner -->
+      <div *ngIf="vm.quotesErrorMessage" class="carrier-session-warning-banner">
+        <span class="warn-banner-text">{{ vm.quotesErrorMessage.startsWith('⚠️') ? vm.quotesErrorMessage : '⚠️ ' + vm.quotesErrorMessage }}</span>
+        <div class="warn-banner-actions">
+          <button type="button" class="ui-retry-btn ui-retry-btn-sm" (click)="vm.loadQuotesForSelected()">Yeniden Dene</button>
+          <button type="button" class="ui-banner-close-btn" (click)="vm.quotesErrorMessage = null; $event.stopPropagation()" aria-label="Uyarıyı kapat" title="Kapat">✕</button>
+        </div>
+      </div>
+
+      <!-- Live Carrier Fetching Status Strip -->
+      <div *ngIf="vm.isLoadingQuotes" class="ui-quotes-loading-strip">
+        <span class="ui-spinner ui-spinner-xs"></span>
+        <span class="loading-strip-text">Canlı kargo teklifleri hesaplanıyor...</span>
+      </div>
+    </div>
+
+    <!-- Carrier Filter Tabs with Broker Logos & Counts -->
+    <div class="carrier-filter-tabs">
+      <button
+        *ngFor="let tab of ['Tümü', 'Aras Global', 'ShipEntegra', 'Navlungo', 'Shiptomore']"
+        class="carrier-tab-btn"
+        [class.active]="vm.selectedCarrierFilter === tab"
+        (click)="vm.selectedCarrierFilter = tab">
+        <img *ngIf="tab !== 'Tümü' && vm.getBrokerLogoUrl(tab) as bLogo" [src]="bLogo" [alt]="tab" class="carrier-filter-logo" />
+        <span *ngIf="tab === 'Tümü'">{{ t('orders.quotes.filterAll') }}</span>
+        <span class="tab-count-num">({{ vm.getQuoteCountForTab(tab) }})</span>
+      </button>
+    </div>
+
+    <!-- Carrier Quotes Scroll -->
+    <div class="quotes-scroll-area">
+      <ng-container *ngIf="vm.isLoadingQuotes && vm.filteredQuotes.length === 0">
+        <div *ngFor="let sk of vm.skeletonQuoteCards" class="ui-skeleton-card ui-skeleton-quote">
+          <div class="sk-quote-top">
+            <span class="ui-shimmer sk-avatar"></span>
+            <div class="sk-quote-meta">
+              <span class="ui-shimmer sk-w-68 sk-h-14"></span>
+              <span class="ui-shimmer sk-w-52 sk-h-10"></span>
+            </div>
+            <div class="sk-quote-price">
+              <span class="ui-shimmer sk-w-100 sk-h-18"></span>
+              <span class="ui-shimmer sk-w-80 sk-h-12"></span>
+            </div>
+          </div>
+          <div class="sk-row-between">
+            <span class="ui-shimmer sk-w-40 sk-h-16 sk-pill"></span>
+            <span class="ui-shimmer sk-w-22 sk-h-22 sk-pill"></span>
+          </div>
+        </div>
+      </ng-container>
+
+      <div
+        *ngFor="let quote of vm.filteredQuotes"
+        class="quote-card compact-tile"
+        [class.selected-carrier]="selectedOrder.selectedCarrier === quote.carrierKey && selectedOrder.carrierServiceName === quote.serviceType"
+        [class.recommended]="quote.isRecommended"
+        [class.lowest-price]="quote.isLowestPrice"
+        [class.expanded]="vm.isQuoteExpanded(quote)"
+        (click)="vm.onQuoteCardClick(quote, $event)">
+
+        <div class="tile-main-row">
+          <div class="tile-left">
+            <div class="quote-logo-frame">
+              <img
+                [src]="vm.getShippingCarrierLogoUrl(quote)"
+                [alt]="quote.serviceType || quote.carrierName"
+                class="quote-tile-logo"
+                (error)="vm.onQuoteLogoError($event, quote.carrierKey)"
+              />
+            </div>
+            <div class="tile-carrier-info">
+              <div class="tile-title-line">
+                <span class="tile-carrier-name">{{ quote.serviceType }}</span>
+                <span *ngIf="quote.isLowestPrice" class="lowest-price-badge">{{ t('orders.quotes.lowestPriceBadge') }}</span>
+                <span *ngIf="quote.isRecommended" class="recommended-badge">{{ t('orders.quotes.recommendedBadge') }}</span>
+              </div>
+              <div class="tile-meta-line">
+                <img *ngIf="vm.getBrokerLogoUrl(quote.carrierKey || quote.carrierName) as brokerImg" [src]="brokerImg" [alt]="quote.carrierName" class="broker-inline-logo" />
+                <span class="tile-carrier-sub">{{ quote.carrierName }} • {{ quote.estimatedDays }}</span>
+                <span class="trust-badge" [class.live]="quote.isLive">
+                  {{ quote.quoteSourceBadge || (quote.isLive ? t('orders.quotes.liveQuoteBadge') : t('orders.quotes.estimatedTariffBadge')) }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="tile-right-price">
+            <div class="tile-price-stack">
+              <span class="tile-usd">&#36;{{ vm.getDisplayPriceUsd(quote) | number:'1.2-2' }}</span>
+              <span class="tile-mode-tag" [class.ddp]="vm.isDdpEnabled && vm.hasCustomsBreakdown(quote)">
+                {{ vm.hasCustomsBreakdown(quote) ? (vm.isDdpEnabled ? t('orders.quotes.ddpTotalTag') : t('orders.quotes.nonDdpTotalTag')) : t('orders.quotes.freightOnlyTag') }}
+              </span>
+              <span class="tile-sub-compare" *ngIf="vm.hasCustomsBreakdown(quote)">
+                {{ vm.isDdpEnabled ? t('orders.quotes.subNonDdp', { price: (quote.priceUsd | number:'1.2-2') }) : t('orders.quotes.subDdp', { price: ((quote.grandTotalUsd ?? quote.priceUsd) | number:'1.2-2') }) }}
+              </span>
+              <span class="tile-try">₺{{ vm.getDisplayPriceTry(quote) | number:'1.2-2' }}</span>
+            </div>
+            <button type="button" class="btn-tile-select" (click)="vm.applyCarrierQuote(quote); $event.stopPropagation()">
+              {{ (selectedOrder.selectedCarrier === quote.carrierKey && selectedOrder.carrierServiceName === quote.serviceType) ? t('orders.quotes.selectedBtn') : t('orders.quotes.selectBtn') }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Kompakt Navlun & Gümrük Özet Çipleri -->
+        <div class="quote-mini-pills">
+          <ng-container *ngIf="quote.hasDetailedBreakdown; else carrierFlatPills">
+            <span class="mini-pill">{{ t('orders.quotes.pillBase', { price: ((quote.baseCargoPriceUsd ?? quote.priceUsd) | number:'1.2-2') }) }}</span>
+            <span class="mini-pill" *ngIf="(quote.fuelCostUsd ?? 0) > 0">
+              {{ t('orders.quotes.pillFuel', { price: (quote.fuelCostUsd | number:'1.2-2') }) }}<ng-container *ngIf="quote.fuelMultiplierPercent"> (%{{ quote.fuelMultiplierPercent | number:'1.0-1' }})</ng-container>
+            </span>
+            <span class="mini-pill warn" *ngIf="(quote.additionalFeeUsd ?? 0) > 0">
+              {{ t('orders.quotes.pillAdditional', { price: (quote.additionalFeeUsd | number:'1.2-2') }) }}
+            </span>
+            <span class="mini-pill info" *ngIf="quote.returnPolicyNote">↩️ {{ quote.returnPolicyNote }}</span>
+            <span class="mini-pill info" *ngIf="quote.insuranceNote">🛡️ {{ quote.insuranceNote }}</span>
+          </ng-container>
+          <ng-template #carrierFlatPills>
+            <span class="mini-pill">{{ t('orders.quotes.pillFlatRate', { price: (quote.priceUsd | number:'1.2-2') }) }}</span>
+            <span class="mini-pill" *ngIf="quote.serviceCode">{{ t('orders.quotes.pillCode', { code: quote.serviceCode }) }}</span>
+            <span class="mini-pill" *ngIf="quote.billableWeightKg">{{ t('orders.quotes.pillBillableWeight', { weight: (quote.billableWeightKg | number:'1.2-2') }) }}</span>
+            <span class="mini-pill info" *ngIf="quote.unDiscountedPriceUsd && quote.unDiscountedPriceUsd > quote.priceUsd">
+              {{ t('orders.quotes.pillListPrice', { price: (quote.unDiscountedPriceUsd | number:'1.2-2') }) }}<ng-container *ngIf="quote.discountRatePercent"> (-%{{ quote.discountRatePercent | number:'1.0-1' }})</ng-container>
+            </span>
+          </ng-template>
+          <ng-container *ngIf="vm.hasCustomsBreakdown(quote)">
+            <span class="mini-pill ddp" *ngIf="vm.isDdpEnabled">
+              {{ t('orders.quotes.pillDdpFee', { price: (quote.fastCustomsPaymentUsd | number:'1.2-2') }) }}
+            </span>
+            <span class="mini-pill total" *ngIf="vm.isDdpEnabled">
+              {{ t('orders.quotes.pillTotal', { price: ((quote.grandTotalUsd ?? quote.priceUsd) | number:'1.2-2') }) }}
+            </span>
+            <span class="mini-pill off" *ngIf="!vm.isDdpEnabled">
+              {{ t('orders.quotes.pillDdpOff', { price: (quote.fastCustomsPaymentUsd | number:'1.2-2') }) }}
+            </span>
+          </ng-container>
+          <button type="button" class="mini-pill toggle-btn" (click)="vm.toggleQuoteDetails(quote, $event)">
+            {{ vm.isQuoteExpanded(quote) ? t('orders.quotes.hideBreakdown') : t('orders.quotes.showDetails') }}
+          </button>
+        </div>
+
+        <!-- Genişletilmiş Fatura / Makbuz Tipi Kırılım Paneli -->
+        <div class="quote-receipt-panel" *ngIf="vm.isQuoteExpanded(quote)" (click)="$event.stopPropagation()">
+          <div class="receipt-top-close-row">
+            <span class="receipt-top-label">
+              📋 {{ quote.serviceType }} — {{ quote.hasDetailedBreakdown ? t('orders.quotes.receiptTitleDetailed') : t('orders.quotes.receiptTitleFlat', { carrier: quote.carrierName }) }}
+            </span>
+            <button type="button" class="btn-receipt-close" (click)="vm.toggleQuoteDetails(quote, $event)">{{ t('orders.quotes.closeReceipt') }}</button>
+          </div>
+
+          <ng-container *ngIf="quote.hasDetailedBreakdown; else flatFreightSection">
+            <div class="receipt-section">
+              <div class="receipt-sec-title">{{ t('orders.quotes.sec1Detailed') }}</div>
+              <div class="receipt-row">
+                <span>{{ t('orders.quotes.baseCargoFee') }}</span>
+                <span>&#36;{{ (quote.baseCargoPriceUsd ?? quote.priceUsd) | number:'1.2-2' }}</span>
+              </div>
+              <div class="receipt-row" *ngIf="(quote.fuelCostUsd ?? 0) > 0">
+                <span>{{ t('orders.quotes.fuelSurcharge') }} <small *ngIf="quote.fuelMultiplierPercent">(%{{ quote.fuelMultiplierPercent | number:'1.0-2' }})</small></span>
+                <span>&#36;{{ quote.fuelCostUsd | number:'1.2-2' }}</span>
+              </div>
+              <div class="receipt-row" *ngIf="(quote.additionalFeeUsd ?? 0) > 0">
+                <span>{{ quote.additionalFeeDescription || t('orders.quotes.defaultAdditionalFee') }}</span>
+                <span>&#36;{{ quote.additionalFeeUsd | number:'1.2-2' }}</span>
+              </div>
+              <div class="receipt-row subtotal">
+                <span>{{ t('orders.quotes.freightSubtotal') }}</span>
+                <span>&#36;{{ quote.priceUsd | number:'1.2-2' }} <small>(₺{{ quote.priceTry | number:'1.2-2' }})</small></span>
+              </div>
+              <div class="receipt-row prepay" *ngIf="quote.discountedFreightUsd && quote.discountedFreightUsd < quote.priceUsd">
+                <span>{{ t('orders.quotes.prepayAdvantage') }}</span>
+                <span>&#36;{{ quote.discountedFreightUsd | number:'1.2-2' }}</span>
+              </div>
+            </div>
+          </ng-container>
+
+          <ng-template #flatFreightSection>
+            <div class="receipt-section">
+              <div class="receipt-sec-title">{{ t('orders.quotes.sec1Flat') }}</div>
+              <div class="receipt-row">
+                <span>{{ t('orders.quotes.carrierSubCarrier') }}</span>
+                <span>{{ quote.carrierName }} / {{ quote.subCarrier || quote.carrierName }}</span>
+              </div>
+              <div class="receipt-row" *ngIf="quote.serviceCode">
+                <span>{{ t('orders.quotes.serviceCodeApi') }}</span>
+                <span>{{ quote.serviceCode }}</span>
+              </div>
+              <div class="receipt-row" *ngIf="quote.billableWeightKg">
+                <span>{{ t('orders.quotes.billableWeight') }}</span>
+                <span>{{ quote.billableWeightKg | number:'1.2-2' }} kg</span>
+              </div>
+              <div class="receipt-row" *ngIf="quote.unDiscountedPriceUsd && quote.unDiscountedPriceUsd > quote.priceUsd">
+                <span>{{ t('orders.quotes.listPriceUndiscounted') }}</span>
+                <span>&#36;{{ quote.unDiscountedPriceUsd | number:'1.2-2' }} <small *ngIf="quote.discountRatePercent">(-%{{ quote.discountRatePercent | number:'1.0-1' }})</small></span>
+              </div>
+              <div class="receipt-row subtotal">
+                <span>{{ t('orders.quotes.netFreightFlat') }}</span>
+                <span>&#36;{{ quote.priceUsd | number:'1.2-2' }} <small>(₺{{ quote.priceTry | number:'1.2-2' }})</small></span>
+              </div>
+              <div class="receipt-info-note compact">
+                {{ t('orders.quotes.flatApiInfoNote', { carrier: quote.carrierName }) }}
+              </div>
+            </div>
+          </ng-template>
+
+          <!-- 2. DDP AYRINTI KARTI -->
+          <div class="ddp-detail-subcard" *ngIf="vm.hasCustomsBreakdown(quote)" [class.disabled-ddp]="!vm.isDdpEnabled">
+            <div class="ddp-subcard-header">
+              <div class="ddp-subcard-title-wrap">
+                <span class="receipt-sec-title ddp">{{ t('orders.quotes.sec2Ddp') }}</span>
+                <span class="ddp-source-chip" *ngIf="quote.customsSourceBadge">{{ quote.customsSourceBadge }}</span>
+              </div>
+              <button
+                type="button"
+                class="ddp-inline-toggle"
+                [class.off]="!vm.isDdpEnabled"
+                (click)="vm.toggleDdpMode(undefined, $event)"
+                [title]="t('orders.quotes.ddpInlineToggleTitle')">
+                {{ vm.isDdpEnabled ? t('orders.quotes.ddpInlineOn') : t('orders.quotes.ddpInlineOff') }}
+              </button>
+            </div>
+
+            <div class="ddp-disabled-banner" *ngIf="!vm.isDdpEnabled">
+              {{ t('orders.quotes.ddpDisabledBanner') }}
+            </div>
+
+            <div class="receipt-row muted">
+              <span>{{ t('orders.quotes.declarationRow', { qty: vm.customsQuantity, val: (vm.customsDeclaredValueUsd | number:'1.2-2'), hs: (quote.hsCode || vm.getActiveHsCode()) }) }}</span>
+              <span>&#36;{{ (quote.declaredValueUsd ?? (vm.customsDeclaredValueUsd * vm.customsQuantity)) | number:'1.2-2' }}</span>
+            </div>
+            <div class="receipt-row">
+              <span>{{ t('orders.quotes.generalDuty') }} <small *ngIf="quote.generalDutyRatePercent !== undefined">(%{{ quote.generalDutyRatePercent | number:'1.1-2' }})</small></span>
+              <span>&#36;{{ (quote.generalDutyUsd ?? 0) | number:'1.2-2' }}</span>
+            </div>
+            <div class="receipt-row" *ngIf="(quote.additionalDutyRatePercent ?? 0) > 0 || (quote.additionalDutyUsd ?? 0) > 0">
+              <span>{{ t('orders.quotes.usAdditionalTariff') }} <small *ngIf="quote.additionalDutyHtsCode">({{ quote.additionalDutyHtsCode }})</small> <small *ngIf="quote.additionalDutyRatePercent">(%{{ quote.additionalDutyRatePercent | number:'1.1-2' }})</small></span>
+              <span>&#36;{{ (quote.additionalDutyUsd ?? 0) | number:'1.2-2' }}</span>
+            </div>
+            <div class="receipt-row">
+              <span>{{ t('orders.quotes.taxAndDutySubtotal') }}</span>
+              <span>&#36;{{ (quote.taxAndDutySubtotalUsd ?? ((quote.generalDutyUsd ?? 0) + (quote.additionalDutyUsd ?? 0))) | number:'1.2-2' }}</span>
+            </div>
+            <div class="receipt-row">
+              <span>+ {{ quote.carrierProcessingFeeLabel || t('orders.quotes.defaultProcessingFee') }}</span>
+              <span>
+                <s class="fee-strike" *ngIf="quote.carrierProcessingFeeListUsd && quote.carrierProcessingFeeListUsd > (quote.carrierProcessingFeeUsd ?? 0)">
+                  &#36;{{ quote.carrierProcessingFeeListUsd | number:'1.2-2' }}
+                </s>
+                &#36;{{ (quote.carrierProcessingFeeUsd ?? 0) | number:'1.2-2' }}
+              </span>
+            </div>
+            <div class="receipt-row subtotal ddp">
+              <span>{{ t('orders.quotes.totalDdpFee') }}</span>
+              <span>&#36;{{ quote.fastCustomsPaymentUsd | number:'1.2-2' }} <small *ngIf="quote.fastCustomsPaymentTry">(₺{{ quote.fastCustomsPaymentTry | number:'1.2-2' }})</small></span>
+            </div>
+          </div>
+
+          <!-- 3. TOPLAM FİYAT KARŞILAŞTIRMASI -->
+          <div class="receipt-section grand" *ngIf="vm.hasCustomsBreakdown(quote)">
+            <div class="receipt-row" [class.active-total-row]="!vm.isDdpEnabled">
+              <span>{{ t('orders.quotes.nonDdpGrandRow') }}</span>
+              <span>&#36;{{ quote.priceUsd | number:'1.2-2' }}</span>
+            </div>
+            <div class="receipt-row muted">
+              <span>{{ t('orders.quotes.ddpFeeRowLabel') }} <small>({{ vm.isDdpEnabled ? t('orders.quotes.ddpIncludedTag') : t('orders.quotes.ddpExcludedTag') }})</small></span>
+              <span>
+                {{ vm.isDdpEnabled ? ('+$' + ((quote.fastCustomsPaymentUsd ?? 0) | number:'1.2-2')) : t('orders.quotes.ddpOptionalAmount', { amount: ((quote.fastCustomsPaymentUsd ?? 0) | number:'1.2-2') }) }}
+              </span>
+            </div>
+            <div class="receipt-row" [class.active-total-row]="vm.isDdpEnabled">
+              <span>{{ t('orders.quotes.ddpGrandRow') }}</span>
+              <span>&#36;{{ (quote.grandTotalUsd ?? quote.priceUsd) | number:'1.2-2' }}</span>
+            </div>
+            <div class="receipt-row grand-total">
+              <span>{{ vm.isDdpEnabled ? t('orders.quotes.selectedTotalDdpOn') : t('orders.quotes.selectedTotalDdpOff') }}</span>
+              <span>&#36;{{ vm.getDisplayPriceUsd(quote) | number:'1.2-2' }} <small>(₺{{ vm.getDisplayPriceTry(quote) | number:'1.2-2' }})</small></span>
+            </div>
+            <div class="receipt-row prepay" *ngIf="vm.isDdpEnabled && quote.discountedGrandTotalUsd">
+              <span>{{ t('orders.quotes.prepayPlusCustoms') }}</span>
+              <span>&#36;{{ quote.discountedGrandTotalUsd | number:'1.2-2' }}</span>
+            </div>
+          </div>
+
+          <div class="receipt-actions-row" *ngIf="vm.hasCustomsBreakdown(quote); else freightOnlyAction">
+            <button
+              type="button"
+              class="btn-receipt-apply freight"
+              [class.selected-mode]="!vm.isDdpEnabled"
+              (click)="vm.applyCarrierQuote(quote, false); $event.stopPropagation()">
+              {{ t('orders.quotes.selectFreightOnlyBtn', { price: (quote.priceUsd | number:'1.2-2') }) }}
+            </button>
+            <button
+              type="button"
+              class="btn-receipt-apply ddp"
+              [class.selected-mode]="vm.isDdpEnabled"
+              (click)="vm.applyCarrierQuote(quote, true); $event.stopPropagation()">
+              {{ t('orders.quotes.selectWithDdpBtn', { price: ((quote.grandTotalUsd ?? quote.priceUsd) | number:'1.2-2') }) }}
+            </button>
+          </div>
+          <ng-template #freightOnlyAction>
+            <div class="receipt-actions-row single">
+              <button type="button" class="btn-receipt-apply freight" (click)="vm.applyCarrierQuote(quote, false); $event.stopPropagation()">
+                {{ t('orders.quotes.selectFreightSimpleBtn', { price: (quote.priceUsd | number:'1.2-2') }) }}
+              </button>
+            </div>
+          </ng-template>
+        </div>
+      </div>
+
+      <div *ngIf="vm.filteredQuotes.length === 0" class="no-quotes-hint">
+        {{ t('orders.quotes.emptyFilter') }}
+      </div>
+    </div>
+
+    <!-- BARKOD / ETİKET BİLEŞENİ -->
+    <div class="barcode-preview-section">
+      <div class="barcode-section-header" (click)="vm.isBarcodeExpanded = !vm.isBarcodeExpanded" [title]="t('orders.barcode.toggleTitle')">
+        <div class="barcode-title-left">
+          <span class="barcode-icon">🏷️</span>
+          <span class="barcode-section-title">{{ t('orders.barcode.title') }}</span>
+          <span class="barcode-code-pill">{{ selectedOrder.barcodeNumber || '10092370104092' }}</span>
+        </div>
+        <button type="button" class="btn-toggle-barcode">
+          {{ vm.isBarcodeExpanded ? t('orders.barcode.hide') : t('orders.barcode.preview') }}
+        </button>
+      </div>
+
+      <div class="saas-barcode-label-card" *ngIf="vm.isBarcodeExpanded">
+        <div class="barcode-lines-row">
+          <span class="b-line w1"></span><span class="b-line w3"></span><span class="b-line w2"></span>
+          <span class="b-line w1"></span><span class="b-line w4"></span><span class="b-line w1"></span>
+          <span class="b-line w2"></span><span class="b-line w3"></span><span class="b-line w1"></span>
+          <span class="b-line w4"></span><span class="b-line w2"></span><span class="b-line w1"></span>
+          <span class="b-line w3"></span><span class="b-line w1"></span><span class="b-line w4"></span>
+          <span class="b-line w2"></span><span class="b-line w1"></span><span class="b-line w3"></span>
+          <span class="b-line w2"></span><span class="b-line w4"></span><span class="b-line w1"></span>
+          <span class="b-line w3"></span><span class="b-line w2"></span><span class="b-line w1"></span>
+          <span class="b-line w4"></span><span class="b-line w1"></span><span class="b-line w3"></span>
+        </div>
+
+        <div class="barcode-num-text">
+          {{ selectedOrder.barcodeNumber || '10092370104092' }}
+        </div>
+
+        <div class="barcode-divider"></div>
+
+        <div class="barcode-bottom-info">
+          <div class="barcode-carrier-dot">
+            <span class="red-dot"></span>
+            <span class="carrier-label-name">Shipping Label {{ vm.selectedCarrierQuote ? vm.selectedCarrierQuote.carrierName : 'Aras Global' }}</span>
+          </div>
+          <div class="barcode-receiver-name">
+            {{ selectedOrder.buyerName }} - {{ selectedOrder.countryCode }}
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</ng-container>

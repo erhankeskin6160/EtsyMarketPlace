@@ -1,0 +1,129 @@
+<ng-container *transloco="let t">
+  <div class="net-profit-subbox" *ngIf="vm.netProfitBreakdown as np">
+    <div class="np-header-flex">
+      <div class="np-title">
+        <span>💰</span>
+        <span>{{ t('listings.fastCreator.netProfit.title') }}</span>
+      </div>
+      <label class="np-offsite-toggle" [title]="t('listings.fastCreator.netProfit.offsiteTooltip')">
+        <input type="checkbox" [(ngModel)]="vm.includeOffsiteAdsFee" (ngModelChange)="vm.saveDraftToStorage()" />
+        <span>{{ t('listings.fastCreator.netProfit.offsiteLabel') }}</span>
+      </label>
+    </div>
+
+    <div class="np-shipping-row">
+      <div class="np-shipping-head-row">
+        <label class="np-shipping-label" for="fastCreatorShippingInput">{{ t('listings.fastCreator.netProfit.shippingCostLabel') }}</label>
+        <div class="np-shipping-head-actions">
+          <button type="button"
+                  class="btn-open-shipping-drawer"
+                  (click)="vm.openShippingDrawer()"
+                  [title]="t('listings.fastCreator.netProfit.shippingDrawerTooltip')">
+            <span>{{ t('listings.fastCreator.netProfit.shippingDrawerBtn') }}</span>
+          </button>
+          <button type="button"
+                  class="btn-agent-mini"
+                  [disabled]="vm.isRunningPricingAgent"
+                  (click)="vm.runAiPricingAgent()"
+                  [title]="t('listings.fastCreator.netProfit.agentMiniTooltip')">
+            <i class="fa-solid" [ngClass]="vm.isRunningPricingAgent ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'" aria-hidden="true"></i>
+            <span>{{ vm.isRunningPricingAgent ? t('listings.fastCreator.netProfit.agentMiniLoading') : t('listings.fastCreator.netProfit.agentMiniBtn') }}</span>
+          </button>
+        </div>
+      </div>
+      <div class="np-shipping-input-wrap">
+        <input
+          id="fastCreatorShippingInput"
+          type="number"
+          min="0"
+          step="0.5"
+          class="np-shipping-input"
+          [(ngModel)]="vm.estimatedShippingCostUsd"
+          (ngModelChange)="vm.saveDraftToStorage()"
+          placeholder="0.00" />
+      </div>
+      <span class="np-shipping-try notranslate" translate="no">≈ ₺{{ ((vm.estimatedShippingCostUsd || 0) * vm.usdTryRate).toFixed(2) }}</span>
+    </div>
+
+    <div class="np-var-selector-row notranslate" *ngIf="vm.hasActiveVariations" translate="no">
+      <label class="np-shipping-label" for="npVariationSelect">{{ t('listings.fastCreator.netProfit.selectedVariationLabel') }}</label>
+      <select
+        id="npVariationSelect"
+        class="np-var-select notranslate"
+        [(ngModel)]="vm.selectedProfitVariationKey">
+        <option value="__base__">
+          {{ t('listings.fastCreator.netProfit.baseOptionLabel', { range: vm.minVariationPrice === vm.maxVariationPrice ? ('$' + vm.minVariationPrice.toFixed(2)) : ('$' + vm.minVariationPrice.toFixed(2) + ' – $' + vm.maxVariationPrice.toFixed(2)) }) }}
+        </option>
+        <option *ngFor="let vr of vm.variationProfitRows" [value]="vr.key">
+          {{ t('listings.fastCreator.netProfit.variationOptionFormat', { key: vr.key, price: vr.priceUsd.toFixed(2), net: vr.breakdown.netRemainingUsd.toFixed(2), margin: vr.breakdown.netMarginPercent.toFixed(1) }) }}
+        </option>
+      </select>
+    </div>
+
+    <div class="np-breakdown-list">
+      <div class="np-row">
+        <span>{{ t('listings.fastCreator.netProfit.salePriceLabel') }}{{ vm.hasActiveVariations ? (vm.selectedProfitVariationKey !== '__base__' ? ' (' + vm.selectedProfitVariationKey + ')' : ' ' + t('listings.fastCreator.netProfit.baseTag')) : '' }}</span>
+        <span class="np-val notranslate" translate="no">${{ np.salePriceUsd.toFixed(2) }}</span>
+      </div>
+      <div class="np-row np-deduct">
+        <span>{{ t('listings.fastCreator.netProfit.etsyFeesLabel', { offsite: vm.includeOffsiteAdsFee ? t('listings.fastCreator.netProfit.etsyFeesOffsitePart') : '' }) }}</span>
+        <span class="np-val notranslate" translate="no">-${{ np.totalEtsyFeesUsd.toFixed(2) }}</span>
+      </div>
+      <div class="np-row np-deduct">
+        <span>{{ t('listings.fastCreator.netProfit.shippingCostRow') }}</span>
+        <span class="np-val notranslate" translate="no">-${{ np.shippingCostUsd.toFixed(2) }}</span>
+      </div>
+    </div>
+
+    <div class="np-result-banner" [class.positive]="np.netRemainingUsd >= 0" [class.negative]="np.netRemainingUsd < 0">
+      <div class="np-result-left">
+        <span class="np-result-label">{{ t('listings.fastCreator.netProfit.netRemainingLabel') }}</span>
+        <span class="np-result-margin notranslate" translate="no" *ngIf="np.salePriceUsd > 0">{{ t('listings.fastCreator.netProfit.netMarginLabel', { pct: np.netMarginPercent.toFixed(1) }) }}</span>
+      </div>
+      <div class="np-result-right notranslate" translate="no">
+        <strong class="np-result-usd">${{ np.netRemainingUsd.toFixed(2) }}</strong>
+        <span class="np-result-try">≈ ₺{{ np.netRemainingTry.toFixed(2) }}</span>
+      </div>
+    </div>
+
+    <div class="np-variations-box notranslate" *ngIf="vm.hasActiveVariations" translate="no">
+      <div class="np-var-box-header">
+        <span>{{ t('listings.fastCreator.netProfit.variationsTableTitle', { count: vm.variationProfitRows.length }) }}</span>
+        <span *ngIf="vm.variationProfitSummary.hasPriceSpread" class="np-var-range-pill">
+          {{ t('listings.fastCreator.netProfit.netRange', { min: vm.variationProfitSummary.minNetRemainingUsd.toFixed(2), max: vm.variationProfitSummary.maxNetRemainingUsd.toFixed(2) }) }}
+        </span>
+      </div>
+      <div class="np-var-table-wrap">
+        <table class="np-var-table">
+          <thead>
+            <tr>
+              <th>{{ t('listings.fastCreator.netProfit.colOption') }}</th>
+              <th>{{ t('listings.fastCreator.netProfit.colSale') }}</th>
+              <th>{{ t('listings.fastCreator.netProfit.colFees') }}</th>
+              <th>{{ t('listings.fastCreator.netProfit.colNet') }}</th>
+              <th>{{ t('listings.fastCreator.netProfit.colMargin') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              *ngFor="let vr of vm.variationProfitRows"
+              class="np-var-row"
+              [class.selected]="vm.selectedProfitVariationKey === vr.key"
+              [class.inactive]="!vr.active"
+              (click)="vm.selectProfitVariation(vr.key)"
+              [title]="t('listings.fastCreator.netProfit.rowTooltip')">
+              <td class="np-var-key">{{ vr.key }}</td>
+              <td>${{ vr.priceUsd.toFixed(2) }}</td>
+              <td class="np-var-fee">-${{ vr.breakdown.totalEtsyFeesUsd.toFixed(2) }}</td>
+              <td class="np-var-net" [class.pos]="vr.breakdown.netRemainingUsd >= 0" [class.neg]="vr.breakdown.netRemainingUsd < 0">
+                <strong>${{ vr.breakdown.netRemainingUsd.toFixed(2) }}</strong>
+                <span class="np-var-try">₺{{ vr.breakdown.netRemainingTry.toFixed(0) }}</span>
+              </td>
+              <td class="np-var-margin">{{ vr.breakdown.netMarginPercent.toFixed(1) }}%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</ng-container>

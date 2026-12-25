@@ -1,0 +1,210 @@
+<ng-container *transloco="let t">
+  <!-- MODAL 4: ETİKET ÖNİZLEME (PRINTABLE LABEL MODAL) -->
+  <div class="modal-overlay" *ngIf="vm.isLabelPreviewOpen" (click)="vm.closeLabelPreviewModal()">
+    <div class="glass-modal label-preview-box" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">{{ t('orders.labelModal.title') }}</h3>
+        <button class="btn-close-modal" (click)="vm.closeLabelPreviewModal()">✕</button>
+      </div>
+
+      <div class="modal-body thermal-label-body">
+        <div class="thermal-label-canvas">
+          <div class="lbl-header">
+            <span class="lbl-carrier-brand">{{ vm.selectedCarrierQuote ? vm.selectedCarrierQuote.carrierName : t('orders.labelModal.defaultCarrier') }}</span>
+            <span class="lbl-priority">AIR PRIORITY (DDP)</span>
+          </div>
+
+          <div class="lbl-grid">
+            <div class="lbl-left-meta">
+              <div class="lbl-row"><b>{{ t('orders.labelModal.orderLabel') }}</b> {{ vm.selectedOrder?.orderNumber }}</div>
+              <div class="lbl-row"><b>{{ t('orders.labelModal.buyerLabel') }}</b> {{ vm.selectedOrder?.buyerName }}</div>
+              <div class="lbl-row address"><b>{{ t('orders.labelModal.addressLabel') }}</b> {{ vm.selectedOrder?.addressSnippet }}, {{ vm.selectedOrder?.city }} / {{ vm.selectedOrder?.country }}</div>
+              <div class="lbl-row"><b>{{ t('orders.labelModal.gtipLabel') }}</b> {{ vm.selectedOrder?.gtipCode || '3926400000' }}</div>
+              <div class="lbl-row"><b>{{ t('orders.labelModal.weightLabel') }}</b> {{ vm.selectedOrder?.packageSpecs?.weightKg }} kg (Desi: {{ vm.selectedOrder?.packageSpecs?.desi }})</div>
+            </div>
+
+            <div class="lbl-right-badge">
+              <div class="country-big">{{ vm.selectedOrder?.countryCode }}</div>
+              <div class="export-type">{{ vm.selectedOrder?.exportType || t('orders.labelModal.defaultExport') }}</div>
+            </div>
+          </div>
+
+          <div class="lbl-barcode-area">
+            <div class="big-barcode-lines">
+              <span class="b-line w2"></span><span class="b-line w4"></span><span class="b-line w1"></span>
+              <span class="b-line w3"></span><span class="b-line w2"></span><span class="b-line w4"></span>
+              <span class="b-line w1"></span><span class="b-line w3"></span><span class="b-line w2"></span>
+              <span class="b-line w4"></span><span class="b-line w1"></span><span class="b-line w3"></span>
+              <span class="b-line w2"></span><span class="b-line w4"></span><span class="b-line w2"></span>
+              <span class="b-line w3"></span><span class="b-line w1"></span><span class="b-line w4"></span>
+            </div>
+            <div class="big-barcode-text">
+              *{{ vm.selectedOrder?.barcodeNumber || '10092370104092' }}*
+            </div>
+          </div>
+
+          <div class="lbl-footer-text">
+            Generated via Etsy Enterprise Studio • Customs Verified
+          </div>
+        </div>
+
+        <div class="modal-actions-row">
+          <button type="button" class="btn-print-label" (click)="vm.printLabel()">
+            {{ t('orders.labelModal.printBtn') }}
+          </button>
+          <button type="button" class="btn-save-session" (click)="vm.closeLabelPreviewModal()">
+            {{ t('orders.labelModal.closeBtn') }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: ADRES DÜZENLEME (ADDRESS EDIT MODAL) -->
+  <div class="modal-overlay" *ngIf="vm.isAddressModalOpen" (click)="vm.closeAddressModal()">
+    <div class="glass-modal address-modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <div class="modal-title-with-logo">
+          <span class="modal-icon" style="font-size: 1.5rem;">📍</span>
+          <div>
+            <h3 class="modal-title">{{ t('orders.addressModal.title') }}</h3>
+            <span class="modal-sub">{{ t('orders.addressModal.subtitle', { orderNumber: vm.formatOrderNumber(vm.selectedOrder?.orderNumber) }) }}</span>
+          </div>
+        </div>
+        <button class="btn-close-modal" (click)="vm.closeAddressModal()">✕</button>
+      </div>
+
+      <div class="modal-body address-edit-body">
+        <!-- 1. AI SMART AUTO-PARSER BLOCK -->
+        <div class="ai-address-smart-box">
+          <div class="ai-box-header">
+            <div class="ai-title-row">
+              <span class="ai-sparkle-badge">{{ t('orders.addressModal.aiBadge') }}</span>
+              <span class="ai-sub-desc">{{ t('orders.addressModal.aiDesc') }}</span>
+            </div>
+          </div>
+          <div class="ai-box-input-row">
+            <textarea
+              [(ngModel)]="vm.rawAddressInput"
+              class="form-control ai-raw-textarea"
+              rows="3"
+              [placeholder]="t('orders.addressModal.aiPlaceholder')"></textarea>
+          </div>
+          <div class="ai-box-actions-row">
+            <div class="ai-buttons-group">
+              <button type="button" class="btn-ai-parse" [disabled]="vm.isAiParsing || !vm.rawAddressInput" (click)="vm.parseAddressWithAi()">
+                <span *ngIf="vm.isAiParsing">{{ t('orders.addressModal.aiParsingBtn') }}</span>
+                <span *ngIf="!vm.isAiParsing">{{ t('orders.addressModal.aiParseBtn') }}</span>
+              </button>
+              <button type="button" class="btn-ai-paste" [title]="t('orders.addressModal.pasteTitle')" (click)="vm.pasteFromClipboard()">
+                {{ t('orders.addressModal.pasteBtn') }}
+              </button>
+              <button type="button" class="btn-ai-load-db" [title]="t('orders.addressModal.loadDbTitle')" (click)="vm.fillRawAddressFromSelectedOrder()">
+                {{ t('orders.addressModal.loadDbBtn') }}
+              </button>
+              <button type="button" class="btn-ai-clear" [disabled]="!vm.rawAddressInput" [title]="t('orders.addressModal.clearTitle')" (click)="vm.clearRawAddressInput()">
+                {{ t('orders.addressModal.clearBtn') }}
+              </button>
+            </div>
+            <div class="ai-messages-group" *ngIf="vm.aiParseSuccessMessage || vm.aiParseErrorMessage">
+              <span *ngIf="vm.aiParseSuccessMessage" class="ai-msg-success">{{ vm.aiParseSuccessMessage }}</span>
+              <span *ngIf="vm.aiParseErrorMessage" class="ai-msg-error">{{ vm.aiParseErrorMessage }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="etsy-pii-notice-badge">
+          ℹ️ <strong>{{ t('orders.addressModal.piiTitle') }}</strong> {{ t('orders.addressModal.piiText') }}
+        </div>
+
+        <!-- 2. ADDRESS FORM FIELDS -->
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label">{{ t('orders.addressModal.buyerNameLabel') }}</label>
+            <input type="text" [(ngModel)]="vm.editAddressModel.buyerName" class="form-control" [placeholder]="t('orders.addressModal.buyerNamePlaceholder')" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">{{ t('orders.addressModal.phoneLabel') }}</label>
+            <input type="text" [(ngModel)]="vm.editAddressModel.phone" class="form-control" placeholder="+1 555 123 4567" />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label">{{ t('orders.addressModal.emailLabel') }} <span class="label-optional">{{ t('orders.addressModal.optional') }}</span></label>
+            <input type="email" [(ngModel)]="vm.editAddressModel.buyerEmail" class="form-control" [placeholder]="t('orders.addressModal.emailPlaceholder')" />
+          </div>
+          <div class="form-group">
+            <div class="ioss-label-bar">
+              <label class="form-label">{{ t('orders.addressModal.iossLabel') }} <span class="label-optional">{{ t('orders.addressModal.ifApplicable') }}</span></label>
+              <div class="ioss-quick-chips">
+                <button type="button" class="btn-ioss-chip" (click)="vm.setEtsyIoss('IM3720000224')" [title]="t('orders.addressModal.etsyEuIossTitle')">
+                  🇪🇺 Etsy EU (IM3720000224)
+                </button>
+                <button type="button" class="btn-ioss-chip" (click)="vm.setEtsyIoss('370 6004 28')" [title]="t('orders.addressModal.etsyUkVatTitle')">
+                  🇬🇧 UK VAT
+                </button>
+              </div>
+            </div>
+            <input type="text" [(ngModel)]="vm.editAddressModel.iossNumber" class="form-control" [placeholder]="t('orders.addressModal.iossPlaceholder')" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">{{ t('orders.addressModal.street1Label') }}</label>
+          <input type="text" [(ngModel)]="vm.editAddressModel.streetAddress" class="form-control" [placeholder]="t('orders.addressModal.street1Placeholder')" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">{{ t('orders.addressModal.street2Label') }}</label>
+          <input type="text" [(ngModel)]="vm.editAddressModel.secondAddress" class="form-control" [placeholder]="t('orders.addressModal.street2Placeholder')" />
+        </div>
+
+        <div class="form-row-3">
+          <div class="form-group">
+            <label class="form-label">{{ t('orders.addressModal.cityLabel') }}</label>
+            <input type="text" [(ngModel)]="vm.editAddressModel.city" class="form-control" [placeholder]="t('orders.addressModal.cityPlaceholder')" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">{{ t('orders.addressModal.stateLabel') }}</label>
+            <input type="text" [(ngModel)]="vm.editAddressModel.state" class="form-control" [placeholder]="t('orders.addressModal.statePlaceholder')" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">{{ t('orders.addressModal.postalCodeLabel') }}</label>
+            <input type="text" [(ngModel)]="vm.editAddressModel.postalCode" class="form-control" [placeholder]="t('orders.addressModal.postalCodePlaceholder')" />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label">{{ t('orders.addressModal.countryLabel') }}</label>
+            <app-country-select
+              [countryCode]="vm.editAddressModel.countryCode"
+              [countryName]="vm.editAddressModel.country"
+              [placeholder]="t('orders.addressModal.countrySelectPlaceholder')"
+              [searchPlaceholder]="t('orders.addressModal.countrySearchPlaceholder')"
+              [noResultsText]="t('orders.addressModal.countryNoResults')"
+              (countrySelect)="vm.onAddressCountrySelected($event)">
+            </app-country-select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">{{ t('orders.addressModal.countryCodeLabel') }}</label>
+            <input
+              type="text"
+              [ngModel]="vm.editAddressModel.countryCode"
+              (ngModelChange)="vm.onAddressCountryCodeManualChange($event)"
+              class="form-control"
+              [placeholder]="t('orders.addressModal.countryCodePlaceholder')"
+              maxlength="2"
+              style="text-transform: uppercase;" />
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer address-modal-footer">
+        <button type="button" class="btn-cancel-modal" (click)="vm.closeAddressModal()">{{ t('orders.addressModal.cancelBtn') }}</button>
+        <button type="button" class="btn-save-session btn-save-address" (click)="vm.saveEditedAddress()">{{ t('orders.addressModal.saveBtn') }}</button>
+      </div>
+    </div>
+  </div>
+</ng-container>

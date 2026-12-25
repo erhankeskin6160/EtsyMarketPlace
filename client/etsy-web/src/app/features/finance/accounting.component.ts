@@ -26,6 +26,13 @@ import {
   AiCroElasticitySummaryDto
 } from '../../core/models/accounting.models';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  calculateCouponGuardrailMath,
+  formatDateToTr as formatTurkishDate,
+  resolveDatePresetRange,
+  resolveHistoricalUsdTryRate,
+  tryParseTurkishDate as parseTurkishDateStrict
+} from './utils/accounting-cro-and-date.util';
 
 export interface RefundDetailRecord {
   refundDate: string;
@@ -1210,100 +1217,53 @@ export class AccountingComponent implements OnInit, OnDestroy {
   }
 
   get liveCouponGuardrail(): AiCouponGuardrailDto {
-    const safePrice = Math.max(1, Number(this.croItemPriceUsd) || 45);
-    const safeShip = Math.max(0, Number(this.croShippingChargedUsd) || 0);
-    const safeCost = Math.max(0, Number(this.croUnitTotalCostUsd) || 0);
-    const safeTarget = Math.max(0, Number(this.croTargetMinProfitUsd) || 0);
-    const activeCoupon = Math.min(80, Math.max(0, Number(this.croActiveCouponPct) || 0));
     const rate = this.simTargetRateTry > 10 ? this.simTargetRateTry : (this.liveRate || 49.50);
-
-    const etsyFeeRatio = 0.2205;   // %6.5 işlem + %6.5 ödeme + %1.67 yasal + KDV (~%22.05)
-    const offsiteRatio = 0.15;     // %15 Offsite Ads
-
-    const keepStandard = 1 - etsyFeeRatio;
-    const keepOffsite = 1 - etsyFeeRatio - offsiteRatio;
-
-    const reqGrossStd = (safeTarget + safeCost) / keepStandard;
-    const maxSafeStdPct = Number(Math.min(65, Math.max(0, ((safePrice + safeShip - reqGrossStd) / safePrice) * 100)).toFixed(1));
-
-    const reqGrossOff = (safeTarget + safeCost) / keepOffsite;
-    const maxSafeOffPct = Number(Math.min(55, Math.max(0, ((safePrice + safeShip - reqGrossOff) / safePrice) * 100)).toFixed(1));
-
-    const breakEvenGrossOff = safeCost / keepOffsite;
-    const breakEvenOffPct = Number(Math.min(75, Math.max(0, ((safePrice + safeShip - breakEvenGrossOff) / safePrice) * 100)).toFixed(1));
-
-    const discountedSub = Number((safePrice * (1 - activeCoupon / 100)).toFixed(2));
-    const customerPaid = Number((discountedSub + safeShip).toFixed(2));
-    const etsyFees = Number((customerPaid * etsyFeeRatio).toFixed(2));
-    const netPayoutStd = Number((customerPaid - etsyFees).toFixed(2));
-    const netProfitStdUsd = Number((netPayoutStd - safeCost).toFixed(2));
-
-    const offsiteFeeUsd = Number((customerPaid * offsiteRatio).toFixed(2));
-    const netProfitOffUsd = Number((netProfitStdUsd - offsiteFeeUsd).toFixed(2));
-
-    let riskCode = 'SAFE_GUARDRAIL';
-    let riskBadge = this.transloco.translate('finance.accounting.runtime.croRiskSafe');
-    let diagnosis = this.transloco.translate('finance.accounting.runtime.croDiagSafe', {
-      coupon: activeCoupon,
-      std: netProfitStdUsd.toFixed(2),
-      off: netProfitOffUsd.toFixed(2)
+    const math = calculateCouponGuardrailMath({
+      itemPriceUsd: this.croItemPriceUsd,
+      shippingChargedUsd: this.croShippingChargedUsd,
+      unitTotalCostUsd: this.croUnitTotalCostUsd,
+      targetMinProfitUsd: this.croTargetMinProfitUsd,
+      activeCouponPct: this.croActiveCouponPct,
+      usdTryRate: rate
     });
 
-    if (netProfitOffUsd < 0) {
-      riskCode = 'CRITICAL_LOSS_TRAP';
+    let riskBadge = this.transloco.translate('finance.accounting.runtime.croRiskSafe');
+    let diagnosis = this.transloco.translate('finance.accounting.runtime.croDiagSafe', {
+      coupon: math.activeCouponPct,
+      std: math.netProfitStandardUsd.toFixed(2),
+      off: math.netProfitWithOffsiteAdsUsd.toFixed(2)
+    });
+
+    if (math.riskCode === 'CRITICAL_LOSS_TRAP') {
       riskBadge = this.transloco.translate('finance.accounting.runtime.croRiskTrap');
       diagnosis = this.transloco.translate('finance.accounting.runtime.croDiagTrap', {
-        coupon: activeCoupon,
-        paid: customerPaid.toFixed(2),
-        fees: etsyFees.toFixed(2),
-        payout: netPayoutStd.toFixed(2),
-        std: netProfitStdUsd.toFixed(2),
-        offFee: offsiteFeeUsd.toFixed(2),
-        lossUsd: Math.abs(netProfitOffUsd).toFixed(2),
-        lossTry: this.formatNumber(Math.abs(netProfitOffUsd * rate)),
-        maxOff: maxSafeOffPct.toFixed(1),
-        maxStd: maxSafeStdPct.toFixed(1)
+        coupon: math.activeCouponPct,
+        paid: math.customerPaidAfterCouponUsd.toFixed(2),
+        fees: math.etsyFeesUsd.toFixed(2),
+        payout: math.netPayoutBeforeCostUsd.toFixed(2),
+        std: math.netProfitStandardUsd.toFixed(2),
+        offFee: math.offsiteAdFeeIfTriggeredUsd.toFixed(2),
+        lossUsd: Math.abs(math.netProfitWithOffsiteAdsUsd).toFixed(2),
+        lossTry: this.formatNumber(Math.abs(math.netProfitWithOffsiteAdsUsd * rate)),
+        maxOff: math.maxSafeCouponWithOffsiteAdsPct.toFixed(1),
+        maxStd: math.maxSafeCouponStandardPct.toFixed(1)
       });
-    } else if (netProfitOffUsd < safeTarget) {
-      riskCode = 'WARNING_MARGIN_EROSION';
+    } else if (math.riskCode === 'WARNING_MARGIN_EROSION') {
       riskBadge = this.transloco.translate('finance.accounting.runtime.croRiskWarn');
       diagnosis = this.transloco.translate('finance.accounting.runtime.croDiagWarn', {
-        coupon: activeCoupon,
-        std: netProfitStdUsd.toFixed(2),
-        stdTry: this.formatNumber(netProfitStdUsd * rate),
-        offFee: offsiteFeeUsd.toFixed(2),
-        off: netProfitOffUsd.toFixed(2),
-        target: safeTarget.toFixed(2),
-        minRec: Math.min(15, Math.round(maxSafeStdPct)),
-        maxStd: maxSafeStdPct.toFixed(1)
+        coupon: math.activeCouponPct,
+        std: math.netProfitStandardUsd.toFixed(2),
+        stdTry: this.formatNumber(math.netProfitStandardUsd * rate),
+        offFee: math.offsiteAdFeeIfTriggeredUsd.toFixed(2),
+        off: math.netProfitWithOffsiteAdsUsd.toFixed(2),
+        target: math.targetMinProfitUsd.toFixed(2),
+        minRec: Math.min(15, Math.round(math.maxSafeCouponStandardPct)),
+        maxStd: math.maxSafeCouponStandardPct.toFixed(1)
       });
     }
 
-    const recFav = Math.min(15, Math.max(5, Math.round(Math.min(10, maxSafeStdPct * 0.55))));
-    const recCart = Math.min(20, Math.max(5, Math.round(Math.min(15, maxSafeStdPct * 0.75))));
-    const recVip = Math.min(25, Math.max(10, Math.round(Math.min(20, maxSafeStdPct))));
-
     return {
-      itemPriceUsd: safePrice,
-      shippingChargedUsd: safeShip,
-      unitTotalCostUsd: safeCost,
-      targetMinProfitUsd: safeTarget,
-      activeCouponPct: activeCoupon,
-      maxSafeCouponStandardPct: maxSafeStdPct,
-      maxSafeCouponWithOffsiteAdsPct: maxSafeOffPct,
-      breakEvenCouponWithOffsiteAdsPct: breakEvenOffPct,
-      customerPaidAfterCouponUsd: customerPaid,
-      etsyFeesUsd: etsyFees,
-      offsiteAdFeeIfTriggeredUsd: offsiteFeeUsd,
-      netPayoutBeforeCostUsd: netPayoutStd,
-      netProfitStandardUsd: netProfitStdUsd,
-      netProfitStandardTry: Number((netProfitStdUsd * rate).toFixed(2)),
-      netProfitWithOffsiteAdsUsd: netProfitOffUsd,
-      netProfitWithOffsiteAdsTry: Number((netProfitOffUsd * rate).toFixed(2)),
-      recommendedFavCouponPct: recFav,
-      recommendedCartCouponPct: recCart,
-      recommendedVipCouponPct: recVip,
-      riskCode,
+      ...math,
       riskBadge,
       guardrailDiagnosis: diagnosis
     };
@@ -2328,63 +2288,19 @@ export class AccountingComponent implements OnInit, OnDestroy {
       // Sessizce mevcut gerçek veri analizini koru
     }
   }
-  private _unusedPayoutHelper(): void {
-  }
-
   getHistoricalRateForDate(date: Date): number {
-    const d = date.getDate();
-    const m = date.getMonth() + 1;
-    const y = date.getFullYear();
-    if (y === 2026 && m === 10) {
-      if (d >= 16) return 49.53;
-      if (d === 15) return 49.42;
-      if (d === 14) return 49.39;
-      if (d === 13) return 49.36;
-      if (d === 12) return 49.34;
-      if (d >= 9) return 49.28;
-      if (d >= 7) return 49.19;
-      if (d === 6) return 49.16;
-      if (d === 5) return 49.14;
-      if (d >= 2) return 49.15;
-      if (d === 1) return 49.05;
-    }
-    return this.liveRate || 49.25;
+    return resolveHistoricalUsdTryRate(date, this.liveRate);
   }
 
   formatDateToTr(date: Date): string {
-    const d = String(date.getDate()).padStart(2, '0');
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const y = date.getFullYear();
-    return `${d}.${m}.${y}`;
+    return formatTurkishDate(date);
   }
 
   applyDatePreset(preset: string): void {
-    const now = new Date();
-    if (preset === 'thisMonth') {
-      const start = new Date(now.getFullYear(), now.getMonth(), 1);
-      this.startDate = this.formatDateToTr(start);
-      this.endDate = this.formatDateToTr(now);
-    } else if (preset === 'last30') {
-      const start = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-      this.startDate = this.formatDateToTr(start);
-      this.endDate = this.formatDateToTr(now);
-    } else if (preset === 'last7') {
-      const start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      this.startDate = this.formatDateToTr(start);
-      this.endDate = this.formatDateToTr(now);
-    } else if (preset === 'lastMonth') {
-      const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const end = new Date(now.getFullYear(), now.getMonth(), 0);
-      this.startDate = this.formatDateToTr(start);
-      this.endDate = this.formatDateToTr(end);
-    } else if (preset === 'thisYear') {
-      const start = new Date(now.getFullYear(), 0, 1);
-      this.startDate = this.formatDateToTr(start);
-      this.endDate = this.formatDateToTr(now);
-    } else if (preset === 'all') {
-      const start = new Date(now.getFullYear() - 2, 0, 1);
-      this.startDate = this.formatDateToTr(start);
-      this.endDate = this.formatDateToTr(now);
+    const range = resolveDatePresetRange(preset);
+    if (range) {
+      this.startDate = range.startDate;
+      this.endDate = range.endDate;
     }
     this.commitIncomeStatementPeriod();
   }
@@ -2408,29 +2324,7 @@ export class AccountingComponent implements OnInit, OnDestroy {
   }
 
   tryParseTurkishDate(str: string, endOfDay: boolean = false): Date | null {
-    const match = /^\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\s*$/.exec(str || '');
-    if (!match) return null;
-
-    const day = parseInt(match[1], 10);
-    const monthIndex = parseInt(match[2], 10) - 1;
-    const year = parseInt(match[3], 10);
-    if (year < 2000 || year > 2100 || monthIndex < 0 || monthIndex > 11 || day < 1 || day > 31) {
-      return null;
-    }
-
-    const check = new Date(Date.UTC(year, monthIndex, day));
-    if (check.getUTCFullYear() !== year || check.getUTCMonth() !== monthIndex || check.getUTCDate() !== day) {
-      return null;
-    }
-
-    if (endOfDay) {
-      // Gün sonu: 23:59:59 Türkiye saati (UTC 20:59:59) - gün sonu toleransı ile UTC 23:59:59
-      return new Date(Date.UTC(year, monthIndex, day, 23, 59, 59));
-    }
-    // Gün başlangıcı: 00:00:00 Türkiye saati (UTC+3) = Bir önceki gün UTC 21:00:00
-    const d = new Date(Date.UTC(year, monthIndex, day, 0, 0, 0));
-    d.setUTCHours(d.getUTCHours() - 3);
-    return d;
+    return parseTurkishDateStrict(str, endOfDay);
   }
 
   parseTurkishDate(str: string, endOfDay: boolean = false): Date {

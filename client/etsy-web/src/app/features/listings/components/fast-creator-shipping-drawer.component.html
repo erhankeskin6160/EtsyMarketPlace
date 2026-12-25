@@ -1,0 +1,221 @@
+<ng-container *transloco="let t">
+  <!-- Right-edge trigger button -->
+  <button
+    type="button"
+    id="shippingEdgeTriggerBtn"
+    class="shipping-edge-trigger notranslate"
+    [class.is-open]="vm.isShippingDrawerOpen"
+    translate="no"
+    (click)="vm.toggleShippingDrawer()"
+    [attr.aria-expanded]="vm.isShippingDrawerOpen"
+    [title]="t('listings.fastCreator.shippingDrawer.edgeTooltip')">
+    <span class="edge-icon">🚚</span>
+    <span class="edge-label">{{ t('listings.fastCreator.shippingDrawer.edgeLabel') }}</span>
+    <span class="edge-price-badge" *ngIf="(vm.estimatedShippingCostUsd || 0) > 0">
+      ${{ (vm.estimatedShippingCostUsd || 0).toFixed(2) }}
+    </span>
+  </button>
+
+  <!-- Slide-over shipping & AI pricing drawer -->
+  <div
+    class="shipping-drawer-backdrop"
+    *ngIf="vm.isShippingDrawerOpen"
+    (click)="vm.closeShippingDrawer()">
+  </div>
+
+  <aside
+    class="shipping-drawer-panel notranslate"
+    [class.open]="vm.isShippingDrawerOpen"
+    translate="no"
+    [attr.aria-label]="t('listings.fastCreator.shippingDrawer.panelAria')"
+    (click)="$event.stopPropagation()">
+    <div class="shipping-drawer-header">
+      <div class="drawer-head-title-wrap">
+        <span class="drawer-head-icon">🚚</span>
+        <div>
+          <h3>{{ t('listings.fastCreator.shippingDrawer.panelTitle') }}</h3>
+          <p class="drawer-head-sub">
+            {{ t('listings.fastCreator.shippingDrawer.panelSub', { country: vm.agentTargetCountry, weight: vm.agentBaseWeightGrams, l: vm.agentLengthCm, w: vm.agentWidthCm, h: vm.agentHeightCm, desi: vm.computedDesi }) }}
+          </p>
+        </div>
+      </div>
+      <button type="button" class="btn-close-dlg" (click)="vm.closeShippingDrawer()" [attr.aria-label]="t('listings.fastCreator.shippingDrawer.closeAria')">✕</button>
+    </div>
+
+    <div class="shipping-drawer-body">
+      <!-- 1. Package & Margin Parameters -->
+      <section class="drawer-section">
+        <div class="drawer-sec-title">{{ t('listings.fastCreator.shippingDrawer.paramsTitle') }}</div>
+        <div class="agent-params-grid">
+          <div class="agent-param-field">
+            <label for="drawerCountrySelect">{{ t('listings.fastCreator.shippingDrawer.targetCountry') }}</label>
+            <select id="drawerCountrySelect" class="agent-param-input" [(ngModel)]="vm.agentTargetCountry">
+              <option value="US">{{ t('listings.fastCreator.shippingDrawer.countryUS') }}</option>
+              <option value="DE">{{ t('listings.fastCreator.shippingDrawer.countryDE') }}</option>
+              <option value="GB">{{ t('listings.fastCreator.shippingDrawer.countryGB') }}</option>
+              <option value="CA">{{ t('listings.fastCreator.shippingDrawer.countryCA') }}</option>
+              <option value="AU">{{ t('listings.fastCreator.shippingDrawer.countryAU') }}</option>
+            </select>
+          </div>
+          <div class="agent-param-field">
+            <label for="drawerWeightInput">{{ t('listings.fastCreator.shippingDrawer.weightGrams') }}</label>
+            <input id="drawerWeightInput" type="number" min="50" step="50" class="agent-param-input" [(ngModel)]="vm.agentBaseWeightGrams" />
+          </div>
+          <div class="agent-param-field">
+            <label for="drawerLengthInput">{{ t('listings.fastCreator.shippingDrawer.lengthCm') }}</label>
+            <input id="drawerLengthInput" type="number" min="1" class="agent-param-input" [(ngModel)]="vm.agentLengthCm" />
+          </div>
+          <div class="agent-param-field">
+            <label for="drawerWidthInput">{{ t('listings.fastCreator.shippingDrawer.widthCm') }}</label>
+            <input id="drawerWidthInput" type="number" min="1" class="agent-param-input" [(ngModel)]="vm.agentWidthCm" />
+          </div>
+          <div class="agent-param-field">
+            <label for="drawerHeightInput">{{ t('listings.fastCreator.shippingDrawer.heightCm') }}</label>
+            <input id="drawerHeightInput" type="number" min="1" class="agent-param-input" [(ngModel)]="vm.agentHeightCm" />
+          </div>
+          <div class="agent-param-field">
+            <label for="drawerCostInput">{{ t('listings.fastCreator.shippingDrawer.costUsd') }}</label>
+            <input id="drawerCostInput" type="number" min="0" step="0.5" class="agent-param-input" [(ngModel)]="vm.agentProductionCostUsd" />
+            <span class="currency-hint notranslate" translate="no">≈ ₺{{ ((vm.agentProductionCostUsd || 0) * vm.usdTryRate).toFixed(2) }}</span>
+          </div>
+          <div class="agent-param-field">
+            <label for="drawerMarginInput">{{ t('listings.fastCreator.shippingDrawer.targetMarginPct') }}</label>
+            <input id="drawerMarginInput" type="number" min="5" max="65" step="5" class="agent-param-input" [(ngModel)]="vm.agentTargetMarginPct" />
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Live Carrier Quotes -->
+      <section class="drawer-section">
+        <div class="drawer-sec-head-row">
+          <span class="drawer-sec-title">{{ t('listings.fastCreator.shippingDrawer.quotesTitle') }}</span>
+          <button
+            type="button"
+            class="btn-drawer-quotes"
+            [disabled]="vm.isLoadingCarrierQuotes"
+            (click)="vm.fetchDrawerCarrierQuotes()">
+            <i class="fa-solid" [ngClass]="vm.isLoadingCarrierQuotes ? 'fa-spinner fa-spin' : 'fa-rotate'" aria-hidden="true"></i>
+            <span>{{ vm.isLoadingCarrierQuotes ? t('listings.fastCreator.shippingDrawer.fetchingQuotes') : t('listings.fastCreator.shippingDrawer.fetchQuotesBtn') }}</span>
+          </button>
+        </div>
+
+        <div *ngIf="vm.carrierQuotesError" class="agent-error-alert" role="alert">
+          {{ vm.carrierQuotesError }}
+        </div>
+
+        <div *ngIf="!vm.isLoadingCarrierQuotes && vm.drawerCarrierQuotes.length === 0 && !vm.carrierQuotesError" class="drawer-empty-quotes">
+          {{ t('listings.fastCreator.shippingDrawer.emptyQuotesPrefix') }} <strong>{{ t('listings.fastCreator.shippingDrawer.emptyQuotesBold') }}</strong> {{ t('listings.fastCreator.shippingDrawer.emptyQuotesSuffix') }}
+        </div>
+
+        <div *ngIf="vm.drawerCarrierQuotes.length > 0" class="drawer-carrier-list">
+          <div
+            *ngFor="let q of vm.drawerCarrierQuotes"
+            class="drawer-carrier-card"
+            [class.selected]="vm.selectedCarrierKey === q.carrierKey"
+            (click)="vm.applyCarrierQuoteToListing(q)">
+            <div class="carrier-card-left">
+              <img [src]="vm.getCarrierLogo(q.carrierKey)" [alt]="q.carrierName" class="drawer-carrier-logo" />
+              <div class="carrier-card-meta">
+                <div class="carrier-name-row">
+                  <strong>{{ q.carrierName }}</strong>
+                  <span class="carrier-service-tag">{{ q.serviceType }}</span>
+                </div>
+                <span class="carrier-days">{{ q.estimatedDays }} · ≈ ₺{{ q.priceTry.toFixed(0) }}</span>
+              </div>
+            </div>
+            <div class="carrier-card-right">
+              <strong class="carrier-usd">${{ q.priceUsd.toFixed(2) }}</strong>
+              <span class="carrier-apply-pill">
+                {{ vm.selectedCarrierKey === q.carrierKey ? t('listings.fastCreator.shippingDrawer.selectedPill') : t('listings.fastCreator.shippingDrawer.applyPill') }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. AI Pricing & Competitor Agent -->
+      <section class="drawer-section">
+        <div class="drawer-sec-title">{{ t('listings.fastCreator.shippingDrawer.agentTitle') }}</div>
+        <div class="agent-mode-pill" [class.is-variations]="vm.hasPricingVariations">
+          <span *ngIf="!vm.hasPricingVariations">{{ t('listings.fastCreator.shippingDrawer.singleModePill') }}</span>
+          <span *ngIf="vm.hasPricingVariations">{{ t('listings.fastCreator.shippingDrawer.variationModePill', { count: vm.variationRows.length }) }}</span>
+        </div>
+        <button
+          type="button"
+          id="runAiPricingAgentBtn"
+          class="btn-agent-run drawer-agent-cta"
+          [disabled]="vm.isRunningPricingAgent"
+          (click)="vm.runAiPricingAgent()">
+          <i class="fa-solid" [ngClass]="vm.isRunningPricingAgent ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'" aria-hidden="true"></i>
+          <span>{{ vm.isRunningPricingAgent ? t('listings.fastCreator.shippingDrawer.agentRunningBtn') : t('listings.fastCreator.shippingDrawer.agentRunBtn') }}</span>
+        </button>
+
+        <div *ngIf="vm.pricingAgentError" class="agent-error-alert" role="alert">
+          {{ vm.pricingAgentError }}
+        </div>
+
+        <div *ngIf="vm.pricingAgentResult as agent" class="agent-result-panel">
+          <div class="agent-metrics-strip">
+            <span class="agent-metric-chip">
+              {{ agent.marketBenchmark.competitorCount > 0 ? t('listings.fastCreator.shippingDrawer.competitorMetric', { count: agent.marketBenchmark.competitorCount, avg: agent.marketBenchmark.averagePriceUsd.toFixed(2) }) : t('listings.fastCreator.shippingDrawer.costPlusMarginMetric') }}
+            </span>
+            <span class="agent-metric-chip accent">
+              {{ agent.shippingBenchmark.selectedCarrierName }}: ${{ agent.shippingBenchmark.baseShippingCostUsd.toFixed(2) }} ({{ agent.shippingBenchmark.estimatedDays }})
+            </span>
+            <span class="agent-metric-chip profit" *ngIf="agent.isSingleProductPricing">
+              {{ t('listings.fastCreator.shippingDrawer.recommendedMetric', { price: agent.recommendedBasePriceUsd.toFixed(2), net: (agent.recommendedNetProfitUsd || 0).toFixed(2) }) }}
+            </span>
+            <span class="agent-metric-chip profit">
+              {{ t('listings.fastCreator.shippingDrawer.avgNetMarginMetric', { pct: agent.averageNetMarginPercent.toFixed(1) }) }}
+            </span>
+          </div>
+
+          <ul class="agent-steps-list">
+            <li *ngFor="let st of agent.agentSteps">
+              <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+              <span><strong>{{ st.title }}:</strong> {{ st.summary }}</span>
+            </li>
+          </ul>
+
+          <p class="agent-strategy-summary" *ngIf="agent.strategySummary">
+            <strong>{{ agent.providerUsed }}:</strong> {{ agent.strategySummary }}
+          </p>
+
+          <div class="agent-market-detail" *ngIf="agent.marketBenchmark.competitorCount > 0">
+            <div class="agent-market-detail-head">
+              <span>{{ t('listings.fastCreator.shippingDrawer.marketSummaryLabel') }} <code>{{ agent.searchKeywordUsed }}</code></span>
+              <span>{{ t('listings.fastCreator.shippingDrawer.freeShippingRatio', { pct: agent.marketBenchmark.freeShippingRatioPct.toFixed(0) }) }}</span>
+            </div>
+            <div class="agent-source-module-tag">
+              <span>📡 {{ agent.marketBenchmark.sourceModule || t('listings.fastCreator.shippingDrawer.defaultSourceModule') }}</span>
+            </div>
+            <div class="agent-market-bands">
+              <span>{{ t('listings.competitorsDrawer.kpiMin') }} ${{ agent.marketBenchmark.minPriceUsd.toFixed(2) }}</span>
+              <span>{{ t('listings.competitorsDrawer.kpiMedian') }} ${{ agent.marketBenchmark.medianPriceUsd.toFixed(2) }}</span>
+              <span>{{ t('listings.competitorsDrawer.kpiP75') }} ${{ agent.marketBenchmark.p75PriceUsd.toFixed(2) }}</span>
+              <span>{{ t('listings.competitorsDrawer.kpiMax') }} ${{ agent.marketBenchmark.maxPriceUsd.toFixed(2) }}</span>
+            </div>
+            <div class="agent-shipping-split" *ngIf="(agent.marketBenchmark.freeShippingMedianUsd || 0) > 0 || (agent.marketBenchmark.paidShippingMedianUsd || 0) > 0">
+              <span *ngIf="(agent.marketBenchmark.freeShippingMedianUsd || 0) > 0">{{ t('listings.fastCreator.shippingDrawer.freeShipMedian', { price: (agent.marketBenchmark.freeShippingMedianUsd || 0).toFixed(2) }) }}</span>
+              <span *ngIf="(agent.marketBenchmark.paidShippingMedianUsd || 0) > 0">{{ t('listings.fastCreator.shippingDrawer.paidShipMedian', { price: (agent.marketBenchmark.paidShippingMedianUsd || 0).toFixed(2) }) }}</span>
+            </div>
+            <button
+              type="button"
+              class="btn-open-competitors-flyout"
+              [class.active]="vm.isCompetitorPanelOpen"
+              (click)="vm.toggleCompetitorPanel()">
+              <span>{{ vm.isCompetitorPanelOpen ? t('listings.fastCreator.shippingDrawer.toggleCompetitorsHide', { count: vm.scannedCompetitorsCount }) : t('listings.fastCreator.shippingDrawer.toggleCompetitorsShow', { count: vm.scannedCompetitorsCount }) }}</span>
+              <span class="flyout-arrow">{{ vm.isCompetitorPanelOpen ? '▸' : '◂' }}</span>
+            </button>
+            <ul class="agent-competitor-list" *ngIf="agent.marketBenchmark.topCompetitors?.length">
+              <li *ngFor="let comp of agent.marketBenchmark.topCompetitors.slice(0, 4)" (click)="vm.openCompetitorPanel()" [title]="t('listings.fastCreator.shippingDrawer.openCompetitorsTooltip')">
+                <span class="comp-title" [title]="comp.title">{{ comp.title }}</span>
+                <span class="comp-price">${{ comp.priceUsd.toFixed(2) }}{{ comp.hasFreeShipping ? t('listings.fastCreator.shippingDrawer.freeShipShort') : '' }}</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+  </aside>
+</ng-container>

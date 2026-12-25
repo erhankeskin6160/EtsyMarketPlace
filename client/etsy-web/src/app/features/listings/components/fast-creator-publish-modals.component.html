@@ -1,0 +1,186 @@
+<ng-container *transloco="let t">
+  <!-- MODAL 1: STUDIO GALLERY PICKER -->
+  <div class="modal-backdrop-creator" *ngIf="vm.isStudioPickerOpen" (click)="vm.closeStudioGalleryPicker()">
+    <div class="modal-dialog-picker" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <h3>{{ t('listings.fastCreator.modals.studioPickerTitle') }}</h3>
+        <button type="button" class="btn-close-dlg" (click)="vm.closeStudioGalleryPicker()">✕</button>
+      </div>
+      <div class="modal-body-pool">
+        <div class="pool-grid" *ngIf="vm.studioPool.length > 0">
+          <div *ngFor="let url of vm.studioPool" class="pool-item" (click)="vm.pickFromStudio(url)">
+            <img [src]="url" alt="Pool Image" class="pool-img" />
+            <span class="pool-overlay-btn">{{ t('listings.fastCreator.modals.addToGallery') }}</span>
+          </div>
+          <p *ngIf="vm.studioPool.length === 0">{{ t('listings.fastCreator.modals.studioApiDisconnected') }}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: ETSY LISTING LIVE PREVIEW -->
+  <div class="modal-backdrop-creator" *ngIf="vm.isPreviewModalOpen" (click)="vm.closePreviewModal()">
+    <div class="modal-dialog-preview" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <h3>{{ t('listings.fastCreator.modals.previewTitle') }}</h3>
+        <button type="button" class="btn-close-dlg" (click)="vm.closePreviewModal()">✕</button>
+      </div>
+      <div class="modal-body-preview">
+        <div class="etsy-mock-card">
+          <div class="mock-img-wrap">
+            <img *ngIf="vm.galleryImages.length > 0" [src]="vm.galleryImages[0].url" alt="Listing preview" class="mock-cover" />
+            <div *ngIf="vm.galleryImages.length === 0" class="mock-cover">{{ t('listings.fastCreator.modals.noImageUploaded') }}</div>
+          </div>
+          <div class="mock-details">
+            <h4 class="mock-title">{{ vm.title || t('listings.fastCreator.modals.sampleTitleEmpty') }}</h4>
+            <span class="mock-shop">{{ t('listings.fastCreator.modals.shopInfoUnavailable') }}</span>
+            <div class="mock-price-row notranslate" translate="no">
+              <span class="mock-price">${{ vm.effectivePrice.toFixed(2) }}</span>
+              <span class="mock-try">₺{{ (vm.effectivePrice * vm.usdTryRate).toFixed(2) }}</span>
+              <span class="mock-shipping-tag">{{ t('listings.fastCreator.modals.noShippingInfo') }}</span>
+            </div>
+            <p class="mock-desc">{{ vm.description.slice(0, 200) }}...</p>
+            <div *ngIf="vm.personalizationQuestions.length > 0" class="mock-personalization">
+              <strong>{{ t('listings.fastCreator.personalization.previewHeading') }}</strong>
+              <div *ngFor="let question of vm.personalizationQuestions" class="mock-personalization-question">
+                <span>{{ question.questionText }}<span *ngIf="question.required"> *</span></span>
+                <small *ngIf="question.questionType === 'dropdown'">{{ question.options?.join(' · ') }}</small>
+                <small *ngIf="question.addOnPrice != null">+${{ question.addOnPrice.toFixed(2) }}</small>
+              </div>
+            </div>
+            <div class="mock-tags-row">
+              <span *ngFor="let tag of vm.tags" class="mock-tag-chip">#{{ tag }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: PUBLISH SUCCESS CELEBRATION -->
+  <div class="modal-backdrop-creator" *ngIf="vm.isPublishSuccessModalOpen" (click)="vm.closeSuccessModal()">
+    <div class="modal-dialog-preview success-dialog" (click)="$event.stopPropagation()">
+      <div class="modal-head success-head">
+        <div class="head-title-wrap">
+          <span class="head-celebrate-emoji">🎉</span>
+          <h3>{{ t('listings.fastCreator.modals.successTitle') }}</h3>
+        </div>
+        <button type="button" class="btn-close-dlg" [disabled]="vm.isUploadingVideo" (click)="vm.closeSuccessModal()">✕</button>
+      </div>
+      <div class="modal-body-preview success-body">
+        <div class="success-status-banner" [class.is-live-banner]="vm.createdListingResult?.state === 'active'">
+          <span class="status-indicator-dot"></span>
+          <span>
+            {{ t('listings.fastCreator.modals.statusLabel') }} <strong>{{ vm.createdListingResult?.state === 'active' ? t('listings.fastCreator.modals.statusLive') : t('listings.fastCreator.modals.statusDraft') }}</strong>
+          </span>
+          <span class="status-badge-id">{{ t('listings.fastCreator.modals.listingIdLabel', { id: vm.createdListingResult?.listingId }) }}</span>
+        </div>
+
+        <div class="success-info-grid">
+          <div class="info-card">
+            <span class="info-card-label">{{ t('listings.fastCreator.modals.infoTitle') }}</span>
+            <span class="info-card-val">{{ vm.createdListingResult?.title || vm.title }}</span>
+          </div>
+          <div class="info-card-split">
+            <div class="info-card">
+              <span class="info-card-label">{{ t('listings.fastCreator.modals.infoPrice') }}</span>
+              <span class="info-card-val highlight-green notranslate" translate="no">${{ (vm.createdListingResult?.price || vm.effectivePrice || 0).toFixed(2) }} (₺{{ (((vm.createdListingResult?.price || vm.effectivePrice || 0)) * vm.usdTryRate).toFixed(2) }})</span>
+            </div>
+            <div class="info-card">
+              <span class="info-card-label">{{ t('listings.fastCreator.modals.infoStock') }}</span>
+              <span class="info-card-val notranslate" translate="no">{{ t('listings.fastCreator.modals.pcsUnit', { count: vm.createdListingResult?.quantity || vm.effectiveQuantity || 15 }) }}</span>
+            </div>
+            <div class="info-card">
+              <span class="info-card-label">{{ t('listings.fastCreator.modals.infoUploadedImages') }}</span>
+              <span class="info-card-val">{{ t('listings.fastCreator.modals.pcsUnit', { count: vm.createdListingResult?.uploadedImages ?? 0 }) }}</span>
+            </div>
+            <div class="info-card" *ngIf="vm.createdListingResult?.variationImagesCount">
+              <span class="info-card-label">{{ t('listings.fastCreator.modals.infoVariationImages') }}</span>
+              <span class="info-card-val highlight-purple">{{ t('listings.fastCreator.modals.linkedCount', { count: vm.createdListingResult?.variationImagesCount }) }}</span>
+            </div>
+            <div class="info-card" *ngIf="vm.createdListingResult?.attributesUpdatedCount">
+              <span class="info-card-label">{{ t('listings.fastCreator.modals.infoAttributes') }}</span>
+              <span class="info-card-val highlight-green">{{ t('listings.fastCreator.modals.attributesUpdatedCount', { count: vm.createdListingResult?.attributesUpdatedCount }) }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2nd Step: Live Product Video Upload & Retry Status -->
+        <div
+          *ngIf="vm.createdListingResult?.videoStatus && vm.createdListingResult?.videoStatus !== 'none'"
+          style="margin-top: 10px; padding: 11px 13px; border-radius: 9px; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(99, 102, 241, 0.4); display: flex; flex-direction: column; gap: 7px;">
+          <ng-container *ngIf="vm.createdListingResult?.videoStatus === 'uploading'">
+            <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.82rem; font-weight: 700; color: #e2e8f0;">
+              <span>{{ t('listings.fastCreator.modals.videoUploadingTitle') }}</span>
+              <span style="font-family: monospace; color: #38bdf8;">{{ t('listings.fastCreator.modals.videoUploadingPct', { pct: vm.createdListingResult?.videoProgress || 0 }) }}</span>
+            </div>
+            <div style="width: 100%; height: 7px; border-radius: 9999px; background: #1e293b; overflow: hidden;">
+              <div style="height: 100%; background: linear-gradient(90deg, #6366f1, #38bdf8); transition: width 0.2s;" [style.width.%]="vm.createdListingResult?.videoProgress || 0"></div>
+            </div>
+            <span style="font-size: 0.72rem; color: #94a3b8;">{{ t('listings.fastCreator.modals.videoUploadingWaitHint') }}</span>
+          </ng-container>
+
+          <ng-container *ngIf="vm.createdListingResult?.videoStatus === 'uploaded'">
+            <div style="font-size: 0.82rem; font-weight: 700; color: #6ee7b7;">
+              {{ t('listings.fastCreator.modals.videoUploadedTitle', { videoId: vm.createdListingResult?.uploadedVideo?.videoId || 0 }) }}
+            </div>
+          </ng-container>
+
+          <ng-container *ngIf="vm.createdListingResult?.videoStatus === 'error'">
+            <div style="font-size: 0.82rem; font-weight: 700; color: #fca5a5;">
+              {{ t('listings.fastCreator.modals.videoErrorTitle') }}
+            </div>
+            <div style="font-size: 0.74rem; color: #fecaca;">{{ vm.createdListingResult?.videoError }}</div>
+            <div>
+              <button
+                type="button"
+                (click)="vm.retryPendingVideoUpload()"
+                style="background: linear-gradient(135deg, #6366f1, #4f46e5); color: #ffffff; border: none; padding: 6px 12px; border-radius: 7px; font-size: 0.78rem; font-weight: 600; cursor: pointer;">
+                {{ t('listings.fastCreator.modals.retryVideoBtn') }}
+              </button>
+            </div>
+          </ng-container>
+        </div>
+
+        <!-- Partial Attributes Warning -->
+        <div
+          *ngIf="vm.createdListingResult?.attributesWarning"
+          style="margin-top: 8px; padding: 9px 12px; border-radius: 8px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; font-size: 0.76rem;">
+          <strong>⚠️ {{ t('listings.fastCreator.modals.attributesWarningTitle') }}:</strong>
+          <span>{{ vm.createdListingResult?.attributesWarning }}</span>
+        </div>
+
+        <div *ngIf="vm.createdListingResult?.personalizationQuestionsCount" class="personalization-result-banner">
+          {{ t('listings.fastCreator.personalization.publishedCount', { count: vm.createdListingResult?.personalizationQuestionsCount }) }}
+        </div>
+        <div *ngIf="vm.createdListingResult?.personalizationWarning" class="personalization-warning-banner">
+          <strong>⚠️ {{ t('listings.fastCreator.personalization.publishWarning') }}:</strong>
+          <span>{{ vm.createdListingResult?.personalizationWarning }}</span>
+        </div>
+        <div *ngIf="vm.createdListingResult?.activationWarning" class="personalization-warning-banner">
+          <strong>⚠️ {{ t('listings.fastCreator.personalization.activationWarning') }}:</strong>
+          <span>{{ vm.createdListingResult?.activationWarning }}</span>
+        </div>
+
+        <div class="success-actions-bar">
+          <button
+            type="button"
+            *ngIf="vm.createdListingResult?.state !== 'active'"
+            class="btn-activate-now"
+            style="background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; box-shadow: 0 2px 8px rgba(16,185,129,0.35);"
+            [disabled]="vm.isActivatingListing"
+            (click)="vm.activateListingNow(vm.createdListingResult?.listingId)">
+            <span *ngIf="vm.isActivatingListing">{{ t('listings.fastCreator.modals.activatingBtn') }}</span>
+            <span *ngIf="!vm.isActivatingListing">{{ t('listings.fastCreator.modals.activateNowBtn') }}</span>
+          </button>
+          <a [href]="vm.createdListingResult?.url" target="_blank" rel="noopener noreferrer" class="btn-etsy-direct-link">
+            {{ t('listings.fastCreator.modals.openEtsyEditorBtn') }}
+          </a>
+          <button type="button" class="btn-modal-dismiss" [disabled]="vm.isUploadingVideo" (click)="vm.closeSuccessModal()">
+            {{ t('listings.fastCreator.modals.addNewCloseBtn') }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</ng-container>

@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { HttpClient, HttpEvent, HttpRequest, HttpResponse } from '@angular/common/http';
+import { HttpClient, HttpEvent, HttpResponse } from '@angular/common/http';
 import { TRANSLOCO_LOADER, TranslocoService } from '@jsverse/transloco';
 import { Observable } from 'rxjs';
 import { DailyBrief, FinancialSummary, BankDeposit, EtsyConnectedShopDto } from '../models/etsy.models';
@@ -13,6 +13,39 @@ import {
 } from '../models/income-statement.models';
 import { User, UpdateUserRequest, AuditLog, SystemStats } from '../models/auth.models';
 import { environment } from '../../../environments/environment';
+import {
+  CreateNavlungoStorePayloadDto,
+  NavlungoAdminAppConfigDto,
+  NavlungoApiService,
+  NavlungoShippingConfigViewDto,
+  NavlungoStoreItemDto,
+  NavlungoStoreStatusDto,
+  SaveNavlungoAdminAppConfigDto,
+  SaveNavlungoShippingConfigDto
+} from './navlungo-api.service';
+import {
+  AiLqsImprovementCommandDto,
+  AiLqsImprovementResultDto,
+  CompetitorListingInventoryDto,
+  CompetitorShopAnalysisDto,
+  EtsyListingVideoDto,
+  EtsyMarketResearchApiService,
+  ListingVideoAuditSummaryDto,
+  MarketAiReportRequestDto,
+  MarketAiReportResponseDto,
+  MarketSearchResponseDto,
+  ProtectionFixSuggestionDto,
+  ReviewRefundIntelligenceSummaryDto,
+  SeasonalTrendItemDto,
+  SuggestListingVariationsRequestDto,
+  SuggestListingVariationsResultDto,
+  TrackedKeywordDto,
+  VariationPricingAgentRequestDto,
+  VariationPricingAgentResultDto
+} from './etsy-market-research-api.service';
+
+export * from './navlungo-api.service';
+export * from './etsy-market-research-api.service';
 
 /** VDS: EtsyOrderCostAlert (camelCase JSON) */
 export interface EtsyOrderCostAlertDto {
@@ -541,6 +574,8 @@ export interface OptimizeListingResponseDto {
 })
 export class EtsyApiService {
   private http = inject(HttpClient);
+  private navlungoApi = inject(NavlungoApiService);
+  private marketApi = inject(EtsyMarketResearchApiService);
   private transloco = inject(TRANSLOCO_LOADER, { optional: true }) ? inject(TranslocoService) : null;
   private readonly API_BASE = environment.apiBaseUrl;
 
@@ -1217,79 +1252,69 @@ export class EtsyApiService {
     return this.http.post<any>(`${this.API_BASE}/api/etsy/oauth/exchange-code`, payload);
   }
 
-  // ── Resmî Navlungo Store API (OAuth2 + PKCE + Mağaza / Gönderi / ETGB / İptal) ──
+  // ── Resmî Navlungo Store & Shipping APIs (delegated to NavlungoApiService) ──
   getNavlungoStoreStatus(): Observable<NavlungoStoreStatusDto> {
-    return this.http.get<NavlungoStoreStatusDto>(`${this.API_BASE}/api/etsy/shipping/navlungo/status`);
+    return this.navlungoApi.getStoreStatus();
   }
 
   getNavlungoOAuthConnectUrl(returnUrl: string = '/orders'): Observable<{ authorizeUrl: string; state: string; callbackUrl: string; environment: string }> {
-    return this.http.get<{ authorizeUrl: string; state: string; callbackUrl: string; environment: string }>(
-      `${this.API_BASE}/api/etsy/shipping/navlungo/oauth/connect-url?returnUrl=${encodeURIComponent(returnUrl)}`
-    );
+    return this.navlungoApi.getOAuthConnectUrl(returnUrl);
   }
 
   refreshNavlungoOAuthToken(): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/refresh`, {});
+    return this.navlungoApi.refreshOAuthToken();
   }
 
   disconnectNavlungoStore(): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/disconnect`, {});
+    return this.navlungoApi.disconnectStore();
   }
 
   getNavlungoStores(): Observable<{ selectedStoreId?: string | null; stores: NavlungoStoreItemDto[] }> {
-    return this.http.get<{ selectedStoreId?: string | null; stores: NavlungoStoreItemDto[] }>(
-      `${this.API_BASE}/api/etsy/shipping/navlungo/stores`
-    );
+    return this.navlungoApi.getStores();
   }
 
   createNavlungoStore(payload: CreateNavlungoStorePayloadDto): Observable<{ storeId: string; name: string }> {
-    return this.http.post<{ storeId: string; name: string }>(
-      `${this.API_BASE}/api/etsy/shipping/navlungo/stores`,
-      payload
-    );
+    return this.navlungoApi.createStore(payload);
   }
 
   selectNavlungoStore(storeId: string, storeName?: string): Observable<any> {
-    return this.http.put<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/stores/select`, { storeId, storeName });
+    return this.navlungoApi.selectStore(storeId, storeName);
   }
 
   syncNavlungoStoreIoss(storeId: string | null, iossNumber: string): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/stores/ioss`, { storeId, iossNumber });
+    return this.navlungoApi.syncStoreIoss(storeId, iossNumber);
   }
 
   voidNavlungoShipment(shipmentId: string): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/shipments/${encodeURIComponent(shipmentId)}/void`, {});
+    return this.navlungoApi.voidShipment(shipmentId);
   }
 
   getNavlungoEtgbUrl(shipmentId: string): Observable<{ downloadUrl: string }> {
-    return this.http.get<{ downloadUrl: string }>(
-      `${this.API_BASE}/api/etsy/shipping/navlungo/shipments/${encodeURIComponent(shipmentId)}/etgb`
-    );
+    return this.navlungoApi.getEtgbUrl(shipmentId);
   }
 
   getAdminNavlungoConfig(): Observable<NavlungoAdminAppConfigDto> {
-    return this.http.get<NavlungoAdminAppConfigDto>(`${this.API_BASE}/api/etsy/shipping/navlungo/admin/config`);
+    return this.navlungoApi.getAdminConfig();
   }
 
   saveAdminNavlungoConfig(payload: SaveNavlungoAdminAppConfigDto): Observable<NavlungoAdminAppConfigDto> {
-    return this.http.put<NavlungoAdminAppConfigDto>(`${this.API_BASE}/api/etsy/shipping/navlungo/admin/config`, payload);
+    return this.navlungoApi.saveAdminConfig(payload);
   }
 
-  // ── Resmî Navlungo Shipping API v1 (Client ID + Client Secret) ──────────────
   getNavlungoShippingConfig(): Observable<NavlungoShippingConfigViewDto> {
-    return this.http.get<NavlungoShippingConfigViewDto>(`${this.API_BASE}/api/etsy/shipping/navlungo/shipping-api/config`);
+    return this.navlungoApi.getShippingConfig();
   }
 
   testNavlungoShippingCredentials(payload: { environment: string; clientId?: string; clientSecret?: string }): Observable<{ success: boolean; environment: string; message: string; grantedScope?: string; expiresInSeconds?: number }> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/shipping-api/test`, payload);
+    return this.navlungoApi.testShippingCredentials(payload);
   }
 
   saveNavlungoShippingConfig(payload: SaveNavlungoShippingConfigDto): Observable<{ success: boolean; message: string; data: NavlungoShippingConfigViewDto }> {
-    return this.http.put<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/shipping-api/config`, payload);
+    return this.navlungoApi.saveShippingConfig(payload);
   }
 
   deleteNavlungoShippingConfig(): Observable<any> {
-    return this.http.delete<any>(`${this.API_BASE}/api/etsy/shipping/navlungo/shipping-api/config`);
+    return this.navlungoApi.deleteShippingConfig();
   }
 
   // ── Shop Active Listings & AI Optimization ──────────────────────────────
@@ -1393,66 +1418,37 @@ export class EtsyApiService {
     );
   }
 
-  // ── Etsy Canlı Pazar Araştırması & Rakip İstihbaratı ─────────────────────
+  // ── Etsy Market Research & Pricing Agent (delegated to EtsyMarketResearchApiService) ──
   searchMarket(keyword: string, limit: number = 50, sortBy: string = 'market_score', shopId?: string): Observable<MarketSearchResponseDto> {
-    const sId = shopId || this.activeShopId();
-    return this.http.get<MarketSearchResponseDto>(`${this.API_BASE}/api/etsy/market/search`, {
-      params: {
-        keyword: keyword.trim(),
-        limit: limit.toString(),
-        sortBy,
-        shopId: sId
-      }
-    });
+    return this.marketApi.searchMarket(keyword, limit, sortBy, shopId || this.activeShopId());
   }
 
   generateMarketAiReport(payload: MarketAiReportRequestDto): Observable<MarketAiReportResponseDto> {
-    const shopId = payload.shopId || this.activeShopId();
-    return this.http.post<MarketAiReportResponseDto>(`${this.API_BASE}/api/etsy/market/ai-report`, {
-      ...payload,
-      shopId
-    });
+    return this.marketApi.generateMarketAiReport(payload, payload.shopId || this.activeShopId());
   }
 
   analyzeCompetitorShop(shopNameOrUrl: string, limit: number = 50, shopId?: string): Observable<CompetitorShopAnalysisDto> {
-    const sId = shopId || this.activeShopId();
-    return this.http.get<CompetitorShopAnalysisDto>(`${this.API_BASE}/api/etsy/market/competitor`, {
-      params: {
-        shopNameOrUrl: shopNameOrUrl.trim(),
-        limit: limit.toString(),
-        shopId: sId
-      }
-    });
+    return this.marketApi.analyzeCompetitorShop(shopNameOrUrl, limit, shopId || this.activeShopId());
   }
 
   getSeasonalTrends(): Observable<SeasonalTrendItemDto[]> {
-    return this.http.get<SeasonalTrendItemDto[]>(`${this.API_BASE}/api/etsy/market/seasonal-trends`);
+    return this.marketApi.getSeasonalTrends();
   }
 
   getCompetitorListingInventory(listingId: number, shopId?: string): Observable<CompetitorListingInventoryDto> {
-    const sId = shopId || this.activeShopId();
-    return this.http.get<CompetitorListingInventoryDto>(`${this.API_BASE}/api/etsy/market/listing/${listingId}/inventory`, {
-      params: { shopId: sId }
-    });
+    return this.marketApi.getCompetitorListingInventory(listingId, shopId || this.activeShopId());
   }
 
   improveListingLqs(command: AiLqsImprovementCommandDto): Observable<AiLqsImprovementResultDto> {
-    return this.http.post<AiLqsImprovementResultDto>(`${this.API_BASE}/api/etsy/market/listing/improve-lqs`, command);
+    return this.marketApi.improveListingLqs(command);
   }
 
   runVariationPricingAgent(request: VariationPricingAgentRequestDto): Observable<VariationPricingAgentResultDto> {
-    const sId = request.shopId || this.activeShopId();
-    return this.http.post<VariationPricingAgentResultDto>(
-      `${this.API_BASE}/api/etsy/listings/ai-pricing-agent?shopId=${encodeURIComponent(sId)}`,
-      { ...request, shopId: sId }
-    );
+    return this.marketApi.runVariationPricingAgent(request, request.shopId || this.activeShopId());
   }
 
   suggestListingVariations(request: SuggestListingVariationsRequestDto): Observable<SuggestListingVariationsResultDto> {
-    return this.http.post<SuggestListingVariationsResultDto>(
-      `${this.API_BASE}/api/etsy/listings/ai-suggest-variations`,
-      request
-    );
+    return this.marketApi.suggestListingVariations(request);
   }
 
   // ── System Health & Version ───────────────────────────────────────────────
@@ -1595,12 +1591,9 @@ export class EtsyApiService {
     );
   }
 
-  // ── Etsy API v3 Dönüşüm & İade Koruma (Reviews API + Videos API) ──────────
+  // ── Conversion & Refund Protection + Video Audit (delegated to EtsyMarketResearchApiService) ──
   getReviewRefundIntelligence(lookbackDays: number = 180, limit: number = 60, shopId?: string): Observable<ReviewRefundIntelligenceSummaryDto> {
-    const sId = shopId || this.activeShopId();
-    return this.http.get<ReviewRefundIntelligenceSummaryDto>(
-      `${this.API_BASE}/api/etsy/conversion/review-refund-intelligence?shopId=${encodeURIComponent(sId)}&lookbackDays=${lookbackDays}&limit=${limit}`
-    );
+    return this.marketApi.getReviewRefundIntelligence(lookbackDays, limit, shopId || this.activeShopId());
   }
 
   suggestListingProtectionFix(
@@ -1617,11 +1610,7 @@ export class EtsyApiService {
       model?: string;
     }
   ): Observable<ProtectionFixSuggestionDto> {
-    const sId = payload.shopId || this.activeShopId();
-    return this.http.post<ProtectionFixSuggestionDto>(
-      `${this.API_BASE}/api/etsy/conversion/listings/${listingId}/suggest-protection-fix?shopId=${encodeURIComponent(sId)}`,
-      { ...payload, shopId: sId }
-    );
+    return this.marketApi.suggestListingProtectionFix(listingId, payload, payload.shopId || this.activeShopId());
   }
 
   applyListingProtectionFix(
@@ -1633,29 +1622,15 @@ export class EtsyApiService {
       readinessStateId?: number | null;
     }
   ): Observable<{ listingId: number; updatedFields: string[] }> {
-    const sId = payload.shopId || this.activeShopId();
-    return this.http.post<{ listingId: number; updatedFields: string[] }>(
-      `${this.API_BASE}/api/etsy/conversion/listings/${listingId}/apply-protection-fix?shopId=${encodeURIComponent(sId)}`,
-      { ...payload, shopId: sId }
-    );
+    return this.marketApi.applyListingProtectionFix(listingId, payload, payload.shopId || this.activeShopId());
   }
 
   getListingVideoAudit(limit: number = 40, shopId?: string): Observable<ListingVideoAuditSummaryDto> {
-    const sId = shopId || this.activeShopId();
-    return this.http.get<ListingVideoAuditSummaryDto>(
-      `${this.API_BASE}/api/etsy/conversion/video-audit?shopId=${encodeURIComponent(sId)}&limit=${limit}`
-    );
+    return this.marketApi.getListingVideoAudit(limit, shopId || this.activeShopId());
   }
 
   uploadListingVideo(listingId: number, file: File | Blob, fileName: string, shopId?: string): Observable<EtsyListingVideoDto> {
-    const sId = shopId || this.activeShopId();
-    const form = new FormData();
-    form.append('video', file, fileName);
-    form.append('name', fileName);
-    return this.http.post<EtsyListingVideoDto>(
-      `${this.API_BASE}/api/etsy/conversion/listings/${listingId}/videos?shopId=${encodeURIComponent(sId)}`,
-      form
-    );
+    return this.marketApi.uploadListingVideo(listingId, file, fileName, shopId || this.activeShopId());
   }
 
   uploadListingVideoWithProgress(
@@ -1664,175 +1639,17 @@ export class EtsyApiService {
     fileName: string,
     shopId?: string
   ): Observable<HttpEvent<EtsyListingVideoDto>> {
-    const sId = shopId || this.activeShopId();
-    const form = new FormData();
-    form.append('video', file, fileName);
-    form.append('name', fileName);
-    const req = new HttpRequest(
-      'POST',
-      `${this.API_BASE}/api/etsy/conversion/listings/${listingId}/videos?shopId=${encodeURIComponent(sId)}`,
-      form,
-      { reportProgress: true }
-    );
-    return this.http.request<EtsyListingVideoDto>(req);
+    return this.marketApi.uploadListingVideoWithProgress(listingId, file, fileName, shopId || this.activeShopId());
   }
 
   deleteListingVideo(listingId: number, videoId: number, shopId?: string): Observable<boolean> {
-    const sId = shopId || this.activeShopId();
-    return this.http.delete<boolean>(
-      `${this.API_BASE}/api/etsy/conversion/listings/${listingId}/videos/${videoId}?shopId=${encodeURIComponent(sId)}`
-    );
+    return this.marketApi.deleteListingVideo(listingId, videoId, shopId || this.activeShopId());
   }
 
   fetchProxiedEtsyImageBlob(imageUrl: string): Observable<Blob> {
-    return this.http.get(
-      `${this.API_BASE}/api/etsy/conversion/image-proxy?url=${encodeURIComponent(imageUrl)}`,
-      { responseType: 'blob' }
-    );
+    return this.marketApi.fetchProxiedEtsyImageBlob(imageUrl);
   }
 }
-
-export interface MarketAiReportRequestDto {
-  keyword: string;
-  shopId?: string;
-  averagePrice: number;
-  minPrice: number;
-  maxPrice: number;
-  medianPrice?: number;
-  averageFavorites: number;
-  averageViews: number;
-  opportunityScore: number;
-  totalEstimatedMarketRevenue: number;
-  uniqueShopCount?: number;
-  totalListings: number;
-  topShopName: string;
-  topShopSales: number;
-  topCompetitorTitles: string[];
-  topTags: string[];
-  apiKey?: string;
-  model?: string;
-  provider?: string;
-}
-
-export interface MarketAiReportResponseDto {
-  keyword: string;
-  usedAi: boolean;
-  provider: string;
-  model: string;
-  marketOverview: string;
-  pricingStrategy: string;
-  differentiationIdeas: string[];
-  recommendedKeywords: string[];
-  actionItems: string[];
-  reportHtml: string;
-}
-
-export interface MarketTagFrequencyDto {
-  tag: string;
-  count: number;
-  usagePercentage: number;
-  wordCount: number;
-  charLength: number;
-  isLongTail: boolean;
-  competitionLevel: string;
-}
-
-export interface MarketSummaryKpisDto {
-  totalListings: number;
-  averagePrice: number;
-  minPrice: number;
-  maxPrice: number;
-  medianPrice?: number;
-  currency: string;
-  averageFavorites: number;
-  averageViews: number;
-  topShopName: string;
-  topShopSales: number;
-  uniqueShopCount?: number;
-  topShopConcentrationPct?: number;
-  freeShippingRatioPct?: number;
-  bestsellerCount?: number;
-  highOpportunityCount?: number;
-  opportunityScore: number;
-  totalEstimatedMarketRevenue: number;
-  averageEstimatedMonthlySales: number;
-  topSellerMonthlyRevenue: number;
-  topTags: MarketTagFrequencyDto[];
-}
-
-export interface MarketListingItemDto {
-  id: number;
-  listingRank: number;
-  title: string;
-  priceUsd: number;
-  currency: string;
-  shopName: string;
-  shopSales: number;
-  shopUrl: string;
-  listingUrl: string;
-  favorites: number;
-  views: number;
-  seoScore: number;
-  marketScore: number;
-  estimatedMonthlySales: number;
-  estimatedMonthlyRevenue: number;
-  salesVelocity: string;
-  conversionRateEst: number;
-  isTargetListing?: boolean;
-  isBestseller?: boolean;
-  hasFreeShipping?: boolean;
-  isOpportunityListing?: boolean;
-  tags: string[];
-  materials: string[];
-  imageUrl: string;
-  thumbnailUrl?: string;
-  imageUrls: string[];
-  description: string;
-  reviewCount: number;
-  reviewAverage: number;
-  quantity: number;
-  taxonomyId?: number;
-  isDigital?: boolean;
-  listingType?: string;
-}
-
-export interface MarketSearchResponseDto {
-  targetListingId?: number | null;
-  keyword: string;
-  total: number;
-  kpis: MarketSummaryKpisDto;
-  listings: MarketListingItemDto[];
-}
-
-/** Pazar Araştırması: takip edilen kelime için tarihli KPI snapshot'ı. */
-export interface TrackingSnapshotDto {
-  id: number;
-  trackingItemId: number;
-  capturedAt: string;
-  price?: number | null;
-  currencyCode?: string;
-  favorites?: number | null;
-  opportunityScore?: number | null;
-  resultCount?: number | null;
-  sampleSize?: number | null;
-}
-
-/** Pazar Araştırması: takip edilen kelime + snapshot geçmişi (sunucu latest/previous dahil döner). */
-export interface TrackedKeywordDto {
-  item: {
-    id: number;
-    entityType: number;
-    externalKey: string;
-    displayName: string;
-    url: string;
-    createdAt: string;
-  };
-  snapshots: TrackingSnapshotDto[];
-  latest?: TrackingSnapshotDto | null;
-  previous?: TrackingSnapshotDto | null;
-}
-
-
 
 /** Canlı Etsy API: kontrol paneli son sipariş satırı. */
 export interface RecentOrderRow {
@@ -1875,561 +1692,6 @@ export interface DailySeriesResponse {
   orderCount: number;
   ledgerOk?: boolean;
   ledgerWarning?: string | null;
-}
-
-export interface CompetitorShopProfileDto {
-  shopId: number;
-  shopName: string;
-  title: string;
-  shopUrl: string;
-  iconUrl: string;
-  totalSalesCount: number;
-  activeListingsCount: number;
-  reviewAverage: number;
-  reviewCount: number;
-  createdTimestamp: number;
-  shopAgeDays: number;
-  dailySalesVelocity: number;
-  estimatedMonthlySales: number;
-  estimatedMonthlyRevenueUsd: number;
-  averagePriceUsd: number;
-  minPriceUsd: number;
-  maxPriceUsd: number;
-  medianPriceUsd: number;
-  competitorStrengthScore: number;
-  averageLqsGrade: string;
-  bestsellerCount: number;
-}
-
-export interface CompetitorListingDto {
-  listingId: number;
-  taxonomyId?: number;
-  rank: number;
-  title: string;
-  priceUsd: number;
-  currency: string;
-  favorites: number;
-  views: number;
-  quantity: number;
-  estimatedMonthlySales: number;
-  estimatedMonthlyRevenueUsd: number;
-  salesVelocityBadge: string;
-  lqsGrade: string;
-  lqsScore: number;
-  tagCount: number;
-  imageCount: number;
-  descriptionLength: number;
-  tags: string[];
-  materials: string[];
-  imageUrl: string;
-  imageUrls: string[];
-  listingUrl: string;
-  description: string;
-  createdTimestamp: number;
-}
-
-export interface CompetitorFrequencyItemDto {
-  term: string;
-  count: number;
-  usagePercentage: number;
-}
-
-export interface CompetitorShopAnalysisDto {
-  found: boolean;
-  errorMessage?: string | null;
-  shop: CompetitorShopProfileDto;
-  listings: CompetitorListingDto[];
-  topTags: CompetitorFrequencyItemDto[];
-  topTitleWords: CompetitorFrequencyItemDto[];
-  aiCompetitiveGapInsight: string;
-}
-
-export interface SeasonalTrendItemDto {
-  eventName: string;
-  icon: string;
-  peakMonth: string;
-  prepStartDate: string;
-  daysLeftToPeak: number;
-  statusBadge: string;
-  statusColorHex: string;
-  categoryFocus: string;
-  highDemandKeywords: string[];
-  winningTags: string[];
-  actionAdvice: string;
-  estimatedTrafficMultiplier: number;
-}
-
-export interface CompetitorVariationGroupDto {
-  name: string;
-  values: string[];
-}
-
-export interface CompetitorVariationOfferingDto {
-  key: string;
-  price: number;
-  quantity: number;
-  active: boolean;
-  sku?: string;
-  imageId?: number;
-}
-
-export interface CompetitorListingInventoryDto {
-  listingId: number;
-  hasVariations: boolean;
-  varType1?: string;
-  varValues1?: string;
-  enableVar2?: boolean;
-  varType2?: string;
-  varValues2?: string;
-  groups: CompetitorVariationGroupDto[];
-  offerings: CompetitorVariationOfferingDto[];
-  source?: string;
-  warningMessage?: string;
-}
-
-export interface AiLqsImprovementCommandDto {
-  listingId: number;
-  title: string;
-  tags?: string[];
-  description?: string;
-  materials?: string[];
-  priceUsd: number;
-  category?: string;
-  currentLqsScore: number;
-  provider?: string;
-  apiKey?: string;
-  model?: string;
-}
-
-export interface AiLqsImprovementResultDto {
-  listingId: number;
-  optimizedTitle: string;
-  optimizedTags: string[];
-  optimizedDescription: string;
-  suggestedMaterials: string[];
-  suggestedVariations: CompetitorVariationGroupDto[];
-  suggestedOfferings: CompetitorVariationOfferingDto[];
-  targetLqsScore: number;
-  targetLqsGrade: string;
-  lqsDoctorAuditSummary: string;
-  improvementHighlights: string[];
-  usedAi: boolean;
-  provider: string;
-}
-
-export interface VariationAgentInputRowDto {
-  key: string;
-  currentPrice: number;
-  quantity: number;
-  active: boolean;
-}
-
-export interface VariationPricingAgentRequestDto {
-  shopId?: string;
-  title: string;
-  description?: string;
-  category?: string;
-  materials?: string[];
-  tags?: string[];
-  variationType1?: string;
-  variationValues1?: string;
-  enableVariation2?: boolean;
-  variationType2?: string;
-  variationValues2?: string;
-  existingVariations?: VariationAgentInputRowDto[];
-  targetCountryCode: string;
-  baseWeightGrams: number;
-  lengthCm: number;
-  widthCm: number;
-  heightCm: number;
-  productionCostUsd: number;
-  targetNetMarginPercent: number;
-  includeOffsiteAds: boolean;
-  usdTryRate: number;
-  provider?: string;
-  model?: string;
-  apiKey?: string;
-  enableVariations?: boolean;
-  customSearchKeyword?: string;
-}
-
-export interface CompetitorPriceSampleDto {
-  listingId: number;
-  title: string;
-  priceUsd: number;
-  shopName: string;
-  shopSales: number;
-  hasFreeShipping: boolean;
-  estimatedMonthlySales: number;
-  imageUrl?: string;
-  listingUrl?: string;
-  shopUrl?: string;
-  favorites?: number;
-  views?: number;
-  marketScore?: number;
-  isBestseller?: boolean;
-  isOutlierFiltered?: boolean;
-}
-
-export interface VariationMarketBenchmarkDto {
-  sourceModule?: string;
-  competitorCount: number;
-  minPriceUsd: number;
-  medianPriceUsd: number;
-  averagePriceUsd: number;
-  p75PriceUsd: number;
-  maxPriceUsd: number;
-  freeShippingMedianUsd?: number;
-  paidShippingMedianUsd?: number;
-  filteredOutlierCount?: number;
-  freeShippingRatioPct: number;
-  usedLiveMarketData: boolean;
-  topCompetitors: CompetitorPriceSampleDto[];
-  scannedCompetitors?: CompetitorPriceSampleDto[];
-}
-
-export interface AgentCarrierQuoteSummaryDto {
-  carrierKey: string;
-  carrierName: string;
-  serviceType: string;
-  priceUsd: number;
-  priceTry: number;
-  estimatedDays: string;
-  isLive: boolean;
-}
-
-export interface VariationShippingBenchmarkDto {
-  targetCountryCode: string;
-  selectedCarrierKey: string;
-  selectedCarrierName: string;
-  selectedServiceName: string;
-  baseShippingCostUsd: number;
-  baseShippingCostTry: number;
-  calculatedDesi: number;
-  billableWeightKg: number;
-  estimatedDays: string;
-  hsCodeUsed: string;
-  carrierQuotes: AgentCarrierQuoteSummaryDto[];
-}
-
-export interface VariationAgentStepDto {
-  stepNumber: number;
-  toolName: string;
-  title: string;
-  summary: string;
-  status: string;
-}
-
-export interface PricedVariationRowDto {
-  key: string;
-  recommendedPriceUsd: number;
-  estimatedWeightGrams: number;
-  estimatedShippingCostUsd: number;
-  etsyFeesUsd: number;
-  productionCostUsd: number;
-  netProfitUsd: number;
-  netMarginPercent: number;
-  breakEvenPriceUsd: number;
-  pricingTierLabel: string;
-  reasoning: string;
-}
-
-export interface VariationPricingAgentResultDto {
-  isSingleProductPricing?: boolean;
-  usedAi: boolean;
-  providerUsed: string;
-  searchKeywordUsed: string;
-  marketBenchmark: VariationMarketBenchmarkDto;
-  shippingBenchmark: VariationShippingBenchmarkDto;
-  recommendedBasePriceUsd: number;
-  recommendedBaseShippingCostUsd: number;
-  averageNetMarginPercent: number;
-  recommendedBreakEvenPriceUsd?: number;
-  recommendedEtsyFeesUsd?: number;
-  recommendedNetProfitUsd?: number;
-  recommendedPricingTierLabel?: string;
-  recommendedPricingReasoning?: string;
-  strategySummary: string;
-  suggestedVarType1: string;
-  suggestedVarValues1: string;
-  suggestedEnableVar2: boolean;
-  suggestedVarType2: string;
-  suggestedVarValues2: string;
-  agentSteps: VariationAgentStepDto[];
-  pricedVariations: PricedVariationRowDto[];
-}
-
-export interface SuggestListingVariationsRequestDto {
-  title?: string;
-  description?: string;
-  category?: string;
-  tags?: string[];
-  materials?: string[];
-  listingType?: 'physical' | 'digital';
-  priceUsd?: number;
-  currentVarType1?: string;
-  currentVarValues1?: string;
-  currentVarType2?: string;
-  currentVarValues2?: string;
-  provider?: string;
-  model?: string;
-  apiKey?: string;
-  strictNeverOffline?: boolean;
-}
-
-export interface SuggestedVariationGroupDto {
-  name: string;
-  values: string[];
-  reason?: string;
-}
-
-export interface SuggestListingVariationsResultDto {
-  usedAi: boolean;
-  provider: string;
-  model: string;
-  analysisSummary: string;
-  warningMessage?: string | null;
-  suggestedVariations: SuggestedVariationGroupDto[];
-  suggestedOfferings: CompetitorVariationOfferingDto[];
-}
-
-// ── Resmî Navlungo Store API DTO'ları ──────────────────────────────────────
-export interface NavlungoStoreStatusDto {
-  isAppConfigured: boolean;
-  environment: 'Qa' | 'Production' | string;
-  apiBaseUrl: string;
-  callbackUrl: string;
-  isConnected: boolean;
-  connectionStatus: 'Connected' | 'NeedsStoreSetup' | 'ReauthRequired' | 'Disconnected' | string;
-  hasRefreshToken: boolean;
-  isAccessTokenValid: boolean;
-  accessTokenExpiresAtUtc?: string | null;
-  storeId?: string | null;
-  storeName?: string | null;
-  iossNumber?: string | null;
-  lastError?: string | null;
-  connectedAtUtc?: string | null;
-  updatedAtUtc?: string | null;
-  legacyPortalFallbackActive: boolean;
-}
-
-export interface NavlungoStoreAddressDto {
-  type: 'Individual' | 'Corporate';
-  companyName?: string | null;
-  identificationNumber: string;
-  taxOffice?: string | null;
-  contactName: string;
-  contactPhone: string;
-  contactMail: string;
-  countryCode: string;
-  state?: string | null;
-  city: string;
-  town: string;
-  postalCode: string;
-  firstLine: string;
-  secondLine?: string | null;
-  thirdLine?: string | null;
-}
-
-export interface NavlungoStoreItemDto {
-  storeId: string;
-  name: string;
-  url?: string | null;
-  storeAddress?: NavlungoStoreAddressDto | null;
-  invoiceAddress?: NavlungoStoreAddressDto | null;
-}
-
-export interface CreateNavlungoStorePayloadDto {
-  name: string;
-  url?: string | null;
-  storeAddress: NavlungoStoreAddressDto;
-  invoiceAddress?: NavlungoStoreAddressDto | null;
-  invoiceSameAsStore: boolean;
-}
-
-export interface NavlungoAdminAppConfigDto {
-  environment: 'Qa' | 'Production' | string;
-  clientId: string;
-  hasClientSecret: boolean;
-  clientSecretMask: string;
-  callbackUrl: string;
-  frontendReturnUrl: string;
-  isConfigured: boolean;
-  source: string;
-  authorizeBaseUrl: string;
-  apiBaseUrl: string;
-  updatedAtUtc?: string | null;
-}
-
-export interface SaveNavlungoAdminAppConfigDto {
-  environment: 'Qa' | 'Production' | string;
-  clientId: string;
-  clientSecret?: string;
-  callbackUrl: string;
-  frontendReturnUrl: string;
-}
-
-// ── Resmî Navlungo Shipping API v1 DTO'ları (client_credentials) ───────────
-export interface NavlungoShippingSenderAddressDto {
-  contactName: string;
-  companyName?: string | null;
-  countryCode: string;
-  stateCode?: string | null;
-  city: string;
-  town: string;
-  postalCode: string;
-  firstLine: string;
-  secondLine?: string | null;
-  thirdLine?: string | null;
-  email: string;
-  phoneCode: string;
-  phoneNumber: string;
-  identificationNumber: string;
-  taxOffice?: string | null;
-}
-
-export interface NavlungoShippingConfigViewDto {
-  environment: 'Qa' | 'Production' | string;
-  clientId: string;
-  hasClientSecret: boolean;
-  clientSecretMask: string;
-  isConfigured: boolean;
-  isVerified: boolean;
-  hasCompleteSenderAddress: boolean;
-  senderAddress?: NavlungoShippingSenderAddressDto | null;
-  lastTestedAtUtc?: string | null;
-  lastError?: string | null;
-  updatedAtUtc?: string | null;
-  identityTokenUrl: string;
-  apiBaseUrl: string;
-}
-
-export interface SaveNavlungoShippingConfigDto {
-  environment: 'Qa' | 'Production' | string;
-  clientId: string;
-  clientSecret?: string;
-  senderAddress?: NavlungoShippingSenderAddressDto | null;
-  skipLiveVerification?: boolean;
-}
-
-export interface EtsyShopReviewDto {
-  shopId: number;
-  listingId: number;
-  transactionId: number;
-  buyerUserId: number;
-  rating: number;
-  review: string;
-  language: string;
-  createdAt: string;
-}
-
-export interface EtsyListingVideoDto {
-  videoId: number;
-  listingId: number;
-  height: number;
-  width: number;
-  thumbnailUrl: string;
-  videoUrl: string;
-  videoState: string;
-}
-
-export interface EtsyShippingProfileSummaryDto {
-  shippingProfileId: number;
-  title: string;
-  minProcessingDays: number;
-  maxProcessingDays: number;
-  processingDaysDisplayLabel: string;
-}
-
-export interface EtsyReadinessStateSummaryDto {
-  readinessStateId: number;
-  readinessState: string;
-  minProcessingTime: number;
-  maxProcessingTime: number;
-  processingTimeUnit: string;
-}
-
-export interface ListingRefundRiskItemDto {
-  listingId: number;
-  title: string;
-  url: string;
-  thumbnailUrl?: string | null;
-  priceUsd: number;
-  views: number;
-  numFavorers: number;
-  tagCount: number;
-  description: string;
-  shippingProfileId?: number | null;
-  readinessStateId?: number | null;
-  healthScore: number;
-  riskLevel: 'high' | 'medium' | 'low' | string;
-  totalOrders: number;
-  refundedOrders: number;
-  refundRatePct: number;
-  refundLossUsd: number;
-  refundLossTry: number;
-  reviewCount: number;
-  averageRating: number;
-  lowRatingCount: number;
-  detectedRootCauses: string[];
-  recommendedActionSummary: string;
-  recentReviews: EtsyShopReviewDto[];
-}
-
-export interface ReviewRefundIntelligenceSummaryDto {
-  shopId: string;
-  lookbackDays: number;
-  analyzedListingCount: number;
-  totalReviewCount: number;
-  storeAverageRating: number;
-  lowRatingReviewCount: number;
-  highRiskListingCount: number;
-  totalRefundedOrders: number;
-  totalRefundLossUsd: number;
-  totalRefundLossTry: number;
-  listings: ListingRefundRiskItemDto[];
-  shippingProfiles: EtsyShippingProfileSummaryDto[];
-  readinessStates: EtsyReadinessStateSummaryDto[];
-  warning?: string | null;
-}
-
-export interface ProtectionFixSuggestionDto {
-  listingId: number;
-  originalDescription: string;
-  suggestedProtectionBlock: string;
-  proposedFullDescription: string;
-  addressedRootCauses: string[];
-  rationale: string;
-  suggestedShippingProfileId?: number | null;
-  suggestedShippingProfileReason?: string | null;
-  suggestedReadinessStateId?: number | null;
-  suggestedReadinessStateReason?: string | null;
-  usedAi: boolean;
-  modelUsed?: string | null;
-}
-
-export interface ListingVideoAuditItemDto {
-  listingId: number;
-  title: string;
-  url: string;
-  thumbnailUrl?: string | null;
-  priceUsd: number;
-  views: number;
-  numFavorers: number;
-  priorityScore: number;
-  hasVideo: boolean;
-  videos: EtsyListingVideoDto[];
-  imageUrls: string[];
-}
-
-export interface ListingVideoAuditSummaryDto {
-  shopId: string;
-  totalScannedListings: number;
-  withVideoCount: number;
-  missingVideoCount: number;
-  videoCoveragePct: number;
-  listings: ListingVideoAuditItemDto[];
-  warning?: string | null;
 }
 
 

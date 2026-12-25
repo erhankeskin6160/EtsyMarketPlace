@@ -1,0 +1,163 @@
+<ng-container *transloco="let t">
+  <!-- Pre-Publish Conversion Scorecard (Hybrid + Soft Gate) -->
+  <div id="prePublishScorecard" class="form-block conversion-scorecard-block" *ngIf="vm.prePublishScore as score">
+    <div class="scorecard-header-row">
+      <div class="scorecard-ring" [ngClass]="'tone-' + score.tierTone">
+        <span class="ring-num">{{ score.totalScore }}</span>
+        <span class="ring-sub">/100</span>
+      </div>
+      <div class="scorecard-meta">
+        <div class="scorecard-title-row">
+          <span class="scorecard-title">{{ t('listings.fastCreator.scorecard.title') }}</span>
+          <span class="scorecard-grade-badge" [ngClass]="'tone-' + score.tierTone">{{ score.grade }}</span>
+        </div>
+        <span class="scorecard-tier-label">{{ score.tierLabel }}</span>
+        <span *ngIf="score.hasTrademarkWarning" class="scorecard-ip-pill">{{ t('listings.fastCreator.scorecard.trademarkPill') }}</span>
+      </div>
+    </div>
+
+    <div class="scorecard-pillars-grid">
+      <div *ngFor="let pillar of score.pillars" class="scorecard-pillar-row" [title]="pillar.hint || pillar.label">
+        <div class="pillar-label-line">
+          <span class="pillar-name">{{ pillar.label }}</span>
+          <span class="pillar-pts">{{ pillar.score }}/{{ pillar.maxScore }}</span>
+        </div>
+        <div class="pillar-bar-track">
+          <div class="pillar-bar-fill" [ngClass]="'status-' + pillar.status" [style.width.%]="pillar.pct"></div>
+        </div>
+      </div>
+    </div>
+
+    <div *ngIf="score.topGaps.length > 0" class="scorecard-gaps-box">
+      <div class="scorecard-gaps-head">{{ t('listings.fastCreator.scorecard.gapsHeading') }}</div>
+      <ul class="scorecard-gaps-list">
+        <li *ngFor="let gap of score.topGaps">{{ gap }}</li>
+      </ul>
+    </div>
+
+    <div class="scorecard-actions-row">
+      <button
+        type="button"
+        class="btn-scorecard-audit"
+        [disabled]="vm.isAuditingConversion || vm.isGeneratingAll"
+        (click)="vm.runDeepConversionAudit()">
+        <span *ngIf="vm.isAuditingConversion" class="spin-disc-inline">⏳</span>
+        <span *ngIf="!vm.isAuditingConversion">🔍</span>
+        <span>{{ vm.isAuditingConversion ? t('listings.fastCreator.scorecard.deepAuditLoading') : t('listings.fastCreator.scorecard.deepAuditBtn') }}</span>
+      </button>
+      <button
+        type="button"
+        class="btn-scorecard-autofix"
+        [disabled]="vm.isGeneratingAll || vm.isGeneratingTitle || vm.isGeneratingTags || vm.isGeneratingDesc || (!score.lowScoringTargets.needsTitle && !score.lowScoringTargets.needsTags && !score.lowScoringTargets.needsDescription)"
+        (click)="vm.autoImproveWeakFieldsWithAi()">
+        <span>{{ t('listings.fastCreator.scorecard.autoFixBtn') }}</span>
+      </button>
+    </div>
+
+    <div *ngIf="vm.deepConversionAudit as audit" class="deep-audit-report-box">
+      <div class="deep-audit-head">
+        <span>{{ t('listings.fastCreator.scorecard.deepAuditHeader', { score: audit.aiConversionScore, provider: audit.provider }) }}</span>
+        <button type="button" class="desc-risk-dismiss-btn" (click)="vm.deepConversionAudit = null" [attr.aria-label]="t('listings.fastCreator.scorecard.deepAuditCloseAria')">×</button>
+      </div>
+      <p class="deep-audit-line"><strong>{{ t('listings.fastCreator.scorecard.deepAuditCoverCtr') }}</strong> {{ audit.coverPhotoVerdict }}</p>
+      <p class="deep-audit-line"><strong>{{ t('listings.fastCreator.scorecard.deepAuditGeoMode') }}</strong> {{ audit.geoReadinessSummary }}</p>
+      <div *ngIf="audit.missingPhotoAngles.length > 0" class="deep-audit-sublist">
+        <strong>{{ t('listings.fastCreator.scorecard.deepAuditMissingAngles') }}</strong>
+        <ul>
+          <li *ngFor="let angle of audit.missingPhotoAngles">{{ angle }}</li>
+        </ul>
+      </div>
+      <div *ngIf="audit.topActions.length > 0" class="deep-audit-sublist">
+        <strong>{{ t('listings.fastCreator.scorecard.deepAuditTopActions') }}</strong>
+        <ul>
+          <li *ngFor="let act of audit.topActions">{{ act }}</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Etsy multi-question personalization -->
+  <div class="form-block personalization-questions-card">
+    <div class="personalization-card-header">
+      <div>
+        <span class="block-label">{{ t('listings.fastCreator.personalization.heading') }}</span>
+        <p class="personalization-card-hint">{{ t('listings.fastCreator.personalization.hint') }}</p>
+      </div>
+      <button type="button" class="btn-ai-field-action personalization-ai-btn" [class.btn-loading]="vm.isGeneratingAttributes" (click)="vm.suggestAiAttributesAndPersonalization()" [disabled]="vm.isGeneratingAttributes || vm.isLoadingTaxonomyProperties">
+        <span *ngIf="vm.isGeneratingAttributes" class="spin-disc-inline">⏳</span>
+        <app-ai-logo *ngIf="!vm.isGeneratingAttributes" [provider]="vm.aiService.activeProvider()" [size]="13"></app-ai-logo>
+        <span>{{ vm.isGeneratingAttributes ? t('listings.fastCreator.personalization.aiLoading') : t('listings.fastCreator.personalization.aiSuggest') }}</span>
+      </button>
+    </div>
+
+    <div *ngIf="vm.aiSuggestedPersonalizationQuestions.length > 0" class="personalization-suggestions">
+      <div class="personalization-suggestions-title">✨ {{ t('listings.fastCreator.personalization.aiSuggestions') }}</div>
+      <div *ngFor="let suggestion of vm.aiSuggestedPersonalizationQuestions; let suggestionIndex = index" class="personalization-suggestion-row">
+        <div class="personalization-question-title">{{ suggestion.questionText }}</div>
+        <div class="personalization-question-meta">
+          {{ suggestion.questionType === 'dropdown' ? t('listings.fastCreator.personalization.dropdown') : t('listings.fastCreator.personalization.textInput') }}
+          · {{ suggestion.required ? t('listings.fastCreator.personalization.required') : t('listings.fastCreator.personalization.optional') }}
+          <span *ngIf="suggestion.addOnPrice != null"> · +${{ suggestion.addOnPrice.toFixed(2) }}</span>
+        </div>
+        <div *ngIf="suggestion.options.length > 0" class="personalization-question-meta">{{ suggestion.options.join(' · ') }}</div>
+        <p class="personalization-reasoning">{{ suggestion.reasoning }}</p>
+        <p *ngIf="suggestion.addOnPriceReason" class="personalization-reasoning">{{ suggestion.addOnPriceReason }}</p>
+        <div class="personalization-suggestion-actions">
+          <button type="button" class="btn-accept-personalization" (click)="vm.acceptAiPersonalizationSuggestion(suggestionIndex)">{{ t('listings.fastCreator.personalization.accept') }}</button>
+          <button type="button" class="btn-dismiss-personalization" (click)="vm.dismissAiPersonalizationSuggestion(suggestionIndex)">{{ t('listings.fastCreator.personalization.dismiss') }}</button>
+        </div>
+      </div>
+    </div>
+
+    <div *ngFor="let question of vm.personalizationQuestions; let questionIndex = index" class="personalization-question-editor">
+      <div class="personalization-editor-title">
+        <strong>{{ t('listings.fastCreator.personalization.fieldNumber', { number: questionIndex + 1 }) }}</strong>
+        <button type="button" class="btn-dismiss-personalization" (click)="vm.removePersonalizationQuestion(questionIndex)">{{ t('listings.fastCreator.personalization.remove') }}</button>
+      </div>
+      <label class="personalization-input-label">{{ t('listings.fastCreator.personalization.questionText') }}</label>
+      <input class="std-input" type="text" maxlength="45" [(ngModel)]="question.questionText" (ngModelChange)="vm.saveDraftToStorage()" />
+      <div class="personalization-question-meta">{{ question.questionText.length }}/45</div>
+
+      <div class="personalization-editor-grid">
+        <label class="personalization-input-label">
+          {{ t('listings.fastCreator.personalization.questionType') }}
+          <select class="std-select" [(ngModel)]="question.questionType" (ngModelChange)="vm.onPersonalizationQuestionTypeChanged(question)">
+            <option value="text_input">{{ t('listings.fastCreator.personalization.textInput') }}</option>
+            <option value="dropdown">{{ t('listings.fastCreator.personalization.dropdown') }}</option>
+          </select>
+        </label>
+        <label class="personalization-required-toggle">
+          <input type="checkbox" [(ngModel)]="question.required" (ngModelChange)="vm.onPersonalizationRequiredChanged(question)" />
+          {{ t('listings.fastCreator.personalization.required') }}
+        </label>
+      </div>
+
+      <ng-container *ngIf="question.questionType === 'text_input'; else dropdownQuestionOptions">
+        <label class="personalization-input-label">
+          {{ t('listings.fastCreator.personalization.instructions') }}
+          <textarea class="std-textarea" rows="2" maxlength="120" [(ngModel)]="question.instructions" (ngModelChange)="vm.saveDraftToStorage()"></textarea>
+        </label>
+        <div class="personalization-editor-grid">
+          <label class="personalization-input-label">
+            {{ t('listings.fastCreator.personalization.maxCharacters') }}
+            <input class="std-input" type="number" min="1" max="1024" step="1" [(ngModel)]="question.maxAllowedCharacters" (ngModelChange)="vm.saveDraftToStorage()" />
+          </label>
+          <label class="personalization-input-label">
+            {{ t('listings.fastCreator.personalization.addOnPrice') }} (USD)
+            <input class="std-input" type="number" min="0.20" max="500" step="0.01" [disabled]="question.required" [(ngModel)]="question.addOnPrice" (ngModelChange)="vm.saveDraftToStorage()" />
+          </label>
+        </div>
+      </ng-container>
+      <ng-template #dropdownQuestionOptions>
+        <label class="personalization-input-label">
+          {{ t('listings.fastCreator.personalization.options') }}
+          <textarea class="std-textarea" rows="3" [ngModel]="question.options?.join('\n') || ''" (ngModelChange)="vm.updatePersonalizationOptions(question, $event)" [placeholder]="t('listings.fastCreator.personalization.optionsPlaceholder')"></textarea>
+        </label>
+      </ng-template>
+    </div>
+
+    <button type="button" class="btn-add-personalization" (click)="vm.addManualPersonalizationQuestion()" [disabled]="vm.personalizationQuestions.length >= 5">
+      + {{ t('listings.fastCreator.personalization.addField') }} ({{ vm.personalizationQuestions.length }}/5)
+    </button>
+  </div>
+</ng-container>
