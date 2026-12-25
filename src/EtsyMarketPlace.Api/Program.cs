@@ -131,9 +131,11 @@ var pgPasswordFallback = builder.Configuration["Database:PostgreSqlPassword"]
     ?? Environment.GetEnvironmentVariable("ETSYMARKETPLACE_POSTGRES_PASSWORD");
 var pgConnectionString = PostgreSqlConnectionStringNormalizer.ApplyPasswordIfMissing(rawPgConnectionString, pgPasswordFallback);
 
+var pgCircuitBreakerInterceptor = new PostgresCircuitBreakerConnectionInterceptor();
 builder.Services.AddDbContextFactory<EtsyMarketPlaceDbContext>(options =>
 {
     options.UseNpgsql(pgConnectionString);
+    options.AddInterceptors(pgCircuitBreakerInterceptor);
 });
 builder.Services.AddScoped(sp =>
     sp.GetRequiredService<IDbContextFactory<EtsyMarketPlaceDbContext>>().CreateDbContext());
@@ -156,7 +158,16 @@ var dataDir = Path.Combine(
     Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
     "EtsyMarketPlace");
 Directory.CreateDirectory(dataDir);
-var dbPath = Path.Combine(dataDir, "etsy-finance.db");
+var configuredSqlitePath = Environment.ExpandEnvironmentVariables(
+    builder.Configuration["EtsyIntegration:DatabasePath"] ?? string.Empty).Trim();
+var dbPath = string.IsNullOrWhiteSpace(configuredSqlitePath)
+    ? Path.Combine(dataDir, "etsy-finance.db")
+    : configuredSqlitePath;
+var dbPathDir = Path.GetDirectoryName(dbPath);
+if (!string.IsNullOrWhiteSpace(dbPathDir))
+{
+    Directory.CreateDirectory(dbPathDir);
+}
 
 builder.Services.AddSingleton<ISqliteMigrationRunner, SqliteMigrationRunner>();
 builder.Services.AddSingleton<SqliteEtsyIntegrationStore>();
@@ -339,7 +350,7 @@ builder.Services.AddHostedService<EtsyDeltaSyncBackgroundService>();
 builder.Services.AddSingleton<ShopAccessPolicy>();
 builder.Services.AddSingleton<EtsyMarketPlace.Domain.Viral3DModels.Interfaces.IViral3DModelLakeRepository>(_ =>
     new EtsyMarketPlace.Infrastructure.Viral3DModels.Repositories.SqliteViral3DModelLakeRepository(
-        Path.Combine(dataDir, "3d_model_lake.db")));
+        Path.Combine(dbPathDir ?? dataDir, "3d_model_lake.db")));
 builder.Services.AddSingleton<EtsyMarketPlace.Application.ShopResearchAgent.Interfaces.IShopResearchRepository>(sp =>
 {
     var repo = new EtsyMarketPlace.Infrastructure.ShopResearchAgent.SqliteShopResearchRepository(dbPath);
@@ -425,16 +436,17 @@ builder.Services.AddSwaggerGen(c =>
 });
 var app = builder.Build();
 
-// 4.1. PostgreSQL Otomatik Tablo Başlatıcı
-if (!PostgreSqlConnectionStringNormalizer.HasPassword(pgConnectionString))
+// 4.1. PostgreSQL Otomatik Tablo Başlatıcı (Test ortamında Database:SkipStartupMigration=true ile atlanabilir)
+if (!app.Configuration.GetValue<bool>("Database:SkipStartupMigration", false))
 {
-    app.Logger.LogWarning(
-        "PostgreSQL bağlantı dizesinde parola tanımlı değil ({ConnectionString}). SCRAM-SHA-256 doğrulaması aktifse veritabanı sorguları başarısız olacaktır. appsettings.Production.json / appsettings.Local.json veya ETSYMARKETPLACE_POSTGRES_PASSWORD ortam değişkeni ile parola sağlayın.",
-        PostgreSqlConnectionStringNormalizer.SanitizeForLogging(pgConnectionString));
-}
+    if (!PostgreSqlConnectionStringNormalizer.HasPassword(pgConnectionString))
+    {
+        app.Logger.LogWarning(
+            "PostgreSQL bağlantı dizesinde parola tanımlı değil ({ConnectionString}). SCRAM-SHA-256 doğrulaması aktifse veritabanı sorguları başarısız olacaktır. appsettings.Production.json / appsettings.Local.json veya ETSYMARKETPLACE_POSTGRES_PASSWORD ortam değişkeni ile parola sağlayın.",
+            PostgreSqlConnectionStringNormalizer.SanitizeForLogging(pgConnectionString));
+    }
 
-using (var scope = app.Services.CreateScope())
-{
+    using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<EtsyMarketPlaceDbContext>();
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 

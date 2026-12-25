@@ -1,12 +1,21 @@
-name: .NET CI (Pull Request Gate)
+name: CI (Pull Request Gate — .NET & Angular)
 
 on:
   pull_request:
     branches: [ "main", "development" ]
 
+concurrency:
+  group: pr-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: .NET 8 Build, Audit & Unit Tests
     runs-on: windows-latest
+    timeout-minutes: 20
 
     steps:
     - uses: actions/checkout@v4
@@ -15,6 +24,8 @@ jobs:
       uses: actions/setup-dotnet@v4
       with:
         dotnet-version: '8.0.x'
+        cache: true
+        cache-dependency-path: 'SimilarProductsWinForms.sln'
 
     - name: Restore dependencies
       run: dotnet restore SimilarProductsWinForms.sln
@@ -34,3 +45,33 @@ jobs:
 
     - name: Run Unit Tests
       run: dotnet test SimilarProductsWinForms.sln -c Release --no-build --verbosity normal
+
+  web-ci:
+    name: Angular 18 i18n, Build & Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: client/etsy-web
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: 'client/etsy-web/package-lock.json'
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Verify i18n Parity & Hardcoded Turkish Guard
+      run: npm run i18n:check
+
+    - name: Build Angular Production Bundle
+      run: npm run build
+
+    - name: Run Angular Unit Tests (Headless Chrome)
+      run: npm run test:ci

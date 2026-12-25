@@ -61,8 +61,8 @@
         class="btn-action-tool"
         (click)="toggleEditListingPicker()"
         style="border-color: rgba(34, 211, 238, 0.5); color: #67e8f9;"
-        title="Mevcut canlı bir Etsy ilanını yükleyip başlık, etiket, görsel ve varyasyonlarını güncelleyin">
-        ✏️ {{ editingListingId ? ('İlan #' + editingListingId) : 'Mevcut İlanı Düzenle' }}
+        [title]="t('listings.fastCreator.editMode.toggleBtnTooltip')">
+        ✏️ {{ editingListingId ? t('listings.fastCreator.editMode.editingListingLabel', { id: editingListingId }) : t('listings.fastCreator.editMode.editExistingBtn') }}
       </button>
       <button type="button" class="btn-action-tool save-draft" *ngIf="!editingListingId" [disabled]="!canSaveCurrentDraft" (click)="saveDraftAndStartNew()" [title]="t('listings.fastCreator.topBar.saveDraftAndNewTooltip')">
         {{ t('listings.fastCreator.topBar.saveDraftAndNewBtn') }}
@@ -81,12 +81,12 @@
         class="btn-action-primary publish" 
         [disabled]="isSavingDraft || isLoadingEditListing || !isTitleReady" 
         (click)="publishListingToEtsy()"
-        [title]="editingListingId ? 'Mevcut ilandaki değişiklikleri Etsy üzerinde güncelle (PUT)' : (isLivePublish ? t('listings.fastCreator.topBar.publishLiveTooltip') : t('listings.fastCreator.topBar.publishDraftTooltip'))">
+        [title]="editingListingId ? t('listings.fastCreator.editMode.updateListingTooltip') : (isLivePublish ? t('listings.fastCreator.topBar.publishLiveTooltip') : t('listings.fastCreator.topBar.publishDraftTooltip'))">
         <span>{{
           isSavingDraft
-            ? (editingListingId ? 'Güncelleniyor...' : t('listings.fastCreator.topBar.publishingBtn'))
+            ? (editingListingId ? t('listings.fastCreator.editMode.updatingBtn') : t('listings.fastCreator.topBar.publishingBtn'))
             : (editingListingId
-                ? '💾 Değişiklikleri Etsy\'de Güncelle'
+                ? t('listings.fastCreator.editMode.updateListingBtn')
                 : (isLivePublish ? t('listings.fastCreator.topBar.publishLiveBtn') : t('listings.fastCreator.topBar.publishDraftBtn')))
         }}</span>
       </button>
@@ -120,26 +120,26 @@
 
   <!-- LIVE LISTING EDIT MODE BANNER -->
   <div *ngIf="editingListingId" class="cloned-banner" style="background: linear-gradient(90deg, rgba(6, 182, 212, 0.16), rgba(99, 102, 241, 0.18)); border-color: rgba(34, 211, 238, 0.55);">
-    <div class="cloned-badge" style="background: rgba(34, 211, 238, 0.25); color: #67e8f9;">✏️ CANLI İLAN DÜZENLEME MODU</div>
+    <div class="cloned-badge" style="background: rgba(34, 211, 238, 0.25); color: #67e8f9;">{{ t('listings.fastCreator.editMode.bannerBadge') }}</div>
     <div class="cloned-info">
       <strong>#{{ editingListingId }}</strong> — {{ editingListingOriginalTitle }}
-      <span *ngIf="isLoadingEditListing" style="margin-left: 8px; color: #67e8f9;">⏳ Yükleniyor...</span>
+      <span *ngIf="isLoadingEditListing" style="margin-left: 8px; color: #67e8f9;">{{ t('listings.fastCreator.editMode.loadingLabel') }}</span>
     </div>
-    <button type="button" class="btn-dismiss-cloned" (click)="exitEditMode()">✕ Yeni İlan Moduna Dön</button>
+    <button type="button" class="btn-dismiss-cloned" (click)="exitEditMode()">{{ t('listings.fastCreator.editMode.exitEditBtn') }}</button>
   </div>
 
   <!-- EXISTING LISTING PICKER PANEL -->
   <section *ngIf="isEditListingPickerOpen" class="saved-drafts-panel" aria-live="polite" style="border-color: rgba(34, 211, 238, 0.45);">
     <div class="saved-drafts-panel-header">
       <div>
-        <strong>✏️ Düzenlemek İstediğiniz Canlı Etsy İlanını Seçin</strong>
-        <span>Başlık, 13 etiket, açıklama, görseller ve Etsy Inventory (varyasyon/fiyat/stok) tek ekranda güncellenir.</span>
+        <strong>{{ t('listings.fastCreator.editMode.pickerHeading') }}</strong>
+        <span>{{ t('listings.fastCreator.editMode.pickerSubheading') }}</span>
       </div>
       <div style="display: flex; align-items: center; gap: 8px;">
         <button type="button" class="btn-action-tool" (click)="refreshShopListingsForPicker()" [disabled]="isLoadingShopListingsForPicker">
-          {{ isLoadingShopListingsForPicker ? '⏳' : '🔄 Yenile' }}
+          {{ isLoadingShopListingsForPicker ? '⏳' : t('listings.fastCreator.editMode.refreshBtn') }}
         </button>
-        <button type="button" class="saved-drafts-close" (click)="isEditListingPickerOpen = false" aria-label="Kapat">✕</button>
+        <button type="button" class="saved-drafts-close" (click)="isEditListingPickerOpen = false" [attr.aria-label]="t('listings.fastCreator.editMode.closeAria')">✕</button>
       </div>
     </div>
 
@@ -148,13 +148,13 @@
         type="text"
         class="std-input"
         [(ngModel)]="editListingSearchQuery"
-        placeholder="İlan başlığı veya Listing ID ile ara (ör. 4645686072)..."
+        [placeholder]="t('listings.fastCreator.editMode.searchPlaceholder')"
         style="width: 100%;"
       />
     </div>
 
-    <p *ngIf="isLoadingShopListingsForPicker && shopListingsForPicker.length === 0" class="saved-drafts-empty">Mağaza ilanları yükleniyor...</p>
-    <p *ngIf="!isLoadingShopListingsForPicker && filteredShopListingsForPicker.length === 0" class="saved-drafts-empty">Eşleşen aktif ilan bulunamadı.</p>
+    <p *ngIf="isLoadingShopListingsForPicker && shopListingsForPicker.length === 0" class="saved-drafts-empty">{{ t('listings.fastCreator.editMode.loadingListings') }}</p>
+    <p *ngIf="!isLoadingShopListingsForPicker && filteredShopListingsForPicker.length === 0" class="saved-drafts-empty">{{ t('listings.fastCreator.editMode.emptyListings') }}</p>
 
     <div *ngIf="filteredShopListingsForPicker.length > 0" class="saved-draft-list" style="max-height: 280px; overflow-y: auto;">
       <div *ngFor="let item of filteredShopListingsForPicker" class="saved-draft-item">
@@ -162,11 +162,11 @@
           <img *ngIf="item.primaryImageUrl || item.thumbnail" [src]="item.primaryImageUrl || item.thumbnail" alt="" style="width: 38px; height: 38px; border-radius: 6px; object-fit: cover;" referrerpolicy="no-referrer" />
           <div>
             <strong>{{ item.title }}</strong>
-            <small>#{{ item.listingId }} · ${{ (item.priceAmount || item.price || 0) | number:'1.2-2' }} · Stok: {{ item.quantity }} · {{ item.tags.length }}/13 etiket</small>
+            <small>#{{ item.listingId }} · ${{ (item.priceAmount || item.price || 0) | number:'1.2-2' }} · {{ t('listings.fastCreator.editMode.stockShort') }} {{ item.quantity }} · {{ item.tags.length }}/13 {{ t('listings.fastCreator.editMode.tagsShort') }}</small>
           </div>
         </div>
         <div class="saved-draft-actions">
-          <button type="button" class="saved-draft-open" (click)="loadExistingListingForEdit(item.listingId, item)">✏️ Düzenle</button>
+          <button type="button" class="saved-draft-open" (click)="loadExistingListingForEdit(item.listingId, item)">{{ t('listings.fastCreator.editMode.editActionBtn') }}</button>
         </div>
       </div>
     </div>
@@ -1007,7 +1007,7 @@
               </label>
               <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                 <button type="button" (click)="toggleSharedVariationsEditor()" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; background: rgba(34, 211, 238, 0.15); border: 1px solid rgba(34, 211, 238, 0.45); color: #67e8f9; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-weight: 600;">
-                  {{ useSharedVariationsEditor ? '✕ Klasik Görünüm' : '🎛️ Add Field / Edit Modu' }}
+                  {{ useSharedVariationsEditor ? t('listings.fastCreator.editMode.classicViewBtn') : t('listings.fastCreator.editMode.sharedEditorBtn') }}
                 </button>
                 <button type="button" (click)="showVariationImportBox = !showVariationImportBox" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); color: #34d399; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
                   {{ t('listings.fastCreator.colControl.importEtsyBtn') }}

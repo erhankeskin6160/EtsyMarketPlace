@@ -345,9 +345,17 @@ public sealed class EfPostgreSqlAccountingRepository(
         string operationName,
         CancellationToken cancellationToken)
     {
+        var connectionString = context.Database.GetConnectionString();
+        if (fallbackStore is not null && PostgresAvailabilityCircuitBreaker.IsCircuitOpen(connectionString))
+        {
+            return await sqliteAction(fallbackStore);
+        }
+
         try
         {
-            return await pgAction();
+            var result = await pgAction();
+            PostgresAvailabilityCircuitBreaker.Reset(connectionString);
+            return result;
         }
         catch (Exception ex) when (IsUndefinedTableException(ex))
         {
@@ -358,11 +366,14 @@ public sealed class EfPostgreSqlAccountingRepository(
             {
                 try
                 {
-                    return await pgAction();
+                    var retryResult = await pgAction();
+                    PostgresAvailabilityCircuitBreaker.Reset(connectionString);
+                    return retryResult;
                 }
                 catch (Exception retryEx) when (IsDatabaseUnavailableException(retryEx))
                 {
                     context.ChangeTracker.Clear();
+                    PostgresAvailabilityCircuitBreaker.Trip(connectionString);
                     return await FallbackOrDefaultAsync(retryEx, sqliteAction, noFallbackResult, operationName);
                 }
             }
@@ -372,6 +383,7 @@ public sealed class EfPostgreSqlAccountingRepository(
         catch (Exception ex) when (IsDatabaseUnavailableException(ex))
         {
             context.ChangeTracker.Clear();
+            PostgresAvailabilityCircuitBreaker.Trip(connectionString);
             return await FallbackOrDefaultAsync(ex, sqliteAction, noFallbackResult, operationName);
         }
     }

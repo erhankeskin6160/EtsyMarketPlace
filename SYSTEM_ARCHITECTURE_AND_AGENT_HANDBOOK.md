@@ -32,20 +32,21 @@ Sistem 4 ana katmandan oluşur ve bu katmanlar birbirleriyle REST API, WebSocket
 graph TD
     subgraph Client_Layer [1. İSTEMCİ KATMANI]
         DesktopApp["🖥️ Masaüstü Uygulaması (WinForms .NET 8)<br/>• SkiaSharp EXIF Soyma & pHash Kırma<br/>• Termal Yazıcı (ZPL/PDF) USB/Ağ Erişimi<br/>• .etsyvault Şifreli Arşivleme<br/>• SQLite Model Lake"]
-        WebApp["🌐 Web Kokpiti (Angular 18 Standalone)<br/>• Modern Dark Cyberpunk SaaS Arayüzü<br/>• 18 Reaktif Modül (RxJS + Signals)<br/>• Anlık VDS Audit & Token Takibi<br/>• Çift Para Birimi ($ / ₺) Finans"]
+        WebApp["🌐 Web Kokpiti (Angular 18 Standalone)<br/>• Reaktif Modüller (RxJS + Signals)<br/>• Transloco TR/EN %100 i18n Paritesi<br/>• Çift Para Birimi ($ / ₺) Finans & Muhasebe<br/>• Admin Yönetişim & Abonelik Kokpiti"]
+        ChromeExt["🧩 Chrome Eklentisi (MV3 v2.7.0)<br/>• Etsy Copilot v2 VDS Köprüsü<br/>• React Bellek + Yapısal DOM (Sıfır Bot Riski)"]
     end
 
-    subgraph Backend_Layer [2. MERKEZİ VDS API SUNUCUSU (5.180.81.148:5263)]
-        VdsApi["⚡ ASP.NET Core Minimal API<br/>Program.cs / SQLite WAL Modu"]
+    subgraph Backend_Layer [2. MERKEZİ VDS API SUNUCUSU (ASP.NET Core 8 Clean Architecture)]
+        VdsApi["⚡ Clean Architecture API (Thin Controllers + MediatR)<br/>Dual-Routing (/api/* & /api/v1/*) + MCP (/mcp)"]
+        Security["🛡️ Güvenlik Kalkanı (Faz 1)<br/>Global ShopAccessPolicy (Fail-Closed)<br/>Whitelist CORS + .NET 8 Rate Limiting + Identity SecurityStamp"]
         EtsyHandler["🔑 EtsyAccessTokenHandler<br/>(90 Günlük Otomatik Token Yenileme)"]
-        AuditService["🛡️ AuditLog & Güvenlik Takibi"]
-        Database["🗄️ SQLite Veritabanı (EtsyMarketPlace.db)"]
+        Database["🗄️ PostgreSQL 16 (Birincil EF Core DB)<br/>+ SQLite Dual-Mode Yedek (15 sn Self-Healing Circuit Breaker)"]
     end
 
     subgraph AI_Engine [3. YAPAY ZEKA MOTORU]
         GeminiFlash["🧠 Google Gemini 2.5 Flash / Spark (Birincil)"]
         VisionStudio["🎨 Vision AI & Görsel Dekupe / Mockup Motoru"]
-        MultiLLM["🔄 Çoklu Sağlayıcı (OpenAI, Claude, DeepSeek, Grok)"]
+        MultiLLM["🔄 Çoklu Sağlayıcı (OpenAI, Claude, DeepSeek, Grok, Evren LLM)"]
         OfflineEngine["⚙️ Offline Heuristic Kural Motoru (Kesinti Koruması)"]
     end
 
@@ -56,7 +57,10 @@ graph TD
     end
 
     DesktopApp <-->|REST & Local SQLite| VdsApi
-    WebApp <-->|REST /api/*| VdsApi
+    WebApp <-->|REST /api/* & /api/v1/*| VdsApi
+    ChromeExt <-->|Web Bridge / REST| VdsApi
+    VdsApi --> Security
+    VdsApi <--> Database
     VdsApi <--> AI_Engine
     VdsApi <--> EtsyV3
     VdsApi <--> Carriers
@@ -75,7 +79,7 @@ Sistem tek bir platform yerine **Hibrit Mimari** ile inşa edilmiştir:
 | **Kullanım Amacı** | Ağır donanım, yerel dosya işleme, atölye/depo yönetimi | Bulut SaaS kokpiti, analiz, hızlı yönetim, uzaktan erişim |
 | **Fotoğraf & Anti-Ban** | **SkiaSharp** ile saniyede 100+ görselin EXIF verisini sıfırlama, pHash bozma | Cloud mockup oluşturma, web üzerinde arka plan dekupe önizleme |
 | **Kargo & Etiket Basımı** | USB / Ağ termal etiket yazıcılarına doğrudan **ZPL / ESC** kodları gönderme | Canlı kargo navlun karşılaştırma, siparişe kargo navlunu atama |
-| **Veri Güvenliği** | İnternet olmadan çalışabilen yerel SQLite Model Lake ve `.etsyvault` | Merkezi VDS sunucusuna bağlı SQLite veri tabanı (`5.180.81.148:5263`) |
+| **Veri Güvenliği** | İnternet olmadan çalışabilen yerel SQLite Model Lake ve `.etsyvault` | Merkezi VDS **PostgreSQL 16** (EF Core Migrations + SQLite dual-mode yedek & devre kesici) |
 | **Kullanıcı Deneyimi** | Yüksek performanslı Windows kontrolleri, klavye kısayolları | Modern Cyberpunk estetik, animasyonlu grafikler, mobil uyumlu |
 
 ---
@@ -146,7 +150,7 @@ Etsy API v3, yüksek güvenlikli **OAuth 2.0 PKCE** mimarisini kullanır:
 sequenceDiagram
     autonumber
     actor User as Satıcı (Web / Masaüstü)
-    participant VdsApi as VDS API (5.180.81.148)
+    participant VdsApi as VDS API (Yapılandırılabilir Base URL)
     participant EtsyAuth as Etsy OAuth Sunucusu
     participant EtsyApi as Resmi Etsy API v3
 
@@ -156,7 +160,7 @@ sequenceDiagram
     EtsyAuth-->>VdsApi: Authorization Code Gönderir
     VdsApi->>EtsyAuth: Code Verifier ile Token İster
     EtsyAuth-->>VdsApi: Access Token (1 Saat) & Refresh Token (90 Gün)
-    VdsApi->>VdsApi: SQLite DB'ye Şifreli Kaydeder
+    VdsApi->>VdsApi: PostgreSQL 16'ya (DataProtection + SQLite Yedekli) Kaydeder
     
     loop Her 50 Dakikada Bir (EtsyAccessTokenHandler)
         VdsApi->>EtsyAuth: Refresh Token ile Yeni Access Token İster
@@ -185,15 +189,17 @@ Bu projede görev alan her yapay zeka modeli aşağıdaki kuralları **istisnas�
   3. `git checkout -b feature/<kisa-ad>` veya `git checkout -b fix/<kisa-ad>`
   4. Geliştirme tamamlanıp testler geçince `development` dalına merge edilip `origin/development`'a pushlanır.
 
-### 🚨 Kural 2: Sıfır Hata & Test Bütünlüğü Kuralı
-- Kodlama tamamlandığında şu üç test komutu çalıştırılmalı ve **0 HATA** doğrulanmalıdır:
-  1. Web: `cd client/etsy-web && npm run build`
-  2. Masaüstü & API: `dotnet build SimilarProductsWinForms.csproj -c Release`
-  3. Test Paketi: `dotnet test` (**631 / 631 test başarıyla geçmelidir**)
+### 🚨 Kural 2: Sıfır Hata, i18n & Test Bütünlüğü Kuralı
+- Kodlama tamamlandığında aşağıdaki doğrulama kapıları çalıştırılmalı ve **0 HATA** doğrulanmalıdır (PR CI kapısı `.github/workflows/ci.yml` tarafından da zorlanır):
+  1. **Web i18n Koruması:** `cd client/etsy-web && npm run i18n:check` (0 eksik/uyumsuz anahtar, 0 hardcoded Türkçe ihlali)
+  2. **Web Build & Birim Testleri:** `cd client/etsy-web && npm run build && npm run test:ci` (**165 / 165** Angular testi)
+  3. **Masaüstü & API Derlemesi:** `dotnet build SimilarProductsWinForms.sln -c Release` (**0 hata**)
+  4. **.NET Test Paketi:** `dotnet test SimilarProductsWinForms.sln -c Release --no-build` (**1.398+ / 1.398+** — `Application.Tests` + `Api.Tests`)
+  5. **NuGet Güvenlik Denetimi:** `dotnet list SimilarProductsWinForms.sln package --vulnerable --include-transitive` (**0 güvenlik açığı**)
 
 ### 🚨 Kural 3: Sıfır Mock (Gerçekçi Entegrasyon) İlkesi
-- Arayüzde veya servislerde uydurma/temsili sabit veriler (mock data) bırakılamaz.
-- Tüm veriler VDS API (`http://5.180.81.148:5263/api/*`) ve yerel SQLite veritabanı üzerinden beslenmelidir.
+- Arayüzde veya servislerde uydurma/temsili sabit veriler (mock data) veya gerçek müşteri PII/sipariş sabitleri bırakılamaz.
+- Tüm veriler yapılandırılabilir VDS API (`/api/*`, `/api/v1/*`), PostgreSQL 16 birincil veritabanı ve yerel SQLite yedeği üzerinden beslenmelidir. Kod içine cleartext HTTP IP fallback gömülemez.
 
 ### 🚨 Kural 4: Etsy Algoritma Kısıtlamaları
 - Başlık uzunluğu asla 140 karakteri geçemez.
@@ -205,3 +211,9 @@ Bu projede görev alan her yapay zeka modeli aşağıdaki kuralları **istisnas�
 - Kullanıcı "Web'de düzelt" dediğinde masaüstü WinForms koduna dokunulmaz.
 - Kullanıcı "Masaüstünde geliştir" dediğinde web frontend kodları bozulmaz.
 - Her iki platform da VDS API'nin ortak sözleşmelerine (DTO) sadık kalmalıdır.
+
+### 🚨 Kural 6: Multi-Tenant Güvenlik & Kalıcı Sertleştirme Standartları
+- **Fail-Closed Mağaza İzolasyonu:** Tüm `shopId` parametreli uç noktalar global `ShopAccessAuthorizationFilter` (`Order = -3000`) ve `ShopAccessPolicy` üzerinden denetlenir; atanmamış mağazalara erişim varsayılan olarak `403 Forbidden` döner.
+- **Whitelist CORS & Rate Limiting:** `AllowAnyOrigin()` yasaktır; `Cors:AllowedOrigins` whitelist politikası ve `.NET 8` yerleşik `Auth`/`AI`/`Global` rate limiter politikaları korunur.
+- **Anlık Oturum İptali:** JWT doğrulaması `IdentityAuthService` üzerinden `SecurityStamp` kontrolü yapar; `logout` ve şifre sıfırlama sonrasında eski token'lar anında `401 Unauthorized` döner.
+- **Bilgi İfşası Koruması:** Anonim `/api/system/version` runtime/commit/DB tanı bilgilerini gizler; hata yanıtları ve loglar iç istisna yığını (stack trace) veya sır (API key, parola, token) sızdıramaz.

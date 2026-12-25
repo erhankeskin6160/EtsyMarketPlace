@@ -5018,7 +5018,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.isLoadingShopListingsForPicker = false;
-        const msg = err?.error?.message || err?.error?.error || err?.message || 'Mağaza ilanları alınamadı.';
+        const msg = err?.error?.message || err?.error?.error || err?.message || this.transloco.translate('listings.fastCreator.editMode.fetchListingsFailed');
         this.validationErrorSummary = msg;
       }
     });
@@ -5051,7 +5051,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         const match = preloaded || listings.find(l => Number(l.listingId) === Number(listingId));
 
         this.editingListingId = listingId;
-        this.editingListingOriginalTitle = match?.title || `İlan #${listingId}`;
+        this.editingListingOriginalTitle = match?.title || this.transloco.translate('listings.fastCreator.editMode.editingListingLabel', { id: listingId });
         this.editingInventorySnapshot = inventory;
         this.selectedTemplateId = '';
         this.clonedNotice = '';
@@ -5117,11 +5117,11 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
           this.onSharedVariationsChanged(seed);
         }
 
-        this.showToast(`İlan #${listingId} düzenleme moduna yüklendi.`);
+        this.showToast(this.transloco.translate('listings.fastCreator.editMode.loadedToast', { id: listingId }));
       },
       error: (err) => {
         this.isLoadingEditListing = false;
-        const msg = err?.error?.message || err?.error?.error || err?.message || 'İlan detayları yüklenemedi.';
+        const msg = err?.error?.message || err?.error?.error || err?.message || this.transloco.translate('listings.fastCreator.editMode.loadDetailsFailed');
         this.validationErrorSummary = msg;
       }
     });
@@ -5141,7 +5141,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       queryParamsHandling: 'merge'
     });
     this.loadDraftFromStorage();
-    this.showToast('Yeni ilan oluşturma moduna dönüldü.');
+    this.showToast(this.transloco.translate('listings.fastCreator.editMode.exitedToast'));
   }
 
   private computeEditImagesSignature(): string {
@@ -5213,14 +5213,14 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     const listingId = this.editingListingId;
     const trimmedTitle = (this.title || '').trim();
     if (!trimmedTitle || trimmedTitle.length > 140) {
-      this.validationErrorSummary = 'Başlık 1 ile 140 karakter arasında olmalıdır.';
+      this.validationErrorSummary = this.transloco.translate('listings.fastCreator.editMode.titleLengthError');
       return;
     }
 
     const cleanTags = (this.tags || []).map(t => t.trim()).filter(Boolean).slice(0, 13);
     const overTag = cleanTags.find(t => t.length > 20);
     if (overTag) {
-      this.validationErrorSummary = `"${overTag}" etiketi 20 karakter sınırını aşıyor.`;
+      this.validationErrorSummary = this.transloco.translate('listings.fastCreator.editMode.tagLengthError', { tag: overTag });
       return;
     }
 
@@ -5242,7 +5242,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
           materials: cleanMaterials
         })
       );
-      completedParts.push('Başlık / Etiket / Açıklama');
+      completedParts.push(this.transloco.translate('listings.fastCreator.editMode.partCore'));
 
       const invPayload = this.buildCurrentInventoryPayloadForEdit();
       const invRes = await firstValueFrom(this.etsyApi.updateListingInventory(listingId, invPayload));
@@ -5252,7 +5252,13 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.quantity = invRes.inventory.totalQuantity;
         this.updatePriceTry();
       }
-      completedParts.push(invRes?.verifiedWithGet ? 'Varyasyon & Stok (GET doğrulandı)' : 'Varyasyon & Stok');
+      completedParts.push(
+        this.transloco.translate(
+          invRes?.verifiedWithGet
+            ? 'listings.fastCreator.editMode.partInventoryVerified'
+            : 'listings.fastCreator.editMode.partInventory'
+        )
+      );
 
       const currentImagesSig = this.computeEditImagesSignature();
       if (this.galleryImages.length > 0 && currentImagesSig !== this.editingOriginalImagesSig) {
@@ -5274,7 +5280,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
           }));
         }
         this.editingOriginalImagesSig = this.computeEditImagesSignature();
-        completedParts.push('Görseller');
+        completedParts.push(this.transloco.translate('listings.fastCreator.editMode.partImages'));
       }
 
       const currentAltSig = this.computeEditAltTextsSignature();
@@ -5295,7 +5301,10 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
       this.isSavingDraft = false;
       this.editingListingOriginalTitle = trimmedTitle;
-      this.successMessage = `✅ İlan #${listingId} Etsy'de güncellendi (${completedParts.join(' + ')}).`;
+      this.successMessage = this.transloco.translate('listings.fastCreator.editMode.updateSuccess', {
+        id: listingId,
+        parts: completedParts.join(' + ')
+      });
       this.showToast(this.successMessage);
     } catch (err: any) {
       this.isSavingDraft = false;
@@ -5303,9 +5312,15 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         err?.error?.message ||
         err?.error?.error ||
         err?.message ||
-        'İlan Etsy üzerinde güncellenemedi.';
-      const partialNote = completedParts.length > 0 ? ` [Tamamlanan: ${completedParts.join(', ')}]` : '';
-      this.validationErrorSummary = `İlan #${listingId} güncelleme hatası: ${msg}${partialNote}`;
+        this.transloco.translate('listings.fastCreator.editMode.updateFailedFallback');
+      const partialNote = completedParts.length > 0
+        ? this.transloco.translate('listings.fastCreator.editMode.partialCompletedNote', { parts: completedParts.join(', ') })
+        : '';
+      this.validationErrorSummary = this.transloco.translate('listings.fastCreator.editMode.updateErrorSummary', {
+        id: listingId,
+        msg,
+        partial: partialNote
+      });
     }
   }
 }

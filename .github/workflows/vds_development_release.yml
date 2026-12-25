@@ -17,7 +17,7 @@ jobs:
   build-and-release:
     name: Build Standalone EXE & Publish VDS Release
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
 
     steps:
       - name: Checkout Code
@@ -35,6 +35,9 @@ jobs:
       - name: Restore Dependencies
         run: dotnet restore SimilarProductsWinForms.sln
 
+      - name: Run Solution Unit & API Tests
+        run: dotnet test SimilarProductsWinForms.sln -c Release --no-restore
+
       - name: Build Standalone Win-x64 Executable
         run: |
           dotnet publish SimilarProductsWinForms.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true /p:EnableCompressionInSingleFile=true -o publish_vds_standalone
@@ -43,6 +46,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
+          cache-dependency-path: 'client/etsy-web/package-lock.json'
 
       - name: Build Web Client (Angular 18)
         run: |

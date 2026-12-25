@@ -128,6 +128,8 @@ public class ConfigurationValidationAndHealthTests : IClassFixture<ApiTestFactor
             .WithWebHostBuilder(builder =>
             {
                 builder.UseSetting("Security:ApiKey", "");
+                builder.UseSetting("Database:SkipStartupMigration", "true");
+                builder.UseSetting("ConnectionStrings:PostgreSql", ApiTestFactory.FastFailPostgreSqlConnectionString);
             });
 
         var ex = Assert.ThrowsAny<Exception>(() =>

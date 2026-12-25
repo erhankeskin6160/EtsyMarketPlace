@@ -57,12 +57,20 @@ public sealed class EfPostgreSqlTokenStore : IEtsyTokenStore
     {
         if (string.IsNullOrWhiteSpace(shopId)) return null;
 
+        string? connectionString = null;
         try
         {
             await using var lease = await _dbLease.AcquireAsync(cancellationToken);
+            connectionString = lease.Context.Database.GetConnectionString();
+            if (_fallbackStore != null && PostgresAvailabilityCircuitBreaker.IsCircuitOpen(connectionString))
+            {
+                return await _fallbackStore.GetAsync(shopId, cancellationToken);
+            }
+
             var entity = await lease.Context.OAuthTokens
                 .AsNoTracking()
                 .FirstOrDefaultAsync(t => t.ShopId == shopId.Trim(), cancellationToken);
+            PostgresAvailabilityCircuitBreaker.Reset(connectionString);
 
             if (entity is null)
             {
@@ -80,6 +88,7 @@ public sealed class EfPostgreSqlTokenStore : IEtsyTokenStore
         }
         catch (Exception ex) when (IsDatabaseUnavailableException(ex))
         {
+            PostgresAvailabilityCircuitBreaker.Trip(connectionString);
             _logger.LogWarning(ex, "PostgreSQL çevrimdışı, OAuth token SQLite yedeğinden alınıyor (ShopId: {ShopId})", shopId);
             return _fallbackStore != null ? await _fallbackStore.GetAsync(shopId, cancellationToken) : null;
         }
