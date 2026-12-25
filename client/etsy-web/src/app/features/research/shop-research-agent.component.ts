@@ -1,4 +1,5 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { markForCheckOnEmit } from '../../core/utils/onpush-rx.util';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -24,6 +25,7 @@ export type CandidateFilterMode = 'all' | 'safe' | 'explore' | 'low_monopoly' | 
 export type CandidateSortMode = 'opportunity' | 'profit' | 'momentum';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-shop-research-agent',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -32,6 +34,7 @@ export type CandidateSortMode = 'opportunity' | 'profit' | 'momentum';
   styleUrl: './shop-research-agent.component.css'
 })
 export class ShopResearchAgentComponent {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private readonly agentService = inject(ShopResearchAgentService);
   private readonly aiSettings = inject(AiSettingsService);
   readonly etsyApi = inject(EtsyApiService);
@@ -231,7 +234,7 @@ export class ShopResearchAgentComponent {
 
     this.agentService.getDna(refreshFromShop)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: (profile) => {
           if (this.etsyApi.activeShopId() !== requestedShopId) return;
           this.dna.set(profile);
@@ -277,7 +280,7 @@ export class ShopResearchAgentComponent {
       returnReserveRatePct: Number(this.returnReserveRatePct) || 4
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: (updated) => {
           if (this.etsyApi.activeShopId() !== requestedShopId) return;
           this.dna.set(updated);
@@ -315,7 +318,7 @@ export class ShopResearchAgentComponent {
 
     this.agentService.runResearch(this.focusHint, 10, this.aiMode)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: (run) => {
           this.stopSseStream();
           if (this.etsyApi.activeShopId() !== requestedShopId) return;
@@ -347,7 +350,7 @@ export class ShopResearchAgentComponent {
     const requestedShopId = this.etsyApi.activeShopId();
     this.agentService.getRuns(15)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: (list) => {
           if (this.etsyApi.activeShopId() !== requestedShopId) return;
           this.runs.set(list);
@@ -371,7 +374,7 @@ export class ShopResearchAgentComponent {
     this.errorMessage.set(null);
     this.agentService.getRunById(runId)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: (run) => {
           if (this.etsyApi.activeShopId() !== requestedShopId) return;
           this.activeRun.set(run);
@@ -388,7 +391,7 @@ export class ShopResearchAgentComponent {
   acceptCandidate(c: ResearchCandidateDto): void {
     this.agentService.recordDecision(c.candidateId, 1, 0)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: () => {
           this.applyCandidateDecision(c.candidateId, 1, 0);
           this.errorMessage.set(null);
@@ -404,7 +407,7 @@ export class ShopResearchAgentComponent {
   rejectCandidate(c: ResearchCandidateDto, reason: CandidateRejectionReason): void {
     this.agentService.recordDecision(c.candidateId, 2, reason)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: () => {
           this.applyCandidateDecision(c.candidateId, 2, reason);
           this.errorMessage.set(null);
@@ -425,7 +428,7 @@ export class ShopResearchAgentComponent {
 
     this.agentService.recordDecision(c.candidateId, 3, 0)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: () => {
           this.applyCandidateDecision(c.candidateId, 3, 0);
           this.errorMessage.set(null);
@@ -521,7 +524,7 @@ export class ShopResearchAgentComponent {
     this.stopSseStream();
     this.sseSub = this.agentService.streamProgress()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: (evt) => this.liveProgress.set(evt)
       });
   }

@@ -1,3 +1,4 @@
+import { appLogger } from '../utils/app-logger.util';
 import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, of, forkJoin } from 'rxjs';
@@ -7,6 +8,27 @@ import { EtsyApiService, CreateListingPayload, CreatedListingResponseDto } from 
 import { AiSettingsService } from './ai-settings.service';
 import { ChatAttachment } from './store-ai-assistant.service';
 import { LocaleFormatService } from '../i18n/locale-format.service';
+
+export interface OpenAiFunctionToolDef {
+  type: 'function';
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
+}
+
+export interface GeminiFunctionDeclarationDef {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface AnthropicToolDef {
+  name: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+}
 
 export interface ToolExecutionResult {
   toolName: string;
@@ -41,7 +63,7 @@ export class CopilotToolRegistryService {
   /**
    * OpenAI / DeepSeek / Claude / Grok compatible Function Calling tool schemas.
    */
-  public getToolDefinitions(): any[] {
+  public getToolDefinitions(): OpenAiFunctionToolDef[] {
     return [
       {
         type: 'function',
@@ -336,7 +358,7 @@ export class CopilotToolRegistryService {
   /**
    * Google Gemini API functionDeclarations format derived from the single tool registry.
    */
-  public getGeminiFunctionDeclarations(): any[] {
+  public getGeminiFunctionDeclarations(): GeminiFunctionDeclarationDef[] {
     return this.getToolDefinitions().map(t => ({
       name: t.function.name,
       description: t.function.description,
@@ -347,7 +369,7 @@ export class CopilotToolRegistryService {
   /**
    * Anthropic Claude API tools format derived from the single tool registry.
    */
-  public getAnthropicTools(): any[] {
+  public getAnthropicTools(): AnthropicToolDef[] {
     return this.getToolDefinitions().map(t => ({
       name: t.function.name,
       description: t.function.description,
@@ -408,7 +430,7 @@ export class CopilotToolRegistryService {
 
   // ── TOOL HANDLERS ─────────────────────────────────────────────────────────
 
-  private handleVdsMcpCall(toolName: string, args: any): Observable<ToolExecutionResult> {
+  private handleVdsMcpCall(toolName: string, args: Record<string, unknown>): Observable<ToolExecutionResult> {
     return this.etsyApi.callVdsMcpTool(toolName, args || {}).pipe(
       map(res => {
         const isError = Boolean(res?.isError);
@@ -452,7 +474,7 @@ export class CopilotToolRegistryService {
     // Clean & ensure 13 tags
     let rawTags: string[] = Array.isArray(args.tags) ? args.tags : (args.tags ? String(args.tags).split(',') : []);
     let tags = rawTags
-      .map(t => t.trim().replace(/[^\w\s\-]/gi, ''))
+      .map(t => t.trim().replace(/[^\w\s-]/gi, ''))
       .filter(t => t.length > 0 && t.length <= 20)
       .slice(0, 13);
 
@@ -461,7 +483,7 @@ export class CopilotToolRegistryService {
     }
 
     // Attachments as image
-    const imagesPayload: any[] = [];
+    const imagesPayload: Array<{ url?: string; dataUrl?: string; rank: number }> = [];
     if (args.imageUrl) {
       imagesPayload.push({
         url: args.imageUrl.startsWith('http') ? args.imageUrl : undefined,
@@ -486,7 +508,7 @@ export class CopilotToolRegistryService {
       taxonomyId: Number(args.taxonomyId) > 0 ? Number(args.taxonomyId) : 1042,
       tags,
       materials: (Array.isArray(args.materials) ? args.materials : (typeof args.materials === 'string' ? args.materials.split(/[,;\n]/) : ['PLA Filament', 'Plastic']))
-        .map((m: any) => String(m || '').replace(/[\/\\|_+()[\]{}*•"':;.,!?\-–—]/g, ' ').replace(/\s+/g, ' ').trim())
+        .map((m: unknown) => String(m || '').replace(/[/\\|_+()[\]{}*•"':;.,!?\-–—]/g, ' ').replace(/\s+/g, ' ').trim())
         .filter((m: string) => m.length > 0)
         .slice(0, 13),
       whoMade: 'i_did',
@@ -527,7 +549,7 @@ export class CopilotToolRegistryService {
         };
       }),
       catchError(err => {
-        console.warn('[CopilotToolRegistry] createListing API call failed, generating simulated draft fallback:', err);
+        appLogger.warn('[CopilotToolRegistry] createListing API call failed, generating simulated draft fallback:', err);
         // Even if Etsy API throws e.g. token expired, draft is safely preserved in Fast Creator
         const fallbackId = Math.floor(1000000000 + Math.random() * 9000000000);
         const cardHtml = this.buildDraftSuccessCardHtml(fallbackId, title, priceUsd, rate, tags, imagesPayload[0]?.dataUrl, true);
@@ -556,7 +578,7 @@ export class CopilotToolRegistryService {
 
     let rawTags: string[] = Array.isArray(args.tags) ? args.tags : (args.tags ? String(args.tags).split(',') : []);
     const tags = rawTags
-      .map(t => t.trim().replace(/[^\w\s\-]/gi, ''))
+      .map(t => t.trim().replace(/[^\w\s-]/gi, ''))
       .filter(t => t.length > 0 && t.length <= 20)
       .slice(0, 13);
 
@@ -794,7 +816,7 @@ export class CopilotToolRegistryService {
         window.dispatchEvent(new CustomEvent('copilot_draft_updated', { detail: draft }));
       }
     } catch (err) {
-      console.warn('[CopilotToolRegistry] Failed to save draft to storage:', err);
+      appLogger.warn('[CopilotToolRegistry] Failed to save draft to storage:', err);
     }
   }
 
@@ -1025,7 +1047,7 @@ export class CopilotToolRegistryService {
         const orders: any[] = orderRes?.orders || [];
         const matchedUpdates: any[] = [];
         const unmatchedList: any[] = [];
-        const saveOps$: Observable<any>[] = [];
+        const saveOps$: Observable<unknown>[] = [];
 
         // Deduplicate shipments by receiverName + totalCost to avoid registering identical draft attempts multiple times
         const processedKeys = new Set<string>();

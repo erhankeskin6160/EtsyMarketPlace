@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { TranslocoDirective } from '@jsverse/transloco';
 import {
   ListingInventoryDto,
   UpdateListingInventoryGroupInput,
@@ -62,7 +63,7 @@ export const DEFAULT_VARIATION_PRESETS: VariationPresetOption[] = [
 @Component({
   selector: 'app-listing-variations-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslocoDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './listing-variations-editor.component.html',
   styleUrls: ['./listing-variations-editor.component.css']

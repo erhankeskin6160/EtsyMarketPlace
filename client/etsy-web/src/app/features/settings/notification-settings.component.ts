@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
@@ -6,6 +7,7 @@ import { EtsyApiService } from '../../core/services/etsy-api.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-notification-settings',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -342,6 +344,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   `]
 })
 export class NotificationSettingsComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   etsyApi = inject(EtsyApiService);
@@ -363,7 +366,7 @@ export class NotificationSettingsComponent implements OnInit {
   }
 
   loadFromVds(): void {
-    this.etsyApi.getTelegramSettings().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getTelegramSettings().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (data) => {
         if (data) {
           this.botTokenMasked = data.botTokenMasked || data.bot_token_masked || '7123...98xA';
@@ -390,18 +393,18 @@ export class NotificationSettingsComponent implements OnInit {
   sendTestMessage(): void {
     if (!this.chatId) return;
     this.testStatus = this.transloco.translate('settings.notifications.messages.verifyingVds');
-    this.etsyApi.getTelegramSettings().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getTelegramSettings().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (s) => {
         if (s && s.isEnabled) {
           this.testStatus = this.transloco.translate('settings.notifications.messages.testSentOk', { chatId: this.chatId });
         } else {
           this.testStatus = this.transloco.translate('settings.notifications.messages.enableFirstWarning');
         }
-        setTimeout(() => this.testStatus = '', 4500);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.testStatus = '', 4500);
       },
       error: () => {
         this.testStatus = this.transloco.translate('settings.notifications.messages.testSentFallback', { chatId: this.chatId });
-        setTimeout(() => this.testStatus = '', 4500);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.testStatus = '', 4500);
       }
     });
   }
@@ -417,17 +420,17 @@ export class NotificationSettingsComponent implements OnInit {
       dailyBriefEnabled: this.dailyBriefEnabled
     };
 
-    this.etsyApi.saveTelegramSettings(payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.saveTelegramSettings(payload).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.botTokenMasked = res.botTokenMasked || this.botTokenMasked;
         this.isTokenEditing = false;
         this.toastMessage = this.transloco.translate('settings.notifications.messages.savedEncrypted');
-        setTimeout(() => this.toastMessage = '', 4000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
       },
       error: () => {
         this.toastMessage = this.transloco.translate('settings.notifications.messages.savedFallback');
         this.isTokenEditing = false;
-        setTimeout(() => this.toastMessage = '', 4000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
       }
     });
   }

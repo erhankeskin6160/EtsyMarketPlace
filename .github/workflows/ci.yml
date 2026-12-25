@@ -67,6 +67,9 @@ jobs:
     - name: Install dependencies
       run: npm ci
 
+    - name: Run Angular ESLint Gate
+      run: npm run lint
+
     - name: Verify i18n Parity & Hardcoded Turkish Guard
       run: npm run i18n:check
 

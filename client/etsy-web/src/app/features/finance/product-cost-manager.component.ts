@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -20,6 +21,7 @@ export interface ListingProductCost {
 const STORAGE_KEY = 'etsy_product_costs_v1';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-product-cost-manager',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -585,6 +587,7 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
   `]
 })
 export class ProductCostManagerComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private apiService = inject(EtsyApiService);
   private router = inject(Router);
@@ -628,7 +631,7 @@ export class ProductCostManagerComponent implements OnInit {
     }
 
     this.isLoading = true;
-    this.apiService.getShopActiveListings(undefined, 100).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.apiService.getShopActiveListings(undefined, 100).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (listings) => {
         this.isLoading = false;
         if (listings && listings.length > 0) {
@@ -650,7 +653,7 @@ export class ProductCostManagerComponent implements OnInit {
           });
           if (showSyncToast) {
             this.toastMessage = this.transloco.translate('finance.costManager.syncSuccessToast', { count: this.items.length });
-            setTimeout(() => this.toastMessage = '', 4000);
+            scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
           }
           return;
         }
@@ -661,7 +664,7 @@ export class ProductCostManagerComponent implements OnInit {
         this.loadSavedOnly(savedMap);
         if (showSyncToast) {
           this.toastMessage = this.transloco.translate('finance.costManager.syncErrorToast');
-          setTimeout(() => this.toastMessage = '', 4000);
+          scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
         }
       }
     });
@@ -728,7 +731,7 @@ export class ProductCostManagerComponent implements OnInit {
       }));
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
       this.toastMessage = this.transloco.translate('finance.costManager.saveSuccessToast');
-      setTimeout(() => this.toastMessage = '', 3500);
+      scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3500);
     } catch (e) {
       alert(this.transloco.translate('finance.costManager.saveErrorAlert'));
     }

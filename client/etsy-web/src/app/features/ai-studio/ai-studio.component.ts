@@ -1,4 +1,5 @@
-import { Component, inject } from '@angular/core';
+import { scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, inject, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -13,6 +14,7 @@ interface ScenePreset {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-ai-studio',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -563,6 +565,7 @@ interface ScenePreset {
   `]
 })
 export class AiStudioComponent {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private transloco = inject(TranslocoService);
   activeImageUrl = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1000&auto=format&fit=crop&q=80';
   backgroundSceneUrl = '';
@@ -621,12 +624,12 @@ export class AiStudioComponent {
     }
     this.selectedSceneId = scene.id;
     this.isProcessing = true;
-    setTimeout(() => {
+    scheduleOnPushTimeout(this._onPushCdr, () => {
       this.backgroundSceneUrl = scene.previewUrl;
       this.isProcessing = false;
       const sceneName = this.transloco.translate(`aiStudio.scenes.${scene.id}.name`);
       this.toastMessage = this.transloco.translate('aiStudio.toast.sceneApplied', { name: sceneName });
-      setTimeout(() => this.toastMessage = '', 3000);
+      scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
     }, 600);
   }
 
@@ -634,21 +637,22 @@ export class AiStudioComponent {
     this.selectedSceneId = '';
     this.backgroundSceneUrl = '';
     this.toastMessage = this.transloco.translate('aiStudio.toast.sceneCleared');
-    setTimeout(() => this.toastMessage = '', 3000);
+    scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
   }
 
   updateFilter(): void {
     this.currentFilter = `brightness(${this.brightness}%) contrast(${this.contrast}%) saturate(${this.saturation}%)`;
   }
 
-  onFileSelected(event: any): void {
-    const file = event.target.files[0];
+  onFileSelected(event: Event): void {
+    const file = (event.target as HTMLInputElement | null)?.files?.[0];
     if (file) {
       const reader = new FileReader();
-      reader.onload = (e: any) => {
-        this.activeImageUrl = e.target.result;
+      reader.onload = (e: ProgressEvent<FileReader>) => {
+        this.activeImageUrl = (typeof e.target?.result === 'string' ? e.target.result : '');
         this.toastMessage = this.transloco.translate('aiStudio.toast.photoUploaded');
-        setTimeout(() => this.toastMessage = '', 3000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
+        this._onPushCdr.markForCheck();
       };
       reader.readAsDataURL(file);
     }
@@ -663,10 +667,11 @@ export class AiStudioComponent {
     if (event.dataTransfer?.files.length) {
       const file = event.dataTransfer.files[0];
       const reader = new FileReader();
-      reader.onload = (e: any) => {
-        this.activeImageUrl = e.target.result;
+      reader.onload = (e: ProgressEvent<FileReader>) => {
+        this.activeImageUrl = (typeof e.target?.result === 'string' ? e.target.result : '');
         this.toastMessage = this.transloco.translate('aiStudio.toast.photoDropped');
-        setTimeout(() => this.toastMessage = '', 3000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
+        this._onPushCdr.markForCheck();
       };
       reader.readAsDataURL(file);
     }
@@ -681,7 +686,7 @@ export class AiStudioComponent {
       a.click();
       document.body.removeChild(a);
       this.toastMessage = this.transloco.translate('aiStudio.toast.downloadedClean');
-      setTimeout(() => this.toastMessage = '', 3000);
+      scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
       return;
     }
 
@@ -724,7 +729,8 @@ export class AiStudioComponent {
           document.body.removeChild(a);
           this.toastMessage = this.transloco.translate('aiStudio.toast.downloadedProduct');
         }
-        setTimeout(() => this.toastMessage = '', 3000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
+        this._onPushCdr.markForCheck();
       };
       prodImg.src = this.activeImageUrl;
     };

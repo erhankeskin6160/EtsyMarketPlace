@@ -1,27 +1,28 @@
+<ng-container *transloco="let t">
 <div class="inv-editor-shell" [class.compact-mode]="mode() === 'fast-creator'">
   <!-- TOP STATUS BAR -->
   <div class="inv-header-bar">
     <div class="inv-header-left">
       <div class="inv-title-row">
         <span class="inv-title-icon">🎛️</span>
-        <h3 class="inv-title">Varyasyonlar & Stok (Etsy Inventory)</h3>
+        <h3 class="inv-title">{{ t('variationsEditor.title') }}</h3>
         @if (enableVariations() && groups().length > 0) {
           <span class="inv-mode-badge badge-variation">
-            Varyasyonlu · {{ groups().length }} Grup · {{ rows().length }} Kombinasyon
+            {{ t('variationsEditor.badgeVariation', { groups: groups().length, rows: rows().length }) }}
           </span>
         } @else {
           <span class="inv-mode-badge badge-single">
-            Tekil İlan (Varyasyonsuz)
+            {{ t('variationsEditor.badgeSingle') }}
           </span>
         }
       </div>
       @if (mode() === 'live-inventory' && listingId()) {
         <div class="inv-subtitle-row">
-          <span class="inv-meta-chip">İlan #{{ listingId() }}</span>
-          <span class="inv-meta-chip">Fiyat: {{ priceRangeLabel() }}</span>
-          <span class="inv-meta-chip">Aktif Stok: {{ totalStock() }} adet</span>
+          <span class="inv-meta-chip">{{ t('variationsEditor.listingIdChip', { id: listingId() }) }}</span>
+          <span class="inv-meta-chip">{{ t('variationsEditor.priceChip', { label: priceRangeLabel() }) }}</span>
+          <span class="inv-meta-chip">{{ t('variationsEditor.stockChip', { count: totalStock() }) }}</span>
           @if (defaultReadinessStateId()) {
-            <span class="inv-meta-chip chip-readiness" title="Etsy Hazırlık Süresi Profili (Readiness State) korunuyor">
+            <span class="inv-meta-chip chip-readiness" [title]="t('variationsEditor.readinessTitle')">
               Readiness ID: {{ defaultReadinessStateId() }}
             </span>
           }
@@ -36,9 +37,9 @@
           class="btn-inv-ghost"
           [disabled]="loading() || saving()"
           (click)="reloadRequested.emit()"
-          title="Etsy'den güncel envanteri yeniden çek"
+          [title]="t('variationsEditor.reloadTitle')"
         >
-          <span [class.spin]="loading()">🔄</span> Yenile
+          <span [class.spin]="loading()">🔄</span> {{ t('variationsEditor.reloadBtn') }}
         </button>
         <button
           type="button"
@@ -46,7 +47,7 @@
           [disabled]="loading() || saving() || !inventory()"
           (click)="resetChanges()"
         >
-          ↺ Geri Al
+          ↺ {{ t('variationsEditor.resetBtn') }}
         </button>
       }
     </div>
@@ -57,7 +58,7 @@
     <div class="inv-error-banner" role="alert">
       <span class="err-icon">⚠️</span>
       <div class="err-body">
-        <strong>Etsy Envanter Hatası (Tablodaki verileriniz korundu):</strong>
+        <strong>{{ t('variationsEditor.errorBannerTitle') }}</strong>
         <span>{{ err }}</span>
       </div>
     </div>
@@ -80,12 +81,12 @@
           [ngModel]="enableVariations()"
           (ngModelChange)="onToggleEnableVariations($event)"
         />
-        <span>Bu ilanda varyasyon kullan (Renk / Boyut / Paket — maks. 2 özellik)</span>
+        <span>{{ t('variationsEditor.useVariationsLabel') }}</span>
       </label>
 
       @if (enableVariations() && groups().length < maxGroups) {
         <button type="button" class="btn-add-field" (click)="addVariationGroup()">
-          + Add Field (Varyasyon Grubu Ekle)
+          {{ t('variationsEditor.addFieldBtn') }}
         </button>
       }
     </div>
@@ -94,11 +95,11 @@
     @if (!enableVariations() || groups().length === 0) {
       <div class="single-item-card">
         <div class="single-item-hint">
-          Bu ilan şu an <strong>tekil (varyasyonsuz)</strong> modda. Varyasyon eklemek için yukarıdaki anahtarı açın veya <strong>+ Add Field</strong> butonuna tıklayın.
+          {{ t('variationsEditor.singleHintBefore') }}<strong>{{ t('variationsEditor.singleHintStrong1') }}</strong>{{ t('variationsEditor.singleHintMid') }}<strong>+ Add Field</strong>{{ t('variationsEditor.singleHintAfter') }}
         </div>
         <div class="single-fields-grid">
           <div class="inv-field">
-            <label>Fiyat (USD)</label>
+            <label>{{ t('variationsEditor.priceUsdLabel') }}</label>
             <input
               type="number"
               step="0.5"
@@ -110,7 +111,7 @@
             <span class="inv-try-hint">≈ ₺{{ ((basePrice() || 0) * usdTryRate()).toFixed(2) }}</span>
           </div>
           <div class="inv-field">
-            <label>Stok Adedi</label>
+            <label>{{ t('variationsEditor.stockQtyLabel') }}</label>
             <input
               type="number"
               min="1"
@@ -120,11 +121,11 @@
             />
           </div>
           <div class="inv-field">
-            <label>SKU (Opsiyonel)</label>
+            <label>{{ t('variationsEditor.skuOptionalLabel') }}</label>
             <input
               type="text"
               class="inv-input"
-              placeholder="Örn: PROD-001"
+              [placeholder]="t('variationsEditor.skuPlaceholder')"
               [ngModel]="baseSku()"
               (ngModelChange)="onBaseSkuChange($event)"
             />
@@ -138,7 +139,7 @@
           <div class="group-card">
             <div class="group-card-head">
               <div class="group-badge-wrap">
-                <span class="group-num-pill">Özellik {{ gIdx + 1 }}</span>
+                <span class="group-num-pill">{{ t('variationsEditor.groupNumPill', { index: gIdx + 1 }) }}</span>
                 <span class="group-propid-pill">
                   {{ grp.propertyId ? 'Property #' + grp.propertyId : 'Custom #' + (gIdx === 0 ? 513 : 514) }}
                 </span>
@@ -147,9 +148,9 @@
                 type="button"
                 class="btn-remove-group"
                 (click)="removeVariationGroup(gIdx)"
-                title="Bu varyasyon grubunu kaldır"
+                [title]="t('variationsEditor.removeGroupTitle')"
               >
-                ✕ Grubu Sil
+                {{ t('variationsEditor.removeGroupBtn') }}
               </button>
             </div>
 
@@ -169,11 +170,11 @@
 
             <!-- Custom Property Name Input -->
             <div class="inv-field">
-              <label>Özellik Adı (Etsy property_name)</label>
+              <label>{{ t('variationsEditor.propertyNameLabel') }}</label>
               <input
                 type="text"
                 class="inv-input"
-                placeholder="Örn: Color, Edition, Size..."
+                [placeholder]="t('variationsEditor.propertyNamePlaceholder')"
                 [ngModel]="grp.propertyName"
                 (ngModelChange)="updateGroupName(gIdx, $event)"
               />
@@ -181,12 +182,12 @@
 
             <!-- Add Value Input -->
             <div class="inv-field">
-              <label>Seçenek Değerleri (Virgülle toplu veya tek tek ekleyin)</label>
+              <label>{{ t('variationsEditor.optionValuesLabel') }}</label>
               <div class="add-val-row">
                 <input
                   type="text"
                   class="inv-input"
-                  placeholder="Örn: Matte Black, Olive Green / Orange"
+                  [placeholder]="t('variationsEditor.optionValuesPlaceholder')"
                   [ngModel]="grp.newValueInput"
                   (ngModelChange)="updateGroupNewValueInput(gIdx, $event)"
                   (keyup.enter)="addValuesToGroup(gIdx)"
@@ -197,7 +198,7 @@
                   [disabled]="!grp.newValueInput.trim()"
                   (click)="addValuesToGroup(gIdx)"
                 >
-                  + Ekle
+                  {{ t('variationsEditor.addValueBtn') }}
                 </button>
               </div>
             </div>
@@ -211,13 +212,13 @@
                     type="button"
                     class="val-chip-del"
                     (click)="removeValueFromGroup(gIdx, vIdx)"
-                    [attr.aria-label]="'Sil ' + val"
+                    [attr.aria-label]="t('variationsEditor.removeValueAria', { val })"
                   >
                     ×
                   </button>
                 </span>
               } @empty {
-                <span class="empty-vals-hint">Henüz değer eklenmedi. Yukarıdan değer ekleyip Enter'a basın.</span>
+                <span class="empty-vals-hint">{{ t('variationsEditor.emptyValuesHint') }}</span>
               }
             </div>
           </div>
@@ -232,7 +233,7 @@
             [ngModel]="priceVaries()"
             (ngModelChange)="onPriceVariesChange($event)"
           />
-          <span>💲 Fiyatlar varyasyona göre değişsin</span>
+          <span>{{ t('variationsEditor.priceVariesLabel') }}</span>
         </label>
 
         <label class="prop-toggle-item">
@@ -241,7 +242,7 @@
             [ngModel]="quantityVaries()"
             (ngModelChange)="onQuantityVariesChange($event)"
           />
-          <span>📦 Stok varyasyona göre değişsin</span>
+          <span>{{ t('variationsEditor.quantityVariesLabel') }}</span>
         </label>
 
         <label class="prop-toggle-item">
@@ -250,7 +251,7 @@
             [ngModel]="skuVaries()"
             (ngModelChange)="onSkuVariesChange($event)"
           />
-          <span>🏷️ SKU varyasyona göre değişsin (Opsiyonel)</span>
+          <span>{{ t('variationsEditor.skuVariesLabel') }}</span>
         </label>
       </div>
 
@@ -259,7 +260,7 @@
         <div class="uniform-defaults-bar">
           @if (!priceVaries()) {
             <div class="uniform-field">
-              <label>Tüm Kombinasyonlar İçin Ortak Fiyat (USD)</label>
+              <label>{{ t('variationsEditor.commonPriceLabel') }}</label>
               <input
                 type="number"
                 step="0.5"
@@ -272,7 +273,7 @@
           }
           @if (!quantityVaries()) {
             <div class="uniform-field">
-              <label>Tüm Kombinasyonlar İçin Ortak Stok</label>
+              <label>{{ t('variationsEditor.commonStockLabel') }}</label>
               <input
                 type="number"
                 min="1"
@@ -289,13 +290,13 @@
       @if (rows().length > 0) {
         <div class="bulk-toolbar">
           <div class="bulk-group">
-            <span class="bulk-label">⚡ Tümüne Uygula:</span>
+            <span class="bulk-label">{{ t('variationsEditor.bulkAllLabel') }}</span>
             <input
               type="number"
               step="0.5"
               min="0.2"
               class="inv-input xs"
-              placeholder="Fiyat $"
+              [placeholder]="t('variationsEditor.bulkPricePlaceholder')"
               [ngModel]="bulkAllPrice()"
               (ngModelChange)="bulkAllPrice.set($event)"
             />
@@ -303,25 +304,25 @@
               type="number"
               min="0"
               class="inv-input xs"
-              placeholder="Stok"
+              [placeholder]="t('variationsEditor.bulkStockPlaceholder')"
               [ngModel]="bulkAllQuantity()"
               (ngModelChange)="bulkAllQuantity.set($event)"
             />
             <button type="button" class="btn-bulk" (click)="applyBulkToAll()">
-              Tümüne Uygula
+              {{ t('variationsEditor.applyAllBtn') }}
             </button>
           </div>
 
           <div class="bulk-divider"></div>
 
           <div class="bulk-group">
-            <span class="bulk-label">🎯 Değere Göre Ata:</span>
+            <span class="bulk-label">{{ t('variationsEditor.bulkByValueLabel') }}</span>
             <select
               class="inv-select xs"
               [ngModel]="bulkTargetValue()"
               (ngModelChange)="bulkTargetValue.set($event)"
             >
-              <option value="">Varyasyon değeri seçin...</option>
+              <option value="">{{ t('variationsEditor.selectValuePlaceholder') }}</option>
               @for (opt of allDistinctOptionValues(); track opt.groupName + ':' + opt.value) {
                 <option [value]="opt.value">{{ opt.groupName }}: {{ opt.value }}</option>
               }
@@ -331,7 +332,7 @@
               step="0.5"
               min="0.2"
               class="inv-input xs"
-              placeholder="Fiyat $"
+              [placeholder]="t('variationsEditor.bulkPricePlaceholder')"
               [ngModel]="bulkTargetPrice()"
               (ngModelChange)="bulkTargetPrice.set($event)"
             />
@@ -339,7 +340,7 @@
               type="number"
               min="0"
               class="inv-input xs"
-              placeholder="Stok"
+              [placeholder]="t('variationsEditor.bulkStockPlaceholder')"
               [ngModel]="bulkTargetQuantity()"
               (ngModelChange)="bulkTargetQuantity.set($event)"
             />
@@ -349,7 +350,7 @@
               [disabled]="!bulkTargetValue()"
               (click)="applyBulkToMatchingValue()"
             >
-              Değere Uygula
+              {{ t('variationsEditor.applyValueBtn') }}
             </button>
           </div>
         </div>
@@ -361,12 +362,12 @@
           <input
             type="text"
             class="inv-input matrix-search-input"
-            placeholder="Kombinasyon veya SKU içinde ara (ör. Black, Gold)..."
+            [placeholder]="t('variationsEditor.matrixSearchPlaceholder')"
             [ngModel]="rowSearchQuery()"
             (ngModelChange)="onRowSearchChange($event)"
           />
           <div class="matrix-pager">
-            <span class="matrix-pager-info">{{ filteredRows().length }} / {{ rows().length }} kombinasyon</span>
+            <span class="matrix-pager-info">{{ t('variationsEditor.matrixPagerInfo', { filtered: filteredRows().length, total: rows().length }) }}</span>
             <button type="button" class="btn-inv-ghost sm" [disabled]="rowPage() <= 1" (click)="prevRowPage()">‹</button>
             <span class="matrix-pager-cur">{{ rowPage() }} / {{ totalRowPages() }}</span>
             <button type="button" class="btn-inv-ghost sm" [disabled]="rowPage() >= totalRowPages()" (click)="nextRowPage()">›</button>
@@ -379,13 +380,13 @@
         <table class="inv-matrix-table">
           <thead>
             <tr>
-              <th>Kombinasyon ({{ filteredRows().length }})</th>
-              <th style="width: 140px;">Fiyat (USD)</th>
-              <th style="width: 105px;">Stok</th>
+              <th>{{ t('variationsEditor.colCombination', { count: filteredRows().length }) }}</th>
+              <th style="width: 140px;">{{ t('variationsEditor.colPriceUsd') }}</th>
+              <th style="width: 105px;">{{ t('variationsEditor.colStock') }}</th>
               @if (skuVaries()) {
                 <th style="width: 150px;">SKU</th>
               }
-              <th style="width: 110px; text-align: center;">Durum</th>
+              <th style="width: 110px; text-align: center;">{{ t('variationsEditor.colStatus') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -436,14 +437,14 @@
                     [class.is-active]="row.isEnabled"
                     (click)="updateRowFieldByKey(row.key, { isEnabled: !row.isEnabled })"
                   >
-                    {{ row.isEnabled ? 'Aktif' : 'Pasif' }}
+                    {{ row.isEnabled ? t('variationsEditor.statusActive') : t('variationsEditor.statusPassive') }}
                   </button>
                 </td>
               </tr>
             } @empty {
               <tr>
                 <td [attr.colspan]="skuVaries() ? 5 : 4" class="empty-table-cell">
-                  Kombinasyon tablosunu oluşturmak için yukarıdaki varyasyon gruplarına değer ekleyin.
+                  {{ t('variationsEditor.emptyTableHint') }}
                 </td>
               </tr>
             }
@@ -463,7 +464,7 @@
     @if (mode() === 'live-inventory') {
       <div class="inv-footer-bar">
         <div class="inv-footer-note">
-          🔒 Bu işlem <strong>yalnızca Etsy Inventory</strong> (varyasyon, fiyat, stok, SKU) verisini günceller; başlık, 13 etiket, açıklama ve görseller korunur.
+          {{ t('variationsEditor.footerNoteBefore') }}<strong>{{ t('variationsEditor.footerNoteStrong') }}</strong>{{ t('variationsEditor.footerNoteAfter') }}
         </div>
         <button
           type="button"
@@ -472,9 +473,9 @@
           (click)="openConfirmModal()"
         >
           @if (saving()) {
-            <span class="inv-spinner"></span> Etsy'de Güncelleniyor...
+            <span class="inv-spinner"></span> {{ t('variationsEditor.updatingBtn') }}
           } @else {
-            🚀 Varyasyonları Etsy'de Güncelle
+            {{ t('variationsEditor.updateBtn') }}
           }
         </button>
       </div>
@@ -486,48 +487,49 @@
     <div class="inv-modal-backdrop" (click)="closeConfirmModal()">
       <div class="inv-modal-card" (click)="$event.stopPropagation()">
         <div class="inv-modal-head">
-          <h4>🚀 Etsy Inventory Güncelleme Onayı</h4>
+          <h4>{{ t('variationsEditor.confirmTitle') }}</h4>
           <button type="button" class="inv-modal-close" (click)="closeConfirmModal()">✕</button>
         </div>
 
         <div class="inv-modal-body">
           <p class="inv-modal-intro">
-            <strong>#{{ listingId() }}</strong> numaralı ilanın güncel tam kombinasyon matrisi Etsy'ye gönderilecek ve ardından <code>GET</code> ile doğrulanacaktır.
+            <strong>#{{ listingId() }}</strong>{{ t('variationsEditor.confirmIntroAfter') }}<code>GET</code>{{ t('variationsEditor.confirmIntroEnd') }}
           </p>
 
           @if (diffPreview(); as diff) {
             <div class="diff-summary-grid">
               <div class="diff-box created">
                 <span class="diff-num">+{{ diff.createdCount }}</span>
-                <span class="diff-lbl">Oluşturulacak</span>
+                <span class="diff-lbl">{{ t('variationsEditor.diffCreated') }}</span>
               </div>
               <div class="diff-box updated">
                 <span class="diff-num">{{ diff.updatedCount }}</span>
-                <span class="diff-lbl">Güncellenecek</span>
+                <span class="diff-lbl">{{ t('variationsEditor.diffUpdated') }}</span>
               </div>
               <div class="diff-box disabled">
                 <span class="diff-num">{{ diff.disabledCount }}</span>
-                <span class="diff-lbl">Pasif Satır</span>
+                <span class="diff-lbl">{{ t('variationsEditor.diffDisabled') }}</span>
               </div>
               <div class="diff-box removed">
                 <span class="diff-num">-{{ diff.removedCount }}</span>
-                <span class="diff-lbl">Silinecek</span>
+                <span class="diff-lbl">{{ t('variationsEditor.diffRemoved') }}</span>
               </div>
             </div>
           }
 
           <div class="inv-modal-safe-note">
-            ✓ Başlık, 13 etiket, malzeme, açıklama ve görsellere dokunulmaz.
+            {{ t('variationsEditor.confirmSafeNote') }}
           </div>
         </div>
 
         <div class="inv-modal-foot">
-          <button type="button" class="btn-inv-ghost" (click)="closeConfirmModal()">Vazgeç</button>
+          <button type="button" class="btn-inv-ghost" (click)="closeConfirmModal()">{{ t('common.cancel') }}</button>
           <button type="button" class="btn-save-inventory" (click)="confirmSave()">
-            Onayla ve Etsy'ye Gönder
+            {{ t('variationsEditor.confirmSubmitBtn') }}
           </button>
         </div>
       </div>
     </div>
   }
 </div>
+</ng-container>

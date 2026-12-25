@@ -34,7 +34,14 @@
     "forceLogoutBtn": "Oturum Düşür",
     "impersonateToast": "👁️ \"{{username}}\" için salt-okunur destek görünümü başlatıldı.",
     "forceLogoutToast": "✓ \"{{username}}\" kullanıcısının aktif oturumları sonlandırıldı.",
-    "ticketUpdatedToast": "✓ Destek talebi ({{id}}) güncellendi."
+    "ticketUpdatedToast": "✓ Destek talebi ({{id}}) güncellendi.",
+    "announcementMsgPlaceholder": "Örn: Yeni Shopier Tek Tıkla Aktarım modülü yayında!",
+    "auditDiffHint": "Değişiklikler Audit Diff olarak kaydedilir ve kullanıcılara anında yansır.",
+    "colIdDate": "ID / Tarih",
+    "colUserShop": "Kullanıcı / Mağaza",
+    "colSubjectMsg": "Konu & Mesaj",
+    "colStatus": "Durum",
+    "colAction": "İşlem"
   },
   "operations": {
     "title": "🩺 Mağaza OAuth Sağlığı & 429 Telemetri",
@@ -243,5 +250,44 @@
     "userStatusError": "⚠️ Hesap durumu değiştirilemedi: {{message}}",
     "passwordResetSuccess": "✓ \"{{username}}\" kullanıcısının şifresi başarıyla güncellendi.",
     "passwordResetError": "⚠️ Şifre güncellenemedi: {{message}}"
+  },
+  "navlungoAdmin": {
+    "title": "🚚 Resmî Navlungo Store API (OAuth2 Uygulama Ayarları)",
+    "subtitle": "Tek seferlik platform kimlik bilgilerinizi girin; tüm satıcılar kendi Navlungo hesaplarını tek tıkla OAuth2 ile bağlayabilir.",
+    "statusActive": "Aktif · {{ env }}",
+    "statusUnconfigured": "Yapılandırılmadı",
+    "envLabel": "Navlungo API Ortamı",
+    "envProd": "Canlı Production (navlungo.com / api.navlungo.com)",
+    "clientIdPlaceholder": "Navlungo'dan alınan uygulama client_id",
+    "savedMask": "Kayıtlı ({{ mask }})",
+    "clientSecretPlaceholder": "Değiştirmek için yeni client_secret girin (boş bırakılırsa mevcut korunur)",
+    "callbackUrlLabel": "Kayıtlı Callback URL (İsteğe Bağlı Override)",
+    "callbackNoticeLabel": "Navlungo Geliştirici Başvurusu (api-destek@navlungo.com) Callback URL'iniz:",
+    "encryptionHint": "Client Secret ASP.NET Core DataProtection ile şifrelenerek saklanır; yanıt veya loglarda asla açık metin görünmez.",
+    "saveBtn": "Navlungo Ayarlarını Kaydet",
+    "savingBtn": "Kaydediliyor..."
+  },
+  "shopierAdmin": {
+    "title": "Shopier Tek Tıkla Aktarım (Sadece Admin)",
+    "subtitle": "Bu modül şu an yalnızca Admin/SuperAdmin rollerine açıktır; son kullanıcıların navbar ve API erişimi kapalıdır.",
+    "statusConnected": "Bağlı · {{ mask }}",
+    "statusSavedUntested": "Kayıtlı — Test Edilmedi",
+    "statusDisconnected": "Bağlı Değil",
+    "patPlaceholder": "Shopier → Hesap → Personal Access Token",
+    "shippingPayerLabel": "Kargo Ödeyen",
+    "sellerPays": "Satıcı Öder (sellerPays)",
+    "buyerPays": "Alıcı Öder (buyerPays)",
+    "marginLabel": "Varsayılan Kâr Marjı (%)",
+    "fixedShippingLabel": "Sabit Kargo Payı (TL)",
+    "customRateLabel": "Özel USD/TL Kuru (Opsiyonel)",
+    "customRatePlaceholder": "Boş bırakılırsa canlı kur kullanılır",
+    "roundTo90Before": "TL fiyatlarını ",
+    "roundTo90After": "'a yuvarla",
+    "customListingLabel": "Özel link olarak yükle (vitrinde gizli)",
+    "rolloutHintBefore": "Hazır olduğunda ",
+    "rolloutHintAfter": " kaldırılarak son kullanıcı navbar'ına taşınabilir.",
+    "testBtn": "Bağlantıyı Test Et",
+    "saveBtn": "Shopier Ayarlarını Kaydet",
+    "openExportBtn": "Aktarım Ekranını Aç"
   }
 }

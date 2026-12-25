@@ -1,4 +1,5 @@
-import { Component, OnInit, ElementRef, ViewChild, HostListener, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, ElementRef, ViewChild, HostListener, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -12,6 +13,7 @@ import { AiLogoComponent } from '../../core/components/ai-logo.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-floating-copilot',
   standalone: true,
   imports: [CommonModule, FormsModule, AiLogoComponent, TranslocoDirective],
@@ -1052,6 +1054,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   `]
 })
 export class FloatingCopilotComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   @ViewChild('scrollArea') scrollArea!: ElementRef;
@@ -1094,13 +1097,14 @@ export class FloatingCopilotComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     if (typeof window !== 'undefined') {
-      (window as any).__copilotNavigate = (route: string) => {
+      (window as Window & { __copilotNavigate?: (route: string) => void }).__copilotNavigate = (route: string) => {
         this.router.navigateByUrl(route);
       };
     }
     await firstValueFrom(this.transloco.selectTranslate('fab.label', { provider: '' }, 'copilot')).catch(() => {});
     await this.loadActiveSession();
     await this.refreshSavedSessionsList();
+    this._onPushCdr.markForCheck();
   }
 
   private getDateLocale(): string {
@@ -1182,8 +1186,9 @@ export class FloatingCopilotComponent implements OnInit {
     }
   }
 
-  onFileSelected(e: any): void {
-    const files = e.target?.files;
+  onFileSelected(e: Event): void {
+    const input = e.target as HTMLInputElement | null;
+    const files = input?.files;
     if (files && files.length > 0) {
       this.processFiles(files);
     }
@@ -1203,15 +1208,17 @@ export class FloatingCopilotComponent implements OnInit {
     // 1. IMAGES (png, jpg, jpeg, webp, gif)
     if (mime.startsWith('image/')) {
       const reader = new FileReader();
-      reader.onload = (e: any) => {
+      reader.onload = (e: ProgressEvent<FileReader>) => {
+        const result = typeof e.target?.result === 'string' ? e.target.result : '';
         this.pendingAttachments.push({
           id: 'att_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
           name: file.name || this.transloco.translate('copilot.messages.defaultImageName'),
           type: 'image',
           mimeType: file.type || 'image/png',
           size: file.size,
-          dataUrl: e.target.result
+          dataUrl: result
         });
+        this._onPushCdr.markForCheck();
       };
       reader.readAsDataURL(file);
       return;
@@ -1220,8 +1227,8 @@ export class FloatingCopilotComponent implements OnInit {
     // 2. CSV & TSV
     if (name.endsWith('.csv') || name.endsWith('.tsv') || mime === 'text/csv' || mime.includes('tab-separated')) {
       const reader = new FileReader();
-      reader.onload = (e: any) => {
-        const text = e.target.result as string;
+      reader.onload = (e: ProgressEvent<FileReader>) => {
+        const text = typeof e.target?.result === 'string' ? e.target.result : '';
         const formatted = name.endsWith('.tsv') 
           ? this.convertTsvToMarkdownTable(text) 
           : this.convertCsvToMarkdownTable(text);
@@ -1233,6 +1240,7 @@ export class FloatingCopilotComponent implements OnInit {
           size: file.size,
           extractedText: formatted
         });
+        this._onPushCdr.markForCheck();
       };
       reader.readAsText(file);
       return;
@@ -1241,8 +1249,8 @@ export class FloatingCopilotComponent implements OnInit {
     // 3. EXCEL (.xlsx, .xls)
     if (name.endsWith('.xlsx') || name.endsWith('.xls') || mime.includes('spreadsheet') || mime.includes('excel')) {
       const reader = new FileReader();
-      reader.onload = async (e: any) => {
-        const buffer = e.target.result as ArrayBuffer;
+      reader.onload = async (e: ProgressEvent<FileReader>) => {
+        const buffer = e.target?.result as ArrayBuffer;
         const extracted = await this.extractTextFromBinary(buffer, file.name);
         this.pendingAttachments.push({
           id: 'att_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
@@ -1252,6 +1260,7 @@ export class FloatingCopilotComponent implements OnInit {
           size: file.size,
           extractedText: extracted
         });
+        this._onPushCdr.markForCheck();
       };
       reader.readAsArrayBuffer(file);
       return;
@@ -1260,8 +1269,8 @@ export class FloatingCopilotComponent implements OnInit {
     // 4. PDF (.pdf)
     if (name.endsWith('.pdf') || mime === 'application/pdf') {
       const reader = new FileReader();
-      reader.onload = (e: any) => {
-        const dataUrl = e.target.result as string;
+      reader.onload = (e: ProgressEvent<FileReader>) => {
+        const dataUrl = typeof e.target?.result === 'string' ? e.target.result : '';
         const extracted = this.extractTextFromPdfDataUrl(dataUrl, file.name);
         this.pendingAttachments.push({
           id: 'att_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
@@ -1272,6 +1281,7 @@ export class FloatingCopilotComponent implements OnInit {
           dataUrl,
           extractedText: extracted
         });
+        this._onPushCdr.markForCheck();
       };
       reader.readAsDataURL(file);
       return;
@@ -1279,8 +1289,8 @@ export class FloatingCopilotComponent implements OnInit {
 
     // 5. TEXT / JSON / LOG / MD
     const reader = new FileReader();
-    reader.onload = (e: any) => {
-      const text = e.target.result as string;
+    reader.onload = (e: ProgressEvent<FileReader>) => {
+      const text = typeof e.target?.result === 'string' ? e.target.result : '';
       this.pendingAttachments.push({
         id: 'att_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
         name: file.name,
@@ -1289,6 +1299,7 @@ export class FloatingCopilotComponent implements OnInit {
         size: file.size,
         extractedText: text
       });
+      this._onPushCdr.markForCheck();
     };
     reader.readAsText(file);
   }
@@ -1385,7 +1396,7 @@ export class FloatingCopilotComponent implements OnInit {
     this.assistantAi.setConversationHistory(freshSession.conversationHistory || []);
     this.sessionStorage.setActiveSessionId(freshSession.id);
     this.isHistoryOpen = false;
-    setTimeout(() => this.scrollToBottom(), 50);
+    scheduleOnPushTimeout(this._onPushCdr, () => this.scrollToBottom(), 50);
   }
 
   async deleteSession(e: Event, id: string): Promise<void> {
@@ -1437,7 +1448,7 @@ export class FloatingCopilotComponent implements OnInit {
     this.isOpen = !this.isOpen;
     if (this.isOpen) {
       this.assistantAi.refreshStoreSnapshot();
-      setTimeout(() => this.scrollToBottom(), 100);
+      scheduleOnPushTimeout(this._onPushCdr, () => this.scrollToBottom(), 100);
     }
   }
 
@@ -1533,9 +1544,9 @@ export class FloatingCopilotComponent implements OnInit {
     this.clearAttachments();
     this.generatingSessionIds.add(targetSessionId);
     this.refreshSavedSessionsList();
-    setTimeout(() => this.scrollToBottom(), 50);
+    scheduleOnPushTimeout(this._onPushCdr, () => this.scrollToBottom(), 50);
 
-    this.assistantAi.generateResponse(displayText, attachmentsToSend, sessionHistorySnapshot).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.assistantAi.generateResponse(displayText, attachmentsToSend, sessionHistorySnapshot).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.generatingSessionIds.delete(targetSessionId);
         const assistantMsg: AssistantChatMessage = {
@@ -1552,12 +1563,13 @@ export class FloatingCopilotComponent implements OnInit {
           this.assistantAi.setConversationHistory(res.updatedHistory);
           this.syncCurrentSession();
           this.refreshSavedSessionsList();
-          setTimeout(() => this.scrollToBottom(), 50);
+          scheduleOnPushTimeout(this._onPushCdr, () => this.scrollToBottom(), 50);
         } else {
           // LLM completed in background while user switched to another session!
           // Persist directly to the target session in IndexedDB without disturbing active view
           this.sessionStorage.appendMessageToSession(targetSessionId, assistantMsg, res.updatedHistory).then(() => {
             this.refreshSavedSessionsList();
+            this._onPushCdr.markForCheck();
           });
         }
       },
@@ -1575,10 +1587,11 @@ export class FloatingCopilotComponent implements OnInit {
           this.messages.push(errorMsg);
           this.syncCurrentSession();
           this.refreshSavedSessionsList();
-          setTimeout(() => this.scrollToBottom(), 50);
+          scheduleOnPushTimeout(this._onPushCdr, () => this.scrollToBottom(), 50);
         } else {
           this.sessionStorage.appendMessageToSession(targetSessionId, errorMsg).then(() => {
             this.refreshSavedSessionsList();
+            this._onPushCdr.markForCheck();
           });
         }
       }
@@ -1650,6 +1663,7 @@ export class FloatingCopilotComponent implements OnInit {
       let match;
       while ((match = regex.exec(binaryString)) !== null) {
         const raw = match[1];
+        // eslint-disable-next-line no-control-regex
         if (raw && raw.length > 1 && !/^[\x00-\x1F\x7F]+$/.test(raw)) {
           textMatches.push(raw);
         }

@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
@@ -16,6 +17,7 @@ interface ModuleDetail {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-module-viewer',
   standalone: true,
   imports: [CommonModule, RouterModule, TranslocoDirective],
@@ -203,6 +205,7 @@ interface ModuleDetail {
   `]
 })
 export class ModuleViewerComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   route = inject(ActivatedRoute);
@@ -347,7 +350,7 @@ export class ModuleViewerComponent implements OnInit {
   };
 
   ngOnInit(): void {
-    this.route.url.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+    this.route.url.pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe(() => {
       const path = this.route.snapshot.routeConfig?.path || '';
       const mappedKey = this.resolveKey(path);
       this.module = this.catalog[mappedKey] || this.catalog['orders'];

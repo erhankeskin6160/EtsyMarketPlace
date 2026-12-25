@@ -45,7 +45,7 @@ export function formatEtsyDescriptionForReadability(description: string): string
 }
 
 function isListItem(line: string): boolean {
-  return /^(?:[-*]\s+|•\s*|[✔✅☑️]\s*|\d+[.)]\s+)/u.test(line);
+  return /^(?:[-*]\s+|•\s*|(?:✔|✅|☑️)\s*|\d+[.)]\s+)/u.test(line);
 }
 
 function isHeading(line: string): boolean {
@@ -123,7 +123,7 @@ function groupSentences(text: string): string[] {
     if (/[.!?]/.test(text[index + 1] || '')) continue;
 
     let end = index + 1;
-    while (/[\"'”’)}\]]/.test(text[end] || '')) end++;
+    while (/["'”’)}\]]/.test(text[end] || '')) end++;
     if (end < text.length && !/\s/.test(text[end])) continue;
 
     const candidate = text.slice(start, end).trim();

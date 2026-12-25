@@ -9,6 +9,20 @@ import { findCountryByCode } from '../data/world-countries.data';
 
 const STORAGE_KEY_CARRIER_SESSIONS = 'etsy_carrier_sessions_v2';
 
+interface OrderReceiptAddressWire {
+  buyerName?: string;
+  buyerEmail?: string;
+  phone?: string;
+  streetAddress?: string;
+  secondAddress?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  countryName?: string;
+  countryCode?: string;
+  data?: OrderReceiptAddressWire;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -138,7 +152,7 @@ export class OrdersService {
   }
 
   /** Tarayıcı üzerinden veya telefon/şifre ile Aras Global / taşıyıcı Bearer Token'ını otomatik yakalar ve kaydeder. */
-  public triggerCarrierBrowserLogin(carrierId: string, email?: string, password?: string, openBrowser: boolean = true): Observable<any> {
+  public triggerCarrierBrowserLogin(carrierId: string, email?: string, password?: string, openBrowser: boolean = true): Observable<Record<string, unknown>> {
     return new Observable(observer => {
       this.etsyApi.connectCarrier({
         carrierKey: carrierId,
@@ -341,7 +355,7 @@ export class OrdersService {
       next: (res) => {
         if (res && res.isConnected === false) {
           this.updateCarrierSession({
-            id: carrierId as any,
+            id: carrierId as CarrierAccountSession['id'],
             isConnected: false,
             statusLabel: this.t('core.orders.statusLogin', '⚠️ Giriş Yap'),
             expiresAtUtc: res.expiresAtUtc || undefined
@@ -353,7 +367,7 @@ export class OrdersService {
         }
         if (res && (res.bearerToken || res.expiresAtUtc)) {
           this.updateCarrierSession({
-            id: carrierId as any,
+            id: carrierId as CarrierAccountSession['id'],
             isConnected: true,
             statusLabel: this.t('core.orders.statusConnected', '🟢 Bağlı'),
             tokenOrKey: res.bearerToken || token,
@@ -363,7 +377,7 @@ export class OrdersService {
       },
       error: (err) => {
         this.updateCarrierSession({
-          id: carrierId as any,
+          id: carrierId as CarrierAccountSession['id'],
           isConnected: false,
           statusLabel: this.t('core.orders.statusLogin', '⚠️ Giriş Yap')
         });
@@ -519,7 +533,7 @@ export class OrdersService {
       const localMatches = this.searchGtip(clean);
       this.etsyApi.searchHsCodes(clean, 20).subscribe({
         next: (resp) => {
-          const apiItems: GtipCodeItem[] = (resp?.results || []).map((r: any) => ({
+          const apiItems: GtipCodeItem[] = (resp?.results || []).map((r: { code: string; category?: string; description?: string; formattedCode?: string }) => ({
             code: r.code,
             category: r.category || this.t('core.orders.gtipDefaultCategory', 'Gümrük Tarife'),
             description: r.description || this.t('core.orders.gtipDefaultDescription', `${r.formattedCode || r.code} Gümrük Kodu`, { code: r.formattedCode || r.code })
@@ -570,7 +584,7 @@ export class OrdersService {
           const liveOrders: OrderFulfillmentItem[] = rawItems
             .filter((item: any) => {
               const st = String(item.status || '').trim().toLowerCase();
-              return !Boolean(item.isCanceled) && st !== 'canceled' && st !== 'cancelled';
+              return !item.isCanceled && st !== 'canceled' && st !== 'cancelled';
             })
             .map((item: any) => {
             const hasAddress = Boolean(
@@ -584,7 +598,7 @@ export class OrdersService {
               item.state,
               item.postalCode,
               item.countryName || item.countryCode
-            ].filter((p: any) => Boolean(p && String(p).trim().length > 0));
+            ].filter((p: unknown) => Boolean(p && String(p).trim().length > 0));
 
             const total = Number(item.totalPrice || item.totalAmount || 0);
             const pCost = Number(item.productCostUsd ?? item.productCost ?? 0);
@@ -791,7 +805,7 @@ export class OrdersService {
     if (!rId) return;
 
     this.etsyApi.getReceiptDetail(rId, sId).subscribe({
-      next: (res: any) => {
+      next: (res: OrderReceiptAddressWire) => {
         const data = res?.data || res;
         if (!data || !data.buyerName) return;
         const cleanName = String(data.buyerName).trim();
@@ -843,7 +857,7 @@ export class OrdersService {
       error: () => {
         // İkincil fallback: veritabanı adres servisini dene
         this.etsyApi.getOrderAddress(rId).subscribe({
-          next: (addrRes: any) => {
+          next: (addrRes: OrderReceiptAddressWire) => {
             const addr = addrRes?.data || addrRes;
             if (!addr || !addr.buyerName) return;
             const cleanName = String(addr.buyerName).trim();
@@ -887,8 +901,8 @@ export class OrdersService {
     declaredQuantity?: number;
     notifyEtsy?: boolean;
     isDdp?: boolean;
-    recipientAddress?: any;
-  }): Observable<any> {
+            recipientAddress?: Record<string, unknown>;
+  }): Observable<Record<string, unknown>> {
     const shopId = this.etsyApi.activeShopId();
     return this.etsyApi.createCarrierShipment({
       ...payload,
@@ -896,19 +910,19 @@ export class OrdersService {
     });
   }
 
-  public getOrderAddress(receiptId: number): Observable<any> {
+  public getOrderAddress(receiptId: number): Observable<Record<string, unknown>> {
     return this.etsyApi.getOrderAddress(receiptId);
   }
 
-  public updateOrderAddress(receiptId: number, address: Partial<OrderFulfillmentItem>): Observable<any> {
-    const resolvedCountry = (address.country || (address as any).countryName || '').trim();
+  public updateOrderAddress(receiptId: number, address: Partial<OrderFulfillmentItem> & { countryName?: string }): Observable<Record<string, unknown>> {
+    const resolvedCountry = (address.country || address.countryName || '').trim();
     const resolvedCountryCode = (address.countryCode || '').trim().toUpperCase();
 
     const list = this.ordersSubject.value.map(o => {
       if (String(o.orderId) === String(receiptId)) {
         const finalCountry = resolvedCountry || o.country || '';
         const finalCountryCode = resolvedCountryCode || o.countryCode || '';
-        const updated: any = {
+        const updated: OrderFulfillmentItem & { countryName?: string } = {
           ...o,
           ...address,
           country: finalCountry,
@@ -975,11 +989,11 @@ export class OrdersService {
     return this.etsyApi.saveOrderAddress(receiptId, payload);
   }
 
-  public aiParseAddress(rawAddress: string): Observable<any> {
+  public aiParseAddress(rawAddress: string): Observable<Record<string, unknown>> {
     return this.etsyApi.aiParseAddress(rawAddress);
   }
 
-  public uploadOrdersCsv(file: File): Observable<any> {
+  public uploadOrdersCsv(file: File): Observable<Record<string, unknown>> {
     const formData = new FormData();
     formData.append('file', file, file.name);
     return this.etsyApi.uploadOrdersCsv(formData);
@@ -1066,7 +1080,7 @@ export class OrdersService {
     return of(true);
   }
 
-  public persistOrderFulfillmentMeta(order: OrderFulfillmentItem): Observable<any> {
+  public persistOrderFulfillmentMeta(order: OrderFulfillmentItem): Observable<Record<string, unknown>> {
     const receiptId = Number(String(order.orderId).replace(/\D/g, ''));
     if (!receiptId || receiptId <= 0) {
       return of({ success: false });

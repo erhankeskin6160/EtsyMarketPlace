@@ -1,4 +1,5 @@
-import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, DestroyRef, OnInit, inject, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
@@ -25,6 +26,7 @@ const ALLOWED_PAYMENT_IFRAME_ORIGINS = [
 ];
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-subscription-plans',
   standalone: true,
   imports: [CommonModule, TranslocoDirective],
@@ -33,6 +35,7 @@ const ALLOWED_PAYMENT_IFRAME_ORIGINS = [
   styleUrls: ['./subscription-plans.component.css']
 })
 export class SubscriptionPlansComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
@@ -76,7 +79,7 @@ export class SubscriptionPlansComponent implements OnInit {
   ngOnInit(): void {
     this.currency = this.apiService.isTryCurrency() ? 'TRY' : 'USD';
 
-    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe(params => {
       const upgrade = params.get('upgrade');
       if (upgrade) {
         this.upgradeFeatureKey = upgrade;
@@ -120,9 +123,9 @@ export class SubscriptionPlansComponent implements OnInit {
   }
 
   refreshAll(): void {
-    this.subscriptionService.loadPlans().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
-    this.subscriptionService.fetchMySubscription().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
-    this.subscriptionService.loadTransactions().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(txs => {
+    this.subscriptionService.loadPlans().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe();
+    this.subscriptionService.fetchMySubscription().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe();
+    this.subscriptionService.loadTransactions().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe(txs => {
       const sessionId = this.route.snapshot.queryParamMap.get('checkoutSessionId');
       if (sessionId && !this.activeCheckoutSession) {
         const match = txs.find(t => t.sessionId === sessionId && t.status === 'Pending');
@@ -201,7 +204,7 @@ export class SubscriptionPlansComponent implements OnInit {
       billingCycle: this.billingCycle,
       currency: this.currency,
       returnBaseUrl: window.location.origin
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: res => {
         this.startingCheckoutPlanId = null;
 
@@ -234,8 +237,8 @@ export class SubscriptionPlansComponent implements OnInit {
           queryParams: { checkoutSessionId: res.sessionId },
           queryParamsHandling: 'merge'
         });
-        this.subscriptionService.loadTransactions().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
-        setTimeout(() => {
+        this.subscriptionService.loadTransactions().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe();
+        scheduleOnPushTimeout(this._onPushCdr, () => {
           document.getElementById('stripe-vpos-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }, 50);
       },
@@ -255,7 +258,7 @@ export class SubscriptionPlansComponent implements OnInit {
 
     this.subscriptionService.confirmAdminTest(this.activeCheckoutSession.sessionId)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: res => {
           this.isPaying = false;
           this.activeCheckoutSession = null;
@@ -271,7 +274,7 @@ export class SubscriptionPlansComponent implements OnInit {
             queryParams: { checkoutSessionId: null, upgrade: null },
             queryParamsHandling: 'merge'
           });
-          this.subscriptionService.loadTransactions().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+          this.subscriptionService.loadTransactions().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe();
         },
         error: err => {
           this.isPaying = false;
@@ -293,7 +296,7 @@ export class SubscriptionPlansComponent implements OnInit {
       queryParams: { checkoutSessionId: tx.sessionId },
       queryParamsHandling: 'merge'
     });
-    setTimeout(() => {
+    scheduleOnPushTimeout(this._onPushCdr, () => {
       document.getElementById('stripe-vpos-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 50);
   }

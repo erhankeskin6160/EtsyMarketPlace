@@ -31,6 +31,7 @@
         <button type="button" class="btn-toggle-all-details" (click)="vm.toggleAllQuoteDetails()">
           {{ vm.showAllQuoteDetails ? t('orders.quotes.collapseAll') : t('orders.quotes.expandAll') }}
         </button>
+        <!-- i18n-allow-tr-start -->
         <button
           *ngIf="vm.selectedCarrierFilter === 'Navlungo' || vm.selectedCarrierFilter === 'Tümü'"
           type="button"
@@ -40,14 +41,15 @@
           [title]="t('orders.quotes.refreshNavlungoTitle')">
           {{ vm.isCapturingBrowserToken ? t('orders.quotes.refreshing') : t('orders.quotes.refreshNavlungoBtn') }}
         </button>
+        <!-- i18n-allow-tr-end -->
       </div>
 
       <!-- Non-blocking Carrier Token Warning Banner -->
       <div *ngIf="vm.carrierWarningMessage" class="carrier-session-warning-banner" [title]="t('orders.quotes.tokenWarningTitle')">
         <span class="warn-banner-text">{{ vm.carrierWarningMessage.startsWith('⚠️') ? vm.carrierWarningMessage : '⚠️ ' + vm.carrierWarningMessage }}</span>
         <div class="warn-banner-actions">
-          <button type="button" class="ui-retry-btn ui-retry-btn-sm" (click)="vm.openSessionModal(vm.carrierSessions[0])">Oturum Aç</button>
-          <button type="button" class="ui-banner-close-btn" (click)="vm.dismissCarrierWarning($event)" aria-label="Uyarıyı kapat" title="Kapat">✕</button>
+          <button type="button" class="ui-retry-btn ui-retry-btn-sm" (click)="vm.openSessionModal(vm.carrierSessions[0])">{{ t('orders.quotes.signInBtn') }}</button>
+          <button type="button" class="ui-banner-close-btn" (click)="vm.dismissCarrierWarning($event)" [attr.aria-label]="t('orders.quotes.dismissWarningAria')" [title]="t('common.close')">✕</button>
         </div>
       </div>
 
@@ -55,19 +57,20 @@
       <div *ngIf="vm.quotesErrorMessage" class="carrier-session-warning-banner">
         <span class="warn-banner-text">{{ vm.quotesErrorMessage.startsWith('⚠️') ? vm.quotesErrorMessage : '⚠️ ' + vm.quotesErrorMessage }}</span>
         <div class="warn-banner-actions">
-          <button type="button" class="ui-retry-btn ui-retry-btn-sm" (click)="vm.loadQuotesForSelected()">Yeniden Dene</button>
-          <button type="button" class="ui-banner-close-btn" (click)="vm.quotesErrorMessage = null; $event.stopPropagation()" aria-label="Uyarıyı kapat" title="Kapat">✕</button>
+          <button type="button" class="ui-retry-btn ui-retry-btn-sm" (click)="vm.loadQuotesForSelected()">{{ t('orders.quotes.retryBtn') }}</button>
+          <button type="button" class="ui-banner-close-btn" (click)="vm.quotesErrorMessage = null; $event.stopPropagation()" [attr.aria-label]="t('orders.quotes.dismissWarningAria')" [title]="t('common.close')">✕</button>
         </div>
       </div>
 
       <!-- Live Carrier Fetching Status Strip -->
       <div *ngIf="vm.isLoadingQuotes" class="ui-quotes-loading-strip">
         <span class="ui-spinner ui-spinner-xs"></span>
-        <span class="loading-strip-text">Canlı kargo teklifleri hesaplanıyor...</span>
+        <span class="loading-strip-text">{{ t('orders.quotes.calculatingLive') }}</span>
       </div>
     </div>
 
     <!-- Carrier Filter Tabs with Broker Logos & Counts -->
+    <!-- i18n-allow-tr-start -->
     <div class="carrier-filter-tabs">
       <button
         *ngFor="let tab of ['Tümü', 'Aras Global', 'ShipEntegra', 'Navlungo', 'Shiptomore']"
@@ -79,6 +82,7 @@
         <span class="tab-count-num">({{ vm.getQuoteCountForTab(tab) }})</span>
       </button>
     </div>
+    <!-- i18n-allow-tr-end -->
 
     <!-- Carrier Quotes Scroll -->
     <div class="quotes-scroll-area">

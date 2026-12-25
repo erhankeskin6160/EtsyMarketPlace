@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { CompetitorPriceSampleDto, VariationMarketBenchmarkDto } from '../../../core/services/etsy-api.service';
@@ -8,6 +8,7 @@ export type CompetitorFilterMode = 'all' | 'free_shipping' | 'bestseller' | 'out
 export type CompetitorSortMode = 'score' | 'price_asc' | 'price_desc' | 'sales' | 'favorites';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-pricing-competitors-drawer',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],

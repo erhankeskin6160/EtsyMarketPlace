@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -65,6 +66,7 @@ export interface CompareResult {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-market-research',
   standalone: true,
   imports: [CommonModule, FormsModule, AiLogoComponent, TranslocoDirective],
@@ -73,6 +75,7 @@ export interface CompareResult {
   styleUrl: './market-research.component.css'
 })
 export class MarketResearchComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   private localeFormat = inject(LocaleFormatService);
@@ -265,7 +268,7 @@ export class MarketResearchComponent implements OnInit {
       ? this.transloco.translate('research.marketResearch.status.scanningUrl')
       : this.transloco.translate('research.marketResearch.status.scanningKeyword', { keyword: this.searchKeyword });
 
-    this.etsyApi.searchMarket(this.searchKeyword, this.limit, this.sortBy).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.searchMarket(this.searchKeyword, this.limit, this.sortBy).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isLoading = false;
         if (res && res.listings && res.listings.length > 0) {
@@ -717,7 +720,7 @@ export class MarketResearchComponent implements OnInit {
       sourceListingUrl: `https://www.etsy.com/listing/${item.id}`
     };
 
-    this.etsyApi.getCompetitorListingInventory(item.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getCompetitorListingInventory(item.id).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: async (inv) => {
         if (inv && inv.hasVariations) {
           this.applyInventory(cloned, inv);
@@ -778,7 +781,7 @@ export class MarketResearchComponent implements OnInit {
       ? this.transloco.translate('research.marketResearch.messages.variationSuffix', { count: cloned.variationRows.length })
       : '';
     this.showToastMsg(this.transloco.translate('research.marketResearch.messages.clonedToCreator', { id: listingId, varText }));
-    setTimeout(() => {
+    scheduleOnPushTimeout(this._onPushCdr, () => {
       this.router.navigate(['/listings/fast-creator']);
     }, 350);
   }
@@ -807,7 +810,7 @@ export class MarketResearchComponent implements OnInit {
       currentRank: item.listingRank || 1,
       snapshotDate: new Date().toISOString()
     };
-    this.etsyApi.saveTrackingCapture(payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.saveTrackingCapture(payload).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
         this.showToastMsg(this.transloco.translate('research.marketResearch.messages.trackedVds', {
           id: item.id,
@@ -1018,7 +1021,7 @@ export class MarketResearchComponent implements OnInit {
       apiKey: this.aiService.getActiveApiKey() || undefined,
       model: this.aiService.activeModelName(),
       provider: this.aiService.activeProvider()
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isGeneratingReport = false;
         this.aiReport = res.reportHtml;
@@ -1040,7 +1043,7 @@ export class MarketResearchComponent implements OnInit {
     }
 
     this.isTrackingKeyword = true;
-    this.etsyApi.trackMarketKeyword(kw).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.trackMarketKeyword(kw).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
         this.isTrackingKeyword = false;
         this.showToastMsg(this.transloco.translate('research.marketResearch.messages.keywordTracked', { keyword: kw }));
@@ -1064,7 +1067,7 @@ export class MarketResearchComponent implements OnInit {
 
   loadTrackedKeywords(): void {
     this.isLoadingTracked = true;
-    this.etsyApi.getTrackedMarketKeywords().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getTrackedMarketKeywords().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (list) => {
         this.isLoadingTracked = false;
         this.trackedKeywords = list || [];
@@ -1077,7 +1080,7 @@ export class MarketResearchComponent implements OnInit {
   }
 
   refreshTrackedKeyword(keyword: string): void {
-    this.etsyApi.trackMarketKeyword(keyword).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.trackMarketKeyword(keyword).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
         this.showToastMsg(this.transloco.translate('research.marketResearch.messages.snapshotRefreshed', { keyword }));
         this.loadTrackedKeywords();
@@ -1091,7 +1094,7 @@ export class MarketResearchComponent implements OnInit {
       return;
     }
 
-    this.etsyApi.deleteTrackedMarketKeyword(keyword).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.deleteTrackedMarketKeyword(keyword).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
         this.trackedKeywords = this.trackedKeywords.filter(t => t.item.displayName !== keyword);
         this.showToastMsg(this.transloco.translate('research.marketResearch.messages.trackedDeleted', { keyword }));
@@ -1159,7 +1162,7 @@ export class MarketResearchComponent implements OnInit {
           }))
         )
       )
-    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(results => {
+    ).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe(results => {
       this.isComparing = false;
       this.compareResults = results;
       const failCount = results.filter(r => !r.ok).length;
@@ -1199,7 +1202,7 @@ export class MarketResearchComponent implements OnInit {
 
   private showToastMsg(msg: string): void {
     this.toastMessage = msg;
-    setTimeout(() => {
+    scheduleOnPushTimeout(this._onPushCdr, () => {
       if (this.toastMessage === msg) this.toastMessage = '';
     }, 2800);
   }
@@ -1309,7 +1312,7 @@ export class MarketResearchComponent implements OnInit {
     };
     this.aiService.setClonedListing(cloned);
     this.showToastMsg(this.transloco.translate('research.marketResearch.messages.tagsSentToCreator', { count: selected.length }));
-    setTimeout(() => {
+    scheduleOnPushTimeout(this._onPushCdr, () => {
       this.router.navigate(['/listings/fast-creator']);
     }, 500);
   }

@@ -1,3 +1,4 @@
+import { appLogger } from '../utils/app-logger.util';
 import { Injectable } from '@angular/core';
 import { AssistantChatMessage, ChatAttachment } from './store-ai-assistant.service';
 
@@ -33,7 +34,7 @@ export class CopilotSessionStorageService {
 
   constructor() {
     this.initDb().catch(err => {
-      console.warn('[CopilotSessionStorage] IndexedDB initialization warning:', err);
+      appLogger.warn('[CopilotSessionStorage] IndexedDB initialization warning:', err);
     });
   }
 
@@ -111,7 +112,7 @@ export class CopilotSessionStorageService {
       list.sort((a, b) => b.updatedAt - a.updatedAt);
       return list;
     } catch (err) {
-      console.warn('[CopilotSessionStorage] IndexedDB read error, falling back to cache:', err);
+      appLogger.warn('[CopilotSessionStorage] IndexedDB read error, falling back to cache:', err);
       const list = Array.from(this.sessionCache.values());
       list.sort((a, b) => b.updatedAt - a.updatedAt);
       return list;
@@ -142,7 +143,7 @@ export class CopilotSessionStorageService {
         return session;
       }
     } catch (err) {
-      console.warn('[CopilotSessionStorage] Failed to get session from IDB:', err);
+      appLogger.warn('[CopilotSessionStorage] Failed to get session from IDB:', err);
     }
 
     // 3. Fallback to LocalStorage backup
@@ -182,7 +183,7 @@ export class CopilotSessionStorageService {
         req.onerror = () => reject(req.error);
       });
     } catch (err) {
-      console.warn('[CopilotSessionStorage] Failed to save session to IDB:', err);
+      appLogger.warn('[CopilotSessionStorage] Failed to save session to IDB:', err);
     }
   }
 
@@ -203,7 +204,7 @@ export class CopilotSessionStorageService {
         req.onerror = () => reject(req.error);
       });
     } catch (err) {
-      console.warn('[CopilotSessionStorage] Failed to delete session:', err);
+      appLogger.warn('[CopilotSessionStorage] Failed to delete session:', err);
     }
   }
 
@@ -224,7 +225,7 @@ export class CopilotSessionStorageService {
         await this.saveSession(session);
       }
     } catch (err) {
-      console.warn('[CopilotSessionStorage] Failed to append message to session:', sessionId, err);
+      appLogger.warn('[CopilotSessionStorage] Failed to append message to session:', sessionId, err);
     }
   }
 

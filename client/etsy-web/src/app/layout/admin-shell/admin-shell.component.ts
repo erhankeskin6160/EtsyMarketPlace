@@ -1,4 +1,4 @@
-import { Component, HostListener, inject, signal } from '@angular/core';
+import { Component, HostListener, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
@@ -20,6 +20,7 @@ interface AdminNavCategory {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-admin-shell',
   standalone: true,
   imports: [CommonModule, RouterModule, TranslocoDirective, LanguageSwitcherComponent],

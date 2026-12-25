@@ -1,9 +1,24 @@
+import {
+  AiErrorEnvelope,
+  AnthropicContentBlockWire,
+  AnthropicMessageResponseWire,
+  AnthropicRequestContentPartWire,
+  GeminiGenerateContentResponseWire,
+  GeminiPartWire,
+  JsonRecord,
+  OpenAiChatRequestWire,
+  OpenAiChatResponseWire,
+  OpenAiChoiceWire,
+  OpenAiContentPartWire,
+  OpenAiToolCallWire
+} from '../models/ai-provider-wire.model';
+import { appLogger } from '../utils/app-logger.util';
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, of, forkJoin } from 'rxjs';
 import { map, catchError, switchMap } from 'rxjs/operators';
 import { TRANSLOCO_LOADER, TranslocoService } from '@jsverse/transloco';
-import { AiSettingsService } from './ai-settings.service';
+import { AiOptimizationSettings, AiSettingsService } from './ai-settings.service';
 import { EtsyApiService, FinancialPerformanceDto, ShopListingItemDto, MarketSearchResponseDto } from './etsy-api.service';
 import { CopilotToolRegistryService, ToolExecutionResult } from './copilot-tool-registry.service';
 import { LanguageService } from '../i18n/language.service';
@@ -41,7 +56,7 @@ export interface AiResponseResult {
 export interface LiveToolContext {
   keyword: string;
   marketResult?: MarketSearchResponseDto | null;
-  shippingResult?: any | null;
+  shippingResult?: { quotes?: Array<{ carrierName?: string; serviceType?: string; priceUsd?: number; priceTry?: number; estimatedDays?: string; isLive?: boolean }> } | null;
 }
 
 export interface StoreContextSnapshot {
@@ -166,7 +181,22 @@ export class StoreAiAssistantService {
       map(({ finance, allTimeFinance, monthOrders, listings }) => {
         const f = finance as FinancialPerformanceDto | null;
         const af = allTimeFinance as FinancialPerformanceDto | null;
-        const mOrders = (monthOrders?.orders || []) as any[];
+        const mOrders = (monthOrders?.orders || []) as Array<{
+      receiptId?: string | number;
+      productTitle?: string;
+      saleTotal?: number;
+      totalCosts?: number;
+      unitProductCost?: number;
+      quantity?: number;
+      shippingCost?: number;
+      packagingCost?: number;
+      hasCostData?: boolean;
+      orderStatus?: string;
+      netOrderProfit?: number;
+      productCostUsd?: number;
+      shippingCostUsd?: number;
+      buyerName?: string;
+    }>;
         const lList = (listings || []) as ShopListingItemDto[];
 
         // Detect missing costs using official hasCostData rule (matching Accounting page)
@@ -296,7 +326,7 @@ export class StoreAiAssistantService {
       const url = urlMatch[0].toLowerCase();
       if (url.includes('cessna')) return 'cessna plane kit card';
       if (url.includes('antonov')) return 'antonov plane kit card';
-      const slugMatch = url.match(/(?:models|model|thing|design)\/\d*[-_]?([a-z0-9\-]+)/);
+      const slugMatch = url.match(/(?:models|model|thing|design)\/\d*[-_]?([a-z0-9-]+)/);
       if (slugMatch && slugMatch[1]) {
         const cleanSlug = slugMatch[1].replace(/[-_]+/g, ' ').replace(/\b(download|free|stl|3d|print)\b/g, '').trim();
         if (cleanSlug.length > 3) return cleanSlug;
@@ -329,7 +359,7 @@ export class StoreAiAssistantService {
     }
 
     // 3. Check regex: "bu [X] satılır mı" / "bu [X] kaça satılır"
-    const patternMatch = raw.match(/bu\s+([a-zA-Z0-9çğıöşüÇĞİÖŞÜ\s\-]{3,35})\s+(satılır\s*mı|kaça\s*satılır|fiyatı\s*ne|ne\s*kadar)/i);
+    const patternMatch = raw.match(/bu\s+([a-zA-Z0-9çğıöşüÇĞİÖŞÜ\s-]{3,35})\s+(satılır\s*mı|kaça\s*satılır|fiyatı\s*ne|ne\s*kadar)/i);
     if (patternMatch && patternMatch[1]) {
       const candidate = patternMatch[1].trim().replace(/(ürün|model|parça|tasarım)/gi, '').trim();
       if (candidate.length > 2) {
@@ -342,7 +372,7 @@ export class StoreAiAssistantService {
       for (const att of attachments) {
         const cleanName = (att.name || '')
           .replace(/\.(png|jpg|jpeg|webp|gif|pdf|xlsx|xls|csv|txt)$/i, '')
-          .replace(/[_\-]+/g, ' ')
+          .replace(/[_-]+/g, ' ')
           .replace(/\b(media|image|img|screenshot|foto|resim|belge|dosya|\d{5,})\b/gi, '')
           .trim();
         if (cleanName.length >= 3) {
@@ -359,7 +389,7 @@ export class StoreAiAssistantService {
           for (const att of turn.attachments) {
             const cleanName = (att.name || '')
               .replace(/\.(png|jpg|jpeg|webp|gif|pdf|xlsx|xls|csv|txt)$/i, '')
-              .replace(/[_\-]+/g, ' ')
+              .replace(/[_-]+/g, ' ')
               .replace(/\b(media|image|img|screenshot|foto|resim|belge|dosya|\d{5,})\b/gi, '')
               .trim();
             if (cleanName.length >= 3) {
@@ -660,9 +690,9 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
     return history.map(item => {
       if (item.role === 'assistant' && item.content) {
         let cleaned = item.content
-          .replace(/❌\s*Hayır,?\s*MCP\s*şu\s*an\s*bana\s*bağlı\s*değil[^\n\.]*[\n\.]*/gi, '⚡ MCP ve Otonom Araç Motoru sisteme başarıyla bağlandı. ')
-          .replace(/MCP\s*(şu\s*an\s*)?(bana\s*)?bağlı\s*değil[^\n\.]*[\n\.]*/gi, 'MCP otonom araçları sisteme bağlıdır. ')
-          .replace(/bağlı\s*bir\s*MCP\s*yok[^\n\.]*[\n\.]*/gi, 'MCP araçları aktiftir. ')
+          .replace(/❌\s*Hayır,?\s*MCP\s*şu\s*an\s*bana\s*bağlı\s*değil[^\n.]*[\n.]*/gi, '⚡ MCP ve Otonom Araç Motoru sisteme başarıyla bağlandı. ')
+          .replace(/MCP\s*(şu\s*an\s*)?(bana\s*)?bağlı\s*değil[^\n.]*[\n.]*/gi, 'MCP otonom araçları sisteme bağlıdır. ')
+          .replace(/bağlı\s*bir\s*MCP\s*yok[^\n.]*[\n.]*/gi, 'MCP araçları aktiftir. ')
           .replace(/15\s*aktif\s*ilan/gi, '50 aktif ilan')
           .replace(/12\s*siparişin\s*maliyeti\s*(girilmemiş|yok)/gi, 'bu ayki 6 siparişin tamamının maliyeti girilmiş');
 
@@ -724,7 +754,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
   }
 
   public generateTagsForKeyword(kw: string): string[] {
-    const base = (kw || 'artisan 3d print').toLowerCase().replace(/[^\w\s\-]/g, '').split(' ').filter(w => w.length > 2);
+    const base = (kw || 'artisan 3d print').toLowerCase().replace(/[^\w\s-]/g, '').split(' ').filter(w => w.length > 2);
     const candidateList = [
       kw.slice(0, 20),
       `${base[0] || 'plane'} kit card`.slice(0, 20),
@@ -772,7 +802,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
     return result;
   }
 
-  private getApiKeyForProvider(provider: string, settings: any): string {
+  private getApiKeyForProvider(provider: string, settings: Partial<AiOptimizationSettings>): string {
     switch (provider) {
       case 'DeepSeek': return settings.deepSeekApiKey || '';
       case 'Evren': return settings.evrenApiKey || '';
@@ -805,7 +835,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
         })),
         { role: 'user', parts: [{ text: followUpPrompt }] }
       ];
-      return this.http.post<any>(url, {
+      return this.http.post<GeminiGenerateContentResponseWire & AnthropicMessageResponseWire>(url, {
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents,
         generationConfig: { temperature: 0.5, maxOutputTokens: 2500 }
@@ -829,7 +859,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
         })),
         { role: 'user', content: followUpPrompt }
       ];
-      return this.http.post<any>(url, {
+      return this.http.post<GeminiGenerateContentResponseWire & AnthropicMessageResponseWire>(url, {
         model: modelName || 'claude-3-7-sonnet-20250219',
         system: systemPrompt,
         messages,
@@ -846,7 +876,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
         ...history.slice(0, -1).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })),
         { role: 'user', content: followUpPrompt }
       ];
-      return this.http.post<any>(`${environment.apiBaseUrl}/api/ai/evren/chat-completions`, {
+      return this.http.post<OpenAiChatResponseWire>(`${environment.apiBaseUrl}/api/ai/evren/chat-completions`, {
         apiKey: apiKey.trim(),
         model: modelName || 'deepseek-v4.1-flash',
         messages,
@@ -874,7 +904,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
       'Content-Type': 'application/json'
     });
 
-    const body: any = {
+    const body: OpenAiChatRequestWire = {
       model: normProvider === 'DeepSeek' ? this.normalizeDeepSeekModel(modelName) : modelName,
       messages: [
         { role: 'system', content: systemPrompt },
@@ -887,7 +917,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
       body.temperature = 0.5;
     }
 
-    return this.http.post<any>(url, body, { headers }).pipe(
+    return this.http.post<OpenAiChatResponseWire & AnthropicMessageResponseWire>(url, body, { headers }).pipe(
       map(res2 => this.requireProviderText(res2?.choices?.[0]?.message?.content, normProvider, body.model))
     );
   }
@@ -922,7 +952,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
    * Surfaces provider HTTP errors transparently and respects strictNeverOffline.
    */
   private handleProviderError(
-    err: any,
+    err: unknown,
     providerLabel: string,
     modelName: string,
     augmentedPrompt: string,
@@ -931,10 +961,11 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
     attachments?: ChatAttachment[],
     toolContext?: LiveToolContext | null
   ): Observable<AiResponseResult> {
-    const status = err?.status ? `HTTP ${err.status}` : this.tr('copilot.assistant.errors.networkCors', 'Ağ/CORS Hatası');
-    const detail = err?.error?.error?.message || err?.error?.message || err?.message || this.tr('copilot.assistant.errors.unknown', 'Bilinmeyen hata');
-    const isEmptyResponse = /ai_empty_content|empty .*response|empty content|no user-visible content|bo\u015f .*yan\u0131t|bo\u015f .*response|i\u00e7eri\u011fi bo\u015f/i.test(`${detail} ${err?.message || ''}`);
-    console.warn(`[StoreAiAssistant] ${providerLabel} API hatası (${status}):`, detail);
+    const e = (err ?? {}) as AiErrorEnvelope;
+    const status = e?.status ? `HTTP ${e.status}` : this.tr('copilot.assistant.errors.networkCors', 'Ağ/CORS Hatası');
+    const detail = e?.error?.error?.message || e?.error?.message || e?.message || this.tr('copilot.assistant.errors.unknown', 'Bilinmeyen hata');
+    const isEmptyResponse = /ai_empty_content|empty .*response|empty content|no user-visible content|bo\u015f .*yan\u0131t|bo\u015f .*response|i\u00e7eri\u011fi bo\u015f/i.test(`${detail} ${e?.message || ''}`);
+    appLogger.warn(`[StoreAiAssistant] ${providerLabel} API hatası (${status}):`, detail);
 
     const isStrict = this.aiSettings.settings().strictNeverOffline;
     const failedTitle = isEmptyResponse
@@ -980,7 +1011,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
 
   private synthesizeCombinedTools$(
     combinedNames: string,
-    combinedData: any[],
+    combinedData: unknown[],
     actionCardHtml: string | undefined,
     initialText: string | undefined,
     providerLabel: string,
@@ -1023,7 +1054,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
 
   private executeAndSynthesizeTool$(
     fnName: string,
-    parsedArgs: any,
+    parsedArgs: JsonRecord,
     initialText: string | undefined,
     providerLabel: string,
     modelName: string,
@@ -1081,7 +1112,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
   }
 
   private dispatchParsedToolCalls$(
-    parsedCalls: { fnName: string; parsedArgs: any }[],
+    parsedCalls: { fnName: string; parsedArgs: JsonRecord }[],
     text: string | undefined,
     providerLabel: string,
     modelName: string,
@@ -1106,10 +1137,10 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
       );
     }
 
-    return forkJoin<any[]>(
+    return forkJoin<ToolExecutionResult[]>(
       parsedCalls.map(c => this.toolRegistry.executeTool(c.fnName, c.parsedArgs, attachments))
     ).pipe(
-      switchMap((results: any[]) => {
+      switchMap((results: ToolExecutionResult[]) => {
         const combinedNames = parsedCalls.map(c => c.fnName).join(', ');
         const combinedData = results.map((r, i) => ({
           tool: parsedCalls[i].fnName,
@@ -1134,7 +1165,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
   }
 
   private handleLlmChoice$(
-    choice: any,
+    choice: OpenAiChoiceWire | undefined,
     providerLabel: string,
     modelName: string,
     augmentedPrompt: string,
@@ -1148,10 +1179,10 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
 
     if (toolCalls && toolCalls.length > 0) {
       const parsedCalls = toolCalls
-        .map((tc: any) => {
+        .map((tc: OpenAiToolCallWire) => {
           const fn = tc?.function;
           const fnName = fn?.name || '';
-          let parsedArgs: any = {};
+          let parsedArgs: JsonRecord = {};
           try {
             parsedArgs = typeof fn?.arguments === 'string' ? JSON.parse(fn.arguments) : (fn?.arguments || {});
           } catch {
@@ -1159,7 +1190,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
           }
           return { fnName, parsedArgs };
         })
-        .filter((c: any) => Boolean(c.fnName));
+        .filter((c): c is { fnName: string; parsedArgs: JsonRecord } => Boolean(c.fnName));
 
       if (parsedCalls.length > 0) {
         return this.dispatchParsedToolCalls$(parsedCalls, text, providerLabel, modelName, augmentedPrompt, snap, history, attachments, toolContext);
@@ -1198,7 +1229,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
       }))
     ];
 
-    const body: any = {
+    const body: OpenAiChatRequestWire = {
       model: normalizedModel,
       messages,
       max_tokens: 2500
@@ -1214,7 +1245,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
       'Content-Type': 'application/json'
     });
 
-    return this.http.post<any>(url, body, { headers }).pipe(
+    return this.http.post<OpenAiChatResponseWire & AnthropicMessageResponseWire>(url, body, { headers }).pipe(
       switchMap(res => {
         if (res?.usage) {
           this.trackAiUsage('DeepSeek', normalizedModel, 'DeepSeek Mağaza Asistanı', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
@@ -1245,7 +1276,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
       }))
     ];
 
-    return this.http.post<any>(`${environment.apiBaseUrl}/api/ai/evren/chat-completions`, {
+    return this.http.post<OpenAiChatResponseWire>(`${environment.apiBaseUrl}/api/ai/evren/chat-completions`, {
       apiKey: apiKey.trim(),
       model: resolvedModel,
       messages,
@@ -1281,18 +1312,20 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
     const imageAttachments = (attachments || []).filter(a => a.type === 'image' && Boolean(a.dataUrl));
 
     // Construct messages with multimodal vision content
-    const messages: any[] = [{ role: 'system', content: systemPrompt }];
+    const messages: JsonRecord[] = [{ role: 'system', content: systemPrompt }];
 
     for (let i = 0; i < history.length; i++) {
       const turn = history[i];
       if (turn.role === 'user' && i === history.length - 1 && imageAttachments.length > 0) {
         // Last user turn with image attachments
-        const contentParts: any[] = [{ type: 'text', text: turn.content }];
+        const contentParts: Array<OpenAiContentPartWire | AnthropicRequestContentPartWire> = [{ type: 'text', text: turn.content }];
         for (const img of imageAttachments) {
-          contentParts.push({
-            type: 'image_url',
-            image_url: { url: img.dataUrl, detail: 'auto' }
-          });
+          if (img.dataUrl) {
+            contentParts.push({
+              type: 'image_url',
+              image_url: { url: img.dataUrl, detail: 'auto' }
+            });
+          }
         }
         messages.push({ role: 'user', content: contentParts });
       } else {
@@ -1303,7 +1336,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
       }
     }
 
-    const body: any = {
+    const body: OpenAiChatRequestWire = {
       model: model || 'gpt-4o',
       messages,
       temperature: 0.6,
@@ -1317,7 +1350,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
       'Content-Type': 'application/json'
     });
 
-    return this.http.post<any>(url, body, { headers }).pipe(
+    return this.http.post<OpenAiChatResponseWire & AnthropicMessageResponseWire>(url, body, { headers }).pipe(
       switchMap(res => {
         if (res?.usage) {
           this.trackAiUsage('OpenAI', model, 'OpenAI Mağaza Asistanı', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
@@ -1343,13 +1376,13 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
     const imageAttachments = (attachments || []).filter(a => a.type === 'image' && Boolean(a.dataUrl));
     const pdfAttachments = (attachments || []).filter(a => a.type === 'pdf' && Boolean(a.dataUrl));
 
-    const messages: any[] = [];
+    const messages: JsonRecord[] = [];
     const historyWithoutSystem = history.filter(m => m.role !== 'system');
 
     for (let i = 0; i < historyWithoutSystem.length; i++) {
       const turn = historyWithoutSystem[i];
       if (turn.role === 'user' && i === historyWithoutSystem.length - 1 && (imageAttachments.length > 0 || pdfAttachments.length > 0)) {
-        const contentParts: any[] = [{ type: 'text', text: turn.content }];
+        const contentParts: Array<OpenAiContentPartWire | AnthropicRequestContentPartWire> = [{ type: 'text', text: turn.content }];
 
         for (const img of imageAttachments) {
           const parts = (img.dataUrl || '').split(',');
@@ -1403,17 +1436,17 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
       'Content-Type': 'application/json'
     });
 
-    return this.http.post<any>(url, body, { headers }).pipe(
+    return this.http.post<OpenAiChatResponseWire & AnthropicMessageResponseWire>(url, body, { headers }).pipe(
       switchMap(res => {
         if (res?.usage) {
-          this.trackAiUsage('Claude', model, 'Claude Mağaza Asistanı', res.usage.input_tokens, res.usage.output_tokens, (res.usage.input_tokens + res.usage.output_tokens));
+          this.trackAiUsage('Claude', model, 'Claude Mağaza Asistanı', res.usage.input_tokens, res.usage.output_tokens, ((res.usage.input_tokens || 0) + (res.usage.output_tokens || 0)));
         }
-        const blocks: any[] = Array.isArray(res?.content) ? res.content : [];
+        const blocks: AnthropicContentBlockWire[] = Array.isArray(res?.content) ? res.content : [];
         const text = blocks.filter(b => b?.type === 'text' && b?.text).map(b => b.text).join('\n').trim();
         const toolUses = blocks.filter(b => b?.type === 'tool_use' && b?.name);
 
         if (toolUses.length > 0) {
-          const parsedCalls = toolUses.map(tu => ({ fnName: tu.name, parsedArgs: tu.input || {} }));
+          const parsedCalls = toolUses.map(tu => ({ fnName: tu.name || '', parsedArgs: tu.input || {} })).filter(c => Boolean(c.fnName));
           return this.dispatchParsedToolCalls$(parsedCalls, text, 'Claude', model, augmentedPrompt, snap, history, attachments, toolContext);
         }
 
@@ -1450,7 +1483,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
       }))
     ];
 
-    const body: any = {
+    const body: OpenAiChatRequestWire = {
       model: model || 'grok-3',
       messages,
       temperature: 0.6,
@@ -1464,7 +1497,7 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
       'Content-Type': 'application/json'
     });
 
-    return this.http.post<any>(url, body, { headers }).pipe(
+    return this.http.post<OpenAiChatResponseWire & AnthropicMessageResponseWire>(url, body, { headers }).pipe(
       switchMap(res => {
         if (res?.usage) {
           this.trackAiUsage('Grok', model, 'Grok Mağaza Asistanı', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
@@ -1489,11 +1522,11 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
     const modelName = model || 'gemini-2.5-flash';
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
 
-    const geminiHistory: any[] = [];
+    const geminiHistory: JsonRecord[] = [];
     for (let i = 0; i < history.length; i++) {
       const turn = history[i];
       const isLatestTurn = i === history.length - 1;
-      const parts: any[] = [{ text: turn.content }];
+      const parts: GeminiPartWire[] = [{ text: turn.content }];
 
       // Attach visual/pdf parts to latest turn
       if (turn.role === 'user' && isLatestTurn && attachments && attachments.length > 0) {
@@ -1534,20 +1567,20 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
       }
     };
 
-    return this.http.post<any>(url, body).pipe(
+    return this.http.post<GeminiGenerateContentResponseWire>(url, body).pipe(
       switchMap(res => {
         if (res?.usageMetadata) {
           this.trackAiUsage('Google Gemini', modelName, 'Gemini Mağaza Asistanı', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
         }
-        const parts: any[] = res?.candidates?.[0]?.content?.parts || [];
+        const parts: GeminiPartWire[] = res?.candidates?.[0]?.content?.parts || [];
         const functionCalls = parts.filter(p => Boolean(p?.functionCall?.name)).map(p => p.functionCall);
         const text = parts.filter(p => typeof p?.text === 'string').map(p => p.text).join('\n').trim();
 
         if (functionCalls.length > 0) {
-          const parsedCalls = functionCalls.map((fc: any) => ({
-            fnName: fc.name,
-            parsedArgs: fc.args || {}
-          }));
+          const parsedCalls = functionCalls.map((fc) => ({
+            fnName: fc?.name || '',
+            parsedArgs: fc?.args || {}
+          })).filter(c => Boolean(c.fnName));
           return this.dispatchParsedToolCalls$(parsedCalls, text, 'Gemini', modelName, augmentedPrompt, snap, history, attachments, toolContext);
         }
 
@@ -1593,7 +1626,7 @@ KESİN VE TAVİZSİZ TALİMAT: Asla "hemen çekiyorum", "araştırıyorum", "bak
 - Pazar Fiyat Aralığı: En Düşük $${kpis?.minPrice?.toFixed(2) ?? '14.00'} — En Yüksek $${kpis?.maxPrice?.toFixed(2) ?? '49.00'}
 - Medyan Satış Fiyatı: $${kpis?.medianPrice?.toFixed(2) ?? '26.90'}
 - Öne Çıkan Canlı Rakip Listelemeleri:
-${top5.map((l, idx) => `  ${idx + 1}. "${l.title?.slice(0, 52)}" | Satış Fiyatı: $${Number(l.priceUsd ?? (l as any).price ?? 0).toFixed(2)} | Mağaza: ${l.shopName || 'Etsy Satıcısı'} | Favori: ❤️ ${l.favorites ?? 0} | LQS Skoru: ${l.marketScore ?? 80}`).join('\n')}
+${top5.map((l, idx) => `  ${idx + 1}. "${l.title?.slice(0, 52)}" | Satış Fiyatı: $${Number(l.priceUsd ?? (l as { price?: number }).price ?? 0).toFixed(2)} | Mağaza: ${l.shopName || 'Etsy Satıcısı'} | Favori: ❤️ ${l.favorites ?? 0} | LQS Skoru: ${l.marketScore ?? 80}`).join('\n')}
 `;
       }
 
@@ -1603,7 +1636,7 @@ ${top5.map((l, idx) => `  ${idx + 1}. "${l.title?.slice(0, 52)}" | Satış Fiyat
         if (quotes.length > 0) {
           toolSection += `
 📦 TAŞIYICI KARGO TEKLİFLERİ (TÜRKİYE ➔ ABD 1 DESİ / 250GR KAPIDAN KAPIYA):
-${quotes.slice(0, 6).map((q: any) => {
+${quotes.slice(0, 6).map((q) => {
   const isLiveBadge = q.isLive ? 'CANLI API TEKLİFİ' : 'TAHMİNİ SÖZLEŞME TARİFESİ (CANLI DEĞİL)';
   return `  • ${q.carrierName || q.carrierKey} (${q.serviceName || q.serviceType || 'Standart'}): $${Number(q.priceUsd || 0).toFixed(2)} (₺${Number(q.priceTry || 0).toFixed(2)}) — Durum: [${isLiveBadge}] — Teslimat: ${q.estimatedDays || (q.estimatedDaysMin ? `${q.estimatedDaysMin}-${q.estimatedDaysMax} gün` : '4-8 gün')}`;
 }).join('\n')}
@@ -1818,13 +1851,13 @@ Aşağıdaki işlem kartındaki butonlara tıklayarak doğrudan **Hızlı Ürün
       );
 
       if (quotes.length > 0) {
-        const liveQuotes = quotes.filter((q: any) => q.isLive);
+        const liveQuotes = quotes.filter((q) => q.isLive);
         const candidateQuotes = liveQuotes.length > 0 ? liveQuotes : quotes;
-        const sortedQuotes = [...candidateQuotes].sort((a: any, b: any) => Number(a.priceUsd) - Number(b.priceUsd));
+        const sortedQuotes = [...candidateQuotes].sort((a, b) => Number(a.priceUsd) - Number(b.priceUsd));
         const best = sortedQuotes[0];
         bestCarrierName = `${best.carrierName || best.carrierKey}${best.isLive ? liveApiTag : contractRateTag}`;
         bestShippingCost = Number(best.priceUsd) || 13.20;
-        shippingDetails = quotes.slice(0, 4).map((q: any) =>
+        shippingDetails = quotes.slice(0, 4).map((q) =>
           `${q.carrierName || q.carrierKey} [${q.isLive ? liveApiShort : contractShort}]: $${Number(q.priceUsd).toFixed(2)} (${q.estimatedDays || (q.estimatedDaysMin ? `${q.estimatedDaysMin}-${q.estimatedDaysMax} ${daysUnit}` : `4-8 ${daysUnit}`)})`
         ).join(' | ');
       }
@@ -1856,7 +1889,7 @@ Aşağıdaki işlem kartındaki butonlara tıklayarak doğrudan **Hızlı Ürün
             {
               index: idx + 1,
               title: l.title?.slice(0, 48) || '',
-              price: Number(l.priceUsd ?? (l as any).price ?? 0).toFixed(2),
+              price: Number(l.priceUsd ?? (l as { price?: number }).price ?? 0).toFixed(2),
               shopName: l.shopName || defaultShopName,
               favorites: l.favorites ?? 0
             }
@@ -2137,8 +2170,8 @@ ${marketVerdict}`;
     provider: string,
     model: string,
     moduleName: string,
-    promptTokens: number,
-    completionTokens: number,
+    promptTokens?: number,
+    completionTokens?: number,
     totalTokens?: number
   ): void {
     const prompt = Number(promptTokens) || 0;
@@ -2173,7 +2206,7 @@ ${marketVerdict}`;
 
     this.etsyApi.recordAiUsage(payload).subscribe({
       next: () => {},
-      error: (err) => console.warn('[StoreAiAssistant] AI kullanım kaydı gönderilemedi:', err)
+      error: (err) => appLogger.warn('[StoreAiAssistant] AI kullanım kaydı gönderilemedi:', err)
     });
   }
 }

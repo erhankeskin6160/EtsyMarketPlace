@@ -1,6 +1,8 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { markForCheckOnEmit } from '../../core/utils/onpush-rx.util';
+import { Component, DestroyRef, OnInit, computed, inject, signal, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   ShopierBatchExportResultDto,
@@ -13,13 +15,15 @@ import {
 import { EtsyApiService } from '../../core/services/etsy-api.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-shopier-export',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslocoDirective],
   templateUrl: './shopier-export.component.html',
   styleUrls: ['./shopier-export.component.css']
 })
 export class ShopierExportComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private readonly shopierService = inject(ShopierService);
   private readonly etsyApi = inject(EtsyApiService);
   private readonly destroyRef = inject(DestroyRef);
@@ -88,7 +92,7 @@ export class ShopierExportComponent implements OnInit {
     this.shopierService
       .getSettings()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: dto => {
           this.settings.set(dto);
           this.marginPercent = dto.defaultMarginPercent ?? 0;
@@ -118,7 +122,7 @@ export class ShopierExportComponent implements OnInit {
         defaultRoundTo90: this.roundTo90
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: dto => {
           this.savingSettings.set(false);
           this.settings.set(dto);
@@ -137,7 +141,7 @@ export class ShopierExportComponent implements OnInit {
     this.shopierService
       .testConnection(this.patInput.trim() || undefined)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: res => {
           this.testingConnection.set(false);
           this.showBanner('success', res.message || 'Shopier bağlantısı doğrulandı.');
@@ -155,7 +159,7 @@ export class ShopierExportComponent implements OnInit {
     this.shopierService
       .getEtsyListings(100)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: items => {
           this.listings.set(items || []);
           this.loadingListings.set(false);
@@ -198,7 +202,7 @@ export class ShopierExportComponent implements OnInit {
     this.shopierService
       .previewExport(item.listingId)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: data => {
           this.preview.set(data);
           this.editTitle = data.turkishTitle;
@@ -237,7 +241,7 @@ export class ShopierExportComponent implements OnInit {
         customListing: this.editCustomListing
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: res => {
           this.busyListingId.set(null);
           this.recordExportResult(res);
@@ -262,7 +266,7 @@ export class ShopierExportComponent implements OnInit {
     this.shopierService
       .exportSingle(item.listingId)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: res => {
           this.busyListingId.set(null);
           this.recordExportResult(res);
@@ -295,7 +299,7 @@ export class ShopierExportComponent implements OnInit {
     this.shopierService
       .exportBatch(ids)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: summary => {
           this.batchExporting.set(false);
           this.batchSummary.set(summary);

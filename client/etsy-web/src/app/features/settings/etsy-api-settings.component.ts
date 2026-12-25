@@ -1,4 +1,5 @@
-import { Component, OnInit, DestroyRef, inject } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, DestroyRef, inject, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -8,6 +9,7 @@ import { EtsyApiService } from '../../core/services/etsy-api.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-etsy-api-settings',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -627,6 +629,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   `]
 })
 export class EtsyApiSettingsComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   currentShopId = '53236321';
@@ -673,7 +676,7 @@ export class EtsyApiSettingsComponent implements OnInit {
     this.loadSavedCredentials();
 
     // Check if redirected from Etsy with ?code=...
-    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe(params => {
       const code = params['code'];
       const state = params['state'];
       if (code) {
@@ -686,7 +689,7 @@ export class EtsyApiSettingsComponent implements OnInit {
   }
 
   loadSavedCredentials(): void {
-    this.etsyApi.getEtsyCredentials(this.currentShopId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getEtsyCredentials(this.currentShopId).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         if (res) {
           if (res.keystringMasked && !res.keystringMasked.includes('****')) {
@@ -718,7 +721,7 @@ export class EtsyApiSettingsComponent implements OnInit {
       keystring: this.keystring.trim(),
       sharedSecret: this.sharedSecret.trim(),
       redirectUri: this.redirectUri.trim()
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
         this.isSavingCredentials = false;
         this.showToast(this.transloco.translate('settings.etsyApi.toasts.credentialsSaved'), 'success');
@@ -732,7 +735,7 @@ export class EtsyApiSettingsComponent implements OnInit {
 
   connectWithEtsy(): void {
     this.isConnecting = true;
-    this.etsyApi.getEtsyConnectUrl(this.currentShopId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getEtsyConnectUrl(this.currentShopId).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isConnecting = false;
         this.showToast(this.transloco.translate('settings.etsyApi.toasts.redirectingToEtsy'), 'success');
@@ -774,7 +777,7 @@ export class EtsyApiSettingsComponent implements OnInit {
       shopId: this.currentShopId,
       code,
       state: state || undefined
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isExchangingCode = false;
         this.showManualCodeModal = false;
@@ -809,14 +812,14 @@ export class EtsyApiSettingsComponent implements OnInit {
   fetchFreshRate(): void {
     this.etsyApi.fetchLiveExchangeRate();
     this.showToast(this.transloco.translate('settings.etsyApi.toasts.liveRateRefreshed'), 'success');
-    setTimeout(() => {
+    scheduleOnPushTimeout(this._onPushCdr, () => {
       this.manualRate = this.etsyApi.exchangeRate();
     }, 2500);
   }
 
   testEtsyToken(): void {
     this.isTestingToken = true;
-    this.etsyApi.checkTokenStatus(this.currentShopId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.checkTokenStatus(this.currentShopId).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isTestingToken = false;
         this.etsyApi.verifyApiConnection();
@@ -837,7 +840,7 @@ export class EtsyApiSettingsComponent implements OnInit {
 
   tryRefreshToken(): void {
     this.isRefreshingToken = true;
-    this.etsyApi.refreshToken(this.currentShopId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.refreshToken(this.currentShopId).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isRefreshingToken = false;
         this.etsyApi.verifyApiConnection();
@@ -855,7 +858,7 @@ export class EtsyApiSettingsComponent implements OnInit {
   private showToast(msg: string, type: 'success' | 'warning' | 'error'): void {
     this.toastMessage = msg;
     this.toastType = type;
-    setTimeout(() => {
+    scheduleOnPushTimeout(this._onPushCdr, () => {
       if (this.toastMessage === msg) this.toastMessage = '';
     }, 6000);
   }

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -23,6 +23,7 @@ interface ViralModel {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-viral-3d',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -379,7 +380,7 @@ interface ViralModel {
     }
   `]
 })
-export class Viral3DComponent implements OnInit {
+export class Viral3DComponent {
   activePlatform: 'all' | 'MakerWorld' | 'Printables' | 'CrealityCloud' = 'all';
   searchQuery: string = '';
 
@@ -389,8 +390,6 @@ export class Viral3DComponent implements OnInit {
     public etsyApi: EtsyApiService,
     private router: Router
   ) {}
-
-  ngOnInit(): void {}
 
   get usdTryRate(): number {
     return this.etsyApi.exchangeRate();

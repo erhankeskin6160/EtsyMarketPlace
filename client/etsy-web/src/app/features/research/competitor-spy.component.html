@@ -1,0 +1,859 @@
+    <ng-container *transloco="let t">
+    <div class="spy-view">
+      <!-- HEADER & MAIN TAB SWITCHER -->
+      <div class="spy-header">
+        <div class="header-left">
+          <div class="icon-box">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </div>
+          <div>
+            <h1 class="page-title">{{ t('research.competitorSpy.header.title') }}</h1>
+            <p class="page-subtitle">{{ t('research.competitorSpy.header.subtitle') }}</p>
+          </div>
+        </div>
+
+        <div class="main-tabs">
+          <button
+            type="button"
+            class="main-tab-btn"
+            [class.active]="activeMainTab === 'competitor'"
+            (click)="activeMainTab = 'competitor'">
+            {{ t('research.competitorSpy.header.tabCompetitor') }}
+          </button>
+          <button
+            type="button"
+            class="main-tab-btn"
+            [class.active]="activeMainTab === 'seasonal'"
+            (click)="switchToSeasonalTab()">
+            {{ t('research.competitorSpy.header.tabSeasonal') }}
+          </button>
+        </div>
+      </div>
+
+      <!-- TOAST NOTIFICATION -->
+      <div *ngIf="toastMessage" class="toast-banner">
+        {{ toastMessage }}
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- TAB 1: RAKİP MAĞAZA CASUSU                                 -->
+      <!-- ========================================================= -->
+      <ng-container *ngIf="activeMainTab === 'competitor'">
+        <!-- SEARCH & ACTION BAR -->
+        <div class="search-bar-card">
+          <div class="search-input-group">
+            <span class="search-icon">🔍</span>
+            <input
+              type="text"
+              class="shop-input"
+              [(ngModel)]="shopQueryInput"
+              (keyup.enter)="analyzeShop()"
+              [placeholder]="t('research.competitorSpy.search.placeholder')" />
+          </div>
+
+          <div class="search-controls">
+            <label class="limit-label">
+              {{ t('research.competitorSpy.search.sampleLabel') }}
+              <select [(ngModel)]="sampleLimit" class="limit-select">
+                <option [ngValue]="25">{{ t('research.competitorSpy.search.sampleOption', { count: 25 }) }}</option>
+                <option [ngValue]="50">{{ t('research.competitorSpy.search.sampleOption', { count: 50 }) }}</option>
+                <option [ngValue]="100">{{ t('research.competitorSpy.search.sampleOption', { count: 100 }) }}</option>
+              </select>
+            </label>
+
+            <button
+              type="button"
+              class="btn-primary-analyze"
+              [disabled]="isAnalyzing"
+              (click)="analyzeShop()">
+              <span *ngIf="!isAnalyzing">{{ t('research.competitorSpy.search.analyzeBtn') }}</span>
+              <span *ngIf="isAnalyzing">{{ t('research.competitorSpy.search.analyzingBtn') }}</span>
+            </button>
+
+            <button
+              type="button"
+              class="btn-secondary-action"
+              *ngIf="analysisResult?.found"
+              (click)="saveCurrentShopToWatchlist()">
+              {{ t('research.competitorSpy.search.saveWatchlistBtn') }}
+            </button>
+
+            <button
+              type="button"
+              class="btn-secondary-action"
+              *ngIf="analysisResult?.found && listings.length > 0"
+              (click)="exportCsv()">
+              {{ t('research.competitorSpy.search.exportCsvBtn') }}
+            </button>
+
+            <button
+              type="button"
+              class="btn-secondary-action"
+              *ngIf="analysisResult?.found && analysisResult?.shop?.shopUrl"
+              (click)="openExternalUrl(analysisResult!.shop.shopUrl)">
+              {{ t('research.competitorSpy.search.openOnEtsyBtn') }}
+            </button>
+          </div>
+        </div>
+
+        <!-- WATCHLIST HORIZONTAL STRIP -->
+        <div class="watchlist-strip" *ngIf="watchedShops.length > 0">
+          <div class="watchlist-header">
+            <span class="watchlist-title">{{ t('research.competitorSpy.watchlist.title', { count: watchedShops.length }) }}</span>
+            <span class="watchlist-hint">{{ t('research.competitorSpy.watchlist.hint') }}</span>
+          </div>
+          <div class="watchlist-cards">
+            <div
+              *ngFor="let w of watchedShops"
+              class="watch-card"
+              [class.active]="analysisResult?.shop?.shopName?.toLowerCase() === w.shopName.toLowerCase()"
+              (click)="selectWatchedShop(w)">
+              <div class="watch-card-top">
+                <span class="watch-shop-name">{{ w.shopName }}</span>
+                <div class="watch-badges">
+                  <span class="lqs-mini-badge" [ngClass]="getLqsClass(w.averageLqsGrade)">LQS {{ w.averageLqsGrade || 'B' }}</span>
+                  <button
+                    type="button"
+                    class="btn-remove-watch"
+                    [title]="t('research.competitorSpy.watchlist.removeTitle')"
+                    (click)="removeWatchedShop(w.shopName, $event)">✕</button>
+                </div>
+              </div>
+              <div class="watch-metrics">
+                <div class="w-metric">
+                  <span class="w-label">{{ t('research.competitorSpy.watchlist.estMonthlyRevenue') }}</span>
+                  <span class="w-val revenue">&#36;{{ (w.estimatedMonthlyRevenueUsd || 0) | number:'1.0-0' }}</span>
+                  <span
+                    *ngIf="getDeltaDiff(w.estimatedMonthlyRevenueUsd, w.prevEstimatedMonthlyRevenueUsd) !== 0"
+                    class="delta-pill"
+                    [class.up]="getDeltaDiff(w.estimatedMonthlyRevenueUsd, w.prevEstimatedMonthlyRevenueUsd) > 0"
+                    [class.down]="getDeltaDiff(w.estimatedMonthlyRevenueUsd, w.prevEstimatedMonthlyRevenueUsd) < 0">
+                    {{ formatDelta(w.estimatedMonthlyRevenueUsd, w.prevEstimatedMonthlyRevenueUsd, true) }}
+                  </span>
+                </div>
+                <div class="w-metric">
+                  <span class="w-label">{{ t('research.competitorSpy.watchlist.totalSales') }}</span>
+                  <span class="w-val">{{ (w.totalSalesCount || 0) | number }}</span>
+                  <span
+                    *ngIf="getDeltaDiff(w.totalSalesCount, w.prevTotalSalesCount) !== 0"
+                    class="delta-pill"
+                    [class.up]="getDeltaDiff(w.totalSalesCount, w.prevTotalSalesCount) > 0"
+                    [class.down]="getDeltaDiff(w.totalSalesCount, w.prevTotalSalesCount) < 0">
+                    {{ formatDelta(w.totalSalesCount, w.prevTotalSalesCount, false) }}
+                  </span>
+                </div>
+                <div class="w-metric">
+                  <span class="w-label">{{ t('research.competitorSpy.watchlist.activeListings') }}</span>
+                  <span class="w-val">{{ w.activeListingsCount || 0 }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ERROR BANNER -->
+        <div *ngIf="errorMessage" class="error-banner">
+          ⚠️ {{ errorMessage }}
+        </div>
+
+        <!-- EMPTY STATE WHEN NO SHOP ANALYZED YET -->
+        <div *ngIf="!analysisResult && !isAnalyzing && !errorMessage" class="empty-hero-card">
+          <div class="empty-hero-icon">🕵️‍♂️</div>
+          <h3>{{ t('research.competitorSpy.empty.title') }}</h3>
+          <p>
+            {{ t('research.competitorSpy.empty.bodyBefore') }}
+            <strong>{{ t('research.competitorSpy.empty.bodyHighlight') }}</strong>
+            {{ t('research.competitorSpy.empty.bodyAfter') }}
+          </p>
+        </div>
+
+        <!-- LIVE ANALYSIS RESULTS -->
+        <ng-container *ngIf="analysisResult?.found && analysisResult?.shop as shop">
+          <!-- 7 KPI CARDS -->
+          <div class="kpi-grid-7">
+            <div class="kpi-card">
+              <span class="kpi-title">{{ t('research.competitorSpy.kpi.totalSales') }}</span>
+              <div class="kpi-value">{{ shop.totalSalesCount | number }}</div>
+              <span class="kpi-sub">{{ t('research.competitorSpy.kpi.shopAgeDays', { days: shop.shopAgeDays }) }}</span>
+            </div>
+
+            <div class="kpi-card">
+              <span class="kpi-title">{{ t('research.competitorSpy.kpi.shopRating') }}</span>
+              <div class="kpi-value star-val">★ {{ shop.reviewAverage | number:'1.1-2' }}</div>
+              <span class="kpi-sub">{{ t('research.competitorSpy.kpi.reviewsCount', { count: (shop.reviewCount | number) }) }}</span>
+            </div>
+
+            <div class="kpi-card">
+              <span class="kpi-title">{{ t('research.competitorSpy.kpi.activeListings') }}</span>
+              <div class="kpi-value">{{ shop.activeListingsCount | number }}</div>
+              <span class="kpi-sub">{{ t('research.competitorSpy.kpi.bestsellerCandidates', { count: shop.bestsellerCount }) }}</span>
+            </div>
+
+            <div class="kpi-card">
+              <span class="kpi-title">{{ t('research.competitorSpy.kpi.averagePrice') }}</span>
+              <div class="kpi-value">&#36;{{ shop.averagePriceUsd | number:'1.2-2' }}</div>
+              <span class="kpi-sub">{{ t('research.competitorSpy.kpi.medianPrice', { median: (shop.medianPriceUsd | number:'1.2-2'), tryPrice: ((shop.averagePriceUsd * usdTryRate) | number:'1.0-0') }) }}</span>
+            </div>
+
+            <div class="kpi-card">
+              <span class="kpi-title">{{ t('research.competitorSpy.kpi.dailyVelocity') }}</span>
+              <div class="kpi-value velocity-val">{{ shop.dailySalesVelocity | number:'1.1-2' }} <small>{{ t('research.competitorSpy.kpi.perDay') }}</small></div>
+              <span class="kpi-sub">{{ t('research.competitorSpy.kpi.estMonthlySales', { count: (shop.estimatedMonthlySales | number) }) }}</span>
+            </div>
+
+            <div class="kpi-card highlight-revenue">
+              <span class="kpi-title">{{ t('research.competitorSpy.kpi.estMonthlyRevenue') }}</span>
+              <div class="kpi-value revenue-val">&#36;{{ shop.estimatedMonthlyRevenueUsd | number:'1.0-0' }}</div>
+              <span class="kpi-sub">{{ t('research.competitorSpy.kpi.perMonthTry', { tryAmount: ((shop.estimatedMonthlyRevenueUsd * usdTryRate) | number:'1.0-0') }) }}</span>
+            </div>
+
+            <div class="kpi-card">
+              <span class="kpi-title">{{ t('research.competitorSpy.kpi.strengthScore') }}</span>
+              <div class="kpi-value" [ngClass]="getStrengthClass(shop.competitorStrengthScore)">
+                {{ shop.competitorStrengthScore }}/100
+              </div>
+              <span class="kpi-sub">{{ t('research.competitorSpy.kpi.avgLqsGrade') }} <strong>{{ shop.averageLqsGrade }}</strong></span>
+            </div>
+          </div>
+
+          <!-- MAIN WORKSPACE: LEFT PRODUCT TABLE + RIGHT SELECTED PRODUCT GALLERY, DESCRIPTION & INTELLIGENCE -->
+          <div class="workspace-split">
+            <!-- LEFT: PRODUCT LISTINGS TABLE -->
+            <div class="listings-panel glass-card">
+              <div class="panel-toolbar">
+                <div class="toolbar-left">
+                  <span class="panel-title">{{ t('research.competitorSpy.table.title', { count: filteredListings.length }) }}</span>
+                </div>
+                <div class="toolbar-filters">
+                  <input
+                    type="text"
+                    class="filter-input"
+                    [(ngModel)]="listingSearchText"
+                    (ngModelChange)="applyListingFilters()"
+                    [placeholder]="t('research.competitorSpy.table.filterPlaceholder')" />
+
+                  <select [(ngModel)]="priceBandFilter" (ngModelChange)="applyListingFilters()" class="filter-select">
+                    <option value="all">{{ t('research.competitorSpy.table.priceAll') }}</option>
+                    <option value="under30">{{ t('research.competitorSpy.table.priceUnder30') }}</option>
+                    <option value="30to75">{{ t('research.competitorSpy.table.price30to75') }}</option>
+                    <option value="over75">{{ t('research.competitorSpy.table.priceOver75') }}</option>
+                  </select>
+
+                  <select [(ngModel)]="listingSortBy" (ngModelChange)="applyListingFilters()" class="filter-select">
+                    <option value="revenue">{{ t('research.competitorSpy.table.sortRevenue') }}</option>
+                    <option value="sales">{{ t('research.competitorSpy.table.sortSales') }}</option>
+                    <option value="favorites">{{ t('research.competitorSpy.table.sortFavorites') }}</option>
+                    <option value="views">{{ t('research.competitorSpy.table.sortViews') }}</option>
+                    <option value="lqs">{{ t('research.competitorSpy.table.sortLqs') }}</option>
+                    <option value="price_desc">{{ t('research.competitorSpy.table.sortPriceDesc') }}</option>
+                    <option value="price_asc">{{ t('research.competitorSpy.table.sortPriceAsc') }}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="table-scroll">
+                <table class="spy-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>{{ t('research.competitorSpy.table.colImageProduct') }}</th>
+                      <th>{{ t('research.competitorSpy.table.colPrice') }}</th>
+                      <th>{{ t('research.competitorSpy.table.colEstSales') }}</th>
+                      <th>{{ t('research.competitorSpy.table.colEstRevenue') }}</th>
+                      <th>{{ t('research.competitorSpy.table.colFavViews') }}</th>
+                      <th>{{ t('research.competitorSpy.table.colVelocity') }}</th>
+                      <th>{{ t('research.competitorSpy.table.colLqs') }}</th>
+                      <th>{{ t('research.competitorSpy.table.colActions') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      *ngFor="let item of filteredListings"
+                      [class.selected-row]="selectedListing?.listingId === item.listingId"
+                      (click)="selectListing(item)">
+                      <td class="rank-cell">{{ item.rank }}</td>
+                      <td class="product-cell">
+                        <div class="thumb-box" (click)="openLightbox(item, 0, $event)" [title]="t('research.competitorSpy.table.zoomTitle')">
+                          <img
+                            *ngIf="getPrimaryImage(item)"
+                            [src]="getPrimaryImage(item)"
+                            alt=""
+                            class="thumb-img" />
+                          <div *ngIf="!getPrimaryImage(item)" class="thumb-placeholder">📷</div>
+                          <span class="thumb-count-badge" *ngIf="getItemImages(item).length > 0">
+                            {{ getItemImages(item).length }}
+                          </span>
+                        </div>
+                        <div class="prod-info">
+                          <div class="prod-title" [title]="item.title">
+                            {{ item.title }}
+                          </div>
+                          <div class="prod-meta" translate="no">
+                            <span>{{ t('research.competitorSpy.table.metaTags', { count: item.tagCount }) }}</span>
+                            <span>{{ t('research.competitorSpy.table.metaImages', { count: getItemImages(item).length }) }}</span>
+                            <span>{{ t('research.competitorSpy.table.metaChars', { count: (item.description || '').length }) }}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="price-cell" translate="no">&#36;{{ item.priceUsd | number:'1.2-2' }}</td>
+                      <td class="num-cell" translate="no">{{ t('research.competitorSpy.table.unitsShort', { count: (item.estimatedMonthlySales | number) }) }}</td>
+                      <td class="rev-cell" translate="no">&#36;{{ item.estimatedMonthlyRevenueUsd | number:'1.0-0' }}</td>
+                      <td class="num-cell" translate="no">
+                        <span class="fav-num">❤️ {{ item.favorites | number }}</span>
+                        <span class="view-num">👁️ {{ item.views | number }}</span>
+                      </td>
+                      <td>
+                        <span class="velocity-badge" [ngClass]="getVelocityBadgeClass(item.salesVelocityBadge)">
+                          {{ item.salesVelocityBadge }}
+                        </span>
+                      </td>
+                      <td>
+                        <span class="lqs-badge" [ngClass]="getLqsClass(item.lqsGrade)">
+                          {{ item.lqsGrade }} ({{ item.lqsScore }})
+                        </span>
+                      </td>
+                      <td class="action-cell" (click)="$event.stopPropagation()">
+                        <div class="row-action-btns">
+                          <button
+                            type="button"
+                            class="btn-etsy-mini"
+                            [title]="t('research.competitorSpy.table.openEtsyTitle')"
+                            (click)="openListingOnEtsy(item)">
+                            {{ t('research.competitorSpy.table.openEtsyBtn') }}
+                          </button>
+                          <button
+                            type="button"
+                            class="btn-clone-mini"
+                            [disabled]="cloningListingId === item.listingId"
+                            [title]="t('research.competitorSpy.table.cloneTitle')"
+                            (click)="cloneListingToFastCreator(item)">
+                            {{ cloningListingId === item.listingId ? t('research.competitorSpy.table.cloningBtn') : t('research.competitorSpy.table.cloneBtn') }}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- RIGHT: SELECTED PRODUCT SHOWCASE (GALLERY + DESCRIPTION + TAGS) + 3 INTELLIGENCE TABS -->
+            <div class="intelligence-panel">
+              <!-- SELECTED LISTING SHOWCASE CARD -->
+              @for (sel of (selectedListing ? [selectedListing] : []); track sel.listingId) {
+              <div class="glass-card selected-product-card">
+                <div class="showcase-top-grid">
+                  <!-- LEFT: INTERACTIVE MULTI-IMAGE GALLERY -->
+                  <div class="showcase-gallery">
+                    <div class="main-img-stage" (click)="openLightbox(sel, activeImageIndex, $event)">
+                      <img
+                        *ngIf="getActiveImageUrl(sel)"
+                        [src]="getActiveImageUrl(sel)"
+                        [alt]="t('research.competitorSpy.showcase.imageAlt')"
+                        class="main-stage-img" />
+                      <div *ngIf="!getActiveImageUrl(sel)" class="main-stage-empty">
+                        <span>{{ t('research.competitorSpy.showcase.noImage') }}</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        class="stage-nav prev"
+                        *ngIf="getItemImages(sel).length > 1"
+                        (click)="prevImage(sel, $event)">‹</button>
+                      <button
+                        type="button"
+                        class="stage-nav next"
+                        *ngIf="getItemImages(sel).length > 1"
+                        (click)="nextImage(sel, $event)">›</button>
+
+                      <span class="stage-counter" translate="no" *ngIf="getItemImages(sel).length > 0">
+                        {{ t('research.competitorSpy.showcase.zoomCounter', { current: activeImageIndex + 1, total: getItemImages(sel).length }) }}
+                      </span>
+                    </div>
+
+                    <!-- THUMBNAIL STRIP -->
+                    <div class="thumb-strip" *ngIf="getItemImages(sel).length > 1">
+                      <button
+                        type="button"
+                        *ngFor="let imgUrl of getItemImages(sel); let idx = index"
+                        class="strip-thumb-btn"
+                        [class.active]="idx === activeImageIndex"
+                        (click)="setActiveImage(idx)">
+                        <img [src]="imgUrl" alt="" class="strip-thumb-img" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- RIGHT: PRODUCT METADATA & PRIMARY ACTIONS -->
+                  <div class="showcase-info">
+                    <div class="sel-badges">
+                      <span class="velocity-badge" [ngClass]="getVelocityBadgeClass(sel.salesVelocityBadge)">
+                        {{ sel.salesVelocityBadge }}
+                      </span>
+                      <span class="lqs-badge" [ngClass]="getLqsClass(sel.lqsGrade)">
+                        eRank LQS: {{ sel.lqsGrade }} ({{ sel.lqsScore }}/100)
+                      </span>
+                      <span class="id-pill" translate="no">ID: #{{ sel.listingId }}</span>
+                    </div>
+
+                    <h3 class="sel-title" (click)="openListingOnEtsy(sel)" [title]="t('research.competitorSpy.showcase.openEtsyTitle')">
+                      {{ sel.title }} <span class="ext-arrow">↗</span>
+                    </h3>
+
+                    <div class="sel-price-row" translate="no">
+                      <span class="sel-price">&#36;{{ sel.priceUsd | number:'1.2-2' }}</span>
+                      <span class="sel-try">(≈ ₺{{ (sel.priceUsd * usdTryRate) | number:'1.0-0' }})</span>
+                      <span class="sel-est-rev">{{ t('research.competitorSpy.showcase.estSales') }} <strong>{{ t('research.competitorSpy.showcase.unitsPerMonth', { count: sel.estimatedMonthlySales }) }}</strong></span>
+                      <span class="sel-est-rev">{{ t('research.competitorSpy.showcase.estRevenue') }} <strong>&#36;{{ sel.estimatedMonthlyRevenueUsd | number:'1.0-0' }}{{ t('research.competitorSpy.showcase.perMonth') }}</strong></span>
+                    </div>
+
+                    <div class="sel-quick-stats">
+                      <span>❤️ <strong>{{ sel.favorites | number }}</strong> {{ t('research.competitorSpy.showcase.statFavorites') }}</span>
+                      <span>👁️ <strong>{{ sel.views | number }}</strong> {{ t('research.competitorSpy.showcase.statViews') }}</span>
+                      <span>📦 <strong>{{ sel.quantity }}</strong> {{ t('research.competitorSpy.showcase.statStock') }}</span>
+                      <span>📷 <strong>{{ getItemImages(sel).length }}</strong> {{ t('research.competitorSpy.showcase.statPhotos') }}</span>
+                    </div>
+
+                    <div class="sel-actions-bar">
+                      <button
+                        type="button"
+                        class="btn-clone-primary"
+                        (click)="cloneListingToFastCreator(sel)">
+                        {{ t('research.competitorSpy.showcase.cloneWithPhotosBtn', { count: getItemImages(sel).length }) }}
+                      </button>
+
+                      <button
+                        type="button"
+                        class="btn-ai-lqs-glow"
+                        [disabled]="isImprovingLqs"
+                        (click)="improveSelectedListingLqs(sel)">
+                        <span *ngIf="!isImprovingLqs">{{ t('research.competitorSpy.showcase.aiLqsBtn') }}</span>
+                        <span *ngIf="isImprovingLqs">{{ t('research.competitorSpy.showcase.aiLqsLoadingBtn') }}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        class="btn-open-etsy-prominent"
+                        (click)="openListingOnEtsy(sel)">
+                        {{ t('research.competitorSpy.showcase.goToEtsyBtn') }}
+                      </button>
+
+                      <button
+                        type="button"
+                        class="btn-copy-tags"
+                        [disabled]="!sel.tags || sel.tags.length === 0"
+                        (click)="copyTags(sel.tags)">
+                        {{ t('research.competitorSpy.showcase.copyTagsBtn', { count: sel.tags.length }) }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- PRODUCT INSPECTOR TABS: 13 TAGS vs FULL DESCRIPTION vs AI DOCTOR -->
+                <div class="inspector-tabs-wrap">
+                  <div class="inspector-tab-header">
+                    <button
+                      type="button"
+                      class="insp-tab-btn"
+                      [class.active]="activeProductDetailTab === 'description'"
+                      (click)="activeProductDetailTab = 'description'">
+                      {{ t('research.competitorSpy.inspector.tabDescription', { count: (sel.description || '').length }) }}
+                    </button>
+                    <button
+                      type="button"
+                      class="insp-tab-btn"
+                      [class.active]="activeProductDetailTab === 'tags'"
+                      (click)="activeProductDetailTab = 'tags'">
+                      {{ t('research.competitorSpy.inspector.tabTags', { count: sel.tags.length }) }}
+                    </button>
+                    <button
+                      type="button"
+                      class="insp-tab-btn tab-ai-doctor"
+                      [class.active]="activeProductDetailTab === 'ai-doctor'"
+                      (click)="activeProductDetailTab = 'ai-doctor'">
+                      {{ t('research.competitorSpy.inspector.tabAiDoctor') }}
+                    </button>
+
+                    <button
+                      type="button"
+                      class="btn-mini-copy ml-auto"
+                      *ngIf="activeProductDetailTab === 'description' && sel.description"
+                      (click)="copyDescription(sel.description)">
+                      {{ t('research.competitorSpy.inspector.copyDescriptionBtn') }}
+                    </button>
+                  </div>
+
+                  <!-- TAB: PRODUCT DESCRIPTION -->
+                  <div class="inspector-tab-content" *ngIf="activeProductDetailTab === 'description'">
+                    <div class="description-reader" *ngIf="sel.description; else noDescTpl">
+                      {{ sel.description }}
+                    </div>
+                    <ng-template #noDescTpl>
+                      <div class="muted-text">{{ t('research.competitorSpy.inspector.noDescription') }}</div>
+                    </ng-template>
+
+                    <div class="materials-row" *ngIf="sel.materials && sel.materials.length > 0">
+                      <span class="mat-label">{{ t('research.competitorSpy.inspector.materialsLabel') }}</span>
+                      <span *ngFor="let m of sel.materials" class="mat-chip">{{ m }}</span>
+                    </div>
+                  </div>
+
+                  <!-- TAB: 13 SEARCH TAGS -->
+                  <div class="inspector-tab-content" *ngIf="activeProductDetailTab === 'tags'">
+                    <div class="tags-cloud">
+                      <span
+                        *ngFor="let tag of sel.tags"
+                        class="tag-chip"
+                        [title]="t('research.competitorSpy.inspector.tagClickTitle')"
+                        (click)="navigateToMarketResearch(tag)">
+                        #{{ tag }}
+                      </span>
+                      <span *ngIf="sel.tags.length === 0" class="muted-text">{{ t('research.competitorSpy.inspector.noTags') }}</span>
+                    </div>
+
+                    <div class="materials-row" *ngIf="sel.materials && sel.materials.length > 0">
+                      <span class="mat-label">{{ t('research.competitorSpy.inspector.materialsLabel') }}</span>
+                      <span *ngFor="let m of sel.materials" class="mat-chip">{{ m }}</span>
+                    </div>
+                  </div>
+
+                  <!-- TAB: 100/100 LQS AI DOCTOR -->
+                  <div class="inspector-tab-content ai-doctor-content" *ngIf="activeProductDetailTab === 'ai-doctor'">
+                    <div *ngIf="isImprovingLqs" class="ai-loading-box">
+                      <div class="spinner-ai"></div>
+                      <p>{{ t('research.competitorSpy.inspector.aiLoading', { model: activeAiModelBadge }) }}</p>
+                    </div>
+
+                    <div *ngIf="!isImprovingLqs && !lqsImprovementResult" class="ai-empty-prompt">
+                      <div class="empty-prompt-card">
+                        <h4>{{ t('research.competitorSpy.inspector.currentLqsTitle') }} <span class="badge-lqs" [class.badge-a]="sel.lqsScore >= 80" [class.badge-b]="sel.lqsScore >= 68 && sel.lqsScore < 80" [class.badge-c]="sel.lqsScore < 68">{{ sel.lqsScore }}/100 ({{ sel.lqsGrade }})</span></h4>
+                        <p class="muted-text">{{ t('research.competitorSpy.inspector.emptyPromptDesc') }}</p>
+                        <button type="button" class="btn-ai-lqs-glow large-cta" (click)="improveSelectedListingLqs(sel)">
+                          {{ t('research.competitorSpy.inspector.startAiDoctorBtn', { model: activeAiModelBadge }) }}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div *ngIf="!isImprovingLqs && lqsImprovementResult as opt" class="ai-result-view">
+                      <div class="ai-result-header">
+                        <div class="ai-header-left">
+                          <span class="badge-target-lqs">{{ t('research.competitorSpy.inspector.targetLqsBadge') }}</span>
+                          <span class="badge-provider">🤖 {{ opt.provider }}</span>
+                        </div>
+                        <button type="button" class="btn-clone-optimized-hero" (click)="cloneListingWithOptimization(sel, opt)">
+                          {{ t('research.competitorSpy.inspector.cloneOptimizedBtn') }}
+                        </button>
+                      </div>
+
+                      <div class="doctor-summary-box">
+                        <strong>{{ t('research.competitorSpy.inspector.doctorAuditLabel') }}</strong>
+                        <p>{{ opt.lqsDoctorAuditSummary }}</p>
+                        <ul class="highlights-list" *ngIf="opt.improvementHighlights && opt.improvementHighlights.length > 0">
+                          <li *ngFor="let h of opt.improvementHighlights">✅ {{ h }}</li>
+                        </ul>
+                      </div>
+
+                      <div class="opt-field-block">
+                        <div class="opt-field-label">
+                          <span>{{ t('research.competitorSpy.inspector.optimizedTitleLabel', { count: opt.optimizedTitle.length }) }}</span>
+                          <button type="button" class="btn-mini-copy" (click)="copyText(opt.optimizedTitle, t('research.competitorSpy.inspector.titleCopyLabel'))">{{ t('research.competitorSpy.inspector.copyBtn') }}</button>
+                        </div>
+                        <div class="opt-field-box">{{ opt.optimizedTitle }}</div>
+                      </div>
+
+                      <div class="opt-field-block">
+                        <div class="opt-field-label">
+                          <span>{{ t('research.competitorSpy.inspector.optimizedTagsLabel', { count: opt.optimizedTags.length }) }}</span>
+                          <button type="button" class="btn-mini-copy" (click)="copyTags(opt.optimizedTags)">{{ t('research.competitorSpy.inspector.copyAllBtn') }}</button>
+                        </div>
+                        <div class="tags-cloud">
+                          <span *ngFor="let optTag of opt.optimizedTags" class="tag-chip opt-chip">#{{ optTag }}</span>
+                        </div>
+                      </div>
+
+                      <div class="opt-field-block" *ngIf="opt.suggestedVariations && opt.suggestedVariations.length > 0">
+                        <div class="opt-field-label">
+                          <span>{{ t('research.competitorSpy.inspector.suggestedVarsLabel') }}</span>
+                        </div>
+                        <div class="vars-preview-row">
+                          <div *ngFor="let v of opt.suggestedVariations" class="var-group-card">
+                            <strong>{{ v.name }}:</strong>
+                            <span>{{ v.values.join(', ') }}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="opt-field-block">
+                        <div class="opt-field-label">
+                          <span>{{ t('research.competitorSpy.inspector.optimizedDescLabel') }}</span>
+                          <button type="button" class="btn-mini-copy" (click)="copyDescription(opt.optimizedDescription)">{{ t('research.competitorSpy.inspector.copyDescriptionBtn') }}</button>
+                        </div>
+                        <div class="description-reader opt-desc-reader">{{ opt.optimizedDescription }}</div>
+                      </div>
+
+                      <div class="ai-bottom-actions">
+                        <button type="button" class="btn-clone-optimized-hero" (click)="cloneListingWithOptimization(sel, opt)">
+                          {{ t('research.competitorSpy.inspector.cloneOptimizedFullBtn') }}
+                        </button>
+                        <button type="button" class="btn-clone-secondary" (click)="cloneListingToFastCreator(sel)">
+                          {{ t('research.competitorSpy.inspector.cloneRawBtn') }}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              }
+
+              <!-- 3 INTELLIGENCE SUB-TABS -->
+              <div class="glass-card subtabs-card">
+                <div class="subtab-nav">
+                  <button
+                    type="button"
+                    class="subtab-btn"
+                    [class.active]="activeIntelTab === 'tags'"
+                    (click)="activeIntelTab = 'tags'">
+                    {{ t('research.competitorSpy.intel.tabTags') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="subtab-btn"
+                    [class.active]="activeIntelTab === 'gap'"
+                    (click)="activeIntelTab = 'gap'">
+                    {{ t('research.competitorSpy.intel.tabGap') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="subtab-btn"
+                    [class.active]="activeIntelTab === 'lqs'"
+                    (click)="activeIntelTab = 'lqs'">
+                    {{ t('research.competitorSpy.intel.tabLqs') }}
+                  </button>
+                </div>
+
+                <!-- SUBTAB 1: TOP TAGS & TITLE WORDS -->
+                <div class="subtab-body" *ngIf="activeIntelTab === 'tags'">
+                  <div class="freq-columns">
+                    <div class="freq-col">
+                      <div class="freq-col-header">
+                        <h4>{{ t('research.competitorSpy.intel.topTagsTitle') }}</h4>
+                        <button
+                          type="button"
+                          class="btn-mini-copy"
+                          (click)="copyTopShopTags()">
+                          {{ t('research.competitorSpy.intel.copyTop13Btn') }}
+                        </button>
+                      </div>
+                      <div class="freq-list">
+                        <div
+                          *ngFor="let tf of analysisResult!.topTags"
+                          class="freq-row"
+                          (click)="navigateToMarketResearch(tf.term)">
+                          <span class="freq-term">#{{ tf.term }}</span>
+                          <div class="freq-bar-wrap">
+                            <div class="freq-bar" [style.width.%]="tf.usagePercentage"></div>
+                          </div>
+                          <span class="freq-count">{{ t('research.competitorSpy.intel.listingCountPct', { count: tf.count, pct: tf.usagePercentage }) }}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="freq-col">
+                      <div class="freq-col-header">
+                        <h4>{{ t('research.competitorSpy.intel.topTitleWordsTitle') }}</h4>
+                      </div>
+                      <div class="freq-list">
+                        <div
+                          *ngFor="let wf of analysisResult!.topTitleWords"
+                          class="freq-row"
+                          (click)="navigateToMarketResearch(wf.term)">
+                          <span class="freq-term">{{ wf.term }}</span>
+                          <div class="freq-bar-wrap">
+                            <div class="freq-bar word-bar" [style.width.%]="wf.usagePercentage"></div>
+                          </div>
+                          <span class="freq-count">{{ t('research.competitorSpy.intel.wordCountPct', { count: wf.count, pct: wf.usagePercentage }) }}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- SUBTAB 2: AI COMPETITIVE GAP INSIGHT -->
+                <div class="subtab-body" *ngIf="activeIntelTab === 'gap'">
+                  <div class="ai-insight-box">
+                    <div class="ai-badge-row">
+                      <span class="ai-pill">{{ t('research.competitorSpy.intel.aiGapPill') }}</span>
+                    </div>
+                    <p class="ai-insight-text">{{ analysisResult!.aiCompetitiveGapInsight }}</p>
+
+                    <div class="gap-metrics-grid">
+                      <div class="gap-metric-item">
+                        <span class="gm-label">{{ t('research.competitorSpy.intel.priceOpportunityLabel') }}</span>
+                        <span class="gm-val">
+                          &#36;{{ (shop.averagePriceUsd * 0.90) | number:'1.2-2' }} – &#36;{{ (shop.averagePriceUsd * 0.95) | number:'1.2-2' }}
+                        </span>
+                        <span class="gm-hint">{{ t('research.competitorSpy.intel.priceOpportunityHint') }}</span>
+                      </div>
+                      <div class="gap-metric-item">
+                        <span class="gm-label">{{ t('research.competitorSpy.intel.weakLqsLabel') }}</span>
+                        <span class="gm-val">{{ t('research.competitorSpy.intel.weakLqsVal', { weak: getWeakLqsCount(), total: listings.length }) }}</span>
+                        <span class="gm-hint">{{ t('research.competitorSpy.intel.weakLqsHint') }}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- SUBTAB 3: ERANK LQS AUDIT FOR SELECTED LISTING -->
+                <div class="subtab-body" *ngIf="activeIntelTab === 'lqs'">
+                  @for (sel of (selectedListing ? [selectedListing] : []); track sel.listingId) {
+                    <div class="lqs-audit-header">
+                      <span>{{ t('research.competitorSpy.intel.lqsAuditHeader') }} <strong>{{ sel.lqsGrade }} ({{ sel.lqsScore }}/100)</strong></span>
+                    </div>
+                    <div class="lqs-checks-list">
+                      <div *ngFor="let chk of getListingLqsAudit(sel)" class="lqs-check-item" [class.failed]="!chk.passed">
+                        <span class="chk-icon">{{ chk.icon }}</span>
+                        <div class="chk-content">
+                          <div class="chk-label">{{ chk.label }}</div>
+                          <div class="chk-detail">{{ chk.detail }}</div>
+                        </div>
+                      </div>
+                    </div>
+                  }
+                </div>
+              </div>
+            </div>
+          </div>
+        </ng-container>
+      </ng-container>
+
+      <!-- ========================================================= -->
+      <!-- TAB 2: DÖNEMSEL TREND & Q4 RADARI (FAZ 4)                 -->
+      <!-- ========================================================= -->
+      <ng-container *ngIf="activeMainTab === 'seasonal'">
+        <div class="seasonal-intro glass-card">
+          <div>
+            <h2 class="seasonal-heading">{{ t('research.competitorSpy.seasonal.heading') }}</h2>
+            <p class="seasonal-sub">
+              {{ t('research.competitorSpy.seasonal.subBefore') }} <strong>{{ t('research.competitorSpy.seasonal.subHighlight') }}</strong>
+              {{ t('research.competitorSpy.seasonal.subAfter') }}
+            </p>
+          </div>
+        </div>
+
+        <div class="seasonal-grid">
+          <div *ngFor="let tr of seasonalTrends" class="seasonal-card glass-card">
+            <div class="sc-top">
+              <div class="sc-title-group">
+                <span class="sc-icon">{{ tr.icon }}</span>
+                <div>
+                  <h3 class="sc-name">{{ tr.eventName }}</h3>
+                  <span class="sc-peak">{{ t('research.competitorSpy.seasonal.peakPrep', { peak: tr.peakMonth, prep: tr.prepStartDate }) }}</span>
+                </div>
+              </div>
+              <span
+                class="sc-status-badge"
+                [style.background]="tr.statusColorHex + '22'"
+                [style.borderColor]="tr.statusColorHex"
+                [style.color]="tr.statusColorHex">
+                {{ tr.statusBadge }}
+              </span>
+            </div>
+
+            <div class="sc-metrics-row">
+              <div class="sc-pill">{{ t('research.competitorSpy.seasonal.daysLeft') }} <strong>{{ t('research.competitorSpy.seasonal.daysUnit', { days: tr.daysLeftToPeak }) }}</strong></div>
+              <div class="sc-pill">{{ t('research.competitorSpy.seasonal.trafficMultiplier') }} <strong>{{ tr.estimatedTrafficMultiplier }}x</strong></div>
+              <div class="sc-pill">{{ t('research.competitorSpy.seasonal.focus', { focus: tr.categoryFocus }) }}</div>
+            </div>
+
+            <p class="sc-advice">{{ tr.actionAdvice }}</p>
+
+            <div class="sc-section">
+              <span class="sc-sec-label">{{ t('research.competitorSpy.seasonal.highDemandKeywords') }}</span>
+              <div class="tags-cloud">
+                <span
+                  *ngFor="let kw of tr.highDemandKeywords"
+                  class="kw-chip"
+                  (click)="navigateToMarketResearch(kw)">
+                  🔍 {{ kw }}
+                </span>
+              </div>
+            </div>
+
+            <div class="sc-section">
+              <div class="sc-sec-head">
+                <span class="sc-sec-label">{{ t('research.competitorSpy.seasonal.recommendedTags') }}</span>
+                <div class="sc-sec-actions">
+                  <button type="button" class="btn-mini-copy" (click)="copyTags(tr.winningTags)">
+                    {{ t('research.competitorSpy.seasonal.copyTagsBtn') }}
+                  </button>
+                  <button type="button" class="btn-mini-clone" (click)="sendSeasonalTrendToFastCreator(tr)">
+                    {{ t('research.competitorSpy.seasonal.createFromTrendBtn') }}
+                  </button>
+                </div>
+              </div>
+              <div class="tags-cloud">
+                <span *ngFor="let tag of tr.winningTags" class="tag-chip">#{{ tag }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </ng-container>
+
+      <!-- ========================================================= -->
+      <!-- LIGHTBOX FULL-SCREEN PRODUCT IMAGE GALLERY MODAL          -->
+      <!-- ========================================================= -->
+      <div class="lightbox-backdrop" *ngIf="lightboxListing as lb" (click)="closeLightbox()">
+        <div class="lightbox-dialog" (click)="$event.stopPropagation()">
+          <div class="lb-header">
+            <div class="lb-title-wrap">
+              <span class="lb-title">{{ lb.title }}</span>
+              <span class="lb-sub">{{ t('research.competitorSpy.lightbox.sub', { current: lightboxIndex + 1, total: getItemImages(lb).length, price: (lb.priceUsd | number:'1.2-2') }) }}</span>
+            </div>
+            <div class="lb-top-actions">
+              <button type="button" class="btn-open-etsy-prominent" (click)="openListingOnEtsy(lb)">
+                {{ t('research.competitorSpy.showcase.goToEtsyBtn') }}
+              </button>
+              <button type="button" class="btn-clone-primary" (click)="cloneListingToFastCreator(lb)">
+                {{ t('research.competitorSpy.lightbox.cloneWithPhotosBtn', { count: getItemImages(lb).length }) }}
+              </button>
+              <button type="button" class="btn-close-lb" (click)="closeLightbox()">✕</button>
+            </div>
+          </div>
+
+          <div class="lb-stage">
+            <button
+              type="button"
+              class="lb-nav prev"
+              *ngIf="getItemImages(lb).length > 1"
+              (click)="prevLightboxImage()">‹</button>
+
+            <img
+              *ngIf="getItemImages(lb)[lightboxIndex]"
+              [src]="getItemImages(lb)[lightboxIndex]"
+              alt=""
+              class="lb-main-img" />
+
+            <button
+              type="button"
+              class="lb-nav next"
+              *ngIf="getItemImages(lb).length > 1"
+              (click)="nextLightboxImage()">›</button>
+          </div>
+
+          <div class="lb-thumbs" *ngIf="getItemImages(lb).length > 1">
+            <button
+              type="button"
+              *ngFor="let img of getItemImages(lb); let idx = index"
+              class="lb-thumb-btn"
+              [class.active]="idx === lightboxIndex"
+              (click)="lightboxIndex = idx">
+              <img [src]="img" alt="" class="lb-thumb-img" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    </ng-container>

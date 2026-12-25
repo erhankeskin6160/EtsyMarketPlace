@@ -1,5 +1,6 @@
+import { markForCheckOnEmit } from '../../../core/utils/onpush-rx.util';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, Input, OnChanges, OnInit, SimpleChanges, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, Input, OnChanges, OnInit, SimpleChanges, computed, inject, signal, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
@@ -23,6 +24,7 @@ import {
 import { EtsyApiService } from '../../../core/services/etsy-api.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-income-statement-tab',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -31,6 +33,7 @@ import { EtsyApiService } from '../../../core/services/etsy-api.service';
   styleUrls: ['./income-statement-tab.component.css']
 })
 export class IncomeStatementTabComponent implements OnInit, OnChanges {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private readonly etsyApi = inject(EtsyApiService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly transloco = inject(TranslocoService);
@@ -139,7 +142,7 @@ export class IncomeStatementTabComponent implements OnInit, OnChanges {
         }),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe();
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe();
 
     this.destroyRef.onDestroy(() => {
       if (this.toastTimer) clearTimeout(this.toastTimer);
@@ -396,7 +399,7 @@ export class IncomeStatementTabComponent implements OnInit, OnChanges {
         finalize(() => this.exportingFormat.set(null)),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: resp => {
           const blob = resp.body;
           if (!blob) {
@@ -533,7 +536,7 @@ export class IncomeStatementTabComponent implements OnInit, OnChanges {
         finalize(() => this.saving.set(false)),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: res => {
           onSuccess?.(res);
           this.showToast(successMsg);

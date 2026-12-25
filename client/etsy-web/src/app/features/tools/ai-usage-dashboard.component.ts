@@ -1,4 +1,5 @@
-import { Component, OnInit, AfterViewInit, OnDestroy, ViewChild, ElementRef, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, AfterViewInit, OnDestroy, ViewChild, ElementRef, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -26,6 +27,7 @@ interface UsageRecord {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-ai-usage-dashboard',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, AiLogoComponent, TranslocoDirective],
@@ -1022,6 +1024,7 @@ interface UsageRecord {
   `]
 })
 export class AiUsageDashboardComponent implements OnInit, AfterViewInit, OnDestroy {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   private localeFormat = inject(LocaleFormatService);
@@ -1132,13 +1135,13 @@ export class AiUsageDashboardComponent implements OnInit, AfterViewInit, OnDestr
 
   ngOnInit(): void {
     this.loadData();
-    this.transloco.langChanges$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      setTimeout(() => this.updateCharts(), 50);
+    this.transloco.langChanges$.pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe(() => {
+      scheduleOnPushTimeout(this._onPushCdr, () => this.updateCharts(), 50);
     });
   }
 
   ngAfterViewInit(): void {
-    setTimeout(() => this.updateCharts(), 50);
+    scheduleOnPushTimeout(this._onPushCdr, () => this.updateCharts(), 50);
   }
 
   ngOnDestroy(): void {
@@ -1154,7 +1157,7 @@ export class AiUsageDashboardComponent implements OnInit, AfterViewInit, OnDestr
 
   loadData(): void {
     this.isLoadingBalances = true;
-    this.etsyApi.getAiProviderBalances(undefined, this.exchangeRate, this.selectedPeriod).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getAiProviderBalances(undefined, this.exchangeRate, this.selectedPeriod).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (balances) => {
         this.isLoadingBalances = false;
         if (balances && balances.length > 0) {
@@ -1170,7 +1173,7 @@ export class AiUsageDashboardComponent implements OnInit, AfterViewInit, OnDestr
     });
 
     const provFilter = (this.selectedBrand === 'ALL' || this.selectedBrand === 'ACTIVE_ONLY') ? undefined : this.selectedBrand;
-    this.etsyApi.getAiUsageHistory(provFilter, 300, this.selectedPeriod).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getAiUsageHistory(provFilter, 300, this.selectedPeriod).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (hist) => {
         if (hist && hist.length > 0) {
           this.history = hist.map((h: any) => ({

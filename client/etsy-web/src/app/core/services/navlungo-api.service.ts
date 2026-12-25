@@ -137,12 +137,12 @@ export class NavlungoApiService {
     );
   }
 
-  refreshOAuthToken(): Observable<any> {
-    return this.http.post<any>(`${this.apiBase}/api/etsy/shipping/navlungo/refresh`, {});
+  refreshOAuthToken(): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(`${this.apiBase}/api/etsy/shipping/navlungo/refresh`, {});
   }
 
-  disconnectStore(): Observable<any> {
-    return this.http.post<any>(`${this.apiBase}/api/etsy/shipping/navlungo/disconnect`, {});
+  disconnectStore(): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(`${this.apiBase}/api/etsy/shipping/navlungo/disconnect`, {});
   }
 
   getStores(): Observable<{ selectedStoreId?: string | null; stores: NavlungoStoreItemDto[] }> {
@@ -158,16 +158,16 @@ export class NavlungoApiService {
     );
   }
 
-  selectStore(storeId: string, storeName?: string): Observable<any> {
-    return this.http.put<any>(`${this.apiBase}/api/etsy/shipping/navlungo/stores/select`, { storeId, storeName });
+  selectStore(storeId: string, storeName?: string): Observable<Record<string, unknown>> {
+    return this.http.put<Record<string, unknown>>(`${this.apiBase}/api/etsy/shipping/navlungo/stores/select`, { storeId, storeName });
   }
 
-  syncStoreIoss(storeId: string | null, iossNumber: string): Observable<any> {
-    return this.http.post<any>(`${this.apiBase}/api/etsy/shipping/navlungo/stores/ioss`, { storeId, iossNumber });
+  syncStoreIoss(storeId: string | null, iossNumber: string): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(`${this.apiBase}/api/etsy/shipping/navlungo/stores/ioss`, { storeId, iossNumber });
   }
 
-  voidShipment(shipmentId: string): Observable<any> {
-    return this.http.post<any>(`${this.apiBase}/api/etsy/shipping/navlungo/shipments/${encodeURIComponent(shipmentId)}/void`, {});
+  voidShipment(shipmentId: string): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(`${this.apiBase}/api/etsy/shipping/navlungo/shipments/${encodeURIComponent(shipmentId)}/void`, {});
   }
 
   getEtgbUrl(shipmentId: string): Observable<{ downloadUrl: string }> {
@@ -189,14 +189,14 @@ export class NavlungoApiService {
   }
 
   testShippingCredentials(payload: { environment: string; clientId?: string; clientSecret?: string }): Observable<{ success: boolean; environment: string; message: string; grantedScope?: string; expiresInSeconds?: number }> {
-    return this.http.post<any>(`${this.apiBase}/api/etsy/shipping/navlungo/shipping-api/test`, payload);
+    return this.http.post<{ success: boolean; environment: string; message: string; grantedScope?: string; expiresInSeconds?: number }>(`${this.apiBase}/api/etsy/shipping/navlungo/shipping-api/test`, payload);
   }
 
   saveShippingConfig(payload: SaveNavlungoShippingConfigDto): Observable<{ success: boolean; message: string; data: NavlungoShippingConfigViewDto }> {
-    return this.http.put<any>(`${this.apiBase}/api/etsy/shipping/navlungo/shipping-api/config`, payload);
+    return this.http.put<{ success: boolean; message: string; data: NavlungoShippingConfigViewDto }>(`${this.apiBase}/api/etsy/shipping/navlungo/shipping-api/config`, payload);
   }
 
-  deleteShippingConfig(): Observable<any> {
-    return this.http.delete<any>(`${this.apiBase}/api/etsy/shipping/navlungo/shipping-api/config`);
+  deleteShippingConfig(): Observable<Record<string, unknown>> {
+    return this.http.delete<Record<string, unknown>>(`${this.apiBase}/api/etsy/shipping/navlungo/shipping-api/config`);
   }
 }

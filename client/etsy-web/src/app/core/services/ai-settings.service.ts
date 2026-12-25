@@ -1,3 +1,5 @@
+import { extractHttpErrorText } from '../utils/http-error.util';
+import { appLogger } from '../utils/app-logger.util';
 import { Injectable, computed, effect, signal, inject, untracked } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { TRANSLOCO_LOADER, TranslocoService } from '@jsverse/transloco';
@@ -320,7 +322,7 @@ export class AiSettingsService {
         localStorage.removeItem(this.getUserCopilotKey(userId));
       }
     } catch (e) {
-      console.warn('LocalStorage save error:', e);
+      appLogger.warn('LocalStorage save error:', e);
     }
   }
 
@@ -346,12 +348,12 @@ export class AiSettingsService {
         success: true,
         message: res?.message || this.t('core.aiSettings.saveSuccess', 'AI ayarları ve API anahtarları veritabanına başarıyla kaydedildi!')
       };
-    } catch (err: any) {
-      console.error('VDS saveSettings failed:', err);
+    } catch (err: unknown) {
+      appLogger.error('VDS saveSettings failed:', err);
       this.isDbSynced.set(false);
       return {
         success: false,
-        message: err?.error?.error || err?.message || this.t('core.aiSettings.saveError', 'Merkezi veritabanına kayıt başarısız oldu.')
+        message: extractHttpErrorText(err) || extractHttpErrorText(err) || this.t('core.aiSettings.saveError', 'Merkezi veritabanına kayıt başarısız oldu.')
       };
     }
   }
@@ -442,9 +444,9 @@ export class AiSettingsService {
             message: this.t('core.aiSettings.geminiApiError', `Gemini API Hatası: ${errMsg}`, { message: errMsg })
           };
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         const fallbackErr = this.t('core.aiSettings.geminiUnreachable', 'Google Gemini sunucularına erişilemedi.');
-        const detail = err?.message || fallbackErr;
+        const detail = extractHttpErrorText(err) || fallbackErr;
         return {
           success: false,
           latencyMs: Math.round(performance.now() - start),
@@ -478,8 +480,8 @@ export class AiSettingsService {
           latencyMs: res?.latencyMs ?? Math.round(performance.now() - start),
           message: res?.message || 'EVREN API bağlantısı doğrulandı.'
         };
-      } catch (err: any) {
-        const detail = err?.error?.message || err?.message || 'VDS EVREN geçidine erişilemedi.';
+      } catch (err: unknown) {
+        const detail = extractHttpErrorText(err) || 'VDS EVREN geçidine erişilemedi.';
         return {
           success: false,
           latencyMs: Math.round(performance.now() - start),
@@ -551,9 +553,9 @@ export class AiSettingsService {
             message: this.t('core.aiSettings.deepSeekApiError', `DeepSeek API Hatası: ${guidance}`, { message: guidance })
           };
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         const fallbackErr = this.t('core.aiSettings.deepSeekUnreachable', 'DeepSeek sunucularına erişilemedi.');
-        const detail = err?.message || fallbackErr;
+        const detail = extractHttpErrorText(err) || fallbackErr;
         return {
           success: false,
           latencyMs: Math.round(performance.now() - start),

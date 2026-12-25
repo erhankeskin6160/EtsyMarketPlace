@@ -1,5 +1,6 @@
+import { markForCheckOnEmit } from '../../../core/utils/onpush-rx.util';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, Input, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, Input, OnInit, computed, inject, signal, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
@@ -13,6 +14,7 @@ import {
 import { AiSettingsService } from '../../../core/services/ai-settings.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-review-refund-tab',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -319,6 +321,7 @@ import { AiSettingsService } from '../../../core/services/ai-settings.service';
   `]
 })
 export class ReviewRefundTabComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private readonly etsyApi = inject(EtsyApiService);
   private readonly aiSettings = inject(AiSettingsService);
   private readonly transloco = inject(TranslocoService);
@@ -366,7 +369,7 @@ export class ReviewRefundTabComponent implements OnInit {
         finalize(() => this.loading.set(false)),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: res => {
           this.summary.set(res);
           if (res.listings.length > 0 && !this.selectedListing()) {
@@ -413,7 +416,7 @@ export class ReviewRefundTabComponent implements OnInit {
         finalize(() => this.suggesting.set(false)),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: sug => {
           this.suggestion.set(sug);
           this.editableDescription = sug.proposedFullDescription;
@@ -445,7 +448,7 @@ export class ReviewRefundTabComponent implements OnInit {
         finalize(() => this.applying.set(false)),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: () => {
           this.toast.set(this.transloco.translate('analytics.conversion.reviews.applySuccess', { id: sel.listingId }));
           sel.description = this.editableDescription;

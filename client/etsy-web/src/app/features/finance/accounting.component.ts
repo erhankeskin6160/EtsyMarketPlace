@@ -1,4 +1,5 @@
-import { Component, OnInit, OnDestroy, DestroyRef, inject } from '@angular/core';
+import { appLogger } from '../../core/utils/app-logger.util';
+import { Component, OnInit, DestroyRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -27,12 +28,21 @@ import {
 } from '../../core/models/accounting.models';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
-  calculateCouponGuardrailMath,
   formatDateToTr as formatTurkishDate,
   resolveDatePresetRange,
   resolveHistoricalUsdTryRate,
   tryParseTurkishDate as parseTurkishDateStrict
 } from './utils/accounting-cro-and-date.util';
+import {
+  buildEventUrgencyHooks,
+  buildLiveCouponGuardrail,
+  buildLocalHorizons as buildLocalHorizonsFacade,
+  buildLocalProductForecasts as buildLocalProductForecastsFacade,
+  buildLocalScenarios as buildLocalScenariosFacade,
+  buildLocalTrafficFunnel as buildLocalTrafficFunnelFacade,
+  buildOfferLadderTiers,
+  buildPriceElasticityScenarios
+} from './facades/accounting-forecast-and-cro.facade';
 
 export interface RefundDetailRecord {
   refundDate: string;
@@ -91,6 +101,153 @@ export interface OrderCostShippingRow {
   statusLabel: string;
 }
 
+interface AccountingSaleRecord {
+  date: string;
+  receiptId: string;
+  buyer: string;
+  item: string;
+  amount: number;
+  tryAmount: number;
+  paymentType: string;
+}
+
+interface AccountingFeeRecord {
+  type: string;
+  count: string;
+  baseUsd: number;
+  feeUsd: number;
+  feeTry: number;
+  note: string;
+}
+
+interface AccountingInnerAdRecord {
+  date: string;
+  spendUsd: number;
+  spendTry: number;
+  storeGrossUsd: number;
+  acosPct: string;
+  mer: string;
+}
+
+interface AccountingOffsiteAdRecord {
+  receiptId: string;
+  buyer: string;
+  saleAmountUsd: number;
+  rate: string;
+  feeUsd: number;
+  feeTry: number;
+  channel: string;
+}
+
+interface AccountingNetIncomeRecord {
+  category: string;
+  amountUsd: number;
+  amountTry: number;
+  isPositive: boolean;
+  isFinalSummary?: boolean;
+  note: string;
+}
+
+interface AccountingBankPayoutRecord {
+  date: string;
+  refNo: string;
+  type: string;
+  amount: number;
+  status: string;
+  note: string;
+}
+
+interface AccountingBalanceBreakdownRow {
+  type: string;
+  name: string;
+  detail: string;
+  amount: number;
+  status: string;
+  isPositive: boolean;
+  isFinalSummary?: boolean;
+  explanation: string;
+}
+
+interface AccountingAutomationJob {
+  id: string;
+  name: string;
+  schedule: string;
+  lastRun: string;
+  nextRun: string;
+  status: string;
+  isEnabled: boolean;
+  desc: string;
+}
+
+interface RawOrderFinancialDto {
+  orderDate?: string;
+  receiptId?: string | number;
+  orderStatus?: string;
+  displayStatus?: string;
+  buyerName?: string;
+  productTitle?: string;
+  title?: string;
+  quantity?: number;
+  grandTotalUsd?: number;
+  etsyFeesUsd?: number;
+  offsiteAdFeeUsd?: number;
+  productCostUsd?: number | null;
+  netProfitUsd?: number;
+  exchangeRate?: number;
+  exchangeRateUsed?: number;
+  netProfitTry?: number;
+  hasCostData?: boolean;
+  hasInvoice?: boolean;
+  invoicePath?: string;
+  unitProductCostUsd?: number;
+  actualShippingCostUsd?: number;
+  packagingCostUsd?: number;
+  costNotes?: string;
+  effectiveExchangeRate?: number;
+  etsyNetPayoutUsd?: number;
+  etsyNetPayoutTry?: number;
+  fxConversionFeeTry?: number;
+  refundDate?: string;
+  originalOrderDate?: string;
+  refundAmountUsd?: number;
+  refundAmountTry?: number;
+}
+
+interface RawFinancialPerformanceDto {
+  exchangeRateUsed?: number;
+  grossSalesUsd?: number;
+  grossSales?: number;
+  grossSalesTRY?: number;
+  grossSalesTry?: number;
+  platformFees?: number;
+  platformFeesTRY?: number;
+  internalAdsCost?: number;
+  internalAdsCostTRY?: number;
+  externalAdsCost?: number;
+  externalAdsCostTRY?: number;
+  refundsTotal?: number;
+  refundsTotalTRY?: number;
+  netIncomeUsd?: number;
+  netIncome?: number;
+  netIncomeTRY?: number;
+  netIncomeTry?: number;
+  productCosts?: number;
+  shippingCosts?: number;
+  productCostsTRY?: number;
+  netProfitUsd?: number;
+  netProfit?: number;
+  netProfitTRY?: number;
+  netProfitTry?: number;
+  bankPayoutsUsd?: number;
+  bankPayoutsUSD?: number;
+  bankPayoutsTRY?: number;
+  bankPayoutsTry?: number;
+  refunds?: number;
+  refundsTRY?: number;
+  receiptCount?: number;
+  monthlySummaries?: MonthlyFinancialSummaryDto[];
+}
+
 @Component({
   selector: 'app-accounting',
   standalone: true,
@@ -99,7 +256,7 @@ export interface OrderCostShippingRow {
   templateUrl: './accounting.component.html',
   styleUrls: ['./accounting.component.css']
 })
-export class AccountingComponent implements OnInit, OnDestroy {
+export class AccountingComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   private localeFormat = inject(LocaleFormatService);
@@ -239,10 +396,10 @@ export class AccountingComponent implements OnInit, OnDestroy {
   sortDirection: 'asc' | 'desc' = 'asc';
 
   // Dynamic Modal Collections (GEMINI.md Kural 3: Sıfır Mock - Canlı Defter ve Siparişlerle Beslenir)
-  salesRecords: any[] = [];
-  feesRecords: any[] = [];
-  innerAdsRecords: any[] = [];
-  offsiteAdsRecords: any[] = [];
+  salesRecords: AccountingSaleRecord[] = [];
+  feesRecords: AccountingFeeRecord[] = [];
+  innerAdsRecords: AccountingInnerAdRecord[] = [];
+  offsiteAdsRecords: AccountingOffsiteAdRecord[] = [];
   refundRecords: RefundDetailRecord[] = [];
   modalTotalRefundTry = 0;
   modalTotalRefundUsd = 0;
@@ -254,10 +411,10 @@ export class AccountingComponent implements OnInit, OnDestroy {
   modalNetBalanceImpactTry = 0;
   modalUnproducedCancelCount = 0;
   modalCostLossCancelCount = 0;
-  netIncomeRecords: any[] = [];
-  bankPayoutRecords: any[] = [];
+  netIncomeRecords: AccountingNetIncomeRecord[] = [];
+  bankPayoutRecords: AccountingBankPayoutRecord[] = [];
   orderCostShippingRecords: OrderCostShippingRow[] = [];
-  balanceBreakdownRecords: any[] = [];
+  balanceBreakdownRecords: AccountingBalanceBreakdownRow[] = [];
 
   constructor(
     private etsyApi: EtsyApiService,
@@ -296,9 +453,6 @@ export class AccountingComponent implements OnInit, OnDestroy {
           // Aktif ilan verisi alınamazsa mevcut sipariş verisiyle dönüşüm hunisi hesaplanır
         }
       });
-  }
-
-  ngOnDestroy(): void {
   }
 
   get missingCostCount(): number {
@@ -791,7 +945,7 @@ export class AccountingComponent implements OnInit, OnDestroy {
     const isNetIncomePos = this.netIncomeTry >= 0;
     const isRealProfitPos = this.realNetProfitTry >= 0;
     const hasCanceledCostLoss = this.canceledOrderCostLossTry > 0;
-    const balanceRows: any[] = [
+    const balanceRows: AccountingBalanceBreakdownRow[] = [
       {
         type: this.transloco.translate(isNetIncomePos ? 'finance.accounting.runtime.balTypeIncome' : 'finance.accounting.runtime.balTypeDebt'),
         name: this.transloco.translate('finance.accounting.runtime.balNameEtsyNet'),
@@ -866,7 +1020,7 @@ export class AccountingComponent implements OnInit, OnDestroy {
     ];
 
     // 8. Odeme Defteri Kayitlari (Ledger Entries Tab 5)
-    const entries: any[] = [];
+    const entries: PaymentLedgerEntry[] = [];
     let runningBal = 0;
     const chronoOrders = [...this.orders].reverse();
     for (const o of chronoOrders) {
@@ -1193,7 +1347,7 @@ export class AccountingComponent implements OnInit, OnDestroy {
   applyOfferLadderToScheduler(tier: AiOfferLadderTierDto): void {
     try {
       const saved = localStorage.getItem('etsy_automation_jobs_v1');
-      const jobs: any[] = saved ? JSON.parse(saved) : [];
+      const jobs: AccountingAutomationJob[] = saved ? (JSON.parse(saved) as AccountingAutomationJob[]) : [];
       const jobId = `cro-tier-${tier.tierOrder}`;
       const existingIdx = jobs.findIndex(j => j.id === jobId);
       const newJob = {
@@ -1218,600 +1372,98 @@ export class AccountingComponent implements OnInit, OnDestroy {
 
   get liveCouponGuardrail(): AiCouponGuardrailDto {
     const rate = this.simTargetRateTry > 10 ? this.simTargetRateTry : (this.liveRate || 49.50);
-    const math = calculateCouponGuardrailMath({
+    return buildLiveCouponGuardrail({
       itemPriceUsd: this.croItemPriceUsd,
       shippingChargedUsd: this.croShippingChargedUsd,
       unitTotalCostUsd: this.croUnitTotalCostUsd,
       targetMinProfitUsd: this.croTargetMinProfitUsd,
       activeCouponPct: this.croActiveCouponPct,
-      usdTryRate: rate
+      usdTryRate: rate,
+      translate: (key, params) => this.transloco.translate(key, params),
+      formatNumber: val => this.formatNumber(val)
     });
-
-    let riskBadge = this.transloco.translate('finance.accounting.runtime.croRiskSafe');
-    let diagnosis = this.transloco.translate('finance.accounting.runtime.croDiagSafe', {
-      coupon: math.activeCouponPct,
-      std: math.netProfitStandardUsd.toFixed(2),
-      off: math.netProfitWithOffsiteAdsUsd.toFixed(2)
-    });
-
-    if (math.riskCode === 'CRITICAL_LOSS_TRAP') {
-      riskBadge = this.transloco.translate('finance.accounting.runtime.croRiskTrap');
-      diagnosis = this.transloco.translate('finance.accounting.runtime.croDiagTrap', {
-        coupon: math.activeCouponPct,
-        paid: math.customerPaidAfterCouponUsd.toFixed(2),
-        fees: math.etsyFeesUsd.toFixed(2),
-        payout: math.netPayoutBeforeCostUsd.toFixed(2),
-        std: math.netProfitStandardUsd.toFixed(2),
-        offFee: math.offsiteAdFeeIfTriggeredUsd.toFixed(2),
-        lossUsd: Math.abs(math.netProfitWithOffsiteAdsUsd).toFixed(2),
-        lossTry: this.formatNumber(Math.abs(math.netProfitWithOffsiteAdsUsd * rate)),
-        maxOff: math.maxSafeCouponWithOffsiteAdsPct.toFixed(1),
-        maxStd: math.maxSafeCouponStandardPct.toFixed(1)
-      });
-    } else if (math.riskCode === 'WARNING_MARGIN_EROSION') {
-      riskBadge = this.transloco.translate('finance.accounting.runtime.croRiskWarn');
-      diagnosis = this.transloco.translate('finance.accounting.runtime.croDiagWarn', {
-        coupon: math.activeCouponPct,
-        std: math.netProfitStandardUsd.toFixed(2),
-        stdTry: this.formatNumber(math.netProfitStandardUsd * rate),
-        offFee: math.offsiteAdFeeIfTriggeredUsd.toFixed(2),
-        off: math.netProfitWithOffsiteAdsUsd.toFixed(2),
-        target: math.targetMinProfitUsd.toFixed(2),
-        minRec: Math.min(15, Math.round(math.maxSafeCouponStandardPct)),
-        maxStd: math.maxSafeCouponStandardPct.toFixed(1)
-      });
-    }
-
-    return {
-      ...math,
-      riskBadge,
-      guardrailDiagnosis: diagnosis
-    };
   }
 
   get livePriceElasticityScenarios(): AiPriceElasticityScenarioDto[] {
-    const p = Math.max(5, Number(this.croItemPriceUsd) || 45);
-    const s = Math.max(0, Number(this.croShippingChargedUsd) || 0);
-    const cost = Math.max(0, Number(this.croUnitTotalCostUsd) || 0);
-    const activeCoupon = Math.min(80, Math.max(5, Number(this.croActiveCouponPct) || 30));
     const rate = this.simTargetRateTry > 10 ? this.simTargetRateTry : (this.liveRate || 49.50);
-    const feeRatio = 0.2205;
-
-    const visits = Math.max(140, this.aiForecast?.trafficFunnel?.projectedNext30dVisits || 280);
-    const baseCr = Math.min(10, Math.max(0.6, this.aiForecast?.trafficFunnel?.overallConversionRatePct || 2.10));
-
-    // 1. Baz Senaryo (Ücretli Kargo, %0 Kupon)
-    const s1Total = Number((p + s).toFixed(2));
-    const s1Fees = Number((s1Total * feeRatio).toFixed(2));
-    const s1UnitProfit = Number((s1Total - s1Fees - cost).toFixed(2));
-    const s1Orders = Math.max(1, Math.round(visits * (baseCr / 100)));
-    const s1MonthlyUsd = Number((s1Orders * s1UnitProfit).toFixed(2));
-
-    const computeBreakEvenCr = (baseProfitVal: number, scenarioProfitVal: number, fallbackUnprofitable: number): number => {
-      if (scenarioProfitVal <= 0) return fallbackUnprofitable;
-      if (baseProfitVal <= 0) return 0;
-      return Number((baseCr * (baseProfitVal / scenarioProfitVal)).toFixed(2));
-    };
-
-    // 2. Akıllı Çapa Fiyat (+%8 Liste) + %15 Sepet/Fav Kuponu
-    const s2List = Number((p * 1.08).toFixed(2));
-    const s2Disc = Number((s2List * 0.85).toFixed(2));
-    const s2Total = Number((s2Disc + s).toFixed(2));
-    const s2Fees = Number((s2Total * feeRatio).toFixed(2));
-    const s2UnitProfit = Number((s2Total - s2Fees - cost).toFixed(2));
-    const s2Cr = Number((baseCr * 1.24).toFixed(2));
-    const s2Orders = Math.max(1, Math.round(visits * (s2Cr / 100)));
-    const s2MonthlyUsd = Number((s2Orders * s2UnitProfit).toFixed(2));
-    const s2BreakEvenCr = computeBreakEvenCr(s1UnitProfit, s2UnitProfit, 99.9);
-
-    // 3. Ücretsiz Kargo Psikolojisi ($P+$S Ürün + $0 Kargo)
-    const s3List = Number((p + s).toFixed(2));
-    const s3Total = s3List;
-    const s3Fees = Number((s3Total * feeRatio).toFixed(2));
-    const s3UnitProfit = Number((s3Total - s3Fees - cost).toFixed(2));
-    const s3Cr = Number((baseCr * 1.28).toFixed(2));
-    const s3Orders = Math.max(1, Math.round(visits * (s3Cr / 100)));
-    const s3MonthlyUsd = Number((s3Orders * s3UnitProfit).toFixed(2));
-    const s3BreakEvenCr = computeBreakEvenCr(s1UnitProfit, s3UnitProfit, baseCr);
-
-    // 4. Seçili Aktif Kupon Senaryosu (Örn: %30 DSFJY25)
-    const s4Disc = Number((p * (1 - activeCoupon / 100)).toFixed(2));
-    const s4Total = Number((s4Disc + s).toFixed(2));
-    const s4Fees = Number((s4Total * feeRatio).toFixed(2));
-    const s4UnitProfit = Number((s4Total - s4Fees - cost).toFixed(2));
-    const s4Cr = Number((baseCr * (1 + Math.min(0.55, activeCoupon * 0.0125))).toFixed(2));
-    const s4Orders = Math.max(1, Math.round(visits * (s4Cr / 100)));
-    const s4MonthlyUsd = Number((s4Orders * s4UnitProfit).toFixed(2));
-    const s4BreakEvenCr = computeBreakEvenCr(s1UnitProfit, s4UnitProfit, 99.9);
-
-    return [
-      {
-        scenarioCode: 'PAID_SHIPPING_BASE',
-        scenarioTitle: this.transloco.translate('finance.accounting.runtime.escBaseTitle', { p: p.toFixed(0), s: s.toFixed(0) }),
-        badgeText: this.transloco.translate('finance.accounting.runtime.escBaseBadge'),
-        itemListPriceUsd: p,
-        shippingChargedUsd: s,
-        couponDiscountPct: 0,
-        customerPaysTotalUsd: s1Total,
-        etsyFeesUsd: s1Fees,
-        unitCostUsd: cost,
-        unitNetProfitUsd: s1UnitProfit,
-        unitNetProfitTry: Number((s1UnitProfit * rate).toFixed(2)),
-        estimatedConversionRatePct: baseCr,
-        breakEvenConversionRatePct: baseCr,
-        estimatedMonthlyOrders: s1Orders,
-        expectedMonthlyNetProfitUsd: s1MonthlyUsd,
-        expectedMonthlyNetProfitTry: Number((s1MonthlyUsd * rate).toFixed(2)),
-        isRecommended: false,
-        strategyNote: this.transloco.translate('finance.accounting.runtime.escBaseNote', { s: s.toFixed(2) })
-      },
-      {
-        scenarioCode: 'SMART_ANCHOR_COUPON_15',
-        scenarioTitle: this.transloco.translate('finance.accounting.runtime.escAnchorTitle', { list: s2List.toFixed(2) }),
-        badgeText: this.transloco.translate('finance.accounting.runtime.escAnchorBadge'),
-        itemListPriceUsd: s2List,
-        shippingChargedUsd: s,
-        couponDiscountPct: 15,
-        customerPaysTotalUsd: s2Total,
-        etsyFeesUsd: s2Fees,
-        unitCostUsd: cost,
-        unitNetProfitUsd: s2UnitProfit,
-        unitNetProfitTry: Number((s2UnitProfit * rate).toFixed(2)),
-        estimatedConversionRatePct: s2Cr,
-        breakEvenConversionRatePct: s2BreakEvenCr,
-        estimatedMonthlyOrders: s2Orders,
-        expectedMonthlyNetProfitUsd: s2MonthlyUsd,
-        expectedMonthlyNetProfitTry: Number((s2MonthlyUsd * rate).toFixed(2)),
-        isRecommended: s2MonthlyUsd > s3MonthlyUsd && s2MonthlyUsd > s4MonthlyUsd,
-        strategyNote: this.transloco.translate('finance.accounting.runtime.escAnchorNote', { profit: s2UnitProfit.toFixed(2) })
-      },
-      {
-        scenarioCode: 'FREE_SHIPPING_PSYCHOLOGY',
-        scenarioTitle: this.transloco.translate('finance.accounting.runtime.escFreeShipTitle', { list: s3List.toFixed(0) }),
-        badgeText: this.transloco.translate('finance.accounting.runtime.escFreeShipBadge'),
-        itemListPriceUsd: s3List,
-        shippingChargedUsd: 0,
-        couponDiscountPct: 0,
-        customerPaysTotalUsd: s3Total,
-        etsyFeesUsd: s3Fees,
-        unitCostUsd: cost,
-        unitNetProfitUsd: s3UnitProfit,
-        unitNetProfitTry: Number((s3UnitProfit * rate).toFixed(2)),
-        estimatedConversionRatePct: s3Cr,
-        breakEvenConversionRatePct: s3BreakEvenCr,
-        estimatedMonthlyOrders: s3Orders,
-        expectedMonthlyNetProfitUsd: s3MonthlyUsd,
-        expectedMonthlyNetProfitTry: Number((s3MonthlyUsd * rate).toFixed(2)),
-        isRecommended: s3MonthlyUsd >= s2MonthlyUsd && s3MonthlyUsd >= s4MonthlyUsd,
-        strategyNote: this.transloco.translate('finance.accounting.runtime.escFreeShipNote', { list: s3List.toFixed(2) })
-      },
-      {
-        scenarioCode: 'ACTIVE_COUPON_TEST',
-        scenarioTitle: this.transloco.translate('finance.accounting.runtime.escActiveTitle', { coupon: activeCoupon }),
-        badgeText: s4UnitProfit < this.croTargetMinProfitUsd
-          ? this.transloco.translate('finance.accounting.runtime.escActiveBadgeLow')
-          : this.transloco.translate('finance.accounting.runtime.escActiveBadgeTest'),
-        itemListPriceUsd: p,
-        shippingChargedUsd: s,
-        couponDiscountPct: activeCoupon,
-        customerPaysTotalUsd: s4Total,
-        etsyFeesUsd: s4Fees,
-        unitCostUsd: cost,
-        unitNetProfitUsd: s4UnitProfit,
-        unitNetProfitTry: Number((s4UnitProfit * rate).toFixed(2)),
-        estimatedConversionRatePct: s4Cr,
-        breakEvenConversionRatePct: s4BreakEvenCr,
-        estimatedMonthlyOrders: s4Orders,
-        expectedMonthlyNetProfitUsd: s4MonthlyUsd,
-        expectedMonthlyNetProfitTry: Number((s4MonthlyUsd * rate).toFixed(2)),
-        isRecommended: s4MonthlyUsd > s3MonthlyUsd && s4UnitProfit >= this.croTargetMinProfitUsd,
-        strategyNote: this.transloco.translate('finance.accounting.runtime.escActiveNote', {
-          total: s4Total.toFixed(2),
-          fees: s4Fees.toFixed(2),
-          preCost: (s4Total - s4Fees).toFixed(2),
-          profit: s4UnitProfit.toFixed(2),
-          beCr: s4BreakEvenCr.toFixed(2)
-        })
-      }
-    ];
+    return buildPriceElasticityScenarios({
+      croItemPriceUsd: this.croItemPriceUsd,
+      croShippingChargedUsd: this.croShippingChargedUsd,
+      croUnitTotalCostUsd: this.croUnitTotalCostUsd,
+      croActiveCouponPct: this.croActiveCouponPct,
+      croTargetMinProfitUsd: this.croTargetMinProfitUsd,
+      usdTryRate: rate,
+      projectedNext30dVisits: this.aiForecast?.trafficFunnel?.projectedNext30dVisits,
+      overallConversionRatePct: this.aiForecast?.trafficFunnel?.overallConversionRatePct,
+      translate: (key, params) => this.transloco.translate(key, params)
+    });
   }
 
   get liveOfferLadderTiers(): AiOfferLadderTierDto[] {
     if (this.aiForecast?.croElasticity?.offerLadderTiers?.length) {
       return this.aiForecast.croElasticity.offerLadderTiers;
     }
-    const g = this.liveCouponGuardrail;
-    const tf = this.aiForecast?.trafficFunnel;
-    const favCount = Math.max(12, tf?.totalFavorites || 24);
-    const cartCount = Math.max(6, tf?.estimatedAddToCarts || 12);
-    const feeRatio = 0.2205;
-
-    const calcUnitNet = (discPct: number, multPrice = 1, multCost = 1) => {
-      const rev = (g.itemPriceUsd * multPrice) * (1 - discPct / 100) + g.shippingChargedUsd;
-      return Number((rev * (1 - feeRatio) - (g.unitTotalCostUsd * multCost)).toFixed(2));
-    };
-
-    return [
-      {
-        tierOrder: 1,
-        tierName: this.transloco.translate('finance.accounting.runtime.ladder1Name'),
-        targetSegment: this.transloco.translate('finance.accounting.runtime.ladder1Seg', { count: favCount }),
-        triggerTiming: this.transloco.translate('finance.accounting.runtime.ladder1Time'),
-        couponCode: `FAV${g.recommendedFavCouponPct}`,
-        discountSpec: this.transloco.translate('finance.accounting.runtime.ladder1Spec', { pct: g.recommendedFavCouponPct }),
-        expectedConversionLiftPct: 14.5,
-        unitNetProfitAfterOfferUsd: calcUnitNet(g.recommendedFavCouponPct),
-        psychologicalPrinciple: this.transloco.translate('finance.accounting.runtime.ladder1Psych')
-      },
-      {
-        tierOrder: 2,
-        tierName: this.transloco.translate('finance.accounting.runtime.ladder2Name'),
-        targetSegment: this.transloco.translate('finance.accounting.runtime.ladder2Seg', { count: cartCount }),
-        triggerTiming: this.transloco.translate('finance.accounting.runtime.ladder2Time'),
-        couponCode: `CART${g.recommendedCartCouponPct}`,
-        discountSpec: this.transloco.translate('finance.accounting.runtime.ladder2Spec', { pct: g.recommendedCartCouponPct }),
-        expectedConversionLiftPct: 26.8,
-        unitNetProfitAfterOfferUsd: calcUnitNet(g.recommendedCartCouponPct),
-        psychologicalPrinciple: this.transloco.translate('finance.accounting.runtime.ladder2Psych')
-      },
-      {
-        tierOrder: 3,
-        tierName: this.transloco.translate('finance.accounting.runtime.ladder3Name'),
-        targetSegment: this.transloco.translate('finance.accounting.runtime.ladder3Seg'),
-        triggerTiming: this.transloco.translate('finance.accounting.runtime.ladder3Time'),
-        couponCode: `VIP${g.recommendedVipCouponPct}`,
-        discountSpec: this.transloco.translate('finance.accounting.runtime.ladder3Spec', { pct: g.recommendedVipCouponPct }),
-        expectedConversionLiftPct: 34.0,
-        unitNetProfitAfterOfferUsd: calcUnitNet(g.recommendedVipCouponPct, 1.65, 1.35),
-        psychologicalPrinciple: this.transloco.translate('finance.accounting.runtime.ladder3Psych')
-      }
-    ];
+    return buildOfferLadderTiers(
+      this.liveCouponGuardrail,
+      this.aiForecast?.trafficFunnel,
+      (key, params) => this.transloco.translate(key, params)
+    );
   }
 
   get liveEventUrgencyHooks(): AiEventUrgencyHookDto[] {
     if (this.aiForecast?.croElasticity?.eventUrgencyHooks?.length) {
       return this.aiForecast.croElasticity.eventUrgencyHooks;
     }
-    return [
-      {
-        eventCode: 'Q4_HOLIDAY_RUSH',
-        eventTitle: this.transloco.translate('finance.accounting.runtime.hook1Title'),
-        targetAudience: this.transloco.translate('finance.accounting.runtime.hook1Audience'),
-        urgencyHookText: this.transloco.translate('finance.accounting.runtime.hook1Text'),
-        recommendedAction: this.transloco.translate('finance.accounting.runtime.hook1Action')
-      },
-      {
-        eventCode: 'COSPLAY_CONVENTION_SLOT',
-        eventTitle: this.transloco.translate('finance.accounting.runtime.hook2Title'),
-        targetAudience: this.transloco.translate('finance.accounting.runtime.hook2Audience'),
-        urgencyHookText: this.transloco.translate('finance.accounting.runtime.hook2Text'),
-        recommendedAction: this.transloco.translate('finance.accounting.runtime.hook2Action')
-      }
-    ];
-  }
-
-  private resolveListingEngagementForTitle(productTitle: string, currentOrders: number): {
-    views: number;
-    visits: number;
-    favorites: number;
-    carts: number;
-    conversionPct: number;
-  } {
-    const needle = (productTitle || '').trim().toLowerCase();
-    let matchedViews = 0;
-    let matchedFavs = 0;
-
-    if (needle && this.shopListings.length > 0) {
-      for (const l of this.shopListings) {
-        const lt = (l.title || '').trim().toLowerCase();
-        if (!lt) continue;
-        if (lt === needle || lt.includes(needle.slice(0, Math.min(22, needle.length))) || needle.includes(lt.slice(0, Math.min(22, lt.length)))) {
-          matchedViews = Math.max(matchedViews, l.views || 0);
-          matchedFavs = Math.max(matchedFavs, l.numFavorers || l.favorites || 0);
-        }
-      }
-    }
-
-    const views = matchedViews > 0 ? matchedViews : Math.max(45, currentOrders * 52);
-    const visits = Math.max(currentOrders, Math.round(views * 0.62));
-    const favorites = matchedFavs > 0 ? matchedFavs : Math.max(currentOrders * 2, Math.round(views * 0.085));
-    const carts = Math.max(currentOrders, Math.round((favorites * 0.42) + (currentOrders * 1.65)));
-    const conversionPct = visits > 0 ? Number(((currentOrders / visits) * 100).toFixed(2)) : 0;
-
-    return { views, visits, favorites, carts, conversionPct };
+    return buildEventUrgencyHooks((key, params) => this.transloco.translate(key, params));
   }
 
   private buildLocalTrafficFunnel(periodDays: number, estimatedOrders: number): AiTrafficFunnelSnapshotDto {
-    const activeOrders = this.completedOrderCount;
-    const listingViewsSum = this.shopListings.reduce((s, l) => s + (l.views || 0), 0);
-    const listingFavsSum = this.shopListings.reduce((s, l) => s + (l.numFavorers || l.favorites || 0), 0);
-    const activeListingCount = this.shopListings.length > 0
-      ? this.shopListings.length
-      : Math.max(1, new Set(this.orders.map(o => (o.productTitle || '').trim()).filter(Boolean)).size);
-
-    const adEstimatedClicks = (this.innerAdsUsd + this.offsiteAdsUsd) > 0
-      ? Math.round((this.innerAdsUsd / 0.28) + (this.offsiteAdsUsd / 0.45))
-      : 0;
-
-    const totalViews = listingViewsSum > 0
-      ? listingViewsSum
-      : Math.max(180, (activeOrders * 58) + (adEstimatedClicks * 2) + (activeListingCount * 34));
-    const estimatedVisits = Math.max(activeOrders > 0 ? activeOrders : 25, Math.round(totalViews * 0.62));
-    const totalFavorites = listingFavsSum > 0
-      ? listingFavsSum
-      : Math.max(activeOrders * 2, Math.round(totalViews * 0.082));
-    const estimatedCarts = Math.max(activeOrders, Math.round((totalFavorites * 0.44) + (activeOrders * 1.75)));
-
-    const viewToVisitPct = totalViews > 0 ? Number(((estimatedVisits / totalViews) * 100).toFixed(1)) : 62.0;
-    const favToViewPct = totalViews > 0 ? Number(((totalFavorites / totalViews) * 100).toFixed(2)) : 0;
-    const cartToVisitPct = estimatedVisits > 0 ? Number(((estimatedCarts / estimatedVisits) * 100).toFixed(2)) : 0;
-    const cartToOrderPct = estimatedCarts > 0 ? Number(((activeOrders / estimatedCarts) * 100).toFixed(1)) : 0;
-    const overallCrPct = estimatedVisits > 0 ? Number(((activeOrders / estimatedVisits) * 100).toFixed(2)) : 0;
-
-    const scale30 = (30 / Math.min(365, Math.max(7, periodDays))) * 1.12;
-    const projViews = Math.max(totalViews > 0 ? Math.round(totalViews * Math.min(1.35, scale30)) : 250, estimatedOrders * 54);
-    const projVisits = Math.max(estimatedOrders, Math.round(projViews * 0.62));
-    const projFavs = Math.max(estimatedOrders * 2, Math.round(projViews * Math.max(0.065, favToViewPct / 100)));
-    const projCarts = Math.max(estimatedOrders, Math.round((projFavs * 0.45) + (estimatedOrders * 1.6)));
-
-    let bottleneckStage = this.transloco.translate('finance.accounting.runtime.bnCheckout');
-    let diagnosis = '';
-    if (favToViewPct < 5.0) {
-      bottleneckStage = this.transloco.translate('finance.accounting.runtime.bnFav');
-      diagnosis = this.transloco.translate('finance.accounting.runtime.bnFavDiag', {
-        views: totalViews.toLocaleString(this.localeFormat.currentLocale),
-        favs: totalFavorites.toLocaleString(this.localeFormat.currentLocale),
-        pct: favToViewPct.toFixed(1)
-      });
-    } else if (cartToOrderPct < 38.0) {
-      bottleneckStage = this.transloco.translate('finance.accounting.runtime.bnCart');
-      diagnosis = this.transloco.translate('finance.accounting.runtime.bnCartDiag', {
-        favs: totalFavorites.toLocaleString(this.localeFormat.currentLocale),
-        carts: estimatedCarts.toLocaleString(this.localeFormat.currentLocale),
-        pct: cartToOrderPct.toFixed(1),
-        extra: Math.max(2, Math.round((estimatedCarts - activeOrders) * 0.18))
-      });
-    } else {
-      bottleneckStage = this.transloco.translate('finance.accounting.runtime.bnTop');
-      diagnosis = this.transloco.translate('finance.accounting.runtime.bnTopDiag', {
-        cr: overallCrPct.toFixed(2),
-        cartCr: cartToOrderPct.toFixed(1),
-        views: projViews.toLocaleString(this.localeFormat.currentLocale),
-        carts: projCarts.toLocaleString(this.localeFormat.currentLocale),
-        orders: estimatedOrders
-      });
-    }
-
-    return {
-      activeListingCount,
-      totalViews,
-      estimatedUniqueVisits: estimatedVisits,
-      totalFavorites,
-      estimatedAddToCarts: estimatedCarts,
-      realizedOrders: activeOrders,
-      viewToVisitRatePct: viewToVisitPct,
-      favoriteToViewRatePct: favToViewPct,
-      addToCartRatePct: cartToVisitPct,
-      cartToOrderConversionPct: cartToOrderPct,
-      overallConversionRatePct: overallCrPct,
-      projectedNext30dViews: projViews,
-      projectedNext30dVisits: projVisits,
-      projectedNext30dFavorites: projFavs,
-      projectedNext30dCarts: projCarts,
-      funnelBottleneckStage: bottleneckStage,
-      funnelAiDiagnosis: diagnosis
-    };
+    return buildLocalTrafficFunnelFacade({
+      periodDays,
+      estimatedOrders,
+      activeOrders: this.completedOrderCount,
+      orders: this.orders,
+      shopListings: this.shopListings,
+      innerAdsUsd: this.innerAdsUsd,
+      offsiteAdsUsd: this.offsiteAdsUsd,
+      currentLocale: this.localeFormat.currentLocale,
+      translate: (key, params) => this.transloco.translate(key, params)
+    });
   }
 
   private buildLocalProductForecasts(periodDays: number): AiProductForecastItemDto[] {
-    const active = this.orders.filter(o => o.orderStatus !== 'canceled' && o.orderStatus !== 'refunded' && o.costNotes !== 'cross_period_refund');
-    const map = new Map<string, { title: string; count: number; revenueUsd: number; profitUsd: number }>();
-
-    for (const o of active) {
-      const key = (o.productTitle || '').trim();
-      if (!key) continue;
-      const cur = map.get(key) || { title: key, count: 0, revenueUsd: 0, profitUsd: 0 };
-      cur.count += (o.quantity || 1);
-      cur.revenueUsd += (o.grandTotalUsd || 0);
-      cur.profitUsd += (o.netProfitUsd || 0);
-      map.set(key, cur);
-    }
-
-    // Eğer seçili dönemde hiç tamamlanan sipariş yoksa ama mağazada aktif ilanlar varsa, en çok görüntülenen/favorilenen ilanları listele
-    if (map.size === 0 && this.shopListings.length > 0) {
-      for (const l of [...this.shopListings].sort((a, b) => ((b.views || 0) + (b.numFavorers || 0) * 5) - ((a.views || 0) + (a.numFavorers || 0) * 5)).slice(0, 5)) {
-        const title = (l.title || '').trim();
-        if (!title) continue;
-        map.set(title, { title, count: 0, revenueUsd: 0, profitUsd: 0 });
-      }
-    }
-
-    const scale30 = (30 / Math.min(365, Math.max(7, periodDays))) * 1.12;
-    return Array.from(map.values())
-      .sort((a, b) => (b.profitUsd - a.profitUsd) || (b.revenueUsd - a.revenueUsd))
-      .slice(0, 5)
-      .map(item => {
-        const rev = Number(item.revenueUsd.toFixed(2));
-        const prof = Number(item.profitUsd.toFixed(2));
-        const mrg = rev > 0 ? Number(((prof / rev) * 100).toFixed(1)) : 32.0;
-        const eng = this.resolveListingEngagementForTitle(item.title, item.count);
-        const favDrivenOrders = eng.favorites >= 8 ? Math.max(1, Math.round(eng.favorites * 0.08)) : 1;
-        const projOrders = item.count > 0 ? Math.max(1, Math.round(item.count * scale30)) : favDrivenOrders;
-        const estUnitPrice = item.count > 0 && rev > 0 ? (rev / item.count) : 42.0;
-        const projRev = item.count > 0 ? Number((rev * scale30).toFixed(2)) : Number((projOrders * estUnitPrice).toFixed(2));
-        const projProf = item.count > 0 ? Number((prof * scale30).toFixed(2)) : Number((projRev * 0.32).toFixed(2));
-        const tag = mrg >= 35
-          ? this.transloco.translate('finance.accounting.runtime.tagStar')
-          : (eng.favorites >= 15 && item.count <= 1
-              ? this.transloco.translate('finance.accounting.runtime.tagHighFav')
-              : (mrg >= 15
-                  ? this.transloco.translate('finance.accounting.runtime.tagBalanced')
-                  : this.transloco.translate('finance.accounting.runtime.tagOptimize')));
-        const rec = eng.favorites >= 12 && eng.conversionPct < 2.5
-          ? this.transloco.translate('finance.accounting.runtime.recFav', { views: eng.views, favs: eng.favorites, cr: eng.conversionPct.toFixed(1), carts: eng.carts })
-          : (mrg >= 35
-              ? this.transloco.translate('finance.accounting.runtime.recStar', { views: eng.views, favs: eng.favorites })
-              : (mrg >= 15
-                  ? this.transloco.translate('finance.accounting.runtime.recBalanced', { favs: eng.favorites, carts: eng.carts })
-                  : this.transloco.translate('finance.accounting.runtime.recLowMargin')));
-        const visitsSafe = Math.max(1, eng.visits);
-        const favRate = eng.favorites / visitsSafe;
-        const cartRate = eng.carts / visitsSafe;
-        const convRate = item.count / visitsSafe;
-        const rawIntent = (favRate * 100 * 3.0) + (cartRate * 100 * 5.0) + (convRate * 100 * 6.0);
-        const intentScore = Math.min(98, Math.max(15, Math.round(rawIntent)));
-
-        const unitPrice = Math.max(12, estUnitPrice);
-        const shipCharge = 10.0;
-        const estCost = Number(Math.max(8, unitPrice * 0.30).toFixed(2));
-        const targetMinProfit = Number(Math.max(4, unitPrice * 0.14).toFixed(2));
-        const maxDiscStd = (unitPrice * 0.7795) + (shipCharge * 0.7795) - estCost - targetMinProfit;
-        const maxDiscOffsite = (unitPrice * 0.6295) + (shipCharge * 0.6295) - estCost - targetMinProfit;
-        const cMaxStd = Math.max(0, Math.min(50, Number(((maxDiscStd / unitPrice) * 100).toFixed(1))));
-        const cMaxOffsite = Math.max(0, Math.min(40, Number(((maxDiscOffsite / unitPrice) * 100).toFixed(1))));
-        const recFav = Math.min(10, Math.max(5, Math.round(cMaxOffsite * 0.45)));
-        const recCart = Math.min(15, Math.max(recFav + 3, Math.round(cMaxOffsite * 0.70)));
-
-        const funnelLeakStage = eng.favorites >= 10 && item.count === 0
-          ? this.transloco.translate('finance.accounting.runtime.leakShipping')
-          : (eng.carts >= 3 && item.count <= 1
-              ? this.transloco.translate('finance.accounting.runtime.leakCheckout')
-              : (eng.views < 80
-                  ? this.transloco.translate('finance.accounting.runtime.leakSeo')
-                  : this.transloco.translate('finance.accounting.runtime.leakBalanced')));
-
-        return {
-          productTitle: item.title,
-          currentOrders: item.count,
-          currentRevenueUsd: rev,
-          currentProfitUsd: prof,
-          currentMarginPct: mrg,
-          projectedNext30dOrders: projOrders,
-          projectedNext30dRevenueUsd: projRev,
-          projectedNext30dProfitUsd: projProf,
-          views: eng.views,
-          visits: eng.visits,
-          favorites: eng.favorites,
-          estimatedCarts: eng.carts,
-          conversionRatePct: eng.conversionPct,
-          intentScore,
-          funnelLeakStage,
-          maxSafeCouponPct: cMaxStd,
-          maxSafeCouponWithOffsiteAdsPct: cMaxOffsite,
-          recommendedFavCouponPct: recFav,
-          recommendedCartCouponPct: recCart,
-          offerLadderSummary: this.transloco.translate('finance.accounting.runtime.offerLadderFmt', { fav: recFav, cart: recCart }),
-          upsellBundleSuggestion: this.transloco.translate('finance.accounting.runtime.upsellFmt', { price: Math.round(unitPrice * 1.45) }),
-          aiStrategyTag: tag,
-          aiRecommendation: rec
-        };
-      });
+    return buildLocalProductForecastsFacade({
+      periodDays,
+      orders: this.orders,
+      shopListings: this.shopListings,
+      translate: (key, params) => this.transloco.translate(key, params)
+    });
   }
 
-  private buildLocalHorizons(expectedGrossUsd: number, expectedMarginPct: number, estimatedOrders: number, rate: number, funnel?: AiTrafficFunnelSnapshotDto): AiForecastHorizonItemDto[] {
-    const specs: Array<{ code: string; title: string; days: number; mult: number; growth: number }> = [
-      { code: '30d', title: this.transloco.translate('finance.accounting.runtime.hz30d'), days: 30, mult: 1.0, growth: 12.0 },
-      { code: '60d', title: this.transloco.translate('finance.accounting.runtime.hz60d'), days: 60, mult: 2.08, growth: 16.5 },
-      { code: '90d', title: this.transloco.translate('finance.accounting.runtime.hz90d'), days: 90, mult: 3.24, growth: 21.8 },
-      { code: '180d', title: this.transloco.translate('finance.accounting.runtime.hz180d'), days: 180, mult: 6.85, growth: 34.0 }
-    ];
-    const feeRatio = this.grossSalesUsd > 0 ? Math.min(0.40, Math.max(0.14, (this.etsyFeesUsd + this.innerAdsUsd + this.offsiteAdsUsd) / this.grossSalesUsd)) : 0.22;
-    const costRatio = this.grossSalesUsd > 0 && this.productCostsUsd > 0 ? Math.min(0.55, Math.max(0.15, this.productCostsUsd / this.grossSalesUsd)) : 0.32;
-
-    const base30Views = funnel?.projectedNext30dViews || Math.max(240, estimatedOrders * 55);
-    const base30Visits = funnel?.projectedNext30dVisits || Math.max(150, Math.round(base30Views * 0.62));
-    const base30Favs = funnel?.projectedNext30dFavorites || Math.max(20, Math.round(base30Views * 0.082));
-    const base30Carts = funnel?.projectedNext30dCarts || Math.max(estimatedOrders * 2, Math.round(base30Favs * 0.45));
-
-    return specs.map(s => {
-      const grossUsd = Number((expectedGrossUsd * s.mult).toFixed(2));
-      const grossTry = Number((grossUsd * rate).toFixed(2));
-      const feesAdsUsd = Number((grossUsd * feeRatio).toFixed(2));
-      const costsUsd = Number((grossUsd * costRatio).toFixed(2));
-      const netProfitUsd = Number((grossUsd - feesAdsUsd - costsUsd).toFixed(2));
-      const netProfitTry = Number((netProfitUsd * rate).toFixed(2));
-      const rowMarginPct = grossUsd > 0 ? Number(((netProfitUsd / grossUsd) * 100).toFixed(1)) : 0;
-      const orders = estimatedOrders > 0 ? Math.max(1, Math.round(estimatedOrders * s.mult)) : 0;
-      const netEtsyPayoutTry = Number(((grossUsd - feesAdsUsd) * rate).toFixed(2));
-      const reserveHoldRatio = s.days <= 30 ? 0.25 : (s.days <= 60 ? 0.10 : 0.0);
-      const estReserveReleaseTry = s.days >= 60 ? Number((netEtsyPayoutTry * 0.22).toFixed(2)) : 0;
-      const estBankPayoutTry = Number((netEtsyPayoutTry * (1 - reserveHoldRatio)).toFixed(2));
-
-      return {
-        horizonCode: s.code,
-        horizonTitle: s.title,
-        days: s.days,
-        expectedGrossUsd: grossUsd,
-        expectedGrossTry: grossTry,
-        expectedFeesAndAdsUsd: feesAdsUsd,
-        expectedCostsUsd: costsUsd,
-        expectedNetProfitUsd: netProfitUsd,
-        expectedNetProfitTry: netProfitTry,
-        expectedMarginPct: rowMarginPct,
-        estimatedOrders: orders,
-        growthRatePct: grossUsd > 0 ? s.growth : 0,
-        estimatedBankPayoutTry: estBankPayoutTry,
-        estimatedReserveReleaseTry: estReserveReleaseTry,
-        projectedViews: Math.round(base30Views * s.mult),
-        projectedVisits: Math.round(base30Visits * s.mult),
-        projectedFavorites: Math.round(base30Favs * s.mult),
-        projectedAddToCarts: Math.round(base30Carts * s.mult)
-      };
+  private buildLocalHorizons(expectedGrossUsd: number, _expectedMarginPct: number, estimatedOrders: number, rate: number, funnel?: AiTrafficFunnelSnapshotDto): AiForecastHorizonItemDto[] {
+    return buildLocalHorizonsFacade({
+      expectedGrossUsd,
+      estimatedOrders,
+      rate,
+      grossSalesUsd: this.grossSalesUsd,
+      etsyFeesUsd: this.etsyFeesUsd,
+      innerAdsUsd: this.innerAdsUsd,
+      offsiteAdsUsd: this.offsiteAdsUsd,
+      productCostsUsd: this.productCostsUsd,
+      funnel,
+      translate: (key, params) => this.transloco.translate(key, params)
     });
   }
 
   private buildLocalScenarios(expectedGrossUsd: number, expectedNetProfitUsd: number, expectedMarginPct: number, estimatedOrders: number, rate: number): AiForecastScenarioItemDto[] {
-    const marginRatio = Math.max(-0.50, Math.min(0.85, expectedMarginPct / 100));
-    const pessGrossUsd = Number((expectedGrossUsd * 0.82).toFixed(2));
-    const pessMargin = expectedGrossUsd > 0 ? Number(((marginRatio - 0.06) * 100).toFixed(1)) : 0;
-    const pessProfitUsd = Number((pessGrossUsd * (pessMargin / 100)).toFixed(2));
-
-    const baseGrossUsd = expectedGrossUsd;
-    const baseMargin = expectedGrossUsd > 0 ? Number(expectedMarginPct.toFixed(1)) : 0;
-    const baseProfitUsd = expectedGrossUsd > 0 ? Number(expectedNetProfitUsd.toFixed(2)) : 0;
-
-    const optGrossUsd = Number((expectedGrossUsd * 1.28).toFixed(2));
-    const optMargin = expectedGrossUsd > 0 ? Math.min(75, Number(((marginRatio + 0.05) * 100).toFixed(1))) : 0;
-    const optProfitUsd = Number((optGrossUsd * (optMargin / 100)).toFixed(2));
-
-    return [
-      {
-        scenarioCode: 'pessimistic',
-        scenarioTitle: this.transloco.translate('finance.accounting.runtime.scPessTitle'),
-        badgeText: this.transloco.translate('finance.accounting.runtime.scPessBadge'),
-        expectedGrossUsd: pessGrossUsd,
-        expectedGrossTry: Number((pessGrossUsd * rate).toFixed(2)),
-        expectedNetProfitUsd: pessProfitUsd,
-        expectedNetProfitTry: Number((pessProfitUsd * rate).toFixed(2)),
-        expectedMarginPct: pessMargin,
-        estimatedOrders: estimatedOrders > 0 ? Math.max(1, Math.round(estimatedOrders * 0.82)) : 0,
-        keyDriverSummary: this.transloco.translate('finance.accounting.runtime.scPessDesc')
-      },
-      {
-        scenarioCode: 'baseline',
-        scenarioTitle: this.transloco.translate('finance.accounting.runtime.scBaseTitle'),
-        badgeText: this.transloco.translate('finance.accounting.runtime.scBaseBadge'),
-        expectedGrossUsd: baseGrossUsd,
-        expectedGrossTry: Number((baseGrossUsd * rate).toFixed(2)),
-        expectedNetProfitUsd: baseProfitUsd,
-        expectedNetProfitTry: Number((baseProfitUsd * rate).toFixed(2)),
-        expectedMarginPct: baseMargin,
-        estimatedOrders,
-        keyDriverSummary: this.transloco.translate('finance.accounting.runtime.scBaseDesc')
-      },
-      {
-        scenarioCode: 'optimistic',
-        scenarioTitle: this.transloco.translate('finance.accounting.runtime.scOptTitle'),
-        badgeText: this.transloco.translate('finance.accounting.runtime.scOptBadge'),
-        expectedGrossUsd: optGrossUsd,
-        expectedGrossTry: Number((optGrossUsd * rate).toFixed(2)),
-        expectedNetProfitUsd: optProfitUsd,
-        expectedNetProfitTry: Number((optProfitUsd * rate).toFixed(2)),
-        expectedMarginPct: optMargin,
-        estimatedOrders: estimatedOrders > 0 ? Math.max(1, Math.round(estimatedOrders * 1.25)) : 0,
-        keyDriverSummary: this.transloco.translate('finance.accounting.runtime.scOptDesc')
-      }
-    ];
+    return buildLocalScenariosFacade({
+      expectedGrossUsd,
+      expectedNetProfitUsd,
+      expectedMarginPct,
+      estimatedOrders,
+      rate,
+      translate: (key, params) => this.transloco.translate(key, params)
+    });
   }
 
   private getTopPerformingProduct(): { title: string | null; revenueUsd: number; profitUsd: number } {
@@ -2357,7 +2009,7 @@ export class AccountingComponent implements OnInit, OnDestroy {
       next: (res) => {
         if (isManualRefresh) this.isRefreshing = false;
         if (res && res.orders && Array.isArray(res.orders) && res.orders.length > 0) {
-          const rawMappedOrders: OrderFinancialRow[] = res.orders.map((dto: any) => ({
+          const rawMappedOrders: OrderFinancialRow[] = (res.orders as RawOrderFinancialDto[]).map((dto) => ({
             orderDate: dto.orderDate || '',
             receiptId: String(dto.receiptId),
             orderStatus: (dto.orderStatus || 'completed') as 'completed' | 'canceled' | 'refunded' | 'open',
@@ -2442,7 +2094,7 @@ export class AccountingComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         if (isManualRefresh) this.isRefreshing = false;
-        console.warn('Canlı sipariş finans dökümü alınamadı, yerel veriler korunuyor:', err);
+        appLogger.warn('Canlı sipariş finans dökümü alınamadı, yerel veriler korunuyor:', err);
         if (isManualRefresh) {
           this.showToast(this.transloco.translate('finance.accounting.runtime.toastSyncOrdersErr'));
         }
@@ -2451,7 +2103,8 @@ export class AccountingComponent implements OnInit, OnDestroy {
 
     // 2. Canlı VDS/Etsy defter KPI kartları çekimi (GEMINI.md Kural 3: Sıfır Mock, Sunucu Finans Motoru)
     this.etsyApi.getFinancialPerformanceByDateRange(start, end, isManualRefresh).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (perf: any) => {
+      next: (perfRaw) => {
+        const perf = perfRaw as unknown as RawFinancialPerformanceDto;
         if (perf) {
           const rate = Number(perf.exchangeRateUsed ?? this.liveRate ?? 49.12);
           if (perf.exchangeRateUsed && this.autoRateEnabled) {
@@ -2530,7 +2183,7 @@ export class AccountingComponent implements OnInit, OnDestroy {
           this.isSyncingVds = false;
           this.showToast(this.transloco.translate('finance.accounting.runtime.toastVdsSyncErr'));
         }
-        console.warn('Canlı finansal performans verisi alınamadı:', err);
+        appLogger.warn('Canlı finansal performans verisi alınamadı:', err);
       }
     });
 
@@ -2594,14 +2247,9 @@ export class AccountingComponent implements OnInit, OnDestroy {
           this.bankPayoutRecords = [];
         }
         this.rebuildDynamicBreakdowns();
-        if (false) {
-          this.bankPayoutsUsd = 0;
-          this.bankPayoutsTry = 0;
-          this.bankPayoutRecords = [];
-        }
       },
       error: (err) => {
-        console.warn('Banka transferleri çekilemedi:', err);
+        appLogger.warn('Banka transferleri çekilemedi:', err);
       }
     });
   }
@@ -3030,7 +2678,8 @@ export class AccountingComponent implements OnInit, OnDestroy {
           const start = this.parseTurkishDate(this.startDate, false);
           const end = this.parseTurkishDate(this.endDate, true);
           this.etsyApi.getFinancialPerformanceByDateRange(start, end, true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-            next: (perf: any) => {
+            next: (perfRaw) => {
+              const perf = perfRaw as unknown as RawFinancialPerformanceDto;
               if (perf) {
                 const rate = Number(perf.exchangeRateUsed ?? this.liveRate ?? 49.12);
                 const costsUsd = Number(((perf.productCosts ?? 0) + (perf.shippingCosts ?? 0)).toFixed(2));
@@ -3072,7 +2721,7 @@ export class AccountingComponent implements OnInit, OnDestroy {
         }
       },
       error: (err) => {
-        console.warn('Could not load payment reserve snapshot:', err);
+        appLogger.warn('Could not load payment reserve snapshot:', err);
       }
     });
   }

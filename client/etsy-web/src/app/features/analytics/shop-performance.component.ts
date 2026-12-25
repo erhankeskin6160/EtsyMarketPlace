@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule, Router } from '@angular/router';
@@ -29,6 +30,7 @@ interface ProductTraffic {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-shop-performance',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule, TranslocoDirective],
@@ -433,6 +435,7 @@ interface ProductTraffic {
   `]
 })
 export class ShopPerformanceComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   etsyApi = inject(EtsyApiService);
@@ -456,7 +459,7 @@ export class ShopPerformanceComponent implements OnInit {
 
   refreshPerformance(): void {
     // 1. Fetch real financial performance from VDS SQLite
-    this.etsyApi.getFinancialPerformance('this_month').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getFinancialPerformance('this_month').pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (perf: any) => {
         if (perf) {
           const gross = Number(perf.grossSalesUsd ?? perf.grossSales ?? 0);
@@ -472,7 +475,7 @@ export class ShopPerformanceComponent implements OnInit {
     });
 
     // 2. Fetch real monthly history from VDS SQLite
-    this.etsyApi.getShopPerformanceHistory().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getShopPerformanceHistory().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (data) => {
         if (data && data.length > 0) {
           this.monthlyHistory = data.map((d: any) => ({
@@ -490,7 +493,7 @@ export class ShopPerformanceComponent implements OnInit {
     });
 
     // 3. Fetch active listings for traffic & conversion table
-    this.etsyApi.getShopActiveListings(undefined, 100).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getShopActiveListings(undefined, 100).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (listings) => {
         if (listings && listings.length > 0) {
           this.topProducts = listings.map(l => {
@@ -524,6 +527,6 @@ export class ShopPerformanceComponent implements OnInit {
 
     this.etsyApi.verifyApiConnection();
     this.toastMessage = this.transloco.translate('analytics.shopPerformance.toast.queried');
-    setTimeout(() => this.toastMessage = '', 3500);
+    scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3500);
   }
 }

@@ -1,9 +1,10 @@
-import { Component, OnInit, inject, signal, computed, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, inject, signal, computed, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
-import { EtsyApiService, MarketListingItemDto, CreateListingPayload } from '../../core/services/etsy-api.service';
+import { EtsyApiService, EtsyShippingProfileRawDto, MarketListingItemDto, CreateListingPayload } from '../../core/services/etsy-api.service';
 import { AiSettingsService } from '../../core/services/ai-settings.service';
 import { formatEtsyDescriptionForReadability } from '../../core/utils/etsy-description-template.util';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -37,6 +38,7 @@ export interface DiscoveryItem {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-product-discovery',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -45,6 +47,7 @@ export interface DiscoveryItem {
   styleUrls: ['./product-discovery.component.css']
 })
 export class ProductDiscoveryComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   etsyApi = inject(EtsyApiService);
@@ -88,7 +91,7 @@ export class ProductDiscoveryComponent implements OnInit {
   draftTaxonomyId = 0;
 
   // Shipping profiles from Etsy API
-  shippingProfiles: any[] = [];
+  shippingProfiles: Array<{ shippingProfileId: number; shipping_profile_id: number; title?: string; minProcessingDays?: number; maxProcessingDays?: number; processingDaysDisplay?: string; deliveryDaysDisplay?: string; hasFreeShipping?: boolean }> = [];
 
   // AI & LQS Audit Data
   targetLqsScore = 85;
@@ -121,12 +124,12 @@ export class ProductDiscoveryComponent implements OnInit {
   }
 
   loadShippingProfiles(): void {
-    this.etsyApi.getShippingProfiles().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getShippingProfiles().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         const results = res?.results || (Array.isArray(res) ? res : []);
         if (results.length > 0) {
           this.shippingProfiles = results
-            .map((p: any) => {
+            .map((p: EtsyShippingProfileRawDto) => {
               const id = Number(p.shippingProfileId ?? p.shipping_profile_id ?? p.id ?? 0);
               return {
                 ...p,
@@ -135,7 +138,7 @@ export class ProductDiscoveryComponent implements OnInit {
                 title: p.title || this.transloco.translate('listings.discovery.profileFallback', { id })
               };
             })
-            .filter((p: any) => p.shippingProfileId > 0);
+            .filter((p) => p.shippingProfileId > 0);
           if (this.shippingProfiles.length > 0 && !this.draftShippingProfileId) {
             this.draftShippingProfileId = this.shippingProfiles[0].shippingProfileId;
           }
@@ -156,7 +159,7 @@ export class ProductDiscoveryComponent implements OnInit {
     this.isLoading = true;
     this.statusText = this.transloco.translate('listings.discovery.statusSearching', { keyword: kw });
 
-    this.etsyApi.searchMarket(kw, this.limitInput, 'market_score').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.searchMarket(kw, this.limitInput, 'market_score').pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isLoading = false;
         if (res && res.listings && res.listings.length > 0) {
@@ -190,7 +193,7 @@ export class ProductDiscoveryComponent implements OnInit {
     this.isImporting = true;
     this.statusText = this.transloco.translate('listings.discovery.statusImportingLink');
 
-    this.etsyApi.searchMarket(link, this.limitInput, 'market_score').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.searchMarket(link, this.limitInput, 'market_score').pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isImporting = false;
         if (res && res.listings && res.listings.length > 0) {
@@ -259,7 +262,7 @@ export class ProductDiscoveryComponent implements OnInit {
       model: this.aiService.activeModelName()
     };
 
-    this.etsyApi.improveListingLqs(cmd).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.improveListingLqs(cmd).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isGeneratingFullAi = false;
         if (res) {
@@ -319,7 +322,7 @@ export class ProductDiscoveryComponent implements OnInit {
       model: this.aiService.activeModelName()
     };
 
-    this.etsyApi.improveListingLqs(cmd).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.improveListingLqs(cmd).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isGeneratingDesc = false;
         if (res && res.optimizedDescription) {
@@ -415,7 +418,7 @@ export class ProductDiscoveryComponent implements OnInit {
       images: imagePayloads
     };
 
-    this.etsyApi.createListing(payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.createListing(payload).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isSavingDraft = false;
         if (res && res.listingId) {
@@ -570,7 +573,7 @@ export class ProductDiscoveryComponent implements OnInit {
 
   showToast(msg: string): void {
     this.toastMessage = msg;
-    setTimeout(() => {
+    scheduleOnPushTimeout(this._onPushCdr, () => {
       if (this.toastMessage === msg) {
         this.toastMessage = '';
       }

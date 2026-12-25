@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { EtsyApiService } from '../../core/services/etsy-api.service';
@@ -23,6 +24,7 @@ interface AbTestCard {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-ab-test-dashboard',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -564,6 +566,7 @@ interface AbTestCard {
   `]
 })
 export class AbTestDashboardComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   etsyApi = inject(EtsyApiService);
@@ -588,7 +591,7 @@ export class AbTestDashboardComponent implements OnInit {
   }
 
   loadFromVds(): void {
-    this.etsyApi.getAbTests().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getAbTests().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (data) => {
         if (data && data.length > 0) {
           this.experiments = data.map((d: any) => ({
@@ -655,12 +658,12 @@ export class AbTestDashboardComponent implements OnInit {
       variantB_Description: 'Optimize edilmiş AI açıklaması'
     };
 
-    this.etsyApi.createAbTest(payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.createAbTest(payload).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (created) => {
         this.toastMessage = this.transloco.translate('analytics.abTest.toast.createdVds', { name: this.newExp.experimentName });
         this.showCreateModal = false;
         this.loadFromVds();
-        setTimeout(() => this.toastMessage = '', 4000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
       },
       error: () => {
         // Local push if offline
@@ -682,48 +685,48 @@ export class AbTestDashboardComponent implements OnInit {
         });
         this.toastMessage = this.transloco.translate('analytics.abTest.toast.createdLocal', { name: this.newExp.experimentName });
         this.showCreateModal = false;
-        setTimeout(() => this.toastMessage = '', 4000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
       }
     });
   }
 
   declareWinner(exp: AbTestCard): void {
     exp.status = 'Completed';
-    this.etsyApi.updateAbTestStatus(exp.id, 1).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.updateAbTestStatus(exp.id, 1).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
         // Apply winner title and tags to active Etsy listing
         if (exp.listingId) {
           this.etsyApi.updateEtsyListing(exp.listingId, {
             title: exp.variantB_Title,
             tags: exp.variantB_Tags
-          }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+          }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
             next: () => {
               this.toastMessage = this.transloco.translate('analytics.abTest.toast.winnerLive');
-              setTimeout(() => this.toastMessage = '', 4500);
+              scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4500);
             },
             error: () => {
               this.toastMessage = this.transloco.translate('analytics.abTest.toast.winnerSqlite');
-              setTimeout(() => this.toastMessage = '', 4000);
+              scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
             }
           });
         } else {
           this.toastMessage = this.transloco.translate('analytics.abTest.toast.winnerSaved');
-          setTimeout(() => this.toastMessage = '', 4000);
+          scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
         }
       },
       error: () => {
         this.toastMessage = this.transloco.translate('analytics.abTest.toast.winnerLocal');
-        setTimeout(() => this.toastMessage = '', 4000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
       }
     });
   }
 
   deleteExperiment(id: number): void {
     this.experiments = this.experiments.filter(e => e.id !== id);
-    this.etsyApi.deleteAbTest(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.deleteAbTest(id).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
         this.toastMessage = this.transloco.translate('analytics.abTest.toast.deleted');
-        setTimeout(() => this.toastMessage = '', 3000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
       }
     });
   }

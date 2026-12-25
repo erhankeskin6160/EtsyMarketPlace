@@ -569,6 +569,63 @@ export interface OptimizeListingResponseDto {
   message?: string;
 }
 
+export interface EtsyTokenRefreshResponseDto {
+  isExpired?: boolean;
+  expiresAt?: string | null;
+  message?: string;
+}
+
+export interface EtsyShippingProfileRawDto {
+  shippingProfileId?: number;
+  shipping_profile_id?: number;
+  id?: number;
+  title?: string;
+  minProcessingDays?: number;
+  min_processing_days?: number;
+  maxProcessingDays?: number;
+  max_processing_days?: number;
+  processingDaysDisplay?: string;
+  processing_days_display?: string;
+  processing_days_display_label?: string;
+  minDeliveryDays?: number;
+  min_delivery_days?: number;
+  maxDeliveryDays?: number;
+  max_delivery_days?: number;
+  deliveryDaysDisplay?: string;
+  delivery_days_display?: string;
+  hasFreeShipping?: boolean;
+  has_free_shipping?: boolean;
+  originCountryIso?: string;
+  origin_country_iso?: string;
+  mailClass?: string;
+  mail_class?: string;
+  destinationsSummary?: string;
+  destinations_summary?: string;
+  primaryCostDisplay?: string;
+  primary_cost_display?: string;
+}
+
+export interface EtsyReadinessStateRawDto {
+  readinessStateId?: number;
+  readiness_state_id?: number;
+  id?: number;
+  title?: string;
+  minProcessingTime?: number;
+  min_processing_time?: number;
+  maxProcessingTime?: number;
+  max_processing_time?: number;
+  readinessState?: string;
+  readiness_state?: string;
+  processingTimeUnit?: string;
+  processing_time_unit?: string;
+}
+
+export interface SystemVersionResponseDto {
+  version?: string;
+  database?: string;
+  uptimeSeconds?: number;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -627,7 +684,7 @@ export class EtsyApiService {
             next: (refreshRes) => {
               if (refreshRes && !refreshRes.isExpired) {
                 this.tokenStatus.set('connected');
-                this.tokenExpiresAt.set(refreshRes.expiresAt);
+                this.tokenExpiresAt.set(refreshRes.expiresAt ?? null);
                 this.tokenDetails.set(
                   this.translateOrFallback('core.etsyApi.oauthConnected', `Etsy v3 OAuth Bağlı (${res.shopId})`, { shopId: res.shopId })
                 );
@@ -665,7 +722,7 @@ export class EtsyApiService {
   }
 
   loadConnectedShops(): void {
-    this.http.get<any>(`${this.API_BASE}/api/etsy/token/connected-shops`).subscribe({
+    this.http.get<{ shops?: EtsyConnectedShopDto[]; data?: EtsyConnectedShopDto[] }>(`${this.API_BASE}/api/etsy/token/connected-shops`).subscribe({
       next: (res) => {
         const list: EtsyConnectedShopDto[] = Array.isArray(res) ? res : (res?.data || []);
         if (list.length > 0) {
@@ -705,9 +762,9 @@ export class EtsyApiService {
     return this.http.get<EtsyTokenStatusDto>(`${this.API_BASE}/api/etsy/token/status?shopId=${id}`);
   }
 
-  refreshToken(shopId?: string): Observable<any> {
+  refreshToken(shopId?: string): Observable<EtsyTokenRefreshResponseDto> {
     const id = shopId || this.activeShopId();
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/token/refresh?shopId=${id}`, {});
+    return this.http.post<EtsyTokenRefreshResponseDto>(`${this.API_BASE}/api/etsy/token/refresh?shopId=${id}`, {});
   }
 
   fetchLiveExchangeRate(): void {
@@ -797,14 +854,14 @@ export class EtsyApiService {
     );
   }
 
-  getShippingProfiles(shopId?: string): Observable<any> {
+  getShippingProfiles(shopId?: string): Observable<{ results?: Record<string, unknown>[] } & Record<string, unknown>> {
     const id = shopId || this.activeShopId();
-    return this.http.get<any>(`${this.API_BASE}/api/etsy/shipping-profiles?shopId=${encodeURIComponent(id)}`);
+    return this.http.get<{ results?: Record<string, unknown>[] } & Record<string, unknown>>(`${this.API_BASE}/api/etsy/shipping-profiles?shopId=${encodeURIComponent(id)}`);
   }
 
-  getReadinessStates(shopId?: string): Observable<any> {
+  getReadinessStates(shopId?: string): Observable<{ results?: Record<string, unknown>[] } & Record<string, unknown>> {
     const id = shopId || this.activeShopId();
-    return this.http.get<any>(`${this.API_BASE}/api/etsy/readiness-states?shopId=${encodeURIComponent(id)}`);
+    return this.http.get<{ results?: Record<string, unknown>[] } & Record<string, unknown>>(`${this.API_BASE}/api/etsy/readiness-states?shopId=${encodeURIComponent(id)}`);
   }
 
   getReturnPolicies(shopId?: string): Observable<{ count: number; results: EtsyReturnPolicyDto[] }> {
@@ -822,17 +879,17 @@ export class EtsyApiService {
     });
   }
 
-  createShippingProfile(payload: CreateShippingProfilePayload): Observable<any> {
+  createShippingProfile(payload: CreateShippingProfilePayload): Observable<EtsyShippingProfileRawDto> {
     const shopId = payload.shopId || this.activeShopId();
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping-profiles`, {
+    return this.http.post<EtsyShippingProfileRawDto>(`${this.API_BASE}/api/etsy/shipping-profiles`, {
       ...payload,
       shopId
     });
   }
 
-  createReadinessState(payload: CreateReadinessStatePayload): Observable<any> {
+  createReadinessState(payload: CreateReadinessStatePayload): Observable<EtsyReadinessStateRawDto> {
     const shopId = payload.shopId || this.activeShopId();
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/readiness-states`, {
+    return this.http.post<EtsyReadinessStateRawDto>(`${this.API_BASE}/api/etsy/readiness-states`, {
       ...payload,
       shopId
     });
@@ -912,34 +969,34 @@ export class EtsyApiService {
 
   /** Alıcı adresini kalıcı SQLite deposuna kaydeder. */
   /** Siparişin veritabanında (SQLite/PostgreSQL) kayıtlı tam adresini getirir. */
-  getOrderAddress(receiptId: number): Observable<any> {
-    return this.http.get<any>(`${this.API_BASE}/api/etsy/orders/${receiptId}/address`);
+  getOrderAddress(receiptId: number): Observable<Record<string, unknown>> {
+    return this.http.get<Record<string, unknown>>(`${this.API_BASE}/api/etsy/orders/${receiptId}/address`);
   }
 
-  saveOrderAddress(receiptId: number, address: any): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/orders/save-address?receiptId=${receiptId}`, address);
+  saveOrderAddress(receiptId: number, address: Record<string, unknown>): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(`${this.API_BASE}/api/etsy/orders/save-address?receiptId=${receiptId}`, address);
   }
 
   /** Siparişin maliyet, paket ölçüsü, GTİP ve seçili taşıyıcı verilerini kalıcı veritabanına kaydeder ve order_costs ile senkronlar. */
-  saveOrderFulfillmentMeta(receiptId: number, meta: any, shopId?: string): Observable<any> {
+  saveOrderFulfillmentMeta(receiptId: number, meta: Record<string, unknown>, shopId?: string): Observable<Record<string, unknown>> {
     const resolvedShop = (shopId || this.activeShopId() || '').trim();
     const shopQuery = resolvedShop ? `&shopId=${encodeURIComponent(resolvedShop)}` : '';
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/orders/save-fulfillment-meta?receiptId=${receiptId}${shopQuery}`, meta);
+    return this.http.post<Record<string, unknown>>(`${this.API_BASE}/api/etsy/orders/save-fulfillment-meta?receiptId=${receiptId}${shopQuery}`, meta);
   }
 
   /** Ham adres metnini yapay zeka ile ayrıştırıp form alanlarına dönüştürür. */
-  aiParseAddress(rawAddress: string): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/orders/ai-parse-address`, { rawAddress });
+  aiParseAddress(rawAddress: string): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(`${this.API_BASE}/api/etsy/orders/ai-parse-address`, { rawAddress });
   }
 
   /** Etsy sipariş CSV dosyasını sunucuya yükleyerek adresleri toplu günceller. */
-  uploadOrdersCsv(formData: FormData): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/orders/upload-csv`, formData);
+  uploadOrdersCsv(formData: FormData): Observable<{ count?: number; message?: string }> {
+    return this.http.post<{ count?: number; message?: string }>(`${this.API_BASE}/api/etsy/orders/upload-csv`, formData);
   }
 
   /** Seçilen kargo platformunda gönderi ve takip kodu oluşturur. */
-  createCarrierShipment(payload: any): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/shipping/create-shipment`, payload);
+  createCarrierShipment(payload: Record<string, unknown>): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(`${this.API_BASE}/api/etsy/shipping/create-shipment`, payload);
   }
 
   /** Sunucuda kayıtlı kargo firması oturumlarını ve aktif Bearer Token durumlarını getirir (gerekirse RefreshToken ile yeniler). */
@@ -1027,8 +1084,8 @@ export class EtsyApiService {
     return this.http.get<any>(`${this.API_BASE}/api/etsy/financial/orders?${params}`);
   }
 
-  saveOrderCost(receiptId: string | number, costData: { productCost?: number; shippingCost?: number; packagingCost?: number; notes?: string }): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/financial/orders/${receiptId}/cost?shopId=${this.activeShopId()}`, costData);
+  saveOrderCost(receiptId: string | number, costData: { productCost?: number; shippingCost?: number; packagingCost?: number; notes?: string }): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(`${this.API_BASE}/api/etsy/financial/orders/${receiptId}/cost?shopId=${this.activeShopId()}`, costData);
   }
 
   getFinancialAnalysis(startDate?: Date, endDate?: Date): Observable<any> {
@@ -1115,12 +1172,12 @@ export class EtsyApiService {
     return this.http.get<any[]>(url);
   }
 
-  createAbTest(experiment: any): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/ab-tests`, experiment);
+  createAbTest(experiment: Record<string, unknown>): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(`${this.API_BASE}/api/etsy/ab-tests`, experiment);
   }
 
-  updateAbTestStatus(id: number, status: number): Observable<any> {
-    return this.http.put<any>(`${this.API_BASE}/api/etsy/ab-tests/${id}/status`, { status });
+  updateAbTestStatus(id: number, status: number): Observable<Record<string, unknown>> {
+    return this.http.put<Record<string, unknown>>(`${this.API_BASE}/api/etsy/ab-tests/${id}/status`, { status });
   }
 
   deleteAbTest(id: number): Observable<{ success: boolean }> {
@@ -1149,8 +1206,8 @@ export class EtsyApiService {
     return this.http.get<any[]>(url);
   }
 
-  recordAiUsage(record: any): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/ai-usage`, record);
+  recordAiUsage(record: Record<string, unknown>): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(`${this.API_BASE}/api/etsy/ai-usage`, record);
   }
 
   // ── Batch Queue Endpoints ─────────────────────────────────────────────────
@@ -1161,12 +1218,12 @@ export class EtsyApiService {
     return this.http.get<any[]>(url);
   }
 
-  enqueueBatch(items: any[]): Observable<any[]> {
-    return this.http.post<any[]>(`${this.API_BASE}/api/etsy/batch-queue/enqueue`, { items });
+  enqueueBatch(items: Record<string, unknown>[]): Observable<Record<string, unknown>[]> {
+    return this.http.post<Record<string, unknown>[]>(`${this.API_BASE}/api/etsy/batch-queue/enqueue`, { items });
   }
 
-  processBatchItem(id: number, req: any): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/batch-queue/${id}/process`, req);
+  processBatchItem(id: number, req: Record<string, unknown>): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(`${this.API_BASE}/api/etsy/batch-queue/${id}/process`, req);
   }
 
   clearCompletedBatch(): Observable<{ success: boolean; cleared: number }> {
@@ -1198,8 +1255,8 @@ export class EtsyApiService {
     return this.http.get<any[]>(`${this.API_BASE}/api/etsy/tracking/${id}/snapshots`);
   }
 
-  saveTrackingCapture(capture: any): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/tracking/capture`, capture);
+  saveTrackingCapture(capture: Record<string, unknown>): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(`${this.API_BASE}/api/etsy/tracking/capture`, capture);
   }
 
   deleteTrackingItem(id: number): Observable<{ success: boolean }> {
@@ -1218,8 +1275,8 @@ export class EtsyApiService {
     return this.http.get<any>(`${this.API_BASE}/api/etsy/settings/telegram?shopId=${encodeURIComponent(id)}`);
   }
 
-  saveTelegramSettings(settings: any): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/settings/telegram`, settings);
+  saveTelegramSettings(settings: Record<string, unknown>): Observable<{ success?: boolean; botTokenMasked?: string; message?: string }> {
+    return this.http.post<{ success?: boolean; botTokenMasked?: string; message?: string }>(`${this.API_BASE}/api/etsy/settings/telegram`, settings);
   }
 
   getCarrierSessions(shopId?: string): Observable<any[]> {
@@ -1227,8 +1284,8 @@ export class EtsyApiService {
     return this.http.get<any[]>(`${this.API_BASE}/api/etsy/settings/carrier-sessions?shopId=${encodeURIComponent(id)}`);
   }
 
-  saveCarrierSession(session: any): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/settings/carrier-sessions`, session);
+  saveCarrierSession(session: Record<string, unknown>): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(`${this.API_BASE}/api/etsy/settings/carrier-sessions`, session);
   }
 
   // ── Etsy Developer Credentials & OAuth PKCE Endpoints ──────────────────────
@@ -1237,8 +1294,8 @@ export class EtsyApiService {
     return this.http.get<any>(`${this.API_BASE}/api/etsy/settings/credentials?shopId=${encodeURIComponent(id)}`);
   }
 
-  saveEtsyCredentials(payload: { shopId: string; keystring?: string; sharedSecret?: string; redirectUri?: string }): Observable<any> {
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/settings/credentials`, payload);
+  saveEtsyCredentials(payload: { shopId: string; keystring?: string; sharedSecret?: string; redirectUri?: string }): Observable<{ success?: boolean; message?: string }> {
+    return this.http.post<{ success?: boolean; message?: string }>(`${this.API_BASE}/api/etsy/settings/credentials`, payload);
   }
 
   getEtsyConnectUrl(shopId?: string, redirectUri?: string): Observable<{ url: string; state: string; redirectUri: string; shopId: string }> {
@@ -1261,11 +1318,11 @@ export class EtsyApiService {
     return this.navlungoApi.getOAuthConnectUrl(returnUrl);
   }
 
-  refreshNavlungoOAuthToken(): Observable<any> {
+  refreshNavlungoOAuthToken(): Observable<Record<string, unknown>> {
     return this.navlungoApi.refreshOAuthToken();
   }
 
-  disconnectNavlungoStore(): Observable<any> {
+  disconnectNavlungoStore(): Observable<Record<string, unknown>> {
     return this.navlungoApi.disconnectStore();
   }
 
@@ -1277,15 +1334,15 @@ export class EtsyApiService {
     return this.navlungoApi.createStore(payload);
   }
 
-  selectNavlungoStore(storeId: string, storeName?: string): Observable<any> {
+  selectNavlungoStore(storeId: string, storeName?: string): Observable<Record<string, unknown>> {
     return this.navlungoApi.selectStore(storeId, storeName);
   }
 
-  syncNavlungoStoreIoss(storeId: string | null, iossNumber: string): Observable<any> {
+  syncNavlungoStoreIoss(storeId: string | null, iossNumber: string): Observable<Record<string, unknown>> {
     return this.navlungoApi.syncStoreIoss(storeId, iossNumber);
   }
 
-  voidNavlungoShipment(shipmentId: string): Observable<any> {
+  voidNavlungoShipment(shipmentId: string): Observable<Record<string, unknown>> {
     return this.navlungoApi.voidShipment(shipmentId);
   }
 
@@ -1313,7 +1370,7 @@ export class EtsyApiService {
     return this.navlungoApi.saveShippingConfig(payload);
   }
 
-  deleteNavlungoShippingConfig(): Observable<any> {
+  deleteNavlungoShippingConfig(): Observable<Record<string, unknown>> {
     return this.navlungoApi.deleteShippingConfig();
   }
 
@@ -1452,24 +1509,24 @@ export class EtsyApiService {
   }
 
   // ── System Health & Version ───────────────────────────────────────────────
-  getSystemVersion(): Observable<any> {
-    return this.http.get<any>(`${this.API_BASE}/api/system/version`);
+  getSystemVersion(): Observable<SystemVersionResponseDto> {
+    return this.http.get<SystemVersionResponseDto>(`${this.API_BASE}/api/system/version`);
   }
 
-  getVdsMcpTools(): Observable<any> {
-    return this.http.get<any>(`${this.API_BASE}/api/etsy/mcp/tools`);
+  getVdsMcpTools(): Observable<Record<string, unknown>> {
+    return this.http.get<Record<string, unknown>>(`${this.API_BASE}/api/etsy/mcp/tools`);
   }
 
-  callVdsMcpTool(name: string, args: Record<string, any> = {}, shopId?: string): Observable<any> {
+  callVdsMcpTool(name: string, args: Record<string, unknown> = {}, shopId?: string): Observable<{ isError?: boolean; content?: Array<{ text?: string }>; structuredData?: unknown }> {
     const sId = shopId || this.activeShopId();
-    return this.http.post<any>(`${this.API_BASE}/api/etsy/mcp/call?shopId=${encodeURIComponent(sId)}`, {
+    return this.http.post<{ isError?: boolean; content?: Array<{ text?: string }>; structuredData?: unknown }>(`${this.API_BASE}/api/etsy/mcp/call?shopId=${encodeURIComponent(sId)}`, {
       name,
       arguments: args
     });
   }
 
-  private _noopMcpMarker(): Observable<any> {
-    return this.http.get<any>(`${this.API_BASE}/api/system/version`);
+  private _noopMcpMarker(): Observable<Record<string, unknown>> {
+    return this.http.get<Record<string, unknown>>(`${this.API_BASE}/api/system/version`);
   }
 
   // ── Resmi Gelir Tablosu (TDHP 600–692) & Genel Muhasebe Endpoints ──────────

@@ -1,17 +1,5 @@
 import { CommonModule } from '@angular/common';
-import {
-  Component,
-  ElementRef,
-  EventEmitter,
-  HostListener,
-  Input,
-  OnChanges,
-  OnDestroy,
-  Output,
-  SimpleChanges,
-  ViewChild,
-  inject
-} from '@angular/core';
+import { Component, ElementRef, EventEmitter, HostListener, Input, OnChanges, OnDestroy, Output, SimpleChanges, ViewChild, inject, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import {
@@ -29,6 +17,7 @@ import {
 } from '../../../core/utils/listing-video-media.util';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-listing-video-uploader',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -934,6 +923,7 @@ import {
   `]
 })
 export class ListingVideoUploaderComponent implements OnChanges, OnDestroy {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private readonly transloco = inject(TranslocoService);
 
   readonly minSeconds = ETSY_VIDEO_MIN_SECONDS;

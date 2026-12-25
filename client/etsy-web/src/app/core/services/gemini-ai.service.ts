@@ -1,3 +1,4 @@
+import { appLogger } from '../utils/app-logger.util';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
@@ -145,7 +146,7 @@ export class GeminiAiService {
         throw new Error('Boş Gemini yanıtı');
       }),
       catchError(err => {
-        console.warn('Gemini API doğrudan çağrılamadı, akıllı yerel muhakeme devrede:', err);
+        appLogger.warn('Gemini API doğrudan çağrılamadı, akıllı yerel muhakeme devrede:', err);
         const fallbackReply = this.generateIntelligentLocalResponse(userPrompt, rate);
         this.conversationHistory.push({
           role: 'model',
@@ -186,7 +187,7 @@ export class GeminiAiService {
         return this.formatMarkdown(content);
       }),
       catchError(err => {
-        console.warn('EVREN API çağrısı başarısız:', err);
+        appLogger.warn('EVREN API çağrısı başarısız:', err);
         return throwError(() => err);
       })
     );
@@ -351,7 +352,7 @@ Son 30 gündeki 10 sipariş incelendiğinde <strong>1 adet eksik maliyetli sipar
 
     this.etsyApi.recordAiUsage(payload).subscribe({
       next: () => {},
-      error: (err) => console.warn('[GeminiAiService] AI kullanım kaydı gönderilemedi:', err)
+      error: (err) => appLogger.warn('[GeminiAiService] AI kullanım kaydı gönderilemedi:', err)
     });
   }
 }

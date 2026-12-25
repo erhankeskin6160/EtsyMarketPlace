@@ -1,21 +1,36 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 
-const GUARDED_FILES = [
-  'src/app/features/listings/fast-creator.component.html',
+const GUARDED_TS_FILES = [
   'src/app/features/listings/fast-creator.component.ts',
-  'src/app/features/listings/components/fast-creator-net-profit-card.component.html',
-  'src/app/features/listings/components/fast-creator-scorecard-panel.component.html',
-  'src/app/features/listings/components/fast-creator-publish-modals.component.html',
-  'src/app/features/listings/components/fast-creator-logistics-modals.component.html',
-  'src/app/features/listings/components/fast-creator-shipping-drawer.component.html',
+  'src/app/features/listings/facades/fast-creator-variations.facade.ts',
+  'src/app/features/listings/facades/fast-creator-draft-and-logistics.facade.ts',
   'src/app/features/listings/components/competitor-ai-matrix.component.ts',
   'src/app/features/listings/components/listing-video-uploader.component.ts',
   'src/app/core/utils/listing-video-media.util.ts',
   'src/app/core/utils/pre-publish-conversion-scorer.util.ts',
   'src/app/core/services/etsy-listing-ai.service.ts',
-  'src/app/core/services/competitor-seo-intelligence.service.ts'
+  'src/app/core/services/listing-ai/listing-ai-rules-and-offline.helper.ts',
+  'src/app/core/services/listing-ai/listing-ai-prompts.helper.ts',
+  'src/app/core/services/competitor-seo-intelligence.service.ts',
+  'src/app/features/finance/facades/accounting-forecast-and-cro.facade.ts'
 ];
+
+function discoverAllHtmlFiles(dir) {
+  const results = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...discoverAllHtmlFiles(full));
+    } else if (entry.name.endsWith('.html')) {
+      results.push(relative(process.cwd(), full).replace(/\\/g, '/'));
+    }
+  }
+  return results.sort();
+}
+
+const GUARDED_HTML_FILES = discoverAllHtmlFiles(join(process.cwd(), 'src/app'));
+const GUARDED_FILES = [...GUARDED_HTML_FILES, ...GUARDED_TS_FILES];
 
 const TURKISH_DIACRITIC_REGEX = /[ğüşıöçĞÜŞİÖÇ]/;
 const TURKISH_UI_WORD_REGEX =
@@ -33,7 +48,7 @@ function maskPreservingNewlines(text, pattern) {
 function stripAllowlistsAndComments(raw, isHtml) {
   let clean = raw.replace(/\r\n/g, '\n');
 
-  // 1. Remove explicit i18n allowlist blocks (for intentional TR->EN input mappers, API constants, etc.)
+  // 1. Remove explicit i18n allowlist blocks (for intentional TR->EN input mappers, protocol option values, etc.)
   clean = maskPreservingNewlines(
     clean,
     /(?:\/\/|<!--)\s*i18n-allow-tr-start[\s\S]*?(?:\/\/|<!--)\s*i18n-allow-tr-end[^\n]*/g
@@ -77,4 +92,6 @@ if (violations > 0) {
   process.exit(1);
 }
 
-console.log(`✅ Hardcoded Turkish guard passed (${GUARDED_FILES.length} guarded files verified, 0 violations).`);
+console.log(
+  `✅ Hardcoded Turkish guard passed (${GUARDED_HTML_FILES.length} app HTML templates + ${GUARDED_TS_FILES.length} TS files = ${GUARDED_FILES.length} files verified, 0 violations).`
+);

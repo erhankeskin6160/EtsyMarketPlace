@@ -1,3 +1,4 @@
+import { appLogger } from '../../core/utils/app-logger.util';
 import { Component, OnInit, OnDestroy, HostListener, inject, ViewChild, ElementRef, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
@@ -36,9 +37,30 @@ import {
   computeTotalVariationStock,
   parseVariationOptionGroup as parseVariationOptionGroupUtil
 } from './utils/fast-creator-variations.util';
+import {
+  buildCurrentInventoryPayloadForEdit as buildCurrentInventoryPayloadForEditFacade,
+  buildSharedVariationSeed as buildSharedVariationSeedFacade,
+  filterVariationGroupOptionsByUsedSet,
+  mapListingInventoryToEditSeed,
+  rebuildVariationGridState,
+  splitTwoGroupKey as splitTwoGroupKeyFacade
+} from './facades/fast-creator-variations.facade';
+import {
+  buildShippingAiContext as buildShippingAiContextFacade,
+  buildSuggestedShippingProfileTitle as buildSuggestedShippingProfileTitleFacade,
+  computeEditAltTextsSignature as computeEditAltTextsSignatureFacade,
+  computeEditImagesSignature as computeEditImagesSignatureFacade,
+  decodeServerDraftDetail,
+  encodeDraftForServer,
+  formatReadinessStateOption as formatReadinessStateOptionFacade,
+  formatShippingProfileOption as formatShippingProfileOptionFacade,
+  mergeSavedDraftLists as mergeSavedDraftListsFacade,
+  sanitizeMaterialsForPayload as sanitizeMaterialsForPayloadFacade,
+  serverDraftFingerprint as serverDraftFingerprintFacade
+} from './facades/fast-creator-draft-and-logistics.facade';
 import { buildTaxonomyShortlist, taxonomyLeafName } from '../../core/utils/taxonomy-shortlist';
 import { extractClientValidationErrors, FieldValidationError } from '../../core/utils/validation-error.util';
-import { buildEtsyVariationBookmarkletUrl, parseEtsyVariationsFromClipboard, parseInlineVariationOptionPrice, resolveVariationOptionPairPrice } from '../../core/utils/etsy-variation-parser';
+import { buildEtsyVariationBookmarkletUrl, parseEtsyVariationsFromClipboard, parseInlineVariationOptionPrice } from '../../core/utils/etsy-variation-parser';
 import { extractEtsyListingRef } from '../../core/utils/etsy-listing-url.util';
 import { calculateEtsyNetProfit, calculateVariationNetProfits, EtsyNetProfitBreakdown, VariationNetProfitRow, VariationNetProfitSummary } from '../../core/utils/etsy-fee-calculator';
 import { formatEtsyDescriptionForReadability } from '../../core/utils/etsy-description-template.util';
@@ -381,7 +403,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   private activeSavedDraftId: string | null = null;
   private readonly DRAFT_STORAGE_KEY = 'etsy_fast_creator_draft_v1';
   private readonly SAVED_DRAFTS_STORAGE_KEY = 'etsy_fast_creator_saved_drafts_v1';
-  private autoSaveTimer: any = null;
+  private autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Orijinal satıcı notları yedeği & etkileşimli AI Soru-Cevap kutusu
   sellerNotes = '';
@@ -628,7 +650,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         try {
           localStorage.setItem(this.DRAFT_STORAGE_KEY, JSON.stringify({ savedDraftId: draftId, savedAt: timeStr }));
         } catch (storageError) {
-          console.warn('FastCreator active draft pointer save failed:', storageError);
+          appLogger.warn('FastCreator active draft pointer save failed:', storageError);
           this.draftStorageError = this.transloco.translate('listings.fastCreator.savedDrafts.saveFailed');
         }
         this.draftSavedAt = timeStr;
@@ -652,7 +674,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       }
 
     } catch (e) {
-      console.warn('FastCreator draft autosave failed:', e);
+      appLogger.warn('FastCreator draft autosave failed:', e);
       this.draftStorageError = this.transloco.translate('listings.fastCreator.savedDrafts.saveFailed');
     }
   }
@@ -817,7 +839,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
       return true;
     } catch (e) {
-      console.warn('FastCreator load draft error:', e);
+      appLogger.warn('FastCreator load draft error:', e);
       return false;
     }
   }
@@ -829,7 +851,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       this.draftSavedAt = '';
       this.activeSavedDraftId = null;
     } catch (e) {
-      console.warn('FastCreator clear draft error:', e);
+      appLogger.warn('FastCreator clear draft error:', e);
     }
   }
 
@@ -860,7 +882,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       this.resetForm();
       this.showToast(this.transloco.translate('listings.fastCreator.savedDrafts.savedAndNew'));
     } catch (error) {
-      console.warn('FastCreator database draft save failed:', error);
+      appLogger.warn('FastCreator database draft save failed:', error);
       this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.serverSaveFailed');
       this.showToast(this.draftStorageError);
     } finally {
@@ -886,7 +908,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.activeSavedDraftId = currentId;
         this.persistSavedDraft(currentId, currentDraft, this.serverDraftSummaries.get(currentId)?.updatedAtUtc);
       } catch (error) {
-        console.warn('FastCreator current draft sync failed before switching:', error);
+        appLogger.warn('FastCreator current draft sync failed before switching:', error);
         this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.serverSaveFailed');
         this.showToast(this.draftStorageError);
         return;
@@ -907,7 +929,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.serverDraftIds.add(id);
         this.lastServerDraftFingerprints.set(id, this.serverDraftFingerprint(restoredDraft));
       } catch (error) {
-        console.warn('FastCreator database draft load failed:', error);
+        appLogger.warn('FastCreator database draft load failed:', error);
         const localDraftHasUnavailableImages = savedDraft.draft?.galleryImages.some(image => image.serverImageId && !image.url);
         if (!savedDraft.draft || localDraftHasUnavailableImages) {
           this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.serverLoadFailed');
@@ -941,7 +963,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.serverDraftSummaries.delete(id);
         this.lastServerDraftFingerprints.delete(id);
       } catch (error) {
-        console.warn('FastCreator database draft delete failed:', error);
+        appLogger.warn('FastCreator database draft delete failed:', error);
         this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.deleteFailed');
         this.showToast(this.draftStorageError);
         return;
@@ -957,7 +979,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.saveDraftToStorage();
       }
     } catch (error) {
-      console.warn('FastCreator saved draft delete failed:', error);
+      appLogger.warn('FastCreator saved draft delete failed:', error);
       this.draftStorageError = this.transloco.translate('listings.fastCreator.savedDrafts.deleteFailed');
     }
   }
@@ -966,7 +988,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     try {
       this.savedDrafts = this.readSavedDraftsFromStorage();
     } catch (error) {
-      console.warn('FastCreator saved drafts could not be read:', error);
+      appLogger.warn('FastCreator saved drafts could not be read:', error);
       this.savedDrafts = [];
       this.draftStorageError = this.transloco.translate('listings.fastCreator.savedDrafts.loadFailed');
     }
@@ -1014,7 +1036,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       this.draftStorageError = '';
       return true;
     } catch (error) {
-      console.warn('FastCreator saved draft autosave failed:', error);
+      appLogger.warn('FastCreator saved draft autosave failed:', error);
       this.draftStorageError = this.transloco.translate('listings.fastCreator.savedDrafts.saveFailed');
       return false;
     }
@@ -1047,14 +1069,14 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
           const serverDraft = await this.persistDraftToServer(localDraft.id, localDraft.draft);
           this.persistSavedDraft(localDraft.id, serverDraft, this.serverDraftSummaries.get(localDraft.id)?.updatedAtUtc);
         } catch (error) {
-          console.warn('FastCreator local draft migration failed:', error);
+          appLogger.warn('FastCreator local draft migration failed:', error);
           this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.serverSaveFailed');
         }
       }
 
       this.mergeSavedDraftLists(this.readSavedDraftsFromStorage());
     } catch (error) {
-      console.warn('FastCreator database draft list failed:', error);
+      appLogger.warn('FastCreator database draft list failed:', error);
       this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.serverLoadFailed');
     } finally {
       this.isSyncingSavedDrafts = false;
@@ -1062,74 +1084,19 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   private mergeSavedDraftLists(localDrafts: SavedFastCreatorDraft[]): void {
-    const merged = localDrafts.map(localDraft => {
-      const summary = this.serverDraftSummaries.get(localDraft.id);
-      return summary
-        ? {
-            ...localDraft,
-            name: summary.name,
-            savedAt: this.localeFormat.formatTime(new Date(summary.updatedAtUtc)),
-            createdAtUtc: summary.createdAtUtc,
-            updatedAtUtc: summary.updatedAtUtc
-          }
-        : localDraft;
-    });
-    const includedIds = new Set(merged.map(draft => draft.id));
-
-    for (const summary of this.serverDraftSummaries.values()) {
-      if (includedIds.has(summary.id)) continue;
-      merged.push({
-        id: summary.id,
-        name: summary.name,
-        savedAt: this.localeFormat.formatTime(new Date(summary.updatedAtUtc)),
-        createdAtUtc: summary.createdAtUtc,
-        updatedAtUtc: summary.updatedAtUtc
-      });
-    }
-
-    this.savedDrafts = merged;
+    this.savedDrafts = mergeSavedDraftListsFacade(
+      localDrafts,
+      this.serverDraftSummaries,
+      date => this.localeFormat.formatTime(date)
+    );
   }
 
   private async persistDraftToServer(id: string, draft: FastCreatorDraft): Promise<FastCreatorDraft> {
-    const images: SaveFastCreatorDraftRequestDto['images'] = [];
-    const galleryImages = draft.galleryImages.map(image => {
-      const dataUrlMatch = /^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i.exec(image.url);
-      if (dataUrlMatch) {
-        const serverImageId = image.serverImageId || image.id;
-        images.push({
-          imageId: serverImageId,
-          fileName: image.name,
-          contentType: dataUrlMatch[1],
-          base64Data: dataUrlMatch[2]
-        });
-        return { ...image, url: '', serverImageId };
-      }
-
-      if (image.serverImageId) {
-        return { ...image, url: '', serverImageId: image.serverImageId };
-      }
-
-      if (image.url.startsWith('data:')) {
-        throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.imageDataMissing'));
-      }
-
-      if (!image.url) {
-        throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.imageDataMissing'));
-      }
-
-      return { ...image, serverImageId: undefined };
-    });
-
-    const serverDraft: FastCreatorDraft = {
-      ...draft,
-      savedDraftId: id,
-      galleryImages
-    };
-    const request: SaveFastCreatorDraftRequestDto = {
-      name: draft.title.trim() || this.transloco.translate('listings.fastCreator.savedDrafts.untitled'),
-      draftJson: JSON.stringify(serverDraft),
-      images
-    };
+    const { serverDraft, request, uploadedImages } = encodeDraftForServer(
+      id,
+      draft,
+      (key, params) => this.transloco.translate(key, params)
+    );
     const summary = await firstValueFrom(this.etsyApi.saveFastCreatorDraft(id, request));
     this.serverDraftIds.add(id);
     this.serverDraftSummaries.set(id, summary);
@@ -1140,62 +1107,14 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       ...draft,
       savedDraftId: id,
       galleryImages: draft.galleryImages.map(image => {
-        const uploaded = images.find(item => item.imageId === (image.serverImageId || image.id));
+        const uploaded = uploadedImages.find(item => item.imageId === (image.serverImageId || image.id));
         return uploaded ? { ...image, serverImageId: uploaded.imageId } : { ...image };
       })
     };
   }
 
   private decodeServerDraft(detail: FastCreatorDraftDetailDto): FastCreatorDraft {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(detail.draftJson);
-    } catch {
-      throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.serverLoadFailed'));
-    }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.serverLoadFailed'));
-    }
-
-    if (!Array.isArray(detail.images)) {
-      throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.serverLoadFailed'));
-    }
-    const rawGalleryImages = (parsed as Record<string, unknown>)['galleryImages'];
-    if (rawGalleryImages !== undefined && rawGalleryImages !== null && !Array.isArray(rawGalleryImages)) {
-      throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.serverLoadFailed'));
-    }
-    const draft = parsed as FastCreatorDraft;
-    const imageContents = new Map(detail.images.map(image => [image.imageId, image]));
-    const galleryImages = (Array.isArray(rawGalleryImages) ? rawGalleryImages : []).map(rawImage => {
-      if (!rawImage || typeof rawImage !== 'object' || Array.isArray(rawImage)) {
-        throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.serverLoadFailed'));
-      }
-      const source = rawImage as Partial<GalleryImage>;
-      if (typeof source.id !== 'string' || typeof source.name !== 'string' ||
-          (source.url !== undefined && typeof source.url !== 'string') ||
-          (source.serverImageId !== undefined && typeof source.serverImageId !== 'string')) {
-        throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.serverLoadFailed'));
-      }
-      const image: GalleryImage = {
-        id: source.id,
-        name: source.name,
-        url: source.url || '',
-        isCover: !!source.isCover,
-        altText: source.altText,
-        serverImageId: source.serverImageId
-      };
-      if (!image.serverImageId) return { ...image };
-      const storedImage = imageContents.get(image.serverImageId);
-      if (!storedImage) {
-        throw new Error(this.transloco.translate('listings.fastCreator.savedDrafts.serverImageMissing'));
-      }
-      return {
-        ...image,
-        url: `data:${storedImage.contentType};base64,${storedImage.data}`
-      };
-    });
-
-    return { ...draft, savedDraftId: detail.id, galleryImages };
+    return decodeServerDraftDetail(detail, (key, params) => this.transloco.translate(key, params));
   }
 
   private async restoreActiveDraftImagesFromServer(id: string): Promise<void> {
@@ -1219,7 +1138,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       this.lastServerDraftFingerprints.set(id, this.serverDraftFingerprint(serverDraft));
       this.saveDraftToStorage();
     } catch (error) {
-      console.warn('FastCreator active database draft restore failed:', error);
+      appLogger.warn('FastCreator active database draft restore failed:', error);
       this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.serverLoadFailed');
     }
   }
@@ -1257,7 +1176,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       }
       this.draftStorageError = '';
     } catch (error) {
-      console.warn('FastCreator automatic database draft save failed:', error);
+      appLogger.warn('FastCreator automatic database draft save failed:', error);
       this.draftStorageError = this.getServerErrorMessage(error, 'listings.fastCreator.savedDrafts.serverSaveFailed');
       if (this.failedServerDraftFingerprints.get(id) !== fingerprint) {
         this.failedServerDraftFingerprints.set(id, fingerprint);
@@ -1274,14 +1193,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   private serverDraftFingerprint(draft: FastCreatorDraft): string {
-    const { savedAt: _savedAt, savedDraftId: _savedDraftId, ...content } = draft;
-    return JSON.stringify({
-      ...content,
-      galleryImages: (content.galleryImages || []).map(image => ({
-        ...image,
-        url: image.serverImageId ? '' : image.url
-      }))
-    });
+    return serverDraftFingerprintFacade(draft);
   }
 
   private getServerErrorMessage(error: unknown, fallbackKey: string): string {
@@ -1427,26 +1339,26 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.isLoadingShippingProfiles = false;
         const results = res?.results || (Array.isArray(res) ? res : []);
         if (results.length > 0) {
-          this.shippingProfilesList = results
-            .map((p: any) => {
-              const id = Number(p.shippingProfileId ?? p.shipping_profile_id ?? p.id ?? 0);
+          this.shippingProfilesList = (results as Record<string, unknown>[])
+            .map((p) => {
+              const id = Number(p['shippingProfileId'] ?? p['shipping_profile_id'] ?? p['id'] ?? 0);
               return {
                 id,
-                title: p.title || this.transloco.translate('listings.fastCreator.messages.profileFallback', { id }),
-                minDays: p.minProcessingDays ?? p.min_processing_days ?? undefined,
-                maxDays: p.maxProcessingDays ?? p.max_processing_days ?? undefined,
-                processingDaysDisplay: p.processingDaysDisplay ?? p.processing_days_display ?? p.processing_days_display_label ?? undefined,
-                minDeliveryDays: p.minDeliveryDays ?? p.min_delivery_days ?? undefined,
-                maxDeliveryDays: p.maxDeliveryDays ?? p.max_delivery_days ?? undefined,
-                deliveryDaysDisplay: p.deliveryDaysDisplay ?? p.delivery_days_display ?? undefined,
-                hasFreeShipping: !!(p.hasFreeShipping ?? p.has_free_shipping),
-                originCountryIso: p.originCountryIso ?? p.origin_country_iso ?? undefined,
-                mailClass: p.mailClass ?? p.mail_class ?? undefined,
-                destinationsSummary: p.destinationsSummary ?? p.destinations_summary ?? undefined,
-                primaryCostDisplay: p.primaryCostDisplay ?? p.primary_cost_display ?? undefined
+                title: String(p['title'] || this.transloco.translate('listings.fastCreator.messages.profileFallback', { id })),
+                minDays: (p['minProcessingDays'] ?? p['min_processing_days'] ?? undefined) as number | undefined,
+                maxDays: (p['maxProcessingDays'] ?? p['max_processing_days'] ?? undefined) as number | undefined,
+                processingDaysDisplay: (p['processingDaysDisplay'] ?? p['processing_days_display'] ?? p['processing_days_display_label'] ?? undefined) as string | undefined,
+                minDeliveryDays: (p['minDeliveryDays'] ?? p['min_delivery_days'] ?? undefined) as number | undefined,
+                maxDeliveryDays: (p['maxDeliveryDays'] ?? p['max_delivery_days'] ?? undefined) as number | undefined,
+                deliveryDaysDisplay: (p['deliveryDaysDisplay'] ?? p['delivery_days_display'] ?? undefined) as string | undefined,
+                hasFreeShipping: Boolean(p['hasFreeShipping'] ?? p['has_free_shipping']),
+                originCountryIso: (p['originCountryIso'] ?? p['origin_country_iso'] ?? undefined) as string | undefined,
+                mailClass: (p['mailClass'] ?? p['mail_class'] ?? undefined) as string | undefined,
+                destinationsSummary: (p['destinationsSummary'] ?? p['destinations_summary'] ?? undefined) as string | undefined,
+                primaryCostDisplay: (p['primaryCostDisplay'] ?? p['primary_cost_display'] ?? undefined) as string | undefined
               };
             })
-            .filter((p: { id: number }) => p.id > 0);
+            .filter((p) => p.id > 0);
           if (this.shippingProfilesList.length > 0 &&
               (!this.selectedShippingProfileId || !this.shippingProfilesList.some(p => p.id === Number(this.selectedShippingProfileId)))) {
             this.selectedShippingProfileId = this.shippingProfilesList[0].id;
@@ -1466,19 +1378,19 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         this.isLoadingReadinessStates = false;
         const results = res?.results || (Array.isArray(res) ? res : []);
         if (results.length > 0) {
-          this.readinessStatesList = results
-            .map((r: any) => {
-              const id = Number(r.readinessStateId ?? r.readiness_state_id ?? r.id ?? 0);
+          this.readinessStatesList = (results as Record<string, unknown>[])
+            .map((r) => {
+              const id = Number(r['readinessStateId'] ?? r['readiness_state_id'] ?? r['id'] ?? 0);
               return {
                 id,
-                title: r.title || this.transloco.translate('listings.fastCreator.messages.readinessFallback', { id }),
-                minDays: r.minProcessingTime ?? r.min_processing_time ?? undefined,
-                maxDays: r.maxProcessingTime ?? r.max_processing_time ?? undefined,
-                state: r.readinessState ?? r.readiness_state ?? undefined,
-                unit: r.processingTimeUnit ?? r.processing_time_unit ?? undefined
+                title: String(r['title'] || this.transloco.translate('listings.fastCreator.messages.readinessFallback', { id })),
+                minDays: (r['minProcessingTime'] ?? r['min_processing_time'] ?? undefined) as number | undefined,
+                maxDays: (r['maxProcessingTime'] ?? r['max_processing_time'] ?? undefined) as number | undefined,
+                state: (r['readinessState'] ?? r['readiness_state'] ?? undefined) as string | undefined,
+                unit: (r['processingTimeUnit'] ?? r['processing_time_unit'] ?? undefined) as string | undefined
               };
             })
-            .filter((r: { id: number }) => r.id > 0);
+            .filter((r) => r.id > 0);
           if (this.readinessStatesList.length > 0 &&
               (!this.selectedReadinessStateId || !this.readinessStatesList.some(r => r.id === Number(this.selectedReadinessStateId)))) {
             this.selectedReadinessStateId = this.readinessStatesList[0].id;
@@ -1497,14 +1409,17 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       next: (res) => {
         this.isLoadingReturnPolicies = false;
         const results = res?.results || (Array.isArray(res) ? res : []);
-        this.returnPoliciesList = results
-          .map((p: any) => ({
-            returnPolicyId: Number(p.returnPolicyId ?? p.return_policy_id ?? 0),
-            acceptsReturns: !!(p.acceptsReturns ?? p.accepts_returns),
-            acceptsExchanges: !!(p.acceptsExchanges ?? p.accepts_exchanges),
-            returnDeadline: p.returnDeadline ?? p.return_deadline ?? null,
-            title: p.title || this.transloco.translate('listings.fastCreator.messages.returnPolicyFallback', { id: p.returnPolicyId ?? p.return_policy_id })
-          }))
+        this.returnPoliciesList = (results as unknown as Record<string, unknown>[])
+          .map((p) => {
+            const rpId = Number(p['returnPolicyId'] ?? p['return_policy_id'] ?? 0);
+            return {
+              returnPolicyId: rpId,
+              acceptsReturns: Boolean(p['acceptsReturns'] ?? p['accepts_returns']),
+              acceptsExchanges: Boolean(p['acceptsExchanges'] ?? p['accepts_exchanges']),
+              returnDeadline: (p['returnDeadline'] ?? p['return_deadline'] ?? null) as number | null,
+              title: String(p['title'] || this.transloco.translate('listings.fastCreator.messages.returnPolicyFallback', { id: rpId }))
+            };
+          })
           .filter(p => p.returnPolicyId > 0);
 
         if (this.returnPoliciesList.length > 0 &&
@@ -1565,13 +1480,14 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (created) => {
         this.isCreatingReturnPolicy = false;
-        const createdId = Number((created as any)?.returnPolicyId ?? (created as any)?.return_policy_id ?? 0);
+        const rawCreated = (created ?? {}) as unknown as Record<string, unknown>;
+        const createdId = Number(rawCreated['returnPolicyId'] ?? rawCreated['return_policy_id'] ?? 0);
         if (created && createdId > 0) {
           const normalized: EtsyReturnPolicyDto = {
             returnPolicyId: createdId,
-            acceptsReturns: !!(created as any).acceptsReturns,
-            acceptsExchanges: !!(created as any).acceptsExchanges,
-            returnDeadline: (created as any).returnDeadline ?? null,
+            acceptsReturns: Boolean(rawCreated['acceptsReturns'] ?? rawCreated['accepts_returns']),
+            acceptsExchanges: Boolean(rawCreated['acceptsExchanges'] ?? rawCreated['accepts_exchanges']),
+            returnDeadline: (rawCreated['returnDeadline'] ?? rawCreated['return_deadline'] ?? null) as number | null,
             title: created.title || this.newPolicyPreviewTitle
           };
           const existingIdx = this.returnPoliciesList.findIndex(p => p.returnPolicyId === createdId);
@@ -1612,33 +1528,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     hasFreeShipping?: boolean;
     primaryCostDisplay?: string;
   }): string {
-    const parts: string[] = [];
-    const deliverySuffix = this.transloco.translate('listings.fastCreator.messages.spDeliveryDaysSuffix');
-    let duration = '';
-    if (prof.minDeliveryDays && prof.maxDeliveryDays) {
-      duration = prof.minDeliveryDays === prof.maxDeliveryDays
-        ? `${prof.minDeliveryDays} ${deliverySuffix}`
-        : `${prof.minDeliveryDays}-${prof.maxDeliveryDays} ${deliverySuffix}`;
-    } else {
-      duration = prof.deliveryDaysDisplay || prof.processingDaysDisplay || '';
-    }
-    if (duration) {
-      parts.push(duration);
-    }
-    const costLabel = prof.hasFreeShipping
-      ? this.transloco.translate('listings.fastCreator.messages.spFreeLabel')
-      : (prof.primaryCostDisplay || '');
-    if (costLabel) {
-      parts.push(costLabel);
-    }
-    const name = (prof.title || '').trim();
-    if (name) {
-      parts.push(name);
-    }
-    if (parts.length === 0) {
-      return `${this.transloco.translate('listings.fastCreator.messages.spNoDurationFallback')} (#${prof.id})`;
-    }
-    return parts.join(' · ');
+    return formatShippingProfileOptionFacade(prof, (key, params) => this.transloco.translate(key, params));
   }
 
   formatReadinessStateOption(rState: {
@@ -1649,27 +1539,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     state?: string;
     unit?: string;
   }): string {
-    const min = Number(rState.minDays ?? 0);
-    const max = Number(rState.maxDays ?? 0);
-    const isWeeks = (rState.unit || '').toLowerCase() === 'weeks';
-    const unitLabel = isWeeks
-      ? this.transloco.translate('listings.fastCreator.messages.rsUnitWeeks')
-      : this.transloco.translate('listings.fastCreator.messages.rsUnitDays');
-    const prepSuffix = this.transloco.translate('listings.fastCreator.messages.rsPrepSuffix');
-    const stateLabel = (rState.state || '').toLowerCase() === 'made_to_order'
-      ? this.transloco.translate('listings.fastCreator.messages.rsMadeToOrderShort')
-      : ((rState.state || '').toLowerCase() === 'ready_to_ship'
-        ? this.transloco.translate('listings.fastCreator.messages.rsReadyToShipShort')
-        : '');
-
-    if (min > 0 || max > 0) {
-      const range = min > 0 && max > 0
-        ? (min === max ? `${min} ${unitLabel}` : `${min}-${max} ${unitLabel}`)
-        : `${max || min} ${unitLabel}`;
-      return stateLabel ? `${range} ${prepSuffix} · ${stateLabel}` : `${range} ${prepSuffix}`;
-    }
-
-    return rState.title || this.transloco.translate('listings.fastCreator.messages.readinessFallback', { id: rState.id });
+    return formatReadinessStateOptionFacade(rState, (key, params) => this.transloco.translate(key, params));
   }
 
   openShippingProfileModal(): void {
@@ -1708,14 +1578,14 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   private buildSuggestedShippingProfileTitle(): string {
-    const min = Math.max(1, Number(this.newSpMinDeliveryDays) || 3);
-    const max = Math.max(min, Number(this.newSpMaxDeliveryDays) || 7);
-    const daysText = min === max ? `${min}d` : `${min}-${max}d`;
-    const costText = this.newSpFreeShipping || Number(this.newSpPrimaryCost) === 0 ? 'Free' : `$${Number(this.newSpPrimaryCost || 0).toFixed(0)}`;
-    const destCode = this.newSpDestinationKey.startsWith('country:')
-      ? this.newSpDestinationKey.replace('country:', '')
-      : (this.newSpDestinationKey === 'region:eu' ? 'EU' : (this.newSpDestinationKey === 'region:non_eu' ? 'Non-EU' : 'Global'));
-    return `${this.newSpOriginCountry}-${destCode} ${daysText} ${costText}`;
+    return buildSuggestedShippingProfileTitleFacade({
+      originCountry: this.newSpOriginCountry,
+      destinationKey: this.newSpDestinationKey,
+      minDeliveryDays: this.newSpMinDeliveryDays,
+      maxDeliveryDays: this.newSpMaxDeliveryDays,
+      freeShipping: this.newSpFreeShipping,
+      primaryCost: this.newSpPrimaryCost
+    });
   }
 
   get newSpPreviewLabel(): string {
@@ -2573,82 +2443,15 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   private buildShippingAiContext(): AiShippingContext {
-    if (this.listingType === 'digital') {
-      return { isDigital: true };
-    }
-
-    const profile =
-      this.shippingProfilesList.find(p => p.id === Number(this.selectedShippingProfileId))
-      ?? this.shippingProfilesList[0];
-    const readiness =
-      this.readinessStatesList.find(r => r.id === Number(this.selectedReadinessStateId))
-      ?? this.readinessStatesList[0];
-    const returnPolicy =
-      this.returnPoliciesList.find(rp => rp.returnPolicyId === Number(this.selectedReturnPolicyId))
-      ?? this.returnPoliciesList[0];
-
-    let minProcessingDays: number | null = null;
-    let maxProcessingDays: number | null = null;
-    let processingTimeUnit: string = readiness?.unit || 'business_days';
-
-    if (readiness && ((readiness.minDays ?? 0) > 0 || (readiness.maxDays ?? 0) > 0)) {
-      minProcessingDays = readiness.minDays ?? null;
-      maxProcessingDays = readiness.maxDays ?? null;
-    } else if (profile && ((profile.minDays ?? 0) > 0 || (profile.maxDays ?? 0) > 0)) {
-      minProcessingDays = profile.minDays ?? null;
-      maxProcessingDays = profile.maxDays ?? null;
-    } else {
-      const readinessMatch = readiness?.title?.match(/(\d+)\s*[-–]\s*(\d+)/);
-      const displayMatch = profile?.processingDaysDisplay?.match(/(\d+)\s*[-–]\s*(\d+)/);
-      // i18n-allow-tr-start
-      const titleMatch = profile?.title?.match(/(\d+)\s*[-–]\s*(\d+)\s*(?:iş günü|gün|business\s*days?|days?|hafta|weeks?)/i);
-      // i18n-allow-tr-end
-      const matched = readinessMatch || displayMatch || titleMatch;
-      if (matched) {
-        minProcessingDays = Number(matched[1]);
-        maxProcessingDays = Number(matched[2]);
-        // i18n-allow-tr-start
-        if (/hafta|week/i.test(matched[0]) || (readiness?.title && /hafta|week/i.test(readiness.title))) {
-        // i18n-allow-tr-end
-          processingTimeUnit = 'weeks';
-        }
-      }
-    }
-
-    let returnPolicySummary: string | undefined;
-    if (returnPolicy) {
-      const deadlineText = returnPolicy.returnDeadline && returnPolicy.returnDeadline > 0
-        ? ` within ${returnPolicy.returnDeadline} days`
-        : '';
-      if (returnPolicy.acceptsReturns && returnPolicy.acceptsExchanges) {
-        returnPolicySummary = `Returns and exchanges accepted${deadlineText}`;
-      } else if (returnPolicy.acceptsReturns) {
-        returnPolicySummary = `Returns accepted${deadlineText}`;
-      } else if (returnPolicy.acceptsExchanges) {
-        returnPolicySummary = `Exchanges accepted${deadlineText}`;
-      } else {
-        returnPolicySummary = 'Returns and exchanges are not accepted';
-      }
-    }
-
-    return {
-      isDigital: false,
-      profileId: profile?.id ?? this.selectedShippingProfileId,
-      profileTitle: profile?.title,
-      minProcessingDays,
-      maxProcessingDays,
-      processingDaysDisplay: profile?.processingDaysDisplay,
-      readinessState: readiness?.state,
-      readinessTitle: readiness?.title,
-      minDeliveryDays: profile?.minDeliveryDays ?? null,
-      maxDeliveryDays: profile?.maxDeliveryDays ?? null,
-      processingTimeUnit,
-      hasFreeShipping: profile?.hasFreeShipping ?? false,
-      originCountryIso: profile?.originCountryIso,
-      mailClass: profile?.mailClass,
-      destinationsSummary: profile?.destinationsSummary,
-      returnPolicySummary
-    };
+    return buildShippingAiContextFacade({
+      listingType: this.listingType,
+      shippingProfilesList: this.shippingProfilesList,
+      selectedShippingProfileId: this.selectedShippingProfileId,
+      readinessStatesList: this.readinessStatesList,
+      selectedReadinessStateId: this.selectedReadinessStateId,
+      returnPoliciesList: this.returnPoliciesList,
+      selectedReturnPolicyId: this.selectedReturnPolicyId
+    });
   }
 
   private getVariationsSummary(): string {
@@ -3305,10 +3108,12 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   // --- GALLERY IMAGE OPERATIONS (0/10) ---
-  onImgError(event: any): void {
+  onImgError(event: Event): void {
+    const img = event.target as HTMLImageElement | null;
+    if (!img) return;
     const label = this.transloco.translate('listings.fastCreator.messages.imagePlaceholderText') || '🎨 Product Image';
     const safeLabel = label.replace(/[<>&]/g, '');
-    event.target.src = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect width="400" height="400" fill="%231e293b"/><text x="50%" y="50%" fill="%2394a3b8" font-family="sans-serif" font-size="20" text-anchor="middle" dominant-baseline="middle">${encodeURIComponent(safeLabel)}</text></svg>`;
+    img.src = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect width="400" height="400" fill="%231e293b"/><text x="50%" y="50%" fill="%2394a3b8" font-family="sans-serif" font-size="20" text-anchor="middle" dominant-baseline="middle">${encodeURIComponent(safeLabel)}</text></svg>`;
   }
 
   onFilesSelected(event: Event): void {
@@ -3668,99 +3473,24 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   rebuildVariationGrid(): void {
-    if (!this.enableVariations) {
-      this.variationRows = [];
-      this.selectedProfitVariationKey = '__base__';
-      return;
-    }
-
-    const basePrice = Number(this.priceUsd) || 0;
-    const opts1 = this.parseVariationOptionGroup(this.varValues1);
-    const opts2 = this.enableVar2 ? this.parseVariationOptionGroup(this.varValues2) : [];
-
-    if (opts1.length === 0 && opts2.length === 0) {
-      this.variationRows = [];
-      this.selectedProfitVariationKey = '__base__';
-      return;
-    }
-
-    const hasAnyInlinePrice =
-      opts1.some(o => o.priceUsd !== undefined || o.deltaUsd !== undefined) ||
-      opts2.some(o => o.priceUsd !== undefined || o.deltaUsd !== undefined);
-    if (hasAnyInlinePrice) {
-      this.customVariationPricing = true;
-    }
-
-    const allCombinations: Array<{ key: string; inlinePrice?: number; active: boolean }> = [];
-    if (opts1.length > 0 && this.enableVar2 && opts2.length > 0) {
-      for (const o1 of opts1) {
-        for (const o2 of opts2) {
-          allCombinations.push({
-            key: `${o1.cleanValue} / ${o2.cleanValue}`,
-            inlinePrice: resolveVariationOptionPairPrice(basePrice, o1, o2),
-            active: o1.active && o2.active
-          });
-        }
-      }
-    } else if (opts1.length > 0) {
-      for (const o1 of opts1) {
-        allCombinations.push({
-          key: o1.cleanValue,
-          inlinePrice: resolveVariationOptionPairPrice(basePrice, o1),
-          active: o1.active
-        });
-      }
-    } else {
-      for (const o2 of opts2) {
-        allCombinations.push({
-          key: o2.cleanValue,
-          inlinePrice: resolveVariationOptionPairPrice(basePrice, o2),
-          active: o2.active
-        });
-      }
-    }
-
-    const validKeySet = new Set(allCombinations.map(c => c.key.trim().toLowerCase()));
-    this.excludedVariationKeys = (this.excludedVariationKeys || [])
-      .map(k => k.trim().toLowerCase())
-      .filter((k, idx, arr) => k.length > 0 && validKeySet.has(k) && arr.indexOf(k) === idx);
-    const excludedSet = new Set(this.excludedVariationKeys);
-
-    const combinations = allCombinations.filter(c => !excludedSet.has(c.key.trim().toLowerCase()));
-    const existing = new Map(this.variationRows.map(r => [r.key, r]));
-    const defaultPerRowQty = Math.max(5, Math.floor((Number(this.quantity) || 15) / Math.max(1, combinations.length)));
-
-    this.variationRows = combinations.map(combo => {
-      const prev = existing.get(combo.key);
-      if (prev) {
-        let nextPrice = Number(prev.price) || 0;
-        if (combo.inlinePrice !== undefined) {
-          nextPrice = combo.inlinePrice;
-        } else if ((!this.customVariationPricing || nextPrice <= 0) && basePrice > 0) {
-          nextPrice = basePrice;
-        }
-        return {
-          ...prev,
-          price: nextPrice,
-          active: combo.active ? prev.active : false
-        };
-      }
-
-      const initialPrice = combo.inlinePrice !== undefined ? combo.inlinePrice : basePrice;
-      return {
-        key: combo.key,
-        price: initialPrice,
-        quantity: combo.active ? defaultPerRowQty : 0,
-        active: combo.active
-      };
+    const next = rebuildVariationGridState({
+      enableVariations: this.enableVariations,
+      priceUsd: this.priceUsd,
+      quantity: this.quantity,
+      varValues1: this.varValues1,
+      enableVar2: this.enableVar2,
+      varValues2: this.varValues2,
+      customVariationPricing: this.customVariationPricing,
+      excludedVariationKeys: this.excludedVariationKeys,
+      existingRows: this.variationRows,
+      selectedProfitVariationKey: this.selectedProfitVariationKey,
+      usdTryRate: this.usdTryRate
     });
 
-    if (
-      this.selectedProfitVariationKey !== '__base__' &&
-      !this.variationRows.some(r => r.key === this.selectedProfitVariationKey)
-    ) {
-      this.selectedProfitVariationKey = '__base__';
-    }
+    this.variationRows = next.variationRows;
+    this.excludedVariationKeys = next.excludedVariationKeys;
+    this.customVariationPricing = next.customVariationPricing;
+    this.selectedProfitVariationKey = next.selectedProfitVariationKey;
 
     if (this.isVariationPricingActive) {
       this.onVariationRowChange();
@@ -3779,44 +3509,19 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   private syncFastCreatorToSharedSeed(): void {
-    const groups: Array<{ propertyId: number | null; propertyName: string; scaleId: number | null; values: string[] }> = [];
-    if (this.enableVariations) {
-      if (this.varOptions1.length > 0 || (this.varType1 || '').trim()) {
-        groups.push({
-          propertyId: null,
-          propertyName: (this.varType1 || 'Color').trim(),
-          scaleId: null,
-          values: [...this.varOptions1]
-        });
-      }
-      if (this.enableVar2 && (this.varOptions2.length > 0 || (this.varType2 || '').trim())) {
-        groups.push({
-          propertyId: null,
-          propertyName: (this.varType2 || 'Edition').trim(),
-          scaleId: null,
-          values: [...this.varOptions2]
-        });
-      }
-    }
-
-    this.sharedVariationSeed = {
+    this.sharedVariationSeed = buildSharedVariationSeedFacade({
       enableVariations: this.enableVariations,
-      groups,
-      priceVariesByVariation: this.customVariationPricing,
-      quantityVariesByVariation: this.customVariationPricing,
-      skuVariesByVariation: false,
-      basePrice: Number(this.priceUsd) || 25,
-      baseQuantity: Number(this.quantity) || 10,
-      baseSku: '',
-      defaultReadinessStateId: this.selectedReadinessStateId,
-      products: this.variationRows.map(r => ({
-        key: r.key,
-        price: Number(r.price) || Number(this.priceUsd) || 25,
-        quantity: Number(r.quantity) || 1,
-        isEnabled: r.active,
-        sku: ''
-      }))
-    };
+      varType1: this.varType1,
+      varOptions1: this.varOptions1,
+      enableVar2: this.enableVar2,
+      varType2: this.varType2,
+      varOptions2: this.varOptions2,
+      customVariationPricing: this.customVariationPricing,
+      priceUsd: this.priceUsd,
+      quantity: this.quantity,
+      selectedReadinessStateId: this.selectedReadinessStateId,
+      variationRows: this.variationRows
+    });
   }
 
   onSharedVariationsChanged(state: UpdateListingInventoryRequestDto): void {
@@ -3964,11 +3669,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   private splitTwoGroupKey(key: string): string[] {
-    const clean = (key || '').trim();
-    if (!clean) return [];
-    const spaced = clean.split(' / ').map(p => p.trim()).filter(Boolean);
-    if (spaced.length >= 2) return spaced;
-    return clean.split('/').map(p => p.trim()).filter(Boolean);
+    return splitTwoGroupKeyFacade(key);
   }
 
   removeVariationRow(rowIndex: number): void {
@@ -4041,19 +3742,8 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       if (segs[1]) usedG2.add(segs[1].toLowerCase());
     }
 
-    const filterGroupText = (raw: string, usedSet: Set<string>): string =>
-      (raw || '')
-        .split(',')
-        .map(s => s.trim())
-        .filter(s => {
-          if (!s) return false;
-          const clean = parseInlineVariationOptionPrice(s, this.usdTryRate).cleanValue.trim().toLowerCase();
-          return usedSet.has(clean);
-        })
-        .join(', ');
-
-    this.varValues1 = filterGroupText(this.varValues1, usedG1);
-    this.varValues2 = filterGroupText(this.varValues2, usedG2);
+    this.varValues1 = filterVariationGroupOptionsByUsedSet(this.varValues1, usedG1, this.usdTryRate);
+    this.varValues2 = filterVariationGroupOptionsByUsedSet(this.varValues2, usedG2, this.usdTryRate);
 
     const remainingOpts1 = this.varOptions1;
     const remainingOpts2 = this.varOptions2;
@@ -4838,20 +4528,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   private sanitizeMaterialsForPayload(raw: string): string[] {
-    if (!raw) return [];
-    return raw
-      .split(/[,;\n]/)
-      .map(m => m.trim())
-      .filter(m => m.length > 0)
-      .map(m => {
-        return m
-          .replace(/[&]/g, ' and ')
-          .replace(/[\/\\|_+()[\]{}*•"':;.,!?\-–—]/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim();
-      })
-      .filter(m => m.length > 0)
-      .slice(0, 13);
+    return sanitizeMaterialsForPayloadFacade(raw);
   }
 
   showToast(msg: string): void {
@@ -4953,34 +4630,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
         // Hydrate variations & inventory into shared editor
         if (inventory) {
-          const seed: UpdateListingInventoryRequestDto = {
-            enableVariations: inventory.isVariationListing && inventory.variationGroups.length > 0,
-            groups: (inventory.variationGroups || []).slice(0, 2).map(g => ({
-              propertyId: g.propertyId,
-              propertyName: g.propertyName || 'Custom',
-              scaleId: g.scaleId ?? null,
-              values: g.values.map(v => v.value)
-            })),
-            priceVariesByVariation: (inventory.priceOnProperty?.length || 0) > 0,
-            quantityVariesByVariation: (inventory.quantityOnProperty?.length || 0) > 0,
-            skuVariesByVariation: (inventory.skuOnProperty?.length || 0) > 0,
-            basePrice: inventory.basePrice > 0 ? inventory.basePrice : (Number(this.priceUsd) || 25),
-            baseQuantity: inventory.isVariationListing
-              ? (inventory.products[0]?.quantity || 5)
-              : Math.max(1, inventory.products[0]?.quantity || inventory.totalQuantity || 1),
-            baseSku: inventory.products[0]?.sku || '',
-            defaultReadinessStateId: inventory.defaultReadinessStateId ?? null,
-            products: (inventory.products || []).map(p => ({
-              key: p.key,
-              price: p.price,
-              quantity: p.quantity,
-              isEnabled: p.isEnabled,
-              sku: p.sku || '',
-              readinessStateId: p.readinessStateId ?? inventory.defaultReadinessStateId ?? null,
-              values: p.propertyValues.map(pv => pv.values[0] ?? '').filter(Boolean)
-            }))
-          };
-
+          const seed = mapListingInventoryToEditSeed(inventory, this.priceUsd);
           this.sharedVariationSeed = seed;
           this.latestSharedInventoryState = seed;
           this.useSharedVariationsEditor = true;
@@ -5015,65 +4665,29 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   private computeEditImagesSignature(): string {
-    return this.galleryImages
-      .map((img, idx) => `${idx + 1}:${img.serverImageId || 'new:' + img.id}`)
-      .join('|');
+    return computeEditImagesSignatureFacade(this.galleryImages);
   }
 
   private computeEditAltTextsSignature(): string {
-    return this.galleryImages
-      .map(img => `${img.serverImageId || img.id}:${(img.altText || '').trim()}`)
-      .join('|');
+    return computeEditAltTextsSignatureFacade(this.galleryImages);
   }
 
   private buildCurrentInventoryPayloadForEdit(): UpdateListingInventoryRequestDto {
-    if (this.latestSharedInventoryState) {
-      return {
-        ...this.latestSharedInventoryState,
-        defaultReadinessStateId:
-          this.latestSharedInventoryState.defaultReadinessStateId ??
-          this.editingInventorySnapshot?.defaultReadinessStateId ??
-          this.selectedReadinessStateId ??
-          null
-      };
-    }
-
-    const groups: Array<{ propertyId: number | null; propertyName: string; scaleId: number | null; values: string[] }> = [];
-    if (this.enableVariations) {
-      if (this.varOptions1.length > 0) {
-        groups.push({ propertyId: null, propertyName: this.varType1 || 'Color', scaleId: null, values: [...this.varOptions1] });
-      }
-      if (this.enableVar2 && this.varOptions2.length > 0) {
-        groups.push({ propertyId: null, propertyName: this.varType2 || 'Edition', scaleId: null, values: [...this.varOptions2] });
-      }
-    }
-
-    return {
-      enableVariations: this.enableVariations && groups.length > 0,
-      groups,
-      priceVariesByVariation: this.enableVariations && this.customVariationPricing,
-      quantityVariesByVariation: this.enableVariations && this.customVariationPricing,
-      skuVariesByVariation: false,
-      basePrice: Number(this.priceUsd) || 25,
-      baseQuantity: Math.max(1, Number(this.quantity) || 1),
-      baseSku: '',
-      defaultReadinessStateId: this.editingInventorySnapshot?.defaultReadinessStateId ?? this.selectedReadinessStateId ?? null,
-      products: this.enableVariations && groups.length > 0
-        ? this.variationRows.map(r => ({
-            key: r.key,
-            price: Number(r.price) || Number(this.priceUsd) || 25,
-            quantity: Math.max(0, Number(r.quantity) || 0),
-            isEnabled: r.active,
-            sku: ''
-          }))
-        : [{
-            key: '',
-            price: Number(this.priceUsd) || 25,
-            quantity: Math.max(1, Number(this.quantity) || 1),
-            isEnabled: true,
-            sku: ''
-          }]
-    };
+    return buildCurrentInventoryPayloadForEditFacade({
+      latestSharedInventoryState: this.latestSharedInventoryState,
+      editingInventorySnapshot: this.editingInventorySnapshot,
+      selectedReadinessStateId: this.selectedReadinessStateId,
+      enableVariations: this.enableVariations,
+      varType1: this.varType1,
+      varOptions1: this.varOptions1,
+      enableVar2: this.enableVar2,
+      varType2: this.varType2,
+      varOptions2: this.varOptions2,
+      customVariationPricing: this.customVariationPricing,
+      priceUsd: this.priceUsd,
+      quantity: this.quantity,
+      variationRows: this.variationRows
+    });
   }
 
   async updateExistingListingOnEtsy(): Promise<void> {
@@ -5176,12 +4790,13 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         parts: completedParts.join(' + ')
       });
       this.showToast(this.successMessage);
-    } catch (err: any) {
+    } catch (err: unknown) {
       this.isSavingDraft = false;
+      const errObj = err as { error?: { message?: string; error?: string }; message?: string } | null;
       const msg =
-        err?.error?.message ||
-        err?.error?.error ||
-        err?.message ||
+        errObj?.error?.message ||
+        errObj?.error?.error ||
+        errObj?.message ||
         this.transloco.translate('listings.fastCreator.editMode.updateFailedFallback');
       const partialNote = completedParts.length > 0
         ? this.transloco.translate('listings.fastCreator.editMode.partialCompletedNote', { parts: completedParts.join(', ') })

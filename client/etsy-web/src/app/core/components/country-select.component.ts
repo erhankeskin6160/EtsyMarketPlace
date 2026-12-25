@@ -1,15 +1,5 @@
-import {
-  Component,
-  ElementRef,
-  EventEmitter,
-  HostListener,
-  Input,
-  OnChanges,
-  Output,
-  SimpleChanges,
-  ViewChild,
-  inject
-} from '@angular/core';
+import { scheduleOnPushTimeout } from '../utils/onpush-rx.util';
+import { Component, ElementRef, EventEmitter, HostListener, Input, OnChanges, Output, SimpleChanges, ViewChild, inject, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LanguageService } from '../i18n/language.service';
@@ -21,6 +11,7 @@ import {
 } from '../data/world-countries.data';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-country-select',
   standalone: true,
   imports: [CommonModule, FormsModule],
@@ -411,6 +402,7 @@ import {
   `]
 })
 export class CountrySelectComponent implements OnChanges {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private readonly hostRef = inject(ElementRef<HTMLElement>);
   private readonly languageService = inject(LanguageService);
 
@@ -487,7 +479,7 @@ export class CountrySelectComponent implements OnChanges {
     );
     this.updatePanelPosition();
 
-    setTimeout(() => {
+    scheduleOnPushTimeout(this._onPushCdr, () => {
       this.searchInput?.nativeElement?.focus();
       this.scrollHighlightedIntoView();
     }, 0);

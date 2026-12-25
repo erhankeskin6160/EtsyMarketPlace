@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
@@ -22,6 +23,7 @@ interface TrackedEntity {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-live-tracking',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -442,6 +444,7 @@ interface TrackedEntity {
   `]
 })
 export class LiveTrackingRadarComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   etsyApi = inject(EtsyApiService);
@@ -464,7 +467,7 @@ export class LiveTrackingRadarComponent implements OnInit {
   }
 
   loadTracked(): void {
-    this.etsyApi.getTrackingItems().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getTrackingItems().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (data) => {
         if (data && data.length > 0) {
           this.items = data.map((d: any) => ({
@@ -524,12 +527,12 @@ export class LiveTrackingRadarComponent implements OnInit {
       }
     };
 
-    this.etsyApi.saveTrackingCapture(payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.saveTrackingCapture(payload).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
         this.toastMessage = this.transloco.translate('tools.liveTracking.toasts.savedDb', { name: this.newItem.displayName });
         this.showAddModal = false;
         this.loadTracked();
-        setTimeout(() => this.toastMessage = '', 3500);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3500);
       },
       error: () => {
         this.items.unshift({
@@ -549,7 +552,7 @@ export class LiveTrackingRadarComponent implements OnInit {
         });
         this.toastMessage = this.transloco.translate('tools.liveTracking.toasts.addedLocal', { name: this.newItem.displayName });
         this.showAddModal = false;
-        setTimeout(() => this.toastMessage = '', 3500);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3500);
       }
     });
   }
@@ -570,30 +573,30 @@ export class LiveTrackingRadarComponent implements OnInit {
       }
     };
 
-    this.etsyApi.saveTrackingCapture(payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.saveTrackingCapture(payload).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
         this.toastMessage = this.transloco.translate('tools.liveTracking.toasts.snapshotDb', {
           name: item.displayName,
           price: item.latestPrice
         });
-        setTimeout(() => this.toastMessage = '', 4000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
       },
       error: () => {
         this.toastMessage = this.transloco.translate('tools.liveTracking.toasts.snapshotLocal', {
           name: item.displayName,
           price: item.latestPrice
         });
-        setTimeout(() => this.toastMessage = '', 4000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
       }
     });
   }
 
   deleteTracked(id: number): void {
     this.items = this.items.filter(i => i.id !== id);
-    this.etsyApi.deleteTrackingItem(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.deleteTrackingItem(id).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
         this.toastMessage = this.transloco.translate('tools.liveTracking.toasts.deleted');
-        setTimeout(() => this.toastMessage = '', 3000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
       }
     });
   }

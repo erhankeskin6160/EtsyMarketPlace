@@ -1,4 +1,6 @@
-import { Component, OnInit, inject, signal, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { appLogger } from '../../core/utils/app-logger.util';
+import { Component, OnInit, inject, signal, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -37,6 +39,7 @@ export interface EditableListingImage {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-ai-audit',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective, ReviewRefundTabComponent, VideoStudioTabComponent, ListingVariationsEditorComponent],
@@ -45,6 +48,7 @@ export interface EditableListingImage {
   styleUrls: ['./ai-audit.component.css']
 })
 export class AiAuditComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private router = inject(Router);
   private transloco = inject(TranslocoService);
@@ -203,7 +207,7 @@ export class AiAuditComponent implements OnInit {
     this.isLoading = true;
     this.showToast(this.transloco.translate('analytics.aiAudit.messages.loadingListings'), 'info');
 
-    this.etsyApi.getShopActiveListings(undefined, this.fetchLimit).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getShopActiveListings(undefined, this.fetchLimit).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (data) => {
         this.isLoading = false;
         this.listings = data || [];
@@ -219,7 +223,7 @@ export class AiAuditComponent implements OnInit {
       },
       error: (err) => {
         this.isLoading = false;
-        console.error('Listings fetch error:', err);
+        appLogger.error('Listings fetch error:', err);
         const errDetail = err?.error?.error || err?.message || this.transloco.translate('analytics.aiAudit.messages.connectionError');
         this.showToast(this.transloco.translate('analytics.aiAudit.messages.listingsLoadFailed', { detail: errDetail }), 'error');
       }
@@ -268,7 +272,7 @@ export class AiAuditComponent implements OnInit {
       try {
         parsedResult = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
       } catch (e) {
-        console.warn('Audit resultJson parse error:', e);
+        appLogger.warn('Audit resultJson parse error:', e);
       }
     }
 
@@ -441,7 +445,7 @@ export class AiAuditComponent implements OnInit {
       provider: settings.provider
     };
 
-    this.etsyApi.optimizeListingWithAi(this.selectedListing.listingId, payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.optimizeListingWithAi(this.selectedListing.listingId, payload).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res: OptimizeListingResponseDto) => {
         this.isAuditingSelected = false;
         if (res.success) {
@@ -500,7 +504,7 @@ export class AiAuditComponent implements OnInit {
       },
       error: (err) => {
         this.isAuditingSelected = false;
-        console.error('AI optimize error:', err);
+        appLogger.error('AI optimize error:', err);
         const msg = err?.error?.error || err?.message || this.transloco.translate('analytics.aiAudit.messages.aiServiceNoResponse');
         this.showToast(this.transloco.translate('analytics.aiAudit.messages.optimizeError', { message: msg }), 'error');
       }
@@ -568,7 +572,7 @@ export class AiAuditComponent implements OnInit {
         provider: settings.provider
       };
 
-      this.etsyApi.optimizeListingWithAi(item.listingId, payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      this.etsyApi.optimizeListingWithAi(item.listingId, payload).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: (res) => {
           if (res.success) {
             item.aiScore = res.seoScoreAfter;
@@ -596,11 +600,11 @@ export class AiAuditComponent implements OnInit {
               });
             }
           }
-          setTimeout(() => processNext(index + 1), 800);
+          scheduleOnPushTimeout(this._onPushCdr, () => processNext(index + 1), 800);
         },
         error: (err) => {
-          console.warn(`Batch item error on ${item.listingId}:`, err);
-          setTimeout(() => processNext(index + 1), 800);
+          appLogger.warn(`Batch item error on ${item.listingId}:`, err);
+          scheduleOnPushTimeout(this._onPushCdr, () => processNext(index + 1), 800);
         }
       });
     };
@@ -671,7 +675,7 @@ export class AiAuditComponent implements OnInit {
       materials: this.afterMaterials
     };
 
-    this.etsyApi.updateEtsyListing(this.selectedListing.listingId, payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.updateEtsyListing(this.selectedListing.listingId, payload).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
         this.isUpdatingEtsy = false;
         this.showToast(this.transloco.translate('analytics.aiAudit.messages.etsyUpdateSuccess', { listingId: this.selectedListing?.listingId }), 'success');
@@ -690,7 +694,7 @@ export class AiAuditComponent implements OnInit {
       },
       error: (err) => {
         this.isUpdatingEtsy = false;
-        console.error('Update Etsy listing error:', err);
+        appLogger.error('Update Etsy listing error:', err);
         const msg = err?.error?.message || err?.error?.error || err?.message || this.transloco.translate('analytics.aiAudit.messages.etsyUpdateRejected');
         const updateError = this.transloco.translate('analytics.aiAudit.messages.etsyUpdateError', { message: msg });
         this.inlineUpdateError = updateError;
@@ -880,7 +884,7 @@ ${baseDesc}
     }));
     this.originalImagesSignature = '';
 
-    this.etsyApi.getListingImages(listing.listingId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getListingImages(listing.listingId).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (imgs: ListingImageDetailDto[]) => {
         if (this.selectedListing?.listingId !== listing.listingId) return;
         this.isLoadingImages = false;
@@ -1009,6 +1013,7 @@ ${baseDesc}
           }
         ];
         this.activeImageIndex = this.listingImages.length - 1;
+        this._onPushCdr.markForCheck();
       };
       reader.readAsDataURL(file);
     }
@@ -1032,7 +1037,7 @@ ${baseDesc}
     const targetListing = this.selectedListing;
     this.showToast(this.transloco.translate('analytics.aiAudit.messages.syncingImagesToast', { listingId: targetListing.listingId }), 'info');
 
-    this.etsyApi.syncListingImages(targetListing.listingId, items).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.syncListingImages(targetListing.listingId, items).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isSyncingImages = false;
         if (res?.images && res.images.length > 0) {
@@ -1116,7 +1121,7 @@ ${baseDesc}
       provider: settings.provider,
       model: this.aiSettings.activeModelName(),
       apiKey
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res: AnalyzeListingImagesResultDto) => {
         if (this.selectedListing?.listingId !== targetListing.listingId) return;
         this.isAnalyzingImages = false;
@@ -1186,7 +1191,7 @@ ${baseDesc}
     }
 
     this.isSavingAltText = true;
-    this.etsyApi.updateListingImagesAltText(targetListing.listingId, items).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.updateListingImagesAltText(targetListing.listingId, items).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isSavingAltText = false;
         if (this.selectedListing?.listingId === targetListing.listingId && res.images) {
@@ -1224,7 +1229,7 @@ ${baseDesc}
       this.selectedInventory.set(null);
     }
 
-    this.etsyApi.getListingInventory(listingId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getListingInventory(listingId).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (inv) => {
         if (this.selectedListing?.listingId !== listingId) return;
         this.isLoadingInventory.set(false);
@@ -1246,7 +1251,7 @@ ${baseDesc}
     this.isSavingInventory.set(true);
     this.inventoryError.set(null);
 
-    this.etsyApi.updateListingInventory(targetListing.listingId, payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.updateListingInventory(targetListing.listingId, payload).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isSavingInventory.set(false);
         if (this.selectedListing?.listingId === targetListing.listingId && res?.inventory) {
@@ -1287,7 +1292,7 @@ ${baseDesc}
   showToast(message: string, type: 'success' | 'error' | 'info' = 'info'): void {
     this.toastMessage = message;
     this.toastType = type;
-    setTimeout(() => {
+    scheduleOnPushTimeout(this._onPushCdr, () => {
       if (this.toastMessage === message) {
         this.toastMessage = null;
       }

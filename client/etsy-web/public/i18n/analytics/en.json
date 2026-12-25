@@ -392,7 +392,20 @@
       "altTextSaved": "✅ Alt-Text SEO descriptions saved to Etsy for {{count}} image(s)!",
       "altTextFallbackError": "Alt-Text could not be saved.",
       "altTextSaveError": "❌ Alt-Text save error: {{message}}"
-    }
+    },
+    "railEmpty": "No matching listings found.",
+    "variationBadge": "Variations · {{ count }}",
+    "singleListingBadge": "Single Listing",
+    "tabSeo": "✨ SEO & Content",
+    "tabImages": "🖼️ Images & CTR ({{ current }}/{{ max }})",
+    "tabInventory": "🎛️ Variations & Stock",
+    "hideBeforeDiff": "Hide Original",
+    "compareWithBefore": "Compare with Original",
+    "ctrPromptHint": "Run the AI analysis below to generate cover CTR scores and SEO Alt-Text suggestions for each image.",
+    "altStatusTitle": "Alt-Text SEO Status",
+    "altStatusFilled": "{{ filled }} / {{ total }} Filled",
+    "emptySelectTitle": "Select a listing on the left to edit",
+    "emptySelectDesc": "SEO title, 13 tags, image CTR, and Etsy Inventory (variations/stock) settings open here."
   },
   "conversion": {
     "tabs": {

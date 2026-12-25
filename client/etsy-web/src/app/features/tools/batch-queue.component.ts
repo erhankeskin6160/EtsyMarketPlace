@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout, scheduleOnPushInterval } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
@@ -21,6 +22,7 @@ interface BatchItem {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-batch-queue',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -382,6 +384,7 @@ interface BatchItem {
   `]
 })
 export class BatchQueueComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   etsyApi = inject(EtsyApiService);
@@ -398,7 +401,7 @@ export class BatchQueueComponent implements OnInit {
   }
 
   loadQueue(): void {
-    this.etsyApi.getBatchQueue().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getBatchQueue().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (data) => {
         if (data && data.length > 0) {
           this.items = data.map((d: any) => ({
@@ -473,19 +476,19 @@ export class BatchQueueComponent implements OnInit {
       optimizedTags: item.optimizedTags,
       overallScore: 93,
       status: 2
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
         this.toastMessage = this.transloco.translate('tools.batchQueue.toasts.optimizedAi', {
           listingId: item.listingId,
           keyword: item.targetKeyword
         });
-        setTimeout(() => this.toastMessage = '', 3000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
       },
       error: () => {
         this.toastMessage = this.transloco.translate('tools.batchQueue.toasts.optimizedLocal', {
           listingId: item.listingId
         });
-        setTimeout(() => this.toastMessage = '', 3000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
       }
     });
   }
@@ -494,13 +497,13 @@ export class BatchQueueComponent implements OnInit {
     const pendings = this.items.filter(i => i.status === 'Pending');
     if (pendings.length === 0) {
       this.toastMessage = this.transloco.translate('tools.batchQueue.toasts.noPending');
-      setTimeout(() => this.toastMessage = '', 3000);
+      scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
       return;
     }
 
     this.isProcessingBatch = true;
     this.processProgress = 10;
-    const interval = setInterval(() => {
+    const interval = scheduleOnPushInterval(this._onPushCdr, () => {
       this.processProgress += 30;
       if (this.processProgress >= 100) {
         clearInterval(interval);
@@ -517,10 +520,10 @@ export class BatchQueueComponent implements OnInit {
             optimizedTags: p.optimizedTags,
             overallScore: 94,
             status: 2
-          }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
+          }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({ error: () => {} });
         });
         this.toastMessage = this.transloco.translate('tools.batchQueue.toasts.batchDone', { count: pendings.length });
-        setTimeout(() => this.toastMessage = '', 4000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
       }
     }, 600);
   }
@@ -533,20 +536,20 @@ export class BatchQueueComponent implements OnInit {
       optimizedTags: item.optimizedTags,
       overallScore: item.overallScore,
       status: 5
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
         this.toastMessage = this.transloco.translate('tools.batchQueue.toasts.syncedEtsy', { listingId: item.listingId });
-        setTimeout(() => this.toastMessage = '', 3000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
       }
     });
   }
 
   clearCompleted(): void {
     this.items = this.items.filter(i => i.status === 'Pending');
-    this.etsyApi.clearCompletedBatch().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.clearCompletedBatch().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
         this.toastMessage = this.transloco.translate('tools.batchQueue.toasts.cleared');
-        setTimeout(() => this.toastMessage = '', 3000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
       }
     });
   }

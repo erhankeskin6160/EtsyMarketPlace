@@ -222,7 +222,7 @@
                 </div>
               </button>
             } @empty {
-              <div class="rail-empty">Eşleşen ilan bulunamadı.</div>
+              <div class="rail-empty">{{ t('analytics.aiAudit.railEmpty') }}</div>
             }
           </div>
         }
@@ -267,9 +267,9 @@
                     </span>
                     @if (selectedInventory(); as inv) {
                       @if (inv.isVariationListing) {
-                        <span class="score-chip chip-cyan">Varyasyonlu · {{ inv.totalProductCount }}</span>
+                        <span class="score-chip chip-cyan">{{ t('analytics.aiAudit.variationBadge', { count: inv.totalProductCount }) }}</span>
                       } @else {
-                        <span class="score-chip chip-muted">Tekil İlan</span>
+                        <span class="score-chip chip-muted">{{ t('analytics.aiAudit.singleListingBadge') }}</span>
                       }
                     }
                     @if (sel.savedAudit?.isAppliedToEtsy) {
@@ -302,13 +302,13 @@
             <div class="hero-bottom">
               <div class="segmented-tabs" role="tablist">
                 <button type="button" class="seg-tab" [class.active]="activeDetailTab === 'seo'" (click)="activeDetailTab = 'seo'">
-                  ✨ SEO & İçerik
+                  {{ t('analytics.aiAudit.tabSeo') }}
                 </button>
                 <button type="button" class="seg-tab" [class.active]="activeDetailTab === 'images'" (click)="activeDetailTab = 'images'">
-                  🖼️ Görseller & CTR ({{ listingImages.length }}/{{ maxListingImages }})
+                  {{ t('analytics.aiAudit.tabImages', { current: listingImages.length, max: maxListingImages }) }}
                 </button>
                 <button type="button" class="seg-tab" [class.active]="activeDetailTab === 'inventory'" (click)="activeDetailTab = 'inventory'">
-                  🎛️ Varyasyonlar & Stok
+                  {{ t('analytics.aiAudit.tabInventory') }}
                   @if (isLoadingInventory()) {
                     <span class="tab-dot">⏳</span>
                   } @else if (selectedInventory()?.isVariationListing) {
@@ -343,7 +343,7 @@
                   </div>
                   <div class="card-head-actions">
                     <button type="button" class="btn-ghost-xs" [class.active]="showBeforeDiff" (click)="showBeforeDiff = !showBeforeDiff">
-                      👁️ {{ showBeforeDiff ? 'Öncekini Gizle' : 'Öncekiyle Karşılaştır' }}
+                      👁️ {{ showBeforeDiff ? t('analytics.aiAudit.hideBeforeDiff') : t('analytics.aiAudit.compareWithBefore') }}
                     </button>
                     <button type="button" class="btn-ai-xs" (click)="runAiOptimizationForSelected()" [disabled]="isAuditingSelected">
                       @if (isAuditingSelected) {
@@ -643,14 +643,14 @@
                     <div class="ctr-tip">💡 {{ ctr.tip }}</div>
                   }
                 } @else {
-                  <p class="muted-xs">Kapak CTR puanı ve her görsel için SEO Alt-Text önerisi üretmek için aşağıdaki AI analizini çalıştırın.</p>
+                  <p class="muted-xs">{{ t('analytics.aiAudit.ctrPromptHint') }}</p>
                 }
 
                 <div class="alt-summary-box">
                   <div class="alt-summary-head">
-                    <strong>Alt-Text SEO Durumu</strong>
+                    <strong>{{ t('analytics.aiAudit.altStatusTitle') }}</strong>
                     <span class="score-chip" [class.chip-ok]="listingImages.length > 0 && altTextFilledCount === listingImages.length" [class.chip-warn]="altTextFilledCount < listingImages.length">
-                      {{ altTextFilledCount }} / {{ listingImages.length }} Dolu
+                      {{ t('analytics.aiAudit.altStatusFilled', { filled: altTextFilledCount, total: listingImages.length }) }}
                     </span>
                   </div>
                   <div class="alt-cta-stack">
@@ -684,8 +684,8 @@
         } @else {
           <div class="bento-card empty-canvas">
             <span class="empty-emoji">📦</span>
-            <h3>Düzenlemek için soldan bir ilan seçin</h3>
-            <p>SEO başlığı, 13 etiket, görsel CTR ve Etsy Inventory (varyasyon/stok) ayarları burada açılır.</p>
+            <h3>{{ t('analytics.aiAudit.emptySelectTitle') }}</h3>
+            <p>{{ t('analytics.aiAudit.emptySelectDesc') }}</p>
           </div>
         }
       </section>
@@ -717,12 +717,14 @@
             </div>
             <div class="modal-field">
               <label>{{ t('analytics.aiAudit.settings.toneLabel') }}</label>
+              <!-- i18n-allow-tr-start -->
               <select [(ngModel)]="aiTone" class="bento-input">
                 <option value="Profesyonel & İkna Edici">{{ t('analytics.aiAudit.settings.toneProfessional') }}</option>
                 <option value="Samimi & Sıcak (Boutique)">{{ t('analytics.aiAudit.settings.toneBoutique') }}</option>
                 <option value="Lüks & Premium">{{ t('analytics.aiAudit.settings.toneLuxury') }}</option>
                 <option value="Minimalist & Bilgilendirici">{{ t('analytics.aiAudit.settings.toneMinimalist') }}</option>
               </select>
+              <!-- i18n-allow-tr-end -->
             </div>
           </div>
           <div class="modal-footer">

@@ -1,4 +1,6 @@
-import { Component, OnInit, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit } from '../../core/utils/onpush-rx.util';
+import { appLogger } from '../../core/utils/app-logger.util';
+import { Component, OnInit, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
@@ -16,6 +18,7 @@ export interface LogEntry {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-system-logs',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -352,6 +355,7 @@ export interface LogEntry {
   `]
 })
 export class SystemLogsComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   etsyApi = inject(EtsyApiService);
@@ -398,7 +402,7 @@ export class SystemLogsComponent implements OnInit {
   }
 
   loadStats(): void {
-    this.etsyApi.getSystemStats().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getSystemStats().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (s) => {
         if (s) {
           this.auditLogCount = s.auditLogCount || this.auditLogCount;
@@ -411,7 +415,7 @@ export class SystemLogsComponent implements OnInit {
 
   loadLogs(): void {
     this.isLoading = true;
-    this.etsyApi.getAuditLogs(150).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getAuditLogs(150).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (auditLogs) => {
         this.isLoading = false;
         if (auditLogs && auditLogs.length > 0) {
@@ -441,7 +445,7 @@ export class SystemLogsComponent implements OnInit {
       },
       error: (err) => {
         this.isLoading = false;
-        console.warn('Audit logs fetch fallback:', err);
+        appLogger.warn('Audit logs fetch fallback:', err);
       }
     });
   }

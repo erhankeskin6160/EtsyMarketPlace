@@ -33,6 +33,32 @@ interface FinancialInsight {
   targetRoute: InsightRouteTarget;
 }
 
+interface FinancialAiPerfLike {
+  grossSales?: number;
+  grossSalesUsd?: number;
+  platformFees?: number;
+  internalAdsCost?: number;
+  externalAdsCost?: number;
+  productCosts?: number;
+  shippingCosts?: number;
+  refundsTotal?: number;
+  refunds?: number;
+  profitMarginPercent?: number;
+  netMarginPercent?: number;
+  netProfitMargin?: number;
+  netProfit?: number;
+  netProfitUsd?: number;
+  exchangeRateUsed?: number;
+  totalOrders?: number;
+  orderCount?: number;
+  receiptCount?: number;
+  marginPercent?: number;
+  netIncome?: number;
+  netIncomeUsd?: number;
+  bankPayoutsUsd?: number;
+  monthlySummaries?: Array<{ periodLabel?: string; grossSalesUsd?: number; realNetProfitUsd?: number; orderCount?: number }>;
+}
+
 @Component({
   selector: 'app-financial-ai-analysis',
   standalone: true,
@@ -692,7 +718,7 @@ export class FinancialAiAnalysisComponent implements OnInit {
   readonly toastMessage = signal<string>('');
   readonly toastIsError = signal<boolean>(false);
 
-  readonly lastPerf = signal<any>(null);
+  readonly lastPerf = signal<FinancialAiPerfLike | null>(null);
   readonly forecast = signal<AiFinancialForecastResponseDto | null>(null);
   readonly insights = signal<FinancialInsight[]>([]);
 
@@ -777,7 +803,7 @@ export class FinancialAiAnalysisComponent implements OnInit {
     this.errorMessage.set(null);
 
     this.etsyApi.getFinancialPerformance(this.selectedPeriod()).pipe(
-      switchMap((perf: any) => {
+      switchMap((perf: FinancialAiPerfLike) => {
         if (!perf) return of(null);
         this.lastPerf.set(perf);
         this.rebuildInsights(perf);
@@ -900,7 +926,7 @@ export class FinancialAiAnalysisComponent implements OnInit {
     return '$' + usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  private buildForecastRequest(perf: any, provider?: string): AiFinancialForecastRequestDto {
+  private buildForecastRequest(perf: FinancialAiPerfLike | null, provider?: string): AiFinancialForecastRequestDto {
     const now = new Date();
     let start = new Date(now.getFullYear(), now.getMonth(), 1);
     let end = now;
@@ -933,7 +959,7 @@ export class FinancialAiAnalysisComponent implements OnInit {
     };
   }
 
-  private rebuildInsights(perf: any): void {
+  private rebuildInsights(perf: FinancialAiPerfLike | null): void {
     const gross = Number(perf?.grossSalesUsd ?? perf?.grossSales ?? 0);
     const net = Number(perf?.netProfitUsd ?? perf?.netProfit ?? 0);
     const margin = Number(perf?.profitMarginPercent ?? perf?.netMarginPercent ?? perf?.netProfitMargin ?? 0);

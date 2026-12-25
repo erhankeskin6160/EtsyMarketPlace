@@ -1,5 +1,6 @@
+import { markForCheckOnEmit } from '../../../core/utils/onpush-rx.util';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, Input, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, Input, OnDestroy, OnInit, computed, inject, signal, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { finalize, firstValueFrom, timeout } from 'rxjs';
@@ -10,6 +11,7 @@ import {
 } from '../../../core/services/etsy-api.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-video-studio-tab',
   standalone: true,
   imports: [CommonModule, TranslocoDirective],
@@ -217,6 +219,7 @@ import {
   `]
 })
 export class VideoStudioTabComponent implements OnInit, OnDestroy {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private readonly etsyApi = inject(EtsyApiService);
   private readonly transloco = inject(TranslocoService);
   private readonly destroyRef = inject(DestroyRef);
@@ -268,7 +271,7 @@ export class VideoStudioTabComponent implements OnInit, OnDestroy {
         finalize(() => this.loading.set(false)),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: res => {
           this.summary.set(res);
           const currentId = this.selected()?.listingId;
@@ -469,7 +472,7 @@ export class VideoStudioTabComponent implements OnInit, OnDestroy {
         finalize(() => this.uploading.set(false)),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: () => {
           this.toast.set(this.transloco.translate('analytics.conversion.video.uploadSuccess', { id: item.listingId }));
           this.clearStaged();
@@ -491,7 +494,7 @@ export class VideoStudioTabComponent implements OnInit, OnDestroy {
         finalize(() => this.deleting.set(false)),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe({
+      .pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: () => {
           this.toast.set(this.transloco.translate('analytics.conversion.video.deleteSuccess'));
           this.load();

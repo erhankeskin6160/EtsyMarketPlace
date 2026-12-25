@@ -435,8 +435,8 @@
             <label class="form-label">{{ t('listings.discovery.shippingProfileLabel') }}</label>
             <select class="form-control select-control" [(ngModel)]="draftShippingProfileId">
               <option [ngValue]="null">{{ t('listings.discovery.defaultShippingProfile') }}</option>
-              <option *ngFor="let p of shippingProfiles" [ngValue]="p.shippingProfileId ?? p.shipping_profile_id">
-                {{ p.title }} (ID: {{ p.shippingProfileId ?? p.shipping_profile_id }}){{ p.deliveryDaysDisplay ? ' — ' + p.deliveryDaysDisplay : '' }}
+              <option *ngFor="let p of shippingProfiles" [ngValue]="p.shippingProfileId">
+                {{ p.title }} (ID: {{ p.shippingProfileId }}){{ p.deliveryDaysDisplay ? ' — ' + p.deliveryDaysDisplay : '' }}
               </option>
             </select>
           </div>

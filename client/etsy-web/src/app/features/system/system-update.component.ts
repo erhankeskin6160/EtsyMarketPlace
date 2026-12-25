@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
@@ -6,6 +7,7 @@ import { EtsyApiService } from '../../core/services/etsy-api.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-system-update',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -306,6 +308,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   `]
 })
 export class SystemUpdateComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   etsyApi = inject(EtsyApiService);
@@ -320,18 +323,18 @@ export class SystemUpdateComponent implements OnInit {
   }
 
   checkHealth(): void {
-    this.etsyApi.getSystemVersion().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getSystemVersion().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (info) => {
         if (info) {
           this.vdsVersion = `v${info.version || '2.4.0'} (${info.database || 'SQLite-WAL'})`;
           this.uptimeHours = Math.round((info.uptimeSeconds || 511200) / 3600);
           this.toastMessage = this.transloco.translate('settings.systemUpdate.toasts.healthOk');
-          setTimeout(() => this.toastMessage = '', 3000);
+          scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
         }
       },
       error: () => {
         this.toastMessage = this.transloco.translate('settings.systemUpdate.toasts.healthFallback');
-        setTimeout(() => this.toastMessage = '', 3000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
       }
     });
   }
@@ -339,20 +342,20 @@ export class SystemUpdateComponent implements OnInit {
   triggerVdsBuild(): void {
     this.isBuilding = true;
     this.toastMessage = this.transloco.translate('settings.systemUpdate.toasts.buildRedirecting');
-    setTimeout(() => {
+    scheduleOnPushTimeout(this._onPushCdr, () => {
       this.isBuilding = false;
       this.toastMessage = this.transloco.translate('settings.systemUpdate.toasts.buildOpened');
       window.open('https://github.com/erhankeskin6160/EtsyMarketPlace/actions', '_blank');
-      setTimeout(() => this.toastMessage = '', 5000);
+      scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 5000);
     }, 1000);
   }
 
   vacuumDatabase(): void {
     this.toastMessage = this.transloco.translate('settings.systemUpdate.toasts.vacuumRunning');
     this.checkHealth();
-    setTimeout(() => {
+    scheduleOnPushTimeout(this._onPushCdr, () => {
       this.toastMessage = this.transloco.translate('settings.systemUpdate.toasts.vacuumDone');
-      setTimeout(() => this.toastMessage = '', 4500);
+      scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4500);
     }, 1200);
   }
 
@@ -361,7 +364,7 @@ export class SystemUpdateComponent implements OnInit {
     if (!confirmed) return;
 
     this.toastMessage = this.transloco.translate('settings.systemUpdate.toasts.emergencyActivated');
-    setTimeout(() => {
+    scheduleOnPushTimeout(this._onPushCdr, () => {
       localStorage.removeItem('etsy_access_token');
       localStorage.removeItem('etsy_refresh_token');
       localStorage.removeItem('etsy_auth_user');

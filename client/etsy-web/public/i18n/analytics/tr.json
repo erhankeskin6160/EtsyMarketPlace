@@ -392,7 +392,20 @@
       "altTextSaved": "✅ {{count}} görselin Alt-Text SEO açıklaması Etsy'ye kaydedildi!",
       "altTextFallbackError": "Alt-Text kaydedilemedi.",
       "altTextSaveError": "❌ Alt-Text kayıt hatası: {{message}}"
-    }
+    },
+    "railEmpty": "Eşleşen ilan bulunamadı.",
+    "variationBadge": "Varyasyonlu · {{ count }}",
+    "singleListingBadge": "Tekil İlan",
+    "tabSeo": "✨ SEO & İçerik",
+    "tabImages": "🖼️ Görseller & CTR ({{ current }}/{{ max }})",
+    "tabInventory": "🎛️ Varyasyonlar & Stok",
+    "hideBeforeDiff": "Öncekini Gizle",
+    "compareWithBefore": "Öncekiyle Karşılaştır",
+    "ctrPromptHint": "Kapak CTR puanı ve her görsel için SEO Alt-Text önerisi üretmek için aşağıdaki AI analizini çalıştırın.",
+    "altStatusTitle": "Alt-Text SEO Durumu",
+    "altStatusFilled": "{{ filled }} / {{ total }} Dolu",
+    "emptySelectTitle": "Düzenlemek için soldan bir ilan seçin",
+    "emptySelectDesc": "SEO başlığı, 13 etiket, görsel CTR ve Etsy Inventory (varyasyon/stok) ayarları burada açılır."
   },
   "conversion": {
     "tabs": {

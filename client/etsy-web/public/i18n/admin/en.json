@@ -34,7 +34,14 @@
     "forceLogoutBtn": "Force Logout",
     "impersonateToast": "👁️ Read-only support view started for \"{{username}}\".",
     "forceLogoutToast": "✓ Active sessions revoked for \"{{username}}\".",
-    "ticketUpdatedToast": "✓ Support ticket ({{id}}) updated."
+    "ticketUpdatedToast": "✓ Support ticket ({{id}}) updated.",
+    "announcementMsgPlaceholder": "e.g. New Shopier One-Click Export module is live!",
+    "auditDiffHint": "Changes are recorded as Audit Diffs and take effect immediately for users.",
+    "colIdDate": "ID / Date",
+    "colUserShop": "User / Shop",
+    "colSubjectMsg": "Subject & Message",
+    "colStatus": "Status",
+    "colAction": "Action"
   },
   "operations": {
     "title": "🩺 Shop OAuth Health & 429 Telemetry",
@@ -243,5 +250,44 @@
     "userStatusError": "⚠️ Failed to change account status: {{message}}",
     "passwordResetSuccess": "✓ Password for \"{{username}}\" has been updated.",
     "passwordResetError": "⚠️ Failed to update password: {{message}}"
+  },
+  "navlungoAdmin": {
+    "title": "🚚 Official Navlungo Store API (OAuth2 App Settings)",
+    "subtitle": "Enter your one-time platform credentials so all sellers can connect their Navlungo accounts via 1-click OAuth2.",
+    "statusActive": "Active · {{ env }}",
+    "statusUnconfigured": "Not Configured",
+    "envLabel": "Navlungo API Environment",
+    "envProd": "Live Production (navlungo.com / api.navlungo.com)",
+    "clientIdPlaceholder": "Application client_id from Navlungo",
+    "savedMask": "Saved ({{ mask }})",
+    "clientSecretPlaceholder": "Enter a new client_secret to replace (leave blank to keep current)",
+    "callbackUrlLabel": "Registered Callback URL (Optional Override)",
+    "callbackNoticeLabel": "Your Navlungo Developer Application (api-destek@navlungo.com) Callback URL:",
+    "encryptionHint": "Client Secret is encrypted via ASP.NET Core DataProtection and never exposed in responses or logs.",
+    "saveBtn": "Save Navlungo Settings",
+    "savingBtn": "Saving..."
+  },
+  "shopierAdmin": {
+    "title": "Shopier One-Click Export (Admin Only)",
+    "subtitle": "This module is currently restricted to Admin/SuperAdmin roles; end-user navbar and API access are disabled.",
+    "statusConnected": "Connected · {{ mask }}",
+    "statusSavedUntested": "Saved — Not Tested",
+    "statusDisconnected": "Not Connected",
+    "patPlaceholder": "Shopier → Account → Personal Access Token",
+    "shippingPayerLabel": "Shipping Payer",
+    "sellerPays": "Seller Pays (sellerPays)",
+    "buyerPays": "Buyer Pays (buyerPays)",
+    "marginLabel": "Default Profit Margin (%)",
+    "fixedShippingLabel": "Fixed Shipping Share (TRY)",
+    "customRateLabel": "Custom USD/TRY Rate (Optional)",
+    "customRatePlaceholder": "Uses live rate if empty",
+    "roundTo90Before": "Round TRY prices to ",
+    "roundTo90After": "",
+    "customListingLabel": "Upload as private link (hidden on storefront)",
+    "rolloutHintBefore": "When ready, remove ",
+    "rolloutHintAfter": " to expose this module in the end-user navbar.",
+    "testBtn": "Test Connection",
+    "saveBtn": "Save Shopier Settings",
+    "openExportBtn": "Open Export Screen"
   }
 }

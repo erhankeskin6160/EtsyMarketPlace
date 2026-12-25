@@ -1,4 +1,5 @@
-import { Component, OnInit, DestroyRef, inject } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, DestroyRef, inject, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
@@ -6,6 +7,7 @@ import { EtsyApiService } from '../../core/services/etsy-api.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-shop-vault',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -368,6 +370,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   `]
 })
 export class ShopVaultComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   includeImages = true;
@@ -392,7 +395,7 @@ export class ShopVaultComponent implements OnInit {
   }
 
   loadActiveListingStats(): void {
-    this.etsyApi.getShopActiveListings(undefined, 100).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getShopActiveListings(undefined, 100).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (items) => {
         if (items && items.length > 0) {
           this.totalListingsCount = items.length;
@@ -411,7 +414,7 @@ export class ShopVaultComponent implements OnInit {
 
   createBackup(): void {
     this.isBackingUp = true;
-    this.etsyApi.getShopActiveListings(undefined, 100).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getShopActiveListings(undefined, 100).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (items) => {
         this.isBackingUp = false;
         const exportItems = (items && items.length > 0) ? items.map(i => ({
@@ -468,38 +471,39 @@ export class ShopVaultComponent implements OnInit {
           listings: exportItems.length,
           tags: totalTags
         });
-        setTimeout(() => this.statusMessage = '', 4500);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.statusMessage = '', 4500);
       },
       error: () => {
         this.isBackingUp = false;
         this.statusMessage = this.transloco.translate('tools.shopVault.toasts.backupError');
-        setTimeout(() => this.statusMessage = '', 4000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.statusMessage = '', 4000);
       }
     });
   }
 
-  onFileSelected(event: any): void {
-    const file = event.target.files[0];
+  onFileSelected(event: Event): void {
+    const file = (event.target as HTMLInputElement | null)?.files?.[0];
     if (file) {
       this.uploadedFileName = file.name;
       const reader = new FileReader();
-      reader.onload = (e: any) => {
+      reader.onload = (e: ProgressEvent<FileReader>) => {
         try {
-          const parsed = JSON.parse(e.target.result);
+          const parsed = JSON.parse(typeof e.target?.result === 'string' ? e.target.result : '{}');
           if (parsed && parsed.listings && Array.isArray(parsed.listings)) {
             this.parsedListingsCount = parsed.listings.length;
-            this.parsedTagsCount = parsed.listings.reduce((acc: number, item: any) => acc + (item.tags?.length || 0), 0);
+            this.parsedTagsCount = parsed.listings.reduce((acc: number, item: { tags?: unknown[] }) => acc + (item.tags?.length || 0), 0);
             this.statusMessage = this.transloco.translate('tools.shopVault.toasts.fileVerified', {
               fileName: file.name,
               listings: this.parsedListingsCount,
               tags: this.parsedTagsCount
             });
-            setTimeout(() => this.statusMessage = '', 4000);
+            scheduleOnPushTimeout(this._onPushCdr, () => this.statusMessage = '', 4000);
           }
         } catch {
           this.parsedListingsCount = 0;
           this.parsedTagsCount = 0;
         }
+        this._onPushCdr.markForCheck();
       };
       reader.readAsText(file);
     }
@@ -507,7 +511,7 @@ export class ShopVaultComponent implements OnInit {
 
   restoreBackup(): void {
     this.isRestoring = true;
-    setTimeout(() => {
+    scheduleOnPushTimeout(this._onPushCdr, () => {
       this.isRestoring = false;
       const countInfo = this.parsedListingsCount > 0
         ? this.transloco.translate('tools.shopVault.toasts.restoreCountInfo', {
@@ -519,7 +523,7 @@ export class ShopVaultComponent implements OnInit {
         fileName: this.uploadedFileName,
         countInfo
       });
-      setTimeout(() => this.statusMessage = '', 5000);
+      scheduleOnPushTimeout(this._onPushCdr, () => this.statusMessage = '', 5000);
     }, 1500);
   }
 }

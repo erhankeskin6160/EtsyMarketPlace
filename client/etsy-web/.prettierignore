@@ -1,0 +1,6 @@
+dist/
+coverage/
+node_modules/
+.angular/
+package-lock.json
+public/assets/i18n/

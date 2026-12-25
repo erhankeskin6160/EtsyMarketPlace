@@ -1,3 +1,4 @@
+import { appLogger } from '../utils/app-logger.util';
 import { Injectable, inject } from '@angular/core';
 import { Observable, of } from 'rxjs';
 import { catchError, finalize, map, shareReplay, tap } from 'rxjs/operators';
@@ -735,7 +736,7 @@ export class CompetitorSeoIntelligenceService {
         return this.fuseIntoSnapshot(cleanKw, res, pricingBenchmark, existingRows, excludeDigital);
       }),
       catchError(err => {
-        console.warn('[CompetitorSeoIntelligenceService] Live market search failed:', err);
+        appLogger.warn('[CompetitorSeoIntelligenceService] Live market search failed:', err);
         return of(this.fuseIntoSnapshot(cleanKw, null, pricingBenchmark, existingRows, excludeDigital));
       }),
       tap(() => {

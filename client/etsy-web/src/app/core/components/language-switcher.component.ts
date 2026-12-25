@@ -1,10 +1,11 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LanguageService } from '../i18n/language.service';
 import { AppLanguage } from '../i18n/i18n.config';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-language-switcher',
   standalone: true,
   imports: [CommonModule, TranslocoDirective],

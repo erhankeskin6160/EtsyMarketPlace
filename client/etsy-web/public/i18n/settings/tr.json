@@ -296,7 +296,8 @@
     },
     "compliance": {
       "aria": "Ödeme altyapısı ve kabul edilen kart markaları",
-      "note": "Tüm abonelik ödemeleri 3D Secure, PCI-DSS Level 1 ve 256-Bit TLS/SSL güvenlik standartları altında işlenir. İptal ve iade talepleri fatura numarası ile destek ekibimiz üzerinden işleme alınır."
+      "note": "Tüm abonelik ödemeleri 3D Secure, PCI-DSS Level 1 ve 256-Bit TLS/SSL güvenlik standartları altında işlenir. İptal ve iade talepleri fatura numarası ile destek ekibimiz üzerinden işleme alınır.",
+      "localPaymentGateways": "İyzico / PayTR"
     },
     "providers": {
       "paytr": "PayTR 3D Secure iFrame",

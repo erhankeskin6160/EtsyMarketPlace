@@ -51,10 +51,10 @@ export const validationErrorInterceptor: HttpInterceptorFn = (req, next) => {
       const normalizedBody = {
         ...existingBody,
         success: false,
-        statusCode: err.status || (existingBody as any).statusCode || 400,
+        statusCode: err.status || Number((existingBody as Record<string, unknown>)['statusCode']) || 400,
         message: parsed.summary,
         error: parsed.summary,
-        errors: (existingBody as any).errors ?? (existingBody as any).Errors
+        errors: (existingBody as Record<string, unknown>)['errors'] ?? (existingBody as Record<string, unknown>)['Errors']
       };
 
       const sanitizedError = new HttpErrorResponse({

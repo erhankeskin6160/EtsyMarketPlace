@@ -1,4 +1,5 @@
-import { Component, OnInit, DestroyRef, inject } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, DestroyRef, inject, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
@@ -6,6 +7,7 @@ import { EtsyApiService, ShopListingItemDto } from '../../core/services/etsy-api
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-profit-calculator',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -604,6 +606,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   `]
 })
 export class ProfitCalculatorComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   productName = '3D Crystal Dragon (Bambu PLA)';
@@ -640,7 +643,7 @@ export class ProfitCalculatorComponent implements OnInit {
   constructor(public etsyApi: EtsyApiService) {}
 
   ngOnInit(): void {
-    this.transloco.selectTranslation('finance').pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+    this.transloco.selectTranslation('finance').pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe(() => {
       if (!this.selectedListingId) {
         this.productName = this.transloco.translate('finance.profitCalculator.defaultProductName');
       }
@@ -650,7 +653,7 @@ export class ProfitCalculatorComponent implements OnInit {
   }
 
   loadListings(): void {
-    this.etsyApi.getShopActiveListings(undefined, 50).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.etsyApi.getShopActiveListings(undefined, 50).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (listings) => {
         this.activeListings = listings || [];
       },
@@ -665,8 +668,8 @@ export class ProfitCalculatorComponent implements OnInit {
       this.salePriceUsd = found.price || this.salePriceUsd;
 
       try {
-        const savedCosts: any[] = JSON.parse(localStorage.getItem('etsy_product_costs_v1') || '[]');
-        const existing = savedCosts.find((c: any) => String(c.listingId) === String(found.listingId));
+        const savedCosts: Array<{ listingId?: string | number; title?: string; materialCostUsd?: number; productCostUsd?: number; costUsd?: number; unitCost?: number; shippingCostUsd?: number; shippingCost?: number; packagingCostUsd?: number; packagingCost?: number; updatedAt?: string }> = JSON.parse(localStorage.getItem('etsy_product_costs_v1') || '[]');
+        const existing = savedCosts.find((c) => String(c.listingId) === String(found.listingId));
         if (existing) {
           this.materialCostUsd = Number(existing.materialCostUsd ?? existing.productCostUsd ?? existing.costUsd ?? this.materialCostUsd);
           this.shippingCostUsd = Number(existing.shippingCostUsd ?? this.shippingCostUsd);
@@ -681,8 +684,8 @@ export class ProfitCalculatorComponent implements OnInit {
   saveToCostManager(): void {
     const listingId = String(this.selectedListingId || Date.now());
     try {
-      const savedCosts: any[] = JSON.parse(localStorage.getItem('etsy_product_costs_v1') || '[]');
-      const idx = savedCosts.findIndex((c: any) => String(c.listingId) === listingId);
+      const savedCosts: Array<{ listingId?: string | number; title?: string; materialCostUsd?: number; productCostUsd?: number; costUsd?: number; unitCost?: number; shippingCostUsd?: number; shippingCost?: number; packagingCostUsd?: number; packagingCost?: number; updatedAt?: string }> = JSON.parse(localStorage.getItem('etsy_product_costs_v1') || '[]');
+      const idx = savedCosts.findIndex((c) => String(c.listingId) === listingId);
       const itemToSave = {
         listingId,
         title: this.productName,
@@ -707,10 +710,10 @@ export class ProfitCalculatorComponent implements OnInit {
 
       localStorage.setItem('etsy_product_costs_v1', JSON.stringify(savedCosts));
       this.saveToast = this.transloco.translate('finance.profitCalculator.savedToast', { name: this.productName.substring(0, 30) });
-      setTimeout(() => this.saveToast = null, 4000);
+      scheduleOnPushTimeout(this._onPushCdr, () => this.saveToast = null, 4000);
     } catch {
       this.saveToast = this.transloco.translate('finance.profitCalculator.saveErrorToast');
-      setTimeout(() => this.saveToast = null, 4000);
+      scheduleOnPushTimeout(this._onPushCdr, () => this.saveToast = null, 4000);
     }
   }
 

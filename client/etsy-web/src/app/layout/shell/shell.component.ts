@@ -1,4 +1,5 @@
-import { Component, DestroyRef, HostListener, OnInit, inject } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, DestroyRef, HostListener, OnInit, inject, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -19,6 +20,7 @@ import { AiLogoComponent } from '../../core/components/ai-logo.component';
 import { LanguageSwitcherComponent } from '../../core/components/language-switcher.component';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-shell',
   standalone: true,
   imports: [
@@ -35,6 +37,7 @@ import { LanguageSwitcherComponent } from '../../core/components/language-switch
   styleUrls: ['./shell.component.css']
 })
 export class ShellComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   authService = inject(AuthService);
   apiService = inject(EtsyApiService);
@@ -59,10 +62,10 @@ export class ShellComponent implements OnInit {
   supportFeedback: string | null = null;
 
   ngOnInit(): void {
-    this.subscriptionService.loadPlans().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
-    this.subscriptionService.fetchMySubscription().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
-    this.featureFlagService.loadMyFlags().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
-    this.enterpriseService.loadPublicState().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+    this.subscriptionService.loadPlans().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe();
+    this.subscriptionService.fetchMySubscription().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe();
+    this.featureFlagService.loadMyFlags().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe();
+    this.enterpriseService.loadPublicState().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe();
   }
 
   openSupportModal(): void {
@@ -85,11 +88,11 @@ export class ShellComponent implements OnInit {
       category: this.supportCategory,
       subject: this.supportSubject.trim(),
       message: this.supportMessage.trim()
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: tkt => {
         this.submittingSupport = false;
         this.supportFeedback = `Talebiniz alındı (${tkt.id}).`;
-        setTimeout(() => this.closeSupportModal(), 1200);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.closeSupportModal(), 1200);
       },
       error: err => {
         this.submittingSupport = false;

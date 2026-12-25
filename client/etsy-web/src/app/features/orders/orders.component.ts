@@ -17,6 +17,57 @@ import {
   GtipCodeItem
 } from '../../core/models/orders.models';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { asHttpErrorLike, extractHttpErrorText } from '../../core/utils/http-error.util';
+
+interface CarrierShipmentResponseDto {
+  success?: boolean;
+  trackingNumber?: string;
+  carrierName?: string;
+  labelUrl?: string;
+  labelBase64?: string;
+  etsyTrackingSubmitted?: boolean;
+  etsyTrackingMessage?: string;
+  message?: string;
+  errorMessage?: string;
+}
+
+interface OrderAddressLookupResponseDto {
+  success?: boolean;
+  data?: {
+    buyerName?: string;
+    streetAddress?: string;
+    secondAddress?: string;
+    city?: string;
+    state?: string;
+    postalCode?: string;
+    countryCode?: string;
+    countryName?: string;
+    phone?: string;
+    iossNumber?: string;
+  };
+}
+
+interface AiParsedAddressDto {
+  buyerName?: string;
+  buyerEmail?: string;
+  phone?: string;
+  streetAddress?: string;
+  secondAddress?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  country?: string;
+  countryCode?: string;
+  iossNumber?: string;
+  source?: string;
+}
+
+interface CarrierBrowserLoginResponseDto {
+  isConnected?: boolean;
+  bearerToken?: string;
+  expiresAtUtc?: string;
+  message?: string;
+}
 import { OrdersCarrierQuotesPaneComponent } from './components/orders-carrier-quotes-pane.component';
 import { OrdersCarrierModalsComponent } from './components/orders-carrier-modals.component';
 import { OrdersAddressAndLabelModalsComponent } from './components/orders-address-and-label-modals.component';
@@ -196,7 +247,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
   isCustomsCardExpanded: boolean = true;
   showAllQuoteDetails: boolean = false;
   expandedQuoteKeys: Record<string, boolean> = {};
-  private customsDebounceTimer: any = null;
+  private customsDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   // PACKAGE PRESETS (FAZ 4)
   readonly packagePresets = [
@@ -320,7 +371,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
 
   // TOASTS
   saveSuccessMessage: string | null = null;
-  private autoSaveTimeout: any = null;
+  private autoSaveTimeout: ReturnType<typeof setTimeout> | null = null;
   private subs: Subscription[] = [];
 
   constructor(
@@ -1040,7 +1091,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
         iossNumber: (this.selectedOrder.iossNumber || '').trim()
       }
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (res: any) => {
+      next: (res: CarrierShipmentResponseDto) => {
         this.isGeneratingShipment = false;
         if (res && res.success) {
           if (this.selectedOrder) {
@@ -1070,11 +1121,13 @@ export class OrdersComponent implements OnInit, OnDestroy {
           }));
         }
       },
-      error: (err: any) => {
+      error: (err: unknown) => {
         this.isGeneratingShipment = false;
+        const httpErr = asHttpErrorLike(err);
         // HTTP 400/422/5xx hataları global interceptor tarafından toast ile gösterilir; yalnızca ağ/durumsuz hatalarda yedek toast bas.
-        if (!err?.status) {
-          const errMsg = err?.error?.errorMessage || err?.error?.message || err?.message || this.transloco.translate('orders.messages.apiError');
+        if (!httpErr.status) {
+          const errMsg = (httpErr.error && typeof httpErr.error === 'object' && 'errorMessage' in httpErr.error ? String((httpErr.error as Record<string, unknown>)['errorMessage'] || '') : '')
+            || extractHttpErrorText(err, this.transloco.translate('orders.messages.apiError'));
           this.toastr.error(this.transloco.translate('orders.messages.shipmentCreateError', { error: errMsg }));
         }
       }
@@ -1110,9 +1163,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
       } else {
         this.aiParseErrorMessage = this.transloco.translate('orders.messages.clipboardEmpty');
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       this.toastr.warning(this.transloco.translate('orders.messages.clipboardPermissionDenied', {
-        error: e?.message || this.transloco.translate('orders.messages.clipboardManualFallback')
+        error: extractHttpErrorText(e, this.transloco.translate('orders.messages.clipboardManualFallback'))
       }));
     }
   }
@@ -1146,7 +1199,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
     const rId = Number(order.orderId);
     if (rId && !isNaN(rId)) {
       this.ordersService.getOrderAddress(rId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: (res: any) => {
+        next: (res: OrderAddressLookupResponseDto) => {
           if (res && res.success && res.data) {
             const db = res.data;
             if (db.streetAddress || db.city || db.phone) {
@@ -1278,7 +1331,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
     const rId = Number(order.orderId);
     if (rId && !isNaN(rId)) {
       this.ordersService.getOrderAddress(rId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: (res: any) => {
+        next: (res: OrderAddressLookupResponseDto) => {
           if (res && res.success && res.data) {
             const db = res.data;
             if (db.streetAddress || db.city || db.phone) {
@@ -1342,7 +1395,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
     this.aiParseSuccessMessage = null;
 
     this.ordersService.aiParseAddress(this.rawAddressInput).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (res: any) => {
+      next: (res: AiParsedAddressDto) => {
         this.isAiParsing = false;
         if (!res) {
           this.aiParseErrorMessage = this.transloco.translate('orders.messages.aiNoResponse');
@@ -1371,10 +1424,10 @@ export class OrdersComponent implements OnInit, OnDestroy {
         });
         setTimeout(() => this.aiParseSuccessMessage = null, 5000);
       },
-      error: (err: any) => {
+      error: (err: unknown) => {
         this.isAiParsing = false;
         this.aiParseErrorMessage = this.transloco.translate('orders.messages.aiParseFailed', {
-          error: err?.error?.message || err?.message || this.transloco.translate('orders.messages.unknownError')
+          error: extractHttpErrorText(err, this.transloco.translate('orders.messages.unknownError'))
         });
       }
     });
@@ -1406,8 +1459,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
     return euCodes.includes(code.trim().toUpperCase());
   }
 
-  onCsvFileSelected(event: any): void {
-    const file = event?.target?.files?.[0];
+  onCsvFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    const file = input?.files?.[0];
     if (!file) return;
 
     this.isUploadingCsv = true;
@@ -1415,7 +1469,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
     this.csvUploadErrorMessage = null;
 
     this.ordersService.uploadOrdersCsv(file).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (res: any) => {
+      next: (res: { count?: number }) => {
         this.isUploadingCsv = false;
         this.csvUploadSuccessMessage = this.transloco.translate('orders.messages.csvUploadSuccess', {
           count: res?.count || 0
@@ -1423,17 +1477,17 @@ export class OrdersComponent implements OnInit, OnDestroy {
         this.ordersService.loadOrders();
         setTimeout(() => this.csvUploadSuccessMessage = null, 6000);
       },
-      error: (err: any) => {
+      error: (err: unknown) => {
         this.isUploadingCsv = false;
         this.csvUploadErrorMessage = this.transloco.translate('orders.messages.csvUploadError', {
-          error: err?.error?.message || err?.message || this.transloco.translate('orders.messages.unknownError')
+          error: extractHttpErrorText(err, this.transloco.translate('orders.messages.unknownError'))
         });
         setTimeout(() => this.csvUploadErrorMessage = null, 6000);
       }
     });
 
     // Reset input
-    event.target.value = '';
+    if (input) input.value = '';
   }
 
   saveEditedAddress(): void {
@@ -1477,9 +1531,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
         this.saveSuccessMessage = this.transloco.translate('orders.messages.addressSavedDb');
         setTimeout(() => this.saveSuccessMessage = null, 4000);
       },
-      error: (err: any) => {
+      error: (err: unknown) => {
         this.toastr.error(this.transloco.translate('orders.messages.addressSaveError', {
-          error: err?.error?.message || err?.error?.title || err?.message || ''
+          error: extractHttpErrorText(err, '')
         }));
       }
     });
@@ -1572,9 +1626,10 @@ export class OrdersComponent implements OnInit, OnDestroy {
         }
         this.cdr.detectChanges();
       },
-      error: (err: any) => {
-        if (!err?.status || (err.status >= 400 && err.status < 500 && err.status !== 400)) {
-          this.toastr.error(err?.error?.message || err?.message || 'Navlungo Shipping API ayarları yüklenemedi.');
+      error: (err: unknown) => {
+        const httpErr = asHttpErrorLike(err);
+        if (!httpErr.status || (httpErr.status >= 400 && httpErr.status < 500 && httpErr.status !== 400)) {
+          this.toastr.error(extractHttpErrorText(err, 'Navlungo Shipping API ayarları yüklenemedi.'));
         }
         this.cdr.detectChanges();
       }
@@ -1599,10 +1654,10 @@ export class OrdersComponent implements OnInit, OnDestroy {
         this.toastr.success(res?.message || 'Navlungo Shipping API bağlantısı başarıyla doğrulandı!');
         this.loadNavlungoShippingConfig();
       },
-      error: (err: any) => {
+      error: (err: unknown) => {
         this.isTestingNavlungoShipping = false;
-        if (!err?.status) {
-          this.toastr.error(err?.error?.message || err?.message || 'Navlungo API testi başarısız.');
+        if (!asHttpErrorLike(err).status) {
+          this.toastr.error(extractHttpErrorText(err, 'Navlungo API testi başarısız.'));
         }
         this.loadNavlungoShippingConfig();
       }
@@ -1664,10 +1719,10 @@ export class OrdersComponent implements OnInit, OnDestroy {
         this.loadQuotesForSelected();
         this.cdr.detectChanges();
       },
-      error: (err: any) => {
+      error: (err: unknown) => {
         this.isSavingNavlungoShipping = false;
-        if (!err?.status) {
-          this.toastr.error(err?.error?.message || err?.message || 'Navlungo Shipping API ayarları kaydedilemedi.');
+        if (!asHttpErrorLike(err).status) {
+          this.toastr.error(extractHttpErrorText(err, 'Navlungo Shipping API ayarları kaydedilemedi.'));
         }
       }
     });
@@ -1788,10 +1843,10 @@ export class OrdersComponent implements OnInit, OnDestroy {
           this.toastr.error('Navlungo yetkilendirme bağlantısı oluşturulamadı.');
         }
       },
-      error: (err: any) => {
+      error: (err: unknown) => {
         this.isLoadingNavlungoOAuth = false;
-        if (!err?.status) {
-          this.toastr.error(err?.error?.message || err?.message || 'Navlungo bağlantısı başlatılamadı.');
+        if (!asHttpErrorLike(err).status) {
+          this.toastr.error(extractHttpErrorText(err, 'Navlungo bağlantısı başlatılamadı.'));
         }
       }
     });
@@ -1806,10 +1861,10 @@ export class OrdersComponent implements OnInit, OnDestroy {
         this.loadNavlungoStoreStatusAndStores();
         this.ordersService.syncCarrierSessionsFromServer();
       },
-      error: (err: any) => {
+      error: (err: unknown) => {
         this.isLoadingNavlungoOAuth = false;
-        if (!err?.status) {
-          this.toastr.error(err?.error?.message || err?.message || 'Token yenilenemedi.');
+        if (!asHttpErrorLike(err).status) {
+          this.toastr.error(extractHttpErrorText(err, 'Token yenilenemedi.'));
         }
       }
     });
@@ -1825,10 +1880,10 @@ export class OrdersComponent implements OnInit, OnDestroy {
         this.loadNavlungoStoreStatusAndStores();
         this.ordersService.syncCarrierSessionsFromServer();
       },
-      error: (err: any) => {
+      error: (err: unknown) => {
         this.isLoadingNavlungoOAuth = false;
-        if (!err?.status) {
-          this.toastr.error(err?.error?.message || err?.message || 'Bağlantı kaldırılamadı.');
+        if (!asHttpErrorLike(err).status) {
+          this.toastr.error(extractHttpErrorText(err, 'Bağlantı kaldırılamadı.'));
         }
       }
     });
@@ -1899,10 +1954,10 @@ export class OrdersComponent implements OnInit, OnDestroy {
         this.ordersService.syncCarrierSessionsFromServer();
         this.loadQuotesForSelected();
       },
-      error: (err: any) => {
+      error: (err: unknown) => {
         this.isCreatingNavlungoStore = false;
-        if (!err?.status) {
-          this.toastr.error(err?.error?.message || err?.message || 'Navlungo mağazası oluşturulamadı.');
+        if (!asHttpErrorLike(err).status) {
+          this.toastr.error(extractHttpErrorText(err, 'Navlungo mağazası oluşturulamadı.'));
         }
       }
     });
@@ -1953,7 +2008,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
       this.navlungoPassword.trim() || undefined,
       openBrowser
     ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (res: any) => {
+      next: (res: CarrierBrowserLoginResponseDto) => {
         this.isCapturingBrowserToken = false;
         if (res && res.isConnected && res.bearerToken) {
           this.modalTokenInput = res.bearerToken;
@@ -1979,10 +2034,10 @@ export class OrdersComponent implements OnInit, OnDestroy {
           this.browserCaptureStatus = '⚠️ ' + (res?.message || this.transloco.translate('orders.messages.navlungoRefreshFallback'));
         }
       },
-      error: (err: any) => {
+      error: (err: unknown) => {
         this.isCapturingBrowserToken = false;
         this.browserCaptureStatus = this.transloco.translate('orders.messages.navlungoRefreshError', {
-          error: err?.error?.message || err?.message || this.transloco.translate('orders.messages.serverUnreachable')
+          error: extractHttpErrorText(err, this.transloco.translate('orders.messages.serverUnreachable'))
         });
       }
     });
@@ -2005,7 +2060,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
       this.arasPassword.trim() || undefined,
       openBrowser
     ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (res: any) => {
+      next: (res: CarrierBrowserLoginResponseDto) => {
         this.isCapturingBrowserToken = false;
         if (res && res.bearerToken) {
           this.modalTokenInput = res.bearerToken;
@@ -2024,10 +2079,10 @@ export class OrdersComponent implements OnInit, OnDestroy {
           this.browserCaptureStatus = '⚠️ ' + (res?.message || this.transloco.translate('orders.messages.arasCaptureFallback'));
         }
       },
-      error: (err: any) => {
+      error: (err: unknown) => {
         this.isCapturingBrowserToken = false;
         this.browserCaptureStatus = this.transloco.translate('orders.messages.captureError', {
-          error: err?.error?.message || err?.message || this.transloco.translate('orders.messages.serverUnreachable')
+          error: extractHttpErrorText(err, this.transloco.translate('orders.messages.serverUnreachable'))
         });
       }
     });

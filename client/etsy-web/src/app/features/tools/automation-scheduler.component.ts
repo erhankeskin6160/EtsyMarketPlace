@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
@@ -17,6 +18,7 @@ interface ScheduledJob {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-automation-scheduler',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -307,6 +309,7 @@ interface ScheduledJob {
   `]
 })
 export class TaskSchedulerAutomationComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   etsyApi = inject(EtsyApiService);
@@ -405,25 +408,25 @@ export class TaskSchedulerAutomationComponent implements OnInit {
 
     if (job.id === 'job-1') {
       this.toastMessage = this.transloco.translate('tools.automation.toasts.syncStarted', { name: jobName });
-      this.etsyApi.syncFromEtsy().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      this.etsyApi.syncFromEtsy().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
         next: (res) => {
           this.toastMessage = this.transloco.translate('tools.automation.toasts.syncCompleted', {
             name: jobName,
             orderCount: res.orderCount,
             transactionCount: res.transactionCount
           });
-          setTimeout(() => this.toastMessage = '', 4500);
+          scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4500);
         },
         error: () => {
           this.toastMessage = this.transloco.translate('tools.automation.toasts.syncTriggered', { name: jobName });
-          setTimeout(() => this.toastMessage = '', 4000);
+          scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
         }
       });
       return;
     }
 
     this.toastMessage = this.transloco.translate('tools.automation.toasts.runImmediate', { name: jobName });
-    setTimeout(() => this.toastMessage = '', 4000);
+    scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
   }
 
   saveAll(showToast = true): void {
@@ -431,7 +434,7 @@ export class TaskSchedulerAutomationComponent implements OnInit {
       localStorage.setItem('etsy_automation_jobs_v1', JSON.stringify(this.jobs));
       if (showToast) {
         this.toastMessage = this.transloco.translate('tools.automation.toasts.savedAll');
-        setTimeout(() => this.toastMessage = '', 4000);
+        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
       }
     } catch {}
   }

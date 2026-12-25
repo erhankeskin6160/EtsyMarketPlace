@@ -1,4 +1,5 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, inject, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -19,6 +20,7 @@ interface ArbitrageItem {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-external-arbitrage',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslocoDirective],
@@ -347,7 +349,8 @@ interface ArbitrageItem {
     }
   `]
 })
-export class ExternalArbitrageRadarComponent implements OnInit {
+export class ExternalArbitrageRadarComponent {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   etsyApi = inject(EtsyApiService);
   router = inject(Router);
   private transloco = inject(TranslocoService);
@@ -356,8 +359,6 @@ export class ExternalArbitrageRadarComponent implements OnInit {
   toastMessage = '';
 
   items: ArbitrageItem[] = [];
-
-  ngOnInit(): void {}
 
   get filteredItems(): ArbitrageItem[] {
     if (this.marketFilter === 'ALL') return this.items;
@@ -375,7 +376,7 @@ export class ExternalArbitrageRadarComponent implements OnInit {
 
   scanMarkets(): void {
     this.toastMessage = this.transloco.translate('research.externalArbitrage.messages.scanUnavailable');
-    setTimeout(() => this.toastMessage = '', 5000);
+    scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 5000);
   }
 
   importToCreator(item: ArbitrageItem): void {

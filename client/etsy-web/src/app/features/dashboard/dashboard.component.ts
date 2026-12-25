@@ -1,4 +1,5 @@
-import { Component, OnInit, OnDestroy, ElementRef, ViewChild, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, OnInit, OnDestroy, ElementRef, ViewChild, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
@@ -10,6 +11,7 @@ import { Chart, registerables } from 'chart.js';
 Chart.register(...registerables);
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-dashboard',
   standalone: true,
   imports: [CommonModule, RouterModule, TranslocoDirective],
@@ -908,13 +910,14 @@ Chart.register(...registerables);
   `]
 })
 export class DashboardComponent implements OnInit, OnDestroy {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   apiService = inject(EtsyApiService);
   private transloco = inject(TranslocoService);
   private destroyRef = inject(DestroyRef);
 
   @ViewChild('trendChart') chartCanvas?: ElementRef<HTMLCanvasElement>;
   chartInstance?: Chart;
-  private chartInitTimer: any = null;
+  private chartInitTimer: ReturnType<typeof setTimeout> | null = null;
   hasTrendSeries = false; // Canlı seri yüklendiğinde true olur
   recentOrdersError = false;
   trendError = false;
@@ -942,8 +945,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
   // EXPENSES HOVER TOOLTIP POPOVER
   isHoveringExpenses = false;
   isExpensesPopoverOpen = false;
-  private hoverTimer: any = null;
-  private leaveTimer: any = null;
+  private hoverTimer: ReturnType<typeof setTimeout> | null = null;
+  private leaveTimer: ReturnType<typeof setTimeout> | null = null;
 
   expensesBreakdown: Array<{type: string; typeClass: string; name: string; rate: string; amountText: string; desc: string; isTotal: boolean}> = [];
   liveOrders: Array<{date: string; receiptId: number; title: string; quantity: number; totalUsd: number; netProfitUsd: number; hasCost: boolean}> = [];
@@ -954,7 +957,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.loadDailySeries();
     this.loadRateLimitStatus();
 
-    this.transloco.selectTranslation('dashboard').pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+    this.transloco.selectTranslation('dashboard').pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe(() => {
       if (this.financialPerformance) {
         this.buildExpensesBreakdown(this.financialPerformance);
       }
@@ -980,7 +983,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   loadRateLimitStatus(): void {
-    this.apiService.getEtsyRateLimitStatus().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.apiService.getEtsyRateLimitStatus().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (status) => { this.rateLimitStatus = status; },
       error: () => {}
     });
@@ -996,7 +999,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   loadRecentOrders(): void {
-    this.apiService.getRecentOrders(15).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.apiService.getRecentOrders(15).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.liveOrders = res?.orders ?? [];
         this.recentOrdersError = false;
@@ -1011,7 +1014,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   loadDailySeries(): void {
-    this.apiService.getDailySeries().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.apiService.getDailySeries().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.trendLabels = res?.labels ?? [];
         this.trendGross = res?.grossSales ?? [];
@@ -1044,7 +1047,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   loadLiveKpis(): void {
-    this.apiService.getFinancialPerformance('this_month').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.apiService.getFinancialPerformance('this_month').pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (perf) => {
         this.financialPerformance = perf;
         this.grossSalesUsd = perf.grossSales;
@@ -1072,7 +1075,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       }
     });
 
-    this.apiService.getDailyBrief().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.apiService.getDailyBrief().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (brief) => {
         this.dailyBrief = brief;
       },
@@ -1081,7 +1084,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       }
     });
 
-    this.apiService.getShopActiveListings(undefined, 100).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.apiService.getShopActiveListings(undefined, 100).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (items) => {
         this.activeListingsCount = items?.length ?? 0;
         this.activeListingsError = false;
@@ -1125,7 +1128,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private tryInitChart(): void {
     if (!this.hasTrendSeries || this.chartInstance) return;
     // Canvas *ngIf ile görünür hale geldiği için DOM güncellendikten sonra başlatılır.
-    this.chartInitTimer = setTimeout(() => {
+    this.chartInitTimer = scheduleOnPushTimeout(this._onPushCdr, () => {
       if (this.chartInstance) return;
       const canvas = this.chartCanvas?.nativeElement;
       const ctx = canvas?.getContext('2d');
@@ -1197,7 +1200,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
     this.isHoveringExpenses = true;
     if (!this.isExpensesPopoverOpen) {
-      this.hoverTimer = setTimeout(() => {
+      this.hoverTimer = scheduleOnPushTimeout(this._onPushCdr, () => {
         this.isExpensesPopoverOpen = true;
       }, 1200); // 1.2s delay as requested ("bir kaç saniye durunca")
     }
@@ -1209,7 +1212,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.hoverTimer = null;
     }
     this.isHoveringExpenses = false;
-    this.leaveTimer = setTimeout(() => {
+    this.leaveTimer = scheduleOnPushTimeout(this._onPushCdr, () => {
       this.isExpensesPopoverOpen = false;
     }, 350); // graceful leave buffer
   }

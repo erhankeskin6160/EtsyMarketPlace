@@ -48,7 +48,7 @@
         <div class="header-actions-right">
           <div class="ui-live-sync-chip" *ngIf="isLoadingQuotes || ordersService.ordersLoading">
             <span class="ui-spinner ui-spinner-xs"></span>
-            <span>{{ ordersService.ordersLoading ? 'Siparişler yükleniyor...' : 'Canlı teklifler güncelleniyor...' }}</span>
+            <span>{{ ordersService.ordersLoading ? t('orders.header.loadingOrders') : t('orders.header.updatingQuotes') }}</span>
           </div>
 
           <button class="btn-top-action" (click)="openArasTemplateModal()" [title]="t('orders.header.captureTemplateTitle')">
@@ -379,14 +379,14 @@
                     class="bento-ws-tab"
                     [class.active]="activeWorkspaceTab === 'details'"
                     (click)="activeWorkspaceTab = 'details'">
-                    📦 Adres, Paket & GTİP
+                    {{ t('orders.detail.tabDetails') }}
                   </button>
                   <button
                     type="button"
                     class="bento-ws-tab"
                     [class.active]="activeWorkspaceTab === 'carriers'"
                     (click)="activeWorkspaceTab = 'carriers'">
-                    🚚 Taşıyıcı Teklifleri ({{ filteredQuotes.length }})
+                    {{ t('orders.detail.tabCarriers', { count: filteredQuotes.length }) }}
                   </button>
                 </div>
                 <div class="bento-selected-offer-inline">
@@ -808,7 +808,7 @@
           </span>
           <span *ngIf="saveSuccessMessage" class="save-toast">
             ✓ {{ saveSuccessMessage }}
-            <button type="button" class="save-toast-close" (click)="saveSuccessMessage = null" aria-label="Bildirimi kapat" title="Kapat">✕</button>
+            <button type="button" class="save-toast-close" (click)="saveSuccessMessage = null" [attr.aria-label]="t('orders.footer.closeToastAria')" [title]="t('common.close')">✕</button>
           </span>
         </div>
 

@@ -1,7 +1,7 @@
 export interface PaymentLedgerEntry {
   id: string;
   entryDate: string;
-  transactionType: 'sale' | 'fee' | 'refund' | 'ad' | 'listing' | 'payout';
+  transactionType: 'sale' | 'fee' | 'refund' | 'ad' | 'listing' | 'payout' | 'PAYMENT';
   typeDisplay: string;
   title: string;
   orderNumber?: string;

@@ -1,4 +1,5 @@
-import { Component, EventEmitter, Input, OnInit, Output, effect, inject } from '@angular/core';
+import { scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
+import { Component, EventEmitter, Input, OnInit, Output, effect, inject, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
@@ -15,6 +16,7 @@ interface TerminalLogEntry {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-ai-models-settings',
   standalone: true,
   imports: [CommonModule, FormsModule, AiLogoComponent, TranslocoDirective],
@@ -775,6 +777,7 @@ interface TerminalLogEntry {
   `]
 })
 export class AiModelsSettingsComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   @Input() isModal = false;
   @Output() modalClosed = new EventEmitter<void>();
 
@@ -973,6 +976,7 @@ export class AiModelsSettingsComponent implements OnInit {
       level: result.success ? 'success' : 'error'
     });
     this.isTesting = false;
+    this._onPushCdr.markForCheck();
   }
 
   onAllowSilentFallbackChange(): void {
@@ -1042,7 +1046,8 @@ export class AiModelsSettingsComponent implements OnInit {
 
       this.showToast = true;
       this.isSaving = false;
-      setTimeout(() => {
+      this._onPushCdr.markForCheck();
+      scheduleOnPushTimeout(this._onPushCdr, () => {
         this.showToast = false;
         if (this.isModal) {
           this.closeModal();

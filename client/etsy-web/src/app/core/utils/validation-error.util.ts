@@ -149,8 +149,14 @@ export function extractClientValidationErrors(
   const resolvedFallback =
     fallbackMessage ??
     translateOrFallback(translateFn, 'validation.errors.default', DEFAULT_FALLBACK_MESSAGE);
-  const httpErr = err instanceof HttpErrorResponse ? err : (err as any);
+  const httpErr: { error?: unknown; status?: number } | null =
+    err instanceof HttpErrorResponse
+      ? err
+      : err && typeof err === 'object'
+        ? (err as { error?: unknown; status?: number })
+        : null;
   const body = httpErr?.error;
+  const bodyObj = body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
   const fieldMap = new Map<string, { field: string; label: string; messages: Set<string> }>();
 
   const addError = (rawField: string, msg: string) => {
@@ -168,8 +174,8 @@ export function extractClientValidationErrors(
     fieldMap.get(key)!.messages.add(cleanMsg);
   };
 
-  if (body && typeof body === 'object') {
-    const rawErrors = (body as any).errors ?? (body as any).Errors;
+  if (bodyObj) {
+    const rawErrors = bodyObj['errors'] ?? bodyObj['Errors'];
     if (Array.isArray(rawErrors)) {
       for (const item of rawErrors) {
         if (typeof item === 'string') {
@@ -195,13 +201,15 @@ export function extractClientValidationErrors(
     messages: Array.from(entry.messages)
   }));
 
+  const bodyMsgStr = typeof bodyObj?.['message'] === 'string' ? bodyObj['message'] : '';
+  const bodyErrStr = typeof bodyObj?.['error'] === 'string' ? bodyObj['error'] : '';
   const bodyMessage =
     typeof body === 'string' && !isRawHttpSystemMessage(body)
       ? body.trim()
-      : typeof (body as any)?.message === 'string' && !isRawHttpSystemMessage((body as any).message)
-        ? (body as any).message.trim()
-        : typeof (body as any)?.error === 'string' && !isRawHttpSystemMessage((body as any).error)
-          ? (body as any).error.trim()
+      : bodyMsgStr && !isRawHttpSystemMessage(bodyMsgStr)
+        ? bodyMsgStr.trim()
+        : bodyErrStr && !isRawHttpSystemMessage(bodyErrStr)
+          ? bodyErrStr.trim()
           : '';
 
   if (fieldErrors.length > 0) {

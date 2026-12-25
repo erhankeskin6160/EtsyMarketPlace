@@ -1,4 +1,6 @@
-import { Component, inject, DestroyRef } from '@angular/core';
+import { markForCheckOnEmit } from '../../core/utils/onpush-rx.util';
+import { appLogger } from '../../core/utils/app-logger.util';
+import { Component, OnInit, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -9,6 +11,7 @@ import { LanguageSwitcherComponent } from '../../core/components/language-switch
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-login',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule, TranslocoDirective, LanguageSwitcherComponent],
@@ -164,7 +167,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     }
   `]
 })
-export class LoginComponent {
+export class LoginComponent implements OnInit {
+  private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private languageService = inject(LanguageService);
   authService = inject(AuthService);
@@ -189,7 +193,7 @@ export class LoginComponent {
     this.authService.login({
       usernameOrEmail: this.username,
       password: this.password
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: res => {
         this.loading = false;
         if (res.success) {
@@ -200,7 +204,7 @@ export class LoginComponent {
       },
       error: err => {
         this.loading = false;
-        console.error('[Login] Error:', err);
+        appLogger.error('[Login] Error:', err);
         if (err.status === 0) {
           this.errorMessage = this.languageService.translate('auth.login.errorNetwork', {
             url: err?.url || 'VDS/Proxy'

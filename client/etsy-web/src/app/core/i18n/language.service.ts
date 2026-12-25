@@ -1,3 +1,4 @@
+import { appLogger } from '../utils/app-logger.util';
 import { DOCUMENT } from '@angular/common';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
@@ -35,7 +36,7 @@ export class LanguageService {
       await firstValueFrom(this.transloco.load(initial));
       this.applyDocumentTitle();
     } catch (err) {
-      console.error('[i18n] Failed to preload initial language:', initial, err);
+      appLogger.error('[i18n] Failed to preload initial language:', initial, err);
     }
   }
 
@@ -52,7 +53,7 @@ export class LanguageService {
 
     this.transloco.load(normalized).subscribe({
       next: () => this.applyDocumentTitle(),
-      error: (err) => console.error('[i18n] Failed to load language:', normalized, err)
+      error: (err) => appLogger.error('[i18n] Failed to load language:', normalized, err)
     });
   }
 

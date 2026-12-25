@@ -296,7 +296,8 @@
     },
     "compliance": {
       "aria": "Payment infrastructure and accepted card brands",
-      "note": "All subscription payments are processed under 3D Secure, PCI-DSS Level 1, and 256-Bit TLS/SSL security standards. Cancellation and refund requests are handled by our support team using your invoice number."
+      "note": "All subscription payments are processed under 3D Secure, PCI-DSS Level 1, and 256-Bit TLS/SSL security standards. Cancellation and refund requests are handled by our support team using your invoice number.",
+      "localPaymentGateways": "iyzico / PayTR"
     },
     "providers": {
       "paytr": "PayTR 3D Secure iFrame",
