@@ -4,14 +4,15 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using EtsyMarketPlace.Api.Filters;
 using EtsyMarketPlace.Api.Services;
+using EtsyMarketPlace.Application.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace EtsyMarketPlace.Api.Controllers;
 
-[AllowAnonymous]
 [ApiController]
 [Route("")]
 public class SystemController : ControllerBase
@@ -49,6 +50,7 @@ public class SystemController : ControllerBase
         return (infoVer, commitSha);
     }
 
+    [AllowAnonymous]
     [HttpGet("")]
     [EndpointSummary("API Kök Bilgilendirme / Web Kokpiti")]
     public IActionResult GetRootInfo()
@@ -83,6 +85,7 @@ public class SystemController : ControllerBase
         });
     }
 
+    [AllowAnonymous]
     [HttpGet("health")]
     [EndpointSummary("API ve Sunucu Sağlık Kontrolü")]
     public async Task<IActionResult> HealthCheck(CancellationToken ct)
@@ -106,20 +109,37 @@ public class SystemController : ControllerBase
         });
     }
 
+    [Authorize(Roles = UserRoles.AdminRoles)]
+    [SkipShopAccessCheck]
     [HttpGet("api/system/config-status")]
     [HttpGet("api/v1/system/config-status")]
-    [EndpointSummary("Sistem ve Entegrasyon Yapılandırma Durum Raporu")]
+    [EndpointSummary("Sistem ve Entegrasyon Yapılandırma Durum Raporu (Sadece Admin)")]
     public async Task<IActionResult> GetConfigStatus(CancellationToken ct)
     {
         var report = await _configStatusService.GetStatusAsync(ct);
         return Ok(report);
     }
 
+    [AllowAnonymous]
     [HttpGet("api/system/version")]
     [HttpGet("api/v1/system/version")]
-    [EndpointSummary("VDS API Sürüm & Sağlık Durumu")]
+    [EndpointSummary("VDS API Sürüm & Sağlık Durumu (Detaylı Tanı Sadece Admin)")]
     public IActionResult GetSystemVersion()
     {
+        var isAdmin = User?.Identity?.IsAuthenticated == true &&
+            (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.SuperAdmin));
+
+        if (!isAdmin)
+        {
+            return Ok(new
+            {
+                version = "2.4.0",
+                service = "EtsyMarketPlace VDS Command Engine",
+                status = "Online",
+                serverTime = DateTimeOffset.UtcNow.ToString("O")
+            });
+        }
+
         return Ok(new
         {
             version = "2.4.0",

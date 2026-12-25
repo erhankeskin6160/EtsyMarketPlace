@@ -105,4 +105,37 @@ describe('AuthService', () => {
     expect(service.isAuthenticated()).toBeFalse();
     expect(service.token()).toBeNull();
   });
+
+  it('should NOT fallback to hardcoded cleartext HTTP IP when login fails with network error', () => {
+    let errored = false;
+
+    service.login({ usernameOrEmail: 'seller', password: 'secret' }).subscribe({
+      next: () => fail('Expected login to fail on network error'),
+      error: () => { errored = true; }
+    });
+
+    const req = httpTesting.expectOne('/api/auth/login');
+    req.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+
+    // Hiçbir harici/hardcoded HTTP IP'ye şifre gönderilmemelidir
+    httpTesting.expectNone(r => r.url.includes('5.180.81.148'));
+    expect(errored).toBeTrue();
+  });
+
+  it('should NOT fallback to hardcoded cleartext HTTP IP when fetchCurrentUser fails with network error', () => {
+    localStorage.setItem('etsy_web_jwt_token', 'test-jwt-token-123');
+    service.token.set('test-jwt-token-123');
+    let errored = false;
+
+    service.fetchCurrentUser().subscribe({
+      next: () => fail('Expected fetchCurrentUser to fail on network error'),
+      error: () => { errored = true; }
+    });
+
+    const req = httpTesting.expectOne('/api/auth/me');
+    req.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+
+    httpTesting.expectNone(r => r.url.includes('5.180.81.148'));
+    expect(errored).toBeTrue();
+  });
 });

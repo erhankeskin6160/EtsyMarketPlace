@@ -8,8 +8,10 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using MediatR;
 using EtsyMarketPlace.Api.Models;
+using EtsyMarketPlace.Api.Security;
 using EtsyMarketPlace.Api.Services;
 using EtsyMarketPlace.Application.EtsyIntegration;
 using EtsyMarketPlace.Application.Features.Commands.Financials.GenerateAiFinancialForecast;
@@ -175,6 +177,7 @@ public class EtsyFinancialsController : BaseApiController
     }
 
     [HttpPost("etsy/financial/ai-forecast")]
+    [EnableRateLimiting(RateLimitPolicies.AiGateway)]
     [EndpointSummary("Canlı AI CFO & Gelecek Ay Kâr/Ciro Tahmin Motoru")]
     public async Task<IActionResult> GenerateAiFinancialForecast(
         [FromBody] AiFinancialForecastCommand request,
@@ -498,7 +501,6 @@ public class EtsyFinancialsController : BaseApiController
     }
 
     [HttpGet("etsy/financial/payment-reserve-snapshot")]
-    [AllowAnonymous]
     [EndpointSummary("Etsy Canlı Ödeme Rezervi ve Bakiye Durumunu Getir")]
     public async Task<IActionResult> GetPaymentReserveSnapshot(
         [FromQuery] string shopId = "53236321",
@@ -510,7 +512,6 @@ public class EtsyFinancialsController : BaseApiController
     }
 
     [HttpPost("etsy/financial/payment-reserve-snapshot")]
-    [AllowAnonymous]
     [EndpointSummary("Etsy Canlı Ödeme Rezervi ve Bakiye Durumunu Kaydet / Senkronize Et")]
     public async Task<IActionResult> SavePaymentReserveSnapshot(
         [FromBody] EtsyPaymentReserveSnapshotDto snapshot,

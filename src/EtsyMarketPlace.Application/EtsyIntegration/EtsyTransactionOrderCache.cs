@@ -28,23 +28,8 @@ public static class EtsyTransactionOrderCache
 
     static EtsyTransactionOrderCache()
     {
-        // 1. Bilinen defter işlem (transaction_id) -> sipariş (receipt_id) alias haritasını başlat
-        RegisterAlias(210508251050L, 4185170234L);
-        RegisterAlias(2110508251050L, 4185170234L);
-        RegisterAlias(211529104983L, 4174282090L);
-        RegisterAlias(210535265117L, 4159882753L);
-        RegisterAlias(208125758449L, 4143388506L);
-        RegisterAlias(208038138581L, 4141234567L);
-        RegisterAlias(207042709591L, 4135678901L);
-        RegisterAlias(213336306259L, 4178116180L);
-        RegisterAlias(213336308259L, 4178116180L);
-
-        // 2. Diskte kayıtlı geçmiş API eşleşmelerini yükle
+        // Diskte kayıtlı geçmiş API eşleşmelerini yükle (sabit müşteri PII / sipariş ID'si gömülmez).
         LoadFromDisk();
-
-        // 3. Doğrulama ve canlı defter kayıtlarını (Adam Schulz, $38.31) tohumla
-        SeedKnownAlias(213336306259L, 4178116180L, "Adam Schulz", new DateTimeOffset(2026, 9, 18, 10, 0, 0, TimeSpan.Zero), "Arcane Jinx Statue", 15.31m, 23.00m, 0m);
-        SeedKnownAlias(213336308259L, 4178116180L, "Adam Schulz", new DateTimeOffset(2026, 9, 18, 10, 0, 0, TimeSpan.Zero), "Arcane Jinx Statue", 15.31m, 23.00m, 0m);
     }
 
     public static void RegisterAlias(long transactionId, long receiptId)
@@ -158,6 +143,7 @@ public static class EtsyTransactionOrderCache
     public static void Clear()
     {
         Cache.Clear();
+        KnownAliases.Clear();
     }
 
     private static string GetCacheFilePath()

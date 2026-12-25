@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { EtsyApiService } from '../../core/services/etsy-api.service';
 import { AuditLog } from '../../core/models/auth.models';
+import { environment } from '../../../environments/environment';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 export interface LogEntry {
@@ -57,7 +58,7 @@ export interface LogEntry {
       <div class="stats-strip">
         <div class="glass-card stat-card">
           <span class="stat-label">{{ t('settings.systemLogs.stats.vdsServerIp') }}</span>
-          <span class="stat-val font-mono text-cyan">5.180.81.148:5263</span>
+          <span class="stat-val font-mono text-cyan">{{ apiHostLabel }}</span>
           <span class="stat-sub">{{ t('settings.systemLogs.stats.systemRunning') }}</span>
         </div>
 
@@ -365,6 +366,20 @@ export class SystemLogsComponent implements OnInit {
 
   get activeShopId(): string {
     return this.etsyApi.activeShopId();
+  }
+
+  get apiHostLabel(): string {
+    const base = (environment.apiBaseUrl || '').trim();
+    if (base) {
+      try {
+        return new URL(base).host;
+      } catch {
+        return base;
+      }
+    }
+    return typeof window !== 'undefined' && window.location?.host
+      ? window.location.host
+      : '/api';
   }
 
   logs: LogEntry[] = [

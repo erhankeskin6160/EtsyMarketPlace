@@ -5,9 +5,11 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using MediatR;
 using EtsyMarketPlace.Api.Models;
+using EtsyMarketPlace.Api.Security;
 using EtsyMarketPlace.Api.Services;
 using EtsyMarketPlace.Application.Common.Localization;
 using EtsyMarketPlace.Application.ListingOptimization;
@@ -49,6 +51,7 @@ public class EtsyListingsController : BaseApiController
     }
 
     [HttpPost("listings/{listingId}/ai-optimize")]
+    [EnableRateLimiting(RateLimitPolicies.AiGateway)]
     [EndpointSummary("Listing İçin Yapay Zeka SEO ve Başlık/Tag Optimizasyonu")]
     public async Task<IActionResult> AiOptimizeListing(
         string listingId,
@@ -258,6 +261,7 @@ public class EtsyListingsController : BaseApiController
     }
 
     [HttpPost("listings/{listingId:long}/images/ai-audit")]
+    [EnableRateLimiting(RateLimitPolicies.AiGateway)]
     [EndpointSummary("Görsel Alt-Text (SEO) Önerileri ve Kapak CTR Görsel Kalite Skoru Üret")]
     public async Task<IActionResult> AnalyzeListingImages(
         long listingId,
@@ -345,6 +349,7 @@ public class EtsyListingsController : BaseApiController
     }
 
     [HttpPost("listings/ai-pricing-agent")]
+    [EnableRateLimiting(RateLimitPolicies.AiGateway)]
     [EndpointSummary("Etsy Rakip Analizi, Kargo Modülü ve LLM ile Varyasyon Fiyatlandırma Ajanı")]
     public async Task<IActionResult> RunVariationPricingAgent(
         [FromBody] VariationPricingAgentRequestDto request,
@@ -388,6 +393,7 @@ public class EtsyListingsController : BaseApiController
     }
 
     [HttpPost("listings/ai-suggest-variations")]
+    [EnableRateLimiting(RateLimitPolicies.AiGateway)]
     [EndpointSummary("Başlık, Açıklama, Etiket, Malzeme ve Kategori Analizi ile Ürüne Özel AI Varyasyon Önerisi")]
     public async Task<IActionResult> SuggestListingVariations(
         [FromBody] SuggestListingVariationsRequestDto request,

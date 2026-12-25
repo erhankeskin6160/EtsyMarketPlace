@@ -2,7 +2,10 @@ namespace EtsyMarketPlace.Api.Controllers;
 
 using Microsoft.AspNetCore.Mvc;
 using MediatR;
+using EtsyMarketPlace.Api.Filters;
 using EtsyMarketPlace.Api.Models;
+using EtsyMarketPlace.Api.Services;
+using EtsyMarketPlace.Application.Auth;
 using EtsyMarketPlace.Application.EtsyIntegration;
 using EtsyMarketPlace.Application.Features.OAuth;
 
@@ -92,12 +95,15 @@ public class EtsyOAuthController : BaseApiController
         return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
     }
 
+    [SkipShopAccessCheck]
     [HttpGet("token/connected-shops")]
     [HttpGet("shops/connected")]
     [EndpointSummary("Bağlı Etsy Mağazalarını Listele")]
     public async Task<IActionResult> GetConnectedShops(CancellationToken cancellationToken = default)
     {
-        var response = await _mediator.Send(new GetConnectedShopsQuery(), cancellationToken);
+        var isAdmin = User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.SuperAdmin);
+        var assignedShops = ShopAccessPolicy.GetAssignedShops(User);
+        var response = await _mediator.Send(new GetConnectedShopsQuery(assignedShops, isAdmin), cancellationToken);
         return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
     }
 }

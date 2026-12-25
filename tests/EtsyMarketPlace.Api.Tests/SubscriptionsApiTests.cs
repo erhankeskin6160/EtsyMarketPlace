@@ -169,6 +169,34 @@ public sealed class SubscriptionsApiTests : IClassFixture<ApiTestFactory>, IDisp
         Assert.Equal("Yönetici Test Onayı", testDoc.RootElement.GetProperty("transaction").GetProperty("cardMaskedNumber").GetString());
     }
 
+    [Fact]
+    public async Task ConfirmAdminTest_AllowsSuperAdmin_AndForbidsStoreOwner()
+    {
+        using var sellerClient = TestAuthHelper.CreateAuthenticatedClient(
+            _factory,
+            userId: "sub-seller-test",
+            securityStamp: "sub-seller-stamp",
+            role: EtsyMarketPlace.Application.Auth.UserRoles.StoreOwner,
+            assignedShopIds: ["11111111"]);
+
+        var forbiddenResp = await sellerClient.PostAsJsonAsync(
+            "/api/subscriptions/confirm-admin-test",
+            new { sessionId = "non-existent" });
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenResp.StatusCode);
+
+        using var superAdminClient = TestAuthHelper.CreateAuthenticatedClient(
+            _factory,
+            userId: "sub-superadmin-test",
+            securityStamp: "sub-superadmin-stamp",
+            role: EtsyMarketPlace.Application.Auth.UserRoles.SuperAdmin);
+
+        var superResp = await superAdminClient.PostAsJsonAsync(
+            "/api/subscriptions/confirm-admin-test",
+            new { sessionId = "non-existent" });
+        Assert.NotEqual(HttpStatusCode.Unauthorized, superResp.StatusCode);
+        Assert.NotEqual(HttpStatusCode.Forbidden, superResp.StatusCode);
+    }
+
     public void Dispose()
     {
         _factory.Dispose();

@@ -180,7 +180,7 @@ public sealed class IdentityAuthService : IIdentityAuthService
         var cleanUsername = username.Trim();
         var cleanEmail = email.Trim().ToLowerInvariant();
         var assignedShops = string.IsNullOrWhiteSpace(shopId)
-            ? new List<string> { "53236321" }
+            ? new List<string>()
             : new List<string> { shopId.Trim() };
         var starterPlan = SubscriptionFeatureKeys.GetDefaultPlans().First(p => p.Id == SubscriptionPlanCode.Starter);
         var now = DateTime.UtcNow;

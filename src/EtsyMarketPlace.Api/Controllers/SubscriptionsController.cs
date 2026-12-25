@@ -85,7 +85,7 @@ public class SubscriptionsController : BaseApiController
         return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
     }
 
-    [Authorize(Roles = UserRoles.Admin)]
+    [Authorize(Roles = UserRoles.AdminRoles)]
     [HttpPost("confirm-admin-test")]
     [EndpointSummary("Yönetici Test Onayı ile Abonelik Aktivasyonu")]
     public async Task<IActionResult> ConfirmAdminTest(

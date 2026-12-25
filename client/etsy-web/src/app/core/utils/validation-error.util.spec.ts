@@ -6,7 +6,7 @@ describe('extractClientValidationErrors', () => {
     const httpError = new HttpErrorResponse({
       status: 400,
       statusText: 'Bad Request',
-      url: 'http://5.180.81.148:5263/api/etsy/listings',
+      url: '/api/etsy/listings',
       error: {
         success: false,
         statusCode: 400,
@@ -34,7 +34,7 @@ describe('extractClientValidationErrors', () => {
     const httpError = new HttpErrorResponse({
       status: 500,
       statusText: 'Internal Server Error',
-      url: 'http://5.180.81.148:5263/api/etsy/listings',
+      url: '/api/etsy/listings',
       error: null
     });
 

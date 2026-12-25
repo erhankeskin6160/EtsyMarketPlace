@@ -29,6 +29,7 @@ etsy-api-settings.json
 *.db
 *.db-wal
 *.db-shm
+*.xlsx
 
 # OS files
 Thumbs.db

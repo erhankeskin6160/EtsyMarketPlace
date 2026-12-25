@@ -1,6 +1,7 @@
 namespace EtsyMarketPlace.Api.Middleware;
 
 using System;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -73,7 +74,7 @@ public class SwaggerBasicAuthMiddleware
             var configuredApiKey = _config["Security:ApiKey"];
 
             if (!string.IsNullOrWhiteSpace(configuredApiKey) &&
-                string.Equals(providedApiKey, configuredApiKey, StringComparison.Ordinal))
+                FixedTimeEquals(providedApiKey, configuredApiKey.Trim()))
             {
                 await _next(context);
                 return;
@@ -106,8 +107,8 @@ public class SwaggerBasicAuthMiddleware
                         var username = decoded[..separatorIndex];
                         var password = decoded[(separatorIndex + 1)..];
 
-                        if (string.Equals(username, expectedUsername, StringComparison.Ordinal) &&
-                            string.Equals(password, expectedPassword, StringComparison.Ordinal))
+                        if (FixedTimeEquals(username, expectedUsername) &&
+                            FixedTimeEquals(password, expectedPassword))
                         {
                             await _next(context);
                             return;
@@ -138,5 +139,13 @@ public class SwaggerBasicAuthMiddleware
         };
 
         await context.Response.WriteAsync(JsonSerializer.Serialize(responseObj));
+    }
+
+    private static bool FixedTimeEquals(string provided, string expected)
+    {
+        // Uzunluk bilgisini dahi zamanlama kanalından sızdırmamak için sabit boyutlu SHA-256 özetleri karşılaştırılır.
+        var providedHash = SHA256.HashData(Encoding.UTF8.GetBytes(provided));
+        var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(expected));
+        return CryptographicOperations.FixedTimeEquals(providedHash, expectedHash);
     }
 }

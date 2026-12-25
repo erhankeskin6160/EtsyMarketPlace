@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { EtsyApiService } from '../../core/services/etsy-api.service';
+import { environment } from '../../../environments/environment';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 interface ModuleDetail {
@@ -65,7 +66,7 @@ interface ModuleDetail {
             <span class="status-dot-pulse"></span>
             <div>
               <h4 class="status-title">{{ t('tools.moduleViewer.apiStatusTitle') }}</h4>
-              <p class="status-sub">{{ t('tools.moduleViewer.shopIdLabel') }} <b>{{ apiService.activeShopId() }}</b> | {{ t('tools.moduleViewer.endpointLabel') }} <code>http://5.180.81.148:5263/api/*</code></p>
+              <p class="status-sub">{{ t('tools.moduleViewer.shopIdLabel') }} <b>{{ apiService.activeShopId() }}</b> | {{ t('tools.moduleViewer.endpointLabel') }} <code>{{ apiEndpointLabel }}</code></p>
             </div>
           </div>
           <a routerLink="/dashboard" class="btn btn-orange">{{ t('tools.moduleViewer.backToDashboard') }}</a>
@@ -206,6 +207,13 @@ export class ModuleViewerComponent implements OnInit {
   private transloco = inject(TranslocoService);
   route = inject(ActivatedRoute);
   apiService = inject(EtsyApiService);
+
+  get apiEndpointLabel(): string {
+    const base = (environment.apiBaseUrl || '').trim().replace(/\/+$/, '');
+    if (base) return `${base}/api/*`;
+    const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+    return `${origin}/api/*`;
+  }
 
   module?: ModuleDetail;
 

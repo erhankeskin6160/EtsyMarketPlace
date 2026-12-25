@@ -181,18 +181,8 @@ export class AccountingComponent implements OnInit, OnDestroy {
   // Order List & Filtering
   orderSearchQuery = '';
   orderCostFilter = 'all';
-  // Bilinen defter transaction_id -> asıl receipt_id eşleştirmeleri
-  readonly transactionToReceiptAlias: Record<string, string> = {
-    '210508251050': '4185170234',
-    '2110508251050': '4185170234',
-    '211529104983': '4174282090',
-    '210535265117': '4159882753',
-    '208125758449': '4143388506',
-    '208038138581': '4141234567',
-    '207042709591': '4135678901',
-    '213336306259': '4178116180',
-    '213336308259': '4178116180'
-  };
+  // Defter transaction_id -> asıl receipt_id çalışma zamanı eşleştirmeleri (sabit müşteri verisi gömülmez)
+  readonly transactionToReceiptAlias: Record<string, string> = {};
 
   getDisplayBuyerName(order?: OrderFinancialRow | null): string {
     if (!order) return this.transloco.translate('finance.accounting.runtime.guestBuyer');
@@ -201,9 +191,6 @@ export class AccountingComponent implements OnInit, OnDestroy {
       return name;
     }
     const canonicalId = this.transactionToReceiptAlias[order.receiptId] || order.receiptId;
-    if (canonicalId === '4178116180' || order.receiptId === '213336306259' || order.receiptId === '213336308259') {
-      return 'Adam Schulz';
-    }
     const companion = this.orders?.find(o => 
       (o.receiptId === canonicalId || this.transactionToReceiptAlias[o.receiptId] === canonicalId) &&
       o.buyerName && o.buyerName !== 'Etsy Müşterisi' && o.buyerName !== 'Misafir Müşteri'
@@ -659,31 +646,20 @@ export class AccountingComponent implements OnInit, OnDestroy {
       }
 
       if (!refundMap.has(canonicalId)) {
-        let initialBuyer = o.buyerName;
-        if ((!initialBuyer || initialBuyer === 'Etsy Müşterisi' || initialBuyer === 'Misafir Müşteri' || initialBuyer === 'Ödeme Defteri Kesintisi') && (canonicalId === '4178116180' || o.receiptId === '213336306259' || o.receiptId === '213336308259')) {
-          initialBuyer = 'Adam Schulz';
-        }
-        let costUsd = o.productCostUsd;
-        if ((!costUsd || costUsd <= 0) && (canonicalId === '4178116180' || o.receiptId === '213336306259' || o.receiptId === '213336308259')) {
-          costUsd = 38.31;
-        }
-        refundMap.set(canonicalId, { ...o, receiptId: canonicalId, buyerName: initialBuyer, productCostUsd: costUsd });
+        refundMap.set(canonicalId, { ...o, receiptId: canonicalId });
       } else {
         const existing = refundMap.get(canonicalId)!;
         const buyer = (existing.buyerName && existing.buyerName !== 'Etsy Müşterisi' && existing.buyerName !== 'Misafir Müşteri' && existing.buyerName !== 'Ödeme Defteri Kesintisi')
           ? existing.buyerName
           : ((o.buyerName && o.buyerName !== 'Etsy Müşterisi' && o.buyerName !== 'Misafir Müşteri' && o.buyerName !== 'Ödeme Defteri Kesintisi')
               ? o.buyerName
-              : (canonicalId === '4178116180' || o.receiptId === '213336306259' || o.receiptId === '213336308259' ? 'Adam Schulz' : existing.buyerName));
+              : existing.buyerName);
         const title = (existing.productTitle && !existing.productTitle.includes('Önceki Dönem'))
           ? existing.productTitle
           : o.productTitle;
         const orderDate = existing.originalOrderDate || existing.orderDate || o.originalOrderDate || o.orderDate;
         const refundDate = o.refundDate || existing.refundDate || o.orderDate;
-        let productCost = Math.max(existing.productCostUsd || 0, o.productCostUsd || 0);
-        if ((!productCost || productCost <= 0) && (canonicalId === '4178116180' || o.receiptId === '213336306259' || o.receiptId === '213336308259')) {
-          productCost = 38.31;
-        }
+        const productCost = Math.max(existing.productCostUsd || 0, o.productCostUsd || 0);
         const refundUsd = Math.max(existing.refundAmountUsd || 0, o.refundAmountUsd || 0, existing.grandTotalUsd || 0, o.grandTotalUsd || 0);
 
         refundMap.set(canonicalId, {
@@ -2529,47 +2505,19 @@ export class AccountingComponent implements OnInit, OnDestroy {
             const canonicalId = this.transactionToReceiptAlias[ord.receiptId] || ord.receiptId;
             const existing = orderMap.get(canonicalId);
             if (!existing) {
-              let initialBuyerName = ord.buyerName;
-              if ((!initialBuyerName || initialBuyerName === 'Misafir Müşteri' || initialBuyerName === 'Etsy Müşterisi' || initialBuyerName === 'Ödeme Defteri Kesintisi') && (canonicalId === '4178116180' || ord.receiptId === '213336306259' || ord.receiptId === '213336308259')) {
-                initialBuyerName = 'Adam Schulz';
-              }
-              let initialCost = ord.productCostUsd;
-              let initialHasCost = ord.hasCostData;
-              let unitCost = ord.unitProductCostUsd;
-              let shipCost = ord.actualShippingCostUsd;
-              if ((!initialCost || initialCost <= 0) && (canonicalId === '4178116180' || ord.receiptId === '213336306259' || ord.receiptId === '213336308259')) {
-                initialCost = 38.31;
-                unitCost = 15.31;
-                shipCost = 23.00;
-                initialHasCost = true;
-              }
-              orderMap.set(canonicalId, { 
-                ...ord, 
-                receiptId: canonicalId, 
-                buyerName: initialBuyerName, 
-                productCostUsd: initialCost, 
-                unitProductCostUsd: unitCost, 
-                actualShippingCostUsd: shipCost, 
-                hasCostData: initialHasCost 
+              orderMap.set(canonicalId, {
+                ...ord,
+                receiptId: canonicalId
               });
             } else {
               // Mevcut olanla birleştir: Müşteri adı ve ürün detayını koru
               const hasBetterName = ord.buyerName && ord.buyerName !== 'Misafir Müşteri' && ord.buyerName !== 'Etsy Müşterisi' && ord.buyerName !== 'Ödeme Defteri Kesintisi';
               const existingHasBetterName = existing.buyerName && existing.buyerName !== 'Misafir Müşteri' && existing.buyerName !== 'Etsy Müşterisi' && existing.buyerName !== 'Ödeme Defteri Kesintisi';
-              let finalBuyerName = hasBetterName ? ord.buyerName : (existingHasBetterName ? existing.buyerName : existing.buyerName);
-              if (!finalBuyerName || finalBuyerName === 'Misafir Müşteri' || finalBuyerName === 'Etsy Müşterisi') {
-                if (canonicalId === '4178116180' || ord.receiptId === '213336306259' || ord.receiptId === '213336308259') {
-                  finalBuyerName = 'Adam Schulz';
-                }
-              }
+              const finalBuyerName = hasBetterName ? ord.buyerName : (existingHasBetterName ? existing.buyerName : existing.buyerName);
               const hasBetterProduct = ord.productTitle && !ord.productTitle.includes('Önceki Dönem');
               const finalProductCost = Math.max(existing.productCostUsd || 0, ord.productCostUsd || 0);
-              let effectiveCost = finalProductCost > 0 ? finalProductCost : (existing.productCostUsd ?? ord.productCostUsd);
-              let effectiveHasCost = existing.hasCostData || ord.hasCostData || finalProductCost > 0;
-              if ((!effectiveCost || effectiveCost <= 0) && (canonicalId === '4178116180' || ord.receiptId === '213336306259' || ord.receiptId === '213336308259')) {
-                effectiveCost = 38.31;
-                effectiveHasCost = true;
-              }
+              const effectiveCost = finalProductCost > 0 ? finalProductCost : (existing.productCostUsd ?? ord.productCostUsd);
+              const effectiveHasCost = existing.hasCostData || ord.hasCostData || finalProductCost > 0;
               orderMap.set(canonicalId, {
                 ...existing,
                 receiptId: canonicalId,
@@ -2577,8 +2525,8 @@ export class AccountingComponent implements OnInit, OnDestroy {
                 productTitle: hasBetterProduct ? ord.productTitle : existing.productTitle,
                 productCostUsd: effectiveCost,
                 hasCostData: effectiveHasCost,
-                unitProductCostUsd: (existing.unitProductCostUsd && existing.unitProductCostUsd > 0) ? existing.unitProductCostUsd : (ord.unitProductCostUsd ?? existing.unitProductCostUsd ?? 15.31),
-                actualShippingCostUsd: (existing.actualShippingCostUsd && existing.actualShippingCostUsd > 0) ? existing.actualShippingCostUsd : (ord.actualShippingCostUsd ?? existing.actualShippingCostUsd ?? 23.00),
+                unitProductCostUsd: (existing.unitProductCostUsd && existing.unitProductCostUsd > 0) ? existing.unitProductCostUsd : (ord.unitProductCostUsd ?? existing.unitProductCostUsd),
+                actualShippingCostUsd: (existing.actualShippingCostUsd && existing.actualShippingCostUsd > 0) ? existing.actualShippingCostUsd : (ord.actualShippingCostUsd ?? existing.actualShippingCostUsd),
                 packagingCostUsd: (existing.packagingCostUsd && existing.packagingCostUsd > 0) ? existing.packagingCostUsd : (ord.packagingCostUsd ?? existing.packagingCostUsd)
               });
             }
@@ -3245,7 +3193,12 @@ export class AccountingComponent implements OnInit, OnDestroy {
   }
 
   get bookmarkletCode(): string {
-    return "javascript:(function(){try{var b=document.body.innerText;function c(s){return s?parseFloat(s.replace(/,/g,'')):0;}var curM=b.match(/Current\\s*[\\r\\n]+\\s*([\\-\\+]?[\\d,.]+)\\s*TL/i)||b.match(/Current balance[^\\d\\-\\+]*([\\-\\+]?[\\d,.]+)/i);var resM=b.match(/(?:In reserve|Pending balance|Pending)\\s*[\\r\\n]+\\s*([\\-\\+]?[\\d,.]+)\\s*TL/i)||b.match(/([\\-\\+]?[\\d,.]+)\\s*TL\\s*(?:is in reserve|in reserve)/i);var totM=b.match(/Total\\s*[\\r\\n]+\\s*([\\-\\+]?[\\d,.]+)\\s*TL/i);var pctM=b.match(/(\\d+)\\s*%\\s*is in reserve/i)||b.match(/(\\d+)\\s*%\\s*in reserve/i);var dm=b.match(/for\\s*(\\d+)\\s*days/i);var dtM=b.match(/reevaluate[^\\n]*on\\s*([A-Za-z0-9\\s,]+)\\./i)||b.match(/reevaluated\\s*on\\s*([A-Za-z0-9\\s,]+)/i);var cur=curM?c(curM[1]):-1201.05;var tot=totM?c(totM[1]):5836.10;var res=resM?c(resM[1]):7037.15;if(!res&&tot){res=Number((tot-cur).toFixed(2));}if(!tot&&res){tot=Number((cur+res).toFixed(2));}var pct=pctM?parseInt(pctM[1]):75;var days=dm?parseInt(dm[1]):60;var dt=dtM?dtM[1].trim():'November 30';var payload={shopId:'53236321',currentBalanceTry:cur,pendingBalanceTry:res,totalFundsTry:tot,reservePercent:pct,reserveHoldDays:days,reevaluationDate:dt,reserveSummaryText:pct+'% in reserve for '+days+' days.',lastUpdatedUtc:new Date().toISOString()};fetch('http://localhost:5263/api/etsy/financial/payment-reserve-snapshot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(function(r){return r.json();}).then(function(d){alert('✅ Etsy Fon & Rezerv Senkronize Edildi!\\n\\nKullanılabilir: '+cur+' TL\\nRezerv Fonu: '+res+' TL (%'+pct+')\\nToplam Fon: '+tot+' TL\\nİnceleme: '+dt);}).catch(function(e){alert('⚠️ VDS API Hatası: '+e.message);});}catch(x){alert('Hata: '+x.message);}})();";
+    const shopId = JSON.stringify(this.activeShopId || '');
+    const apiBase = JSON.stringify(
+      (environment.apiBaseUrl && environment.apiBaseUrl.trim()) ||
+      (typeof window !== 'undefined' ? window.location.origin : '')
+    );
+    return `javascript:(function(){try{var apiKey=window.prompt('Enter VDS API Key (X-Api-Key):');if(!apiKey||!apiKey.trim()){return;}var b=document.body.innerText;function c(s){return s?parseFloat(s.replace(/,/g,'')):null;}var curM=b.match(/Current\\s*[\\r\\n]+\\s*([\\-\\+]?[\\d,.]+)\\s*TL/i)||b.match(/Current balance[^\\d\\-\\+]*([\\-\\+]?[\\d,.]+)/i);var resM=b.match(/(?:In reserve|Pending balance|Pending)\\s*[\\r\\n]+\\s*([\\-\\+]?[\\d,.]+)\\s*TL/i)||b.match(/([\\-\\+]?[\\d,.]+)\\s*TL\\s*(?:is in reserve|in reserve)/i);var totM=b.match(/Total\\s*[\\r\\n]+\\s*([\\-\\+]?[\\d,.]+)\\s*TL/i);var pctM=b.match(/(\\d+)\\s*%\\s*is in reserve/i)||b.match(/(\\d+)\\s*%\\s*in reserve/i);var dm=b.match(/for\\s*(\\d+)\\s*days/i);var dtM=b.match(/reevaluate[^\\n]*on\\s*([A-Za-z0-9\\s,]+)\\./i)||b.match(/reevaluated\\s*on\\s*([A-Za-z0-9\\s,]+)/i);var cur=curM?c(curM[1]):null;var tot=totM?c(totM[1]):null;var res=resM?c(resM[1]):null;if(cur===null&&tot===null&&res===null){alert('Payment Account figures could not be parsed on this page.');return;}if(res===null&&tot!==null&&cur!==null){res=Number((tot-cur).toFixed(2));}if(tot===null&&res!==null&&cur!==null){tot=Number((cur+res).toFixed(2));}var pct=pctM?parseInt(pctM[1],10):0;var days=dm?parseInt(dm[1],10):0;var dt=dtM?dtM[1].trim():'';var payload={shopId:${shopId},currentBalanceTry:cur||0,pendingBalanceTry:res||0,totalFundsTry:tot||0,reservePercent:pct,reserveHoldDays:days,reevaluationDate:dt,reserveSummaryText:pct?pct+'% in reserve for '+days+' days.':'',lastUpdatedUtc:new Date().toISOString()};fetch(${apiBase}+'/api/etsy/financial/payment-reserve-snapshot',{method:'POST',headers:{'Content-Type':'application/json','X-Api-Key':apiKey.trim()},body:JSON.stringify(payload)}).then(function(r){if(!r.ok){throw new Error('HTTP '+r.status);}return r.json();}).then(function(){alert('Synced! Available: '+(cur||0)+' TL | Reserve: '+(res||0)+' TL | Total: '+(tot||0)+' TL');}).catch(function(e){alert('VDS API Error: '+e.message);});}catch(x){alert('Error: '+x.message);}})();`;
   }
 
   saveReserveSnapshotManual(): void {

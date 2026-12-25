@@ -54,9 +54,10 @@ builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, relo
 // düşmesini engelle ve VDS'in dış erişime açık 0.0.0.0:5263 portunda dinle.
 builder.WebHost.UseApiDefaultUrlIfMissing(builder.Configuration);
 
-// 1. Controller Desteği & Global Validation Pipeline & MediatR Pipeline (FlowaErp CQRS)
+// 1. Controller Desteği & Multi-Tenant ShopAccess Filtresi & Global Validation Pipeline & MediatR Pipeline
 builder.Services.AddControllers(options =>
 {
+    options.Filters.Add<ShopAccessAuthorizationFilter>();
     options.Filters.Add<ValidationFilter>();
 });
 builder.Services.AddApplicationValidation();
@@ -365,16 +366,20 @@ builder.Services.AddScoped<McpToolHandler>();
 builder.Services.AddHttpClient<EtsyMarketPlace.Application.Mcp.IEtsyOfficialMcpClient, EtsyMarketPlace.Infrastructure.Mcp.EtsyOfficialMcpClient>();
 builder.Services.AddScoped<EtsyMarketPlace.Application.Mcp.IMcpServerService, EtsyMarketPlace.Application.Mcp.McpServerService>();
 
-// 3. CORS (Angular Web Studio, Google Gemini Web ve Harici Entegrasyonlar İçin)
+// 3. Whitelist CORS (Cors:AllowedOrigins + kontrollü Chrome Extension / Development localhost)
+var corsSettings = CorsOriginPolicy.FromConfiguration(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
     {
-        policy.SetIsOriginAllowed(_ => true)
+        policy.SetIsOriginAllowed(origin => CorsOriginPolicy.IsOriginAllowed(origin, corsSettings))
             .AllowAnyHeader()
             .AllowAnyMethod();
     });
 });
+
+// 3.1. ASP.NET Core Yerleşik Rate Limiting (Auth brute-force, AI maliyet ve Global flooding koruması)
+builder.Services.AddApiRateLimiting(builder.Configuration);
 
 // 4. Swagger / OpenAPI
 builder.Services.AddEndpointsApiExplorer();
@@ -529,6 +534,7 @@ app.UseSwaggerUI(c =>
 });
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 // 6. Controller Rotalarını Eşle
 app.MapControllers();

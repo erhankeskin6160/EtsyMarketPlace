@@ -197,7 +197,9 @@ public sealed class ExchangeEtsyOAuthCodeHandler(
 }
 
 // 5. Connected Shops
-public sealed record GetConnectedShopsQuery() : IRequest<ServiceResponse>;
+public sealed record GetConnectedShopsQuery(
+    IReadOnlyCollection<string>? AllowedShopIds = null,
+    bool IsAdmin = true) : IRequest<ServiceResponse>;
 
 public sealed class GetConnectedShopsHandler(IEtsyTokenStore tokenStore)
     : IRequestHandler<GetConnectedShopsQuery, ServiceResponse>
@@ -205,11 +207,32 @@ public sealed class GetConnectedShopsHandler(IEtsyTokenStore tokenStore)
     public async Task<ServiceResponse> Handle(GetConnectedShopsQuery request, CancellationToken cancellationToken)
     {
         var shops = await tokenStore.GetConnectedShopsAsync(cancellationToken);
+
+        if (!request.IsAdmin)
+        {
+            var allowed = (request.AllowedShopIds ?? Array.Empty<string>())
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s.Trim())
+                .ToHashSet(StringComparer.Ordinal);
+
+            if (allowed.Count == 0)
+            {
+                return ServiceResponse.CreateSuccess("Bağlı mağazalar getirildi.", Array.Empty<EtsyConnectedShopDto>());
+            }
+
+            var filtered = shops
+                .Where(s => allowed.Contains(s.ShopId))
+                .ToList();
+
+            return ServiceResponse.CreateSuccess("Bağlı mağazalar getirildi.", filtered);
+        }
+
         if (shops.Count == 0)
         {
             var defaultShop = new EtsyConnectedShopDto("53236321", "53236321", true, null, false);
             return ServiceResponse.CreateSuccess("Bağlı mağazalar getirildi.", new[] { defaultShop });
         }
+
         return ServiceResponse.CreateSuccess("Bağlı mağazalar getirildi.", shops);
     }
 }

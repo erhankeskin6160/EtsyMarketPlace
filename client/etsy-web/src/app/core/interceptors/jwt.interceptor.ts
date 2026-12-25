@@ -21,12 +21,14 @@ export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
     return next(req);
   }
 
-  // 3. Only attach JWT token to internal VDS backend requests
+  // 3. Only attach JWT token to internal backend requests (configured apiBaseUrl, relative /api, or same-origin /api)
   const hasValidBaseUrl = typeof environment.apiBaseUrl === 'string' && environment.apiBaseUrl.trim().length > 0;
-  const isInternalApi = (hasValidBaseUrl && req.url.startsWith(environment.apiBaseUrl)) || 
-                        req.url.startsWith('/api') || 
-                        req.url.includes('5.180.81.148:5263') ||
-                        req.url.includes('localhost:5263');
+  const sameOriginApi = typeof window !== 'undefined' &&
+                        Boolean(window.location?.origin) &&
+                        req.url.startsWith(`${window.location.origin}/api`);
+  const isInternalApi = (hasValidBaseUrl && req.url.startsWith(environment.apiBaseUrl)) ||
+                        req.url.startsWith('/api') ||
+                        sameOriginApi;
 
   if (isInternalApi) {
     const authService = inject(AuthService);

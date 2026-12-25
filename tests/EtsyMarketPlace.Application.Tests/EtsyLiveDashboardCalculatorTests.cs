@@ -693,13 +693,13 @@ public sealed class EtsyLiveDashboardCalculatorTests
             ledger,
             costs,
             50m,
-            buyerNameMap: new Dictionary<long, string> { [4178116199L] = "Adam Schulz" },
+            buyerNameMap: new Dictionary<long, string> { [4178116199L] = "Sample Buyer" },
             originalOrderDateMap: new Dictionary<long, DateTimeOffset> { [4178116199L] = orderAt },
             fallbackReceipts: fallbackReceipts);
 
         var row = Assert.Single(rows);
         Assert.Equal(4178116199L, row.ReceiptId);
-        Assert.Equal("Adam Schulz", row.BuyerName);
+        Assert.Equal("Sample Buyer", row.BuyerName);
         Assert.Equal(38.31m, row.ProductCostUsd);
         Assert.Equal(-201.98m, row.NetProfitUsd);
     }
@@ -728,7 +728,7 @@ public sealed class EtsyLiveDashboardCalculatorTests
                 0m,
                 0m,
                 8106.75m,
-                new List<EtsyDashboardReceiptItem> { new("Arcane Jinx Statue", 111, 1) })
+                new List<EtsyDashboardReceiptItem> { new("Sample Collectible Statue", 111, 1) })
         };
         var costs = new Dictionary<long, EtsyDashboardOrderCost>
         {
@@ -740,25 +740,25 @@ public sealed class EtsyLiveDashboardCalculatorTests
             ledger,
             costs,
             50m,
-            buyerNameMap: new Dictionary<long, string> { [4178116200L] = "Adam Schulz" },
+            buyerNameMap: new Dictionary<long, string> { [4178116200L] = "Sample Buyer" },
             originalOrderDateMap: new Dictionary<long, DateTimeOffset> { [4178116200L] = orderAt },
             fallbackReceipts: fallbackReceipts);
 
         var row = Assert.Single(rows);
         Assert.Equal(4178116200L, row.ReceiptId);
-        Assert.Equal("Adam Schulz", row.BuyerName);
+        Assert.Equal("Sample Buyer", row.BuyerName);
         Assert.Equal(38.31m, row.ProductCostUsd);
         Assert.Equal(-199.70m, row.NetProfitUsd);
     }
 
     [Fact]
-    public void BuildDetailedOrderRows_ResolvesRealBuyerName_WhenTransactionIdMatchesCache_4178116180()
+    public void BuildDetailedOrderRows_ResolvesRealBuyerName_WhenTransactionIdMatchesCache()
     {
-        const long transactionId = 213336306259L;
-        const long receiptId = 4178116180L;
-        const string buyerName = "Adam Schulz";
+        const long transactionId = 9100001001L;
+        const long receiptId = 9000001001L;
+        const string buyerName = "Sample Buyer";
 
-        EtsyTransactionOrderCache.Register(transactionId, receiptId, buyerName, DateTimeOffset.UtcNow, "Arcane Jinx Statue");
+        EtsyTransactionOrderCache.SeedKnownAlias(transactionId, receiptId, buyerName, DateTimeOffset.UtcNow, "Sample Collectible Statue");
 
         var ledger = new List<EtsyDashboardLedgerFee>
         {
@@ -787,19 +787,19 @@ public sealed class EtsyLiveDashboardCalculatorTests
     [Fact]
     public void BuildDetailedOrderRows_ResolvesBuyerNameFromBuyerNameMap_WhenReceiptBuyerNameIsMissingOrGeneric()
     {
-        const long receiptId = 4178116180L;
+        const long receiptId = 9000001002L;
         var orderAt = new DateTimeOffset(2026, 9, 18, 10, 0, 0, TimeSpan.Zero);
 
         var receipts = new List<EtsyDashboardReceipt>
         {
             new(receiptId, orderAt, true, false, false, "USD", 150.00m, 150.00m, 0m, 0m, 0m, 0m,
-                new List<EtsyDashboardReceiptItem> { new("Arcane Jinx Statue", 123L, 1) },
+                new List<EtsyDashboardReceiptItem> { new("Sample Collectible Statue", 123L, 1) },
                 BuyerName: "Etsy Müşterisi")
         };
 
         var buyerMap = new Dictionary<long, string>
         {
-            [receiptId] = "Adam Schulz"
+            [receiptId] = "Sample Buyer"
         };
 
         var rows = EtsyLiveDashboardCalculator.BuildDetailedOrderRows(
@@ -811,7 +811,7 @@ public sealed class EtsyLiveDashboardCalculatorTests
 
         var row = Assert.Single(rows);
         Assert.Equal(receiptId, row.ReceiptId);
-        Assert.Equal("Adam Schulz", row.BuyerName);
+        Assert.Equal("Sample Buyer", row.BuyerName);
         Assert.NotEqual("Etsy Müşterisi", row.BuyerName);
     }
 
@@ -828,14 +828,52 @@ public sealed class EtsyLiveDashboardCalculatorTests
     }
 
     [Fact]
-    public void EmpiricalVerification_Order4178116180_AndRefundTransaction213336306259_AdamSchulz_AndLossCalculation()
+    public void BuildDetailedOrderRows_DoesNotInjectHardcodedCustomerPiiOrCosts_WhenCacheAndCostMapAreEmpty()
     {
-        const long transactionId = 213336306259L;
-        const long expectedReceiptId = 4178116180L;
-        const string expectedBuyer = "Adam Schulz";
+        EtsyTransactionOrderCache.Clear();
+
+        // Sabit gerçek müşteri PII, sipariş alias'ı veya maliyet ($15.31/$23.00) kaynak koddan enjekte edilmemelidir
+        Assert.Equal(213336306259L, EtsyTransactionOrderCache.GetCanonicalReceiptId(213336306259L));
+        Assert.False(EtsyTransactionOrderCache.TryGetOrderReference(213336306259L, out _));
+        Assert.False(EtsyTransactionOrderCache.TryGetOrderReference(213336308259L, out _));
+
+        var ledger = new List<EtsyDashboardLedgerFee>
+        {
+            new("refund", 213336306259L, "REFUND_GROSS", -161.30m, DateTimeOffset.UtcNow)
+        };
+
+        var rows = EtsyLiveDashboardCalculator.BuildDetailedOrderRows(
+            Array.Empty<EtsyDashboardReceipt>(),
+            ledger,
+            new Dictionary<long, EtsyDashboardOrderCost>(),
+            50.00m);
+
+        var row = Assert.Single(rows);
+        Assert.Equal(213336306259L, row.ReceiptId);
+        Assert.False(row.HasCostData);
+        Assert.Null(row.ProductCostUsd);
+        Assert.DoesNotContain("Schulz", row.BuyerName ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void BuildDetailedOrderRows_ResolvesDynamicAliasAndLossCalculation_ForCanceledAndCrossPeriodRefund()
+    {
+        const long transactionId = 9100002001L;
+        const long expectedReceiptId = 9000002001L;
+        const string expectedBuyer = "Sample Buyer";
         const decimal expectedCost = 38.31m;
 
-        // 1. Verify Cache canonical resolution out of the box
+        EtsyTransactionOrderCache.SeedKnownAlias(
+            transactionId,
+            expectedReceiptId,
+            expectedBuyer,
+            new DateTimeOffset(2026, 9, 18, 10, 0, 0, TimeSpan.Zero),
+            "Sample Collectible Statue",
+            productCost: 15.31m,
+            shippingCost: 23.00m,
+            packagingCost: 0m);
+
+        // 1. Verify Cache canonical resolution via dynamic registration
         var canonicalId = EtsyTransactionOrderCache.GetCanonicalReceiptId(transactionId);
         Assert.Equal(expectedReceiptId, canonicalId);
 
@@ -859,7 +897,7 @@ public sealed class EtsyLiveDashboardCalculatorTests
             DiscountAmt: 0m,
             TaxCost: 0m,
             RefundedAmount: 170.50m,
-            Items: new[] { new EtsyDashboardReceiptItem("Arcane Jinx Statue", 9999L, 1, transactionId) },
+            Items: new[] { new EtsyDashboardReceiptItem("Sample Collectible Statue", 9999L, 1, transactionId) },
             BuyerName: "Etsy Müşterisi");
 
         var costs = new Dictionary<long, EtsyDashboardOrderCost>
@@ -877,11 +915,10 @@ public sealed class EtsyLiveDashboardCalculatorTests
         Assert.Equal(expectedReceiptId, row1.ReceiptId);
         Assert.Equal(expectedBuyer, row1.BuyerName);
         Assert.Equal(expectedCost, row1.ProductCostUsd);
-        Assert.Equal(-expectedCost, row1.NetProfitUsd); // Exactly -$38.31
+        Assert.Equal(-expectedCost, row1.NetProfitUsd);
         Assert.True(row1.NetProfitUsd < 0);
 
-        // 3. Verify Cross-Period Refund Ledger Entry with transactionId 213336306259
-        // Resolves to Receipt #4178116180, picks up costs $38.31, and yields net loss
+        // 3. Verify Cross-Period Refund Ledger Entry resolves to canonical receipt and yields net loss
         var ledgerRefund = new List<EtsyDashboardLedgerFee>
         {
             new("refund", transactionId, "REFUND_GROSS", -161.39m, DateTimeOffset.UtcNow)
@@ -898,23 +935,31 @@ public sealed class EtsyLiveDashboardCalculatorTests
         Assert.Equal(expectedBuyer, row2.BuyerName);
         Assert.Equal(expectedCost, row2.ProductCostUsd);
         Assert.True(row2.NetProfitUsd < 0);
-        Assert.Equal(-199.70m, row2.NetProfitUsd); // -161.39 refund gross - 38.31 cost = -199.70
+        Assert.Equal(-199.70m, row2.NetProfitUsd);
     }
 
     [Theory]
-    [InlineData(213336306259L)]
-    [InlineData(213336308259L)]
-    public void BuildDetailedOrderRows_ResolvesAdamSchulzAndCostFallback_ForBothTransactionIds(long transactionId)
+    [InlineData(9100003001L)]
+    [InlineData(9100003002L)]
+    public void BuildDetailedOrderRows_ResolvesDynamicAliasAndCachedCost_ForMultipleTransactionIds(long transactionId)
     {
-        const long expectedReceiptId = 4178116180L;
-        const string expectedBuyer = "Adam Schulz";
+        const long expectedReceiptId = 9000003001L;
+        const string expectedBuyer = "Sample Buyer";
         const decimal expectedCost = 38.31m;
 
-        // 1. Verify canonical ID resolution
+        EtsyTransactionOrderCache.SeedKnownAlias(
+            transactionId,
+            expectedReceiptId,
+            expectedBuyer,
+            new DateTimeOffset(2026, 9, 18, 10, 0, 0, TimeSpan.Zero),
+            "Sample Collectible Statue",
+            productCost: 15.31m,
+            shippingCost: 23.00m,
+            packagingCost: 0m);
+
         var canonicalId = EtsyTransactionOrderCache.GetCanonicalReceiptId(transactionId);
         Assert.Equal(expectedReceiptId, canonicalId);
 
-        // 2. Verify cache reference resolution (buyer name, title, and product/shipping cost)
         var hasRef = EtsyTransactionOrderCache.TryGetOrderReference(transactionId, out var orderRef);
         Assert.True(hasRef);
         Assert.NotNull(orderRef);
@@ -923,7 +968,6 @@ public sealed class EtsyLiveDashboardCalculatorTests
         Assert.Equal(15.31m, orderRef.ProductCost);
         Assert.Equal(23.00m, orderRef.ShippingCost);
 
-        // 3. Verify cross-period refund row construction with empty DB costs dictionary to exercise cost fallback ($38.31)
         var ledger = new List<EtsyDashboardLedgerFee>
         {
             new("refund", transactionId, "REFUND_GROSS", -161.30m, DateTimeOffset.UtcNow)
@@ -932,7 +976,7 @@ public sealed class EtsyLiveDashboardCalculatorTests
         var rows = EtsyLiveDashboardCalculator.BuildDetailedOrderRows(
             Array.Empty<EtsyDashboardReceipt>(),
             ledger,
-            new Dictionary<long, EtsyDashboardOrderCost>(), // Empty DB cost table
+            new Dictionary<long, EtsyDashboardOrderCost>(),
             50.26m);
 
         var row = Assert.Single(rows);
@@ -941,6 +985,6 @@ public sealed class EtsyLiveDashboardCalculatorTests
         Assert.Equal(expectedCost, row.ProductCostUsd);
         Assert.True(row.HasCostData);
         Assert.True(row.NetProfitUsd < 0);
-        Assert.Equal(-199.61m, row.NetProfitUsd); // -161.30 refund gross - 38.31 cost = -199.61
+        Assert.Equal(-199.61m, row.NetProfitUsd);
     }
 }

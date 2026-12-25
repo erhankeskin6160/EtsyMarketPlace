@@ -3,10 +3,13 @@ namespace EtsyMarketPlace.Api.Controllers;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using EtsyMarketPlace.Api.Security;
 using EtsyMarketPlace.Application.AiGateway;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 [ApiController]
+[EnableRateLimiting(RateLimitPolicies.AiGateway)]
 [Route("api/v{version:apiVersion}")]
 [Route("api")]
 public sealed class AiGatewayController : BaseApiController

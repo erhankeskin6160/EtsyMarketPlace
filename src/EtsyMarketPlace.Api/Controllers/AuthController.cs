@@ -7,7 +7,10 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using MediatR;
+using EtsyMarketPlace.Api.Filters;
+using EtsyMarketPlace.Api.Security;
 using EtsyMarketPlace.Application.Auth;
 using EtsyMarketPlace.Application.Features.Auth.Commands.Login;
 using EtsyMarketPlace.Application.Features.Auth.Commands.Logout;
@@ -27,6 +30,7 @@ public class AuthController : ControllerBase
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
     [HttpPost("login")]
     [EndpointSummary("Kullanıcı Girişi")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
@@ -43,6 +47,7 @@ public class AuthController : ControllerBase
     }
 
     [Authorize(Roles = UserRoles.AdminRoles)]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
     [HttpPost("register")]
     [EndpointSummary("Yeni Kullanıcı Kaydı (yalnız yönetici)")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken cancellationToken)
@@ -61,6 +66,7 @@ public class AuthController : ControllerBase
     }
 
     [Authorize]
+    [SkipShopAccessCheck]
     [HttpPost("logout")]
     [EndpointSummary("Oturumu Kapat (SecurityStamp İptali)")]
     public async Task<IActionResult> Logout(CancellationToken cancellationToken)
@@ -83,6 +89,7 @@ public class AuthController : ControllerBase
     }
 
     [Authorize]
+    [SkipShopAccessCheck]
     [HttpGet("me")]
     [EndpointSummary("Geçerli Kullanıcı Bilgileri")]
     public async Task<IActionResult> GetCurrentUser(CancellationToken cancellationToken)

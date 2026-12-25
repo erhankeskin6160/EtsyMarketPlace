@@ -4,6 +4,8 @@ using System;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
+using EtsyMarketPlace.Api.Filters;
+using EtsyMarketPlace.Api.Services;
 using EtsyMarketPlace.Application.Auth;
 using EtsyMarketPlace.Application.FeatureFlags;
 using EtsyMarketPlace.Application.Features.FeatureFlags;
@@ -17,13 +19,16 @@ using Microsoft.AspNetCore.Mvc;
 public sealed class FeatureFlagsController : BaseApiController
 {
     private readonly IMediator _mediator;
+    private readonly ShopAccessPolicy _shopAccessPolicy;
 
-    public FeatureFlagsController(IMediator mediator)
+    public FeatureFlagsController(IMediator mediator, ShopAccessPolicy shopAccessPolicy)
     {
         _mediator = mediator ?? throw new ArgumentNullException(nameof(mediator));
+        _shopAccessPolicy = shopAccessPolicy ?? throw new ArgumentNullException(nameof(shopAccessPolicy));
     }
 
     [Authorize]
+    [SkipShopAccessCheck]
     [HttpGet("features/me")]
     [EndpointSummary("Aktif Kullanıcının Erişebileceği Özellik Bayraklarını Getir")]
     public async Task<IActionResult> GetMyFeatureFlags(CancellationToken cancellationToken = default)
@@ -34,8 +39,13 @@ public sealed class FeatureFlagsController : BaseApiController
                 : User.IsInRole(UserRoles.Admin) ? UserRoles.Admin
                 : UserRoles.StoreOwner);
 
-        var activeShopId = Request.Headers.TryGetValue("X-Etsy-Shop-Id", out var hVal)
+        var requestedShopId = Request.Headers.TryGetValue("X-Etsy-Shop-Id", out var hVal)
             ? hVal.ToString().Trim()
+            : null;
+
+        // Kullanıcının yetkili olmadığı bir mağazanın beta bayraklarını sorgulamasını engelle
+        var activeShopId = !string.IsNullOrWhiteSpace(requestedShopId) && _shopAccessPolicy.IsAllowed(requestedShopId, User)
+            ? requestedShopId
             : null;
 
         var response = await _mediator.Send(new GetMyFeatureFlagsQuery(userId, role, activeShopId), cancellationToken);

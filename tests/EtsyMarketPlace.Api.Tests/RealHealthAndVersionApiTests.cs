@@ -64,10 +64,34 @@ public class RealHealthAndVersionApiTests : IClassFixture<ApiTestFactory>
     }
 
     [Fact]
-    public async Task SystemVersion_ReturnsDynamicCommitShaAndRuntimeDiagnostics()
+    public async Task SystemVersion_AnonymousRequest_HidesRuntimeAndInfrastructureDiagnostics()
     {
-        // Issue #43 gereksinimi: /api/system/version Git commit SHA ve çalışma zamanı bilgilerini dönmelidir
         var client = _factory.CreateClient();
+
+        var response = await client.GetAsync("/api/system/version");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await response.Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        Assert.Equal("2.4.0", root.GetProperty("version").GetString());
+        Assert.Equal("Online", root.GetProperty("status").GetString());
+        Assert.False(root.TryGetProperty("runtime", out _));
+        Assert.False(root.TryGetProperty("commitSha", out _));
+        Assert.False(root.TryGetProperty("database", out _));
+        Assert.False(root.TryGetProperty("informationalVersion", out _));
+    }
+
+    [Fact]
+    public async Task SystemVersion_AsAdmin_ReturnsDynamicCommitShaAndRuntimeDiagnostics()
+    {
+        // Issue #43 gereksinimi: /api/system/version Admin için Git commit SHA ve çalışma zamanı bilgilerini dönmelidir
+        var client = TestAuthHelper.CreateAuthenticatedClient(
+            _factory,
+            userId: "sys-version-admin",
+            securityStamp: "sys-version-admin-stamp",
+            role: EtsyMarketPlace.Application.Auth.UserRoles.Admin);
 
         var response = await client.GetAsync("/api/system/version");
 
@@ -98,9 +122,13 @@ public class RealHealthAndVersionApiTests : IClassFixture<ApiTestFactory>
     }
 
     [Fact]
-    public async Task SystemVersionV1_DualRouting_ReturnsIdenticalStructure()
+    public async Task SystemVersionV1_DualRouting_AsAdmin_ReturnsIdenticalStructure()
     {
-        var client = _factory.CreateClient();
+        var client = TestAuthHelper.CreateAuthenticatedClient(
+            _factory,
+            userId: "sys-version-v1-admin",
+            securityStamp: "sys-version-v1-admin-stamp",
+            role: EtsyMarketPlace.Application.Auth.UserRoles.Admin);
 
         var response = await client.GetAsync("/api/v1/system/version");
 

@@ -715,11 +715,12 @@ public static class EtsyLiveDashboardCalculator
                     else if (kvp.Key > 0 && orderCosts.TryGetValue(kvp.Key, out orderCost)) { }
                 }
             }
-            if (orderCost == null && (cachedRef?.ProductCost.HasValue == true || resolvedReceiptId == 4178116180L || info.ReferenceId == 213336308259L || info.ReferenceId == 213336306259L || kvp.Key == 213336308259L || kvp.Key == 213336306259L))
+            if (orderCost == null && cachedRef is not null &&
+                (cachedRef.ProductCost.HasValue || cachedRef.ShippingCost.HasValue || cachedRef.PackagingCost.HasValue))
             {
-                var uCost = cachedRef?.ProductCost ?? 15.31m;
-                var sCost = cachedRef?.ShippingCost ?? 23.00m;
-                var pCost = cachedRef?.PackagingCost ?? 0m;
+                var uCost = cachedRef.ProductCost ?? 0m;
+                var sCost = cachedRef.ShippingCost ?? 0m;
+                var pCost = cachedRef.PackagingCost ?? 0m;
                 orderCost = new EtsyDashboardOrderCost(uCost, sCost, pCost, "Eşleşen Sipariş Maliyeti");
             }
             if (orderCost != null)

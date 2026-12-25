@@ -68,11 +68,42 @@ public class ConfigurationValidationAndHealthTests : IClassFixture<ApiTestFactor
     }
 
     [Fact]
-    public async Task ConfigStatus_Endpoint_ReturnsFullComponentBreakdown()
+    public async Task ConfigStatus_Endpoint_WithoutAuth_Returns401Unauthorized()
     {
         var client = _factory.CreateClient();
 
-        // Dual-routing: Hem unversioned hem v1 rotası test edilir
+        var responseUnversioned = await client.GetAsync("/api/system/config-status");
+        var responseV1 = await client.GetAsync("/api/v1/system/config-status");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, responseUnversioned.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, responseV1.StatusCode);
+    }
+
+    [Fact]
+    public async Task ConfigStatus_Endpoint_StoreOwner_Returns403Forbidden()
+    {
+        var client = TestAuthHelper.CreateAuthenticatedClient(
+            _factory,
+            userId: "config-status-seller",
+            securityStamp: "config-status-seller-stamp",
+            role: EtsyMarketPlace.Application.Auth.UserRoles.StoreOwner,
+            assignedShopIds: ["11111111"]);
+
+        var response = await client.GetAsync("/api/v1/system/config-status");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ConfigStatus_Endpoint_AsAdmin_ReturnsFullComponentBreakdown()
+    {
+        var client = TestAuthHelper.CreateAuthenticatedClient(
+            _factory,
+            userId: "config-status-admin",
+            securityStamp: "config-status-admin-stamp",
+            role: EtsyMarketPlace.Application.Auth.UserRoles.Admin);
+
+        // Dual-routing: Hem unversioned hem v1 rotası Admin yetkisiyle test edilir
         var responseUnversioned = await client.GetAsync("/api/system/config-status");
         var responseV1 = await client.GetAsync("/api/v1/system/config-status");
 

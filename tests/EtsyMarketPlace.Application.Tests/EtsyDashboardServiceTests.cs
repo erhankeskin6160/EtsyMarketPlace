@@ -312,8 +312,8 @@ public sealed class EtsyDashboardServiceTests
 
         var row = Assert.Single(result.Orders);
         Assert.Equal(4178116160L, row.ReceiptId);
-        Assert.Equal("Adam Schulz", row.BuyerName);
-        Assert.Equal("Arcane Jinx Statue", row.ProductTitle);
+        Assert.Equal("Sample Buyer", row.BuyerName);
+        Assert.Equal("Sample Collectible Statue", row.ProductTitle);
         Assert.Equal("18.09.2026", row.OrderDate);
         Assert.Equal("18.09.2026", row.OriginalOrderDate);
         Assert.Equal("12.11.2026", row.RefundDate);
@@ -339,7 +339,7 @@ public sealed class EtsyDashboardServiceTests
     }
 
     [Fact]
-    public async Task GetOrderFinancialsAsync_UsesModifiedReceipts_ToAvoidJulyCollisionAndResolveAdamSchulzCost()
+    public async Task GetOrderFinancialsAsync_UsesModifiedReceipts_ToAvoidJulyCollisionAndResolveCrossPeriodCost()
     {
         var reporting = new FakeReportingService();
         var ledger = new FakeLedgerReportService { LedgerOk = true };
@@ -356,7 +356,7 @@ public sealed class EtsyDashboardServiceTests
 
         var row = Assert.Single(result.Orders);
         Assert.Equal(4178116161L, row.ReceiptId);
-        Assert.Equal("Adam Schulz", row.BuyerName);
+        Assert.Equal("Sample Buyer", row.BuyerName);
         Assert.Equal(38.31m, row.ProductCostUsd);
         Assert.Equal(-201.98m, row.NetProfitUsd);
     }
@@ -375,8 +375,8 @@ public sealed class EtsyDashboardServiceTests
             {
                 return Task.FromResult<IReadOnlyList<EtsyDashboardReceipt>>(new[]
                 {
-                    new EtsyDashboardReceipt(4122912855L, new DateTimeOffset(2026, 7, 22, 10, 0, 0, TimeSpan.Zero), false, true, false, "USD", 179.69m, 179.69m, 0m, 0m, 0m, 179.69m, new[] { new EtsyDashboardReceiptItem("Old July Order", 111L, 1, 299999999996L) }, "Tetiana Dzherek"),
-                    new EtsyDashboardReceipt(4178116161L, new DateTimeOffset(2026, 9, 16, 10, 0, 0, TimeSpan.Zero), false, true, false, "USD", 170.50m, 170.50m, 0m, 0m, 0m, 163.67m, new[] { new EtsyDashboardReceiptItem("Arcane Jinx Statue", 123L, 1, 299999999995L) }, "Adam Schulz")
+                    new EtsyDashboardReceipt(4122912855L, new DateTimeOffset(2026, 7, 22, 10, 0, 0, TimeSpan.Zero), false, true, false, "USD", 179.69m, 179.69m, 0m, 0m, 0m, 179.69m, new[] { new EtsyDashboardReceiptItem("Old July Order", 111L, 1, 299999999996L) }, "Earlier Period Buyer"),
+                    new EtsyDashboardReceipt(4178116161L, new DateTimeOffset(2026, 9, 16, 10, 0, 0, TimeSpan.Zero), false, true, false, "USD", 170.50m, 170.50m, 0m, 0m, 0m, 163.67m, new[] { new EtsyDashboardReceiptItem("Sample Collectible Statue", 123L, 1, 299999999995L) }, "Sample Buyer")
                 });
             }
             return Task.FromResult<IReadOnlyList<EtsyDashboardReceipt>>(Array.Empty<EtsyDashboardReceipt>());
@@ -384,7 +384,7 @@ public sealed class EtsyDashboardServiceTests
         public Task<IReadOnlyList<EtsyDashboardReceipt>> GetReceiptsModifiedBetweenAsync(string shopId, DateTimeOffset startDate, DateTimeOffset endDate, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<EtsyDashboardReceipt>>(new[]
             {
-                new EtsyDashboardReceipt(4178116161L, new DateTimeOffset(2026, 9, 16, 10, 0, 0, TimeSpan.Zero), false, true, false, "USD", 170.50m, 170.50m, 0m, 0m, 0m, 163.67m, new[] { new EtsyDashboardReceiptItem("Arcane Jinx Statue", 123L, 1, 299999999995L) }, "Adam Schulz")
+                new EtsyDashboardReceipt(4178116161L, new DateTimeOffset(2026, 9, 16, 10, 0, 0, TimeSpan.Zero), false, true, false, "USD", 170.50m, 170.50m, 0m, 0m, 0m, 163.67m, new[] { new EtsyDashboardReceiptItem("Sample Collectible Statue", 123L, 1, 299999999995L) }, "Sample Buyer")
             });
         public Task<IReadOnlyList<EtsyDashboardLedgerFee>> GetPaymentAccountLedgerEntriesAsync(string shopId, DateTimeOffset startDate, DateTimeOffset endDate, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<EtsyDashboardLedgerFee>>(new[]
@@ -483,8 +483,8 @@ public sealed class EtsyDashboardServiceTests
                 DiscountAmt: 0m,
                 TaxCost: 0m,
                 RefundedAmount: 161.39m,
-                Items: new[] { new EtsyDashboardReceiptItem("Arcane Jinx Statue", 12345L, 1, 299999999999L) },
-                BuyerName: "Adam Schulz"));
+                Items: new[] { new EtsyDashboardReceiptItem("Sample Collectible Statue", 12345L, 1, 299999999999L) },
+                BuyerName: "Sample Buyer"));
         }
     }
 }
