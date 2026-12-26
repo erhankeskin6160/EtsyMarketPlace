@@ -102,6 +102,16 @@ export class OrdersComponent implements OnInit, OnDestroy {
   readonly isAdmin = this.authService.isAdmin;
   activeWorkspaceTab: 'carriers' | 'details' = 'details';
 
+  scrollToWorkspaceSection(section: 'details' | 'carriers'): void {
+    this.activeWorkspaceTab = section;
+    const targetId = section === 'carriers' ? 'orders-carriers-section' : 'orders-details-section';
+    const el = document.getElementById(targetId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    this.cdr.markForCheck();
+  }
+
   getBrokerLogoUrl(carrierKeyOrName?: string): string {
     const k = (carrierKeyOrName || '').toLowerCase();
     if (k.includes('aras')) return 'assets/shipping/aras_global.png';

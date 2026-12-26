@@ -378,14 +378,14 @@
                     type="button"
                     class="bento-ws-tab"
                     [class.active]="activeWorkspaceTab === 'details'"
-                    (click)="activeWorkspaceTab = 'details'">
+                    (click)="scrollToWorkspaceSection('details')">
                     {{ t('orders.detail.tabDetails') }}
                   </button>
                   <button
                     type="button"
                     class="bento-ws-tab"
                     [class.active]="activeWorkspaceTab === 'carriers'"
-                    (click)="activeWorkspaceTab = 'carriers'">
+                    (click)="scrollToWorkspaceSection('carriers')">
                     {{ t('orders.detail.tabCarriers', { count: filteredQuotes.length }) }}
                   </button>
                 </div>
@@ -404,7 +404,7 @@
             </div>
           </div>
 
-          <div class="detail-scroll" [class.bento-tab-hidden]="activeWorkspaceTab !== 'details'">
+          <div id="orders-details-section" class="detail-scroll">
             <!-- Recipient Delivery Address Card & Edit Button (Inside Scroll) -->
             <div class="delivery-address-card">
               <div class="address-card-header">
