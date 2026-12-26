@@ -291,7 +291,25 @@ public sealed class ShipEntegraCreateOrderPayloadTests
         Assert.DoesNotContain("|", stubClient.CapturedOrderRequest.Description);
         Assert.DoesNotContain("|", stubClient.CapturedLabelRequest.Content);
         Assert.DoesNotContain("|", stubClient.CapturedOrderRequest.Products[0].Name);
+        Assert.Equal("Patrick Leifeld", stubClient.CapturedOrderRequest.ShipTo.Name);
         Assert.Equal(stubClient.CapturedOrderRequest.Description, stubClient.CapturedLabelRequest.Content);
+    }
+
+    [Theory]
+    [InlineData("PatrickLeifeld", "Patrick Leifeld")]
+    [InlineData("Patrick Leifeld", "Patrick Leifeld")]
+    [InlineData("patrick_leifeld", "patrick leifeld")]
+    [InlineData("patrick.leifeld", "patrick leifeld")]
+    [InlineData("Patrick", "Patrick Buyer")]
+    [InlineData("-", "Etsy Buyer")]
+    [InlineData("   ", "Etsy Buyer")]
+    [InlineData(null, "Etsy Buyer")]
+    public void NormalizeRecipientName_EnsuresFirstAndLastNameForShipEntegra(string? input, string expected)
+    {
+        string normalized = ShipEntegraShipmentCreationProvider.NormalizeRecipientName(input);
+
+        Assert.Equal(expected, normalized);
+        Assert.Contains(" ", normalized);
     }
 
     private sealed class CapturingShipEntegraApiClient : IShipEntegraApiClient

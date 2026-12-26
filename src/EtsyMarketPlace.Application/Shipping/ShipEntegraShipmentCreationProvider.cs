@@ -200,7 +200,7 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
             RememberShipToContact = false,
             ShipTo = new ShipEntegraShipTo
             {
-                Name = string.IsNullOrWhiteSpace(order.BuyerName) ? "-" : order.BuyerName,
+                Name = NormalizeRecipientName(order.BuyerName),
                 Address1 = !string.IsNullOrWhiteSpace(order.StreetAddress) ? order.StreetAddress : "-",
                 City = string.IsNullOrWhiteSpace(order.City) ? "-" : order.City,
                 State = !string.IsNullOrWhiteSpace(order.State) ? order.State.Trim() : (order.HasState ? (order.State ?? string.Empty) : null),
@@ -702,6 +702,62 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
         }
 
         return string.IsNullOrWhiteSpace(candidate) ? DefaultOrderDescription : candidate;
+    }
+
+    /// <summary>
+    /// ShipEntegra /v1/orders (shipTo.name) için alıcı adını Ad + Soyad (en az 2 kelime) formatına normalize eder.
+    /// Bitişik CamelCase adları ("PatrickLeifeld" -> "Patrick Leifeld") ve ayraçlı kullanıcı adlarını
+    /// ("patrick_leifeld" -> "patrick leifeld") otomatik ayırır; tek kelimelik adlara güvenli soyad ekler.
+    /// </summary>
+    public static string NormalizeRecipientName(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return "Etsy Buyer";
+        }
+
+        string collapsed = string.Join(
+            " ",
+            raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim();
+
+        if (string.IsNullOrWhiteSpace(collapsed) || collapsed == "-")
+        {
+            return "Etsy Buyer";
+        }
+
+        // Tek kelime (boşluksuz) geldiyse ShipEntegra ERR.20050.002 (Alıcı adı zorunludur) hatasını önlemek için böl
+        if (!collapsed.Contains(' '))
+        {
+            // 1. CamelCase sınırı: "PatrickLeifeld" -> "Patrick Leifeld"
+            string camelSplit = System.Text.RegularExpressions.Regex.Replace(
+                collapsed,
+                @"(?<=\p{Ll})(?=\p{Lu})",
+                " ");
+
+            if (camelSplit.Contains(' '))
+            {
+                collapsed = camelSplit;
+            }
+            else if (collapsed.Contains('_') || collapsed.Contains('.'))
+            {
+                // 2. Ayraçlı kullanıcı adı: "patrick_leifeld" -> "patrick leifeld"
+                string sepSplit = string.Join(
+                    " ",
+                    collapsed.Split(new[] { '_', '.' }, StringSplitOptions.RemoveEmptyEntries));
+                if (!string.IsNullOrWhiteSpace(sepSplit))
+                {
+                    collapsed = sepSplit;
+                }
+            }
+
+            // 3. Hâlâ tek kelimeyse güvenli soyad ekle
+            if (!collapsed.Contains(' '))
+            {
+                collapsed = $"{collapsed} Buyer";
+            }
+        }
+
+        return collapsed.Length <= 60 ? collapsed : collapsed[..60].TrimEnd();
     }
 
     private static ShipmentCreationResult Fail(string message) => new() { IsSuccess = false, ErrorMessage = message };
