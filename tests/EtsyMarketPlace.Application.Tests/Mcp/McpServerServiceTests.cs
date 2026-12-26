@@ -137,22 +137,98 @@ public sealed class McpServerServiceTests
         Assert.Equal(-102.97m, crossPeriodRow.NetProfitUsd);
     }
 
-    private static McpServerService CreateSut()
+    private static McpServerService CreateSut(FakeMediator? mediator = null)
     {
         return new McpServerService(
-            new FakeMediator(),
+            mediator ?? new FakeMediator(),
             new FakeDashboardService(),
             null!,
             new FakeOfficialMcpClient());
     }
 
+    [Fact]
+    public async Task ExecuteToolAsync_CreateEtsyDraftListing_ForwardsImagesVariationsAndCustomFields()
+    {
+        var mediator = new FakeMediator();
+        var sut = CreateSut(mediator);
+        const string payload = """
+        {
+          "title": "Custom 3D Printed Lamp",
+          "priceUsd": 39.90,
+          "tags": ["3d printed lamp", "desk lamp", "gift"],
+          "description": "Custom handcrafted lamp",
+          "shippingProfileId": 12345,
+          "readinessStateId": 67890,
+          "returnPolicyId": 11122,
+          "images": [
+            { "url": "https://example.com/lamp1.jpg", "altText": "Front view" },
+            { "dataUrl": "data:image/png;base64,iVBORw0KGgo=", "rank": 2 }
+          ],
+          "variationGroups": [
+            { "name": "Color", "values": ["Black", "White"] },
+            { "name": "Size", "values": ["Small", "Large"] }
+          ],
+          "variations": [
+            { "key": "Black | Small", "price": 39.90, "quantity": 5, "active": true, "imageRank": 1 },
+            { "key": "White | Large", "price": 49.90, "quantity": 3, "active": true }
+          ],
+          "personalizationQuestions": [
+            { "questionText": "Engraved Name", "questionType": "text_input", "required": true, "maxAllowedCharacters": 20 },
+            { "questionText": "Cable Color", "questionType": "dropdown", "required": false, "options": ["Black", "White"], "addOnPrice": 4.50 }
+          ],
+          "attributes": [
+            { "propertyId": 200, "valueIds": [1], "values": ["Black"] }
+          ]
+        }
+        """;
+        using var doc = JsonDocument.Parse(payload);
+
+        var result = await sut.ExecuteToolAsync(
+            new McpToolCallRequest("create_etsy_draft_listing", doc.RootElement),
+            "53236321");
+
+        Assert.False(result.IsError);
+        var cmd = mediator.LastCreateCommand;
+        Assert.NotNull(cmd);
+        Assert.Equal("draft", cmd!.State);
+        Assert.Equal("53236321", cmd.ShopId);
+        Assert.Equal(12345L, cmd.ShippingProfileId);
+        Assert.Equal(67890L, cmd.ReadinessStateId);
+        Assert.Equal(11122L, cmd.ReturnPolicyId);
+        Assert.NotNull(cmd.Images);
+        Assert.Equal(2, cmd.Images!.Count);
+        Assert.Equal(1, cmd.Images[0].Rank);
+        Assert.Equal("Front view", cmd.Images[0].AltText);
+        Assert.NotNull(cmd.VariationGroups);
+        Assert.Equal(2, cmd.VariationGroups!.Count);
+        Assert.NotNull(cmd.Variations);
+        Assert.Equal(2, cmd.Variations!.Count);
+        Assert.Equal(1, cmd.Variations[0].ImageRank);
+        Assert.True(cmd.IsPersonalizable);
+        Assert.NotNull(cmd.PersonalizationQuestions);
+        Assert.Equal(2, cmd.PersonalizationQuestions!.Count);
+        Assert.Equal(4.50m, cmd.PersonalizationQuestions[1].AddOnPrice);
+        Assert.NotNull(cmd.Attributes);
+        Assert.Single(cmd.Attributes!);
+        Assert.Equal(200L, cmd.Attributes![0].PropertyId);
+    }
+
     private sealed class FakeMediator : IMediator
     {
+        public EtsyMarketPlace.Application.ListingOptimization.FastListingPublishCommand? LastCreateCommand { get; private set; }
+
         public Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default)
         {
             if (request is GetFinancialPerformanceRequest)
             {
                 var resp = ServiceResponse.CreateSuccess("OK", new { grossSales = 742.61m, netProfit = 233.46m, receiptCount = 6 });
+                return Task.FromResult((TResponse)(object)resp);
+            }
+
+            if (request is EtsyMarketPlace.Application.Features.Listings.Commands.CreateListing.CreateListingCommandRequest createReq)
+            {
+                LastCreateCommand = createReq.Command;
+                var resp = ServiceResponse.CreateSuccess("OK", new { listingId = 999001L, state = "draft" });
                 return Task.FromResult((TResponse)(object)resp);
             }
 

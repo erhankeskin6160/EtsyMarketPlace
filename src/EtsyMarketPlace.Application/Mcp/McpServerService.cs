@@ -115,7 +115,7 @@ public sealed class McpServerService : IMcpServerService
                 }),
             new(
                 "create_etsy_draft_listing",
-                "Canlı Etsy v3 API üzerinden mağazaya doğrudan yeni bir TASLAK (draft) ilan açar.",
+                "Canlı Etsy v3 API üzerinden mağazaya doğrudan yeni bir TASLAK (draft) ilan açar. Görseller (images), varyasyon grupları ve kombinasyonları (variationGroups/variations), çoklu kişiselleştirme / add-field soruları (personalizationQuestions), kategori özellikleri (attributes) ve kargo/hazırlık profillerini destekler.",
                 new
                 {
                     type = "object",
@@ -127,7 +127,103 @@ public sealed class McpServerService : IMcpServerService
                         description = new { type = "string", description = "Detaylı ürün açıklaması" },
                         materials = new { type = "array", items = new { type = "string" }, description = "Kullanılan malzemeler" },
                         quantity = new { type = "number", description = "Stok adedi (varsayılan: 15)" },
-                        taxonomyId = new { type = "number", description = "Etsy kategori ID (varsayılan: 1042)" }
+                        taxonomyId = new { type = "number", description = "Etsy kategori ID (varsayılan: 1042)" },
+                        shippingProfileId = new { type = "number", description = "Opsiyonel Etsy kargo profili ID" },
+                        readinessStateId = new { type = "number", description = "Opsiyonel Etsy hazırlık süresi (readiness state) ID" },
+                        returnPolicyId = new { type = "number", description = "Opsiyonel Etsy iade politikası ID" },
+                        isDigital = new { type = "boolean", description = "Dijital ürün ise true (varsayılan: false)" },
+                        whoMade = new { type = "string", description = "Üretici: 'i_did', 'someone_else', 'collective' (varsayılan: 'i_did')" },
+                        whenMade = new { type = "string", description = "Üretim zamanı: 'made_to_order', '2020_2026' vb. (varsayılan: 'made_to_order')" },
+                        images = new
+                        {
+                            type = "array",
+                            description = "Yüklenecek ilan görselleri (en fazla 10 adet)",
+                            items = new
+                            {
+                                type = "object",
+                                properties = new
+                                {
+                                    url = new { type = "string", description = "Görsel URL'si (https://...)" },
+                                    dataUrl = new { type = "string", description = "Base64 data URL (data:image/...;base64,...)" },
+                                    rank = new { type = "number", description = "Sıra numarası (1 = ana görsel)" },
+                                    altText = new { type = "string", description = "Görsel alt text (SEO)" }
+                                }
+                            }
+                        },
+                        variationGroups = new
+                        {
+                            type = "array",
+                            description = "Varyasyon grupları (ör. Renk, Boyut)",
+                            items = new
+                            {
+                                type = "object",
+                                properties = new
+                                {
+                                    name = new { type = "string", description = "Varyasyon grup adı (ör. 'Color' veya 'Size')" },
+                                    values = new { type = "array", items = new { type = "string" }, description = "Seçenek değerleri (ör. ['Black', 'White'])" }
+                                },
+                                required = new[] { "name", "values" }
+                            }
+                        },
+                        variations = new
+                        {
+                            type = "array",
+                            description = "Varyasyon kombinasyon fiyat/stok satırları",
+                            items = new
+                            {
+                                type = "object",
+                                properties = new
+                                {
+                                    key = new { type = "string", description = "Kombinasyon anahtarı (ör. 'Black | Small')" },
+                                    price = new { type = "number", description = "Kombinasyon fiyatı (USD)" },
+                                    quantity = new { type = "number", description = "Kombinasyon stok adedi" },
+                                    active = new { type = "boolean", description = "Aktif mi? (varsayılan: true)" },
+                                    imageRank = new { type = "number", description = "Bağlı görselin sıra numarası (opsiyonel)" }
+                                },
+                                required = new[] { "key", "price" }
+                            }
+                        },
+                        isPersonalizable = new { type = "boolean", description = "Kişiselleştirme / add-field aktif mi?" },
+                        personalizationIsRequired = new { type = "boolean", description = "Kişiselleştirme zorunlu mu?" },
+                        personalizationCharCountMax = new { type = "number", description = "Kişiselleştirme maksimum karakter sayısı" },
+                        personalizationInstructions = new { type = "string", description = "Alıcıya gösterilecek kişiselleştirme açıklaması" },
+                        personalizationQuestions = new
+                        {
+                            type = "array",
+                            description = "Çoklu add-field / kişiselleştirme soruları",
+                            items = new
+                            {
+                                type = "object",
+                                properties = new
+                                {
+                                    questionText = new { type = "string", description = "Soru metni (ör. 'İsim / Metin yazınız')" },
+                                    questionType = new { type = "string", description = "Soru tipi: 'text_input', 'dropdown', 'labeled_upload', 'unlabeled_upload'" },
+                                    required = new { type = "boolean", description = "Zorunlu mu? (varsayılan: false)" },
+                                    instructions = new { type = "string", description = "Opsiyonel alt açıklama" },
+                                    maxAllowedCharacters = new { type = "number", description = "Metin girişi için maksimum karakter" },
+                                    options = new { type = "array", items = new { type = "string" }, description = "Dropdown seçenekleri" },
+                                    addOnPrice = new { type = "number", description = "Opsiyonel ek ücret (USD)" }
+                                },
+                                required = new[] { "questionText", "questionType" }
+                            }
+                        },
+                        attributes = new
+                        {
+                            type = "array",
+                            description = "Kategori özellikleri (Etsy taxonomy attributes / add-field)",
+                            items = new
+                            {
+                                type = "object",
+                                properties = new
+                                {
+                                    propertyId = new { type = "number", description = "Etsy property ID" },
+                                    valueIds = new { type = "array", items = new { type = "number" }, description = "Seçilen value ID listesi" },
+                                    values = new { type = "array", items = new { type = "string" }, description = "Değer metin listesi" },
+                                    scaleId = new { type = "number", description = "Opsiyonel scale ID" }
+                                },
+                                required = new[] { "propertyId" }
+                            }
+                        }
                     },
                     required = new[] { "title", "priceUsd", "tags", "description" }
                 }),
@@ -520,9 +616,24 @@ public sealed class McpServerService : IMcpServerService
         var price = GetDecimalArg(args, "priceUsd", 19.90m);
         var description = GetStringArg(args, "description", "Handcrafted 3D printed model.");
         var quantity = GetIntArg(args, "quantity", 15);
-        var taxonomyId = GetIntArg(args, "taxonomyId", 1042);
+        var taxonomyId = GetNullableLongArg(args, "taxonomyId") ?? 1042L;
+        var shippingProfileId = GetNullableLongArg(args, "shippingProfileId");
+        var readinessStateId = GetNullableLongArg(args, "readinessStateId");
+        var returnPolicyId = GetNullableLongArg(args, "returnPolicyId");
+        var isDigital = GetBoolArg(args, "isDigital", false);
+        var whoMade = GetStringArg(args, "whoMade", "i_did");
+        var whenMade = GetStringArg(args, "whenMade", "made_to_order");
         var tags = GetStringArrayArg(args, "tags");
         var materials = GetStringArrayArg(args, "materials");
+        var images = ParseListingImages(args);
+        var variationGroups = ParseVariationGroups(args);
+        var variations = ParseVariations(args);
+        var attributes = ParseAttributes(args);
+        var personalizationQuestions = ParsePersonalizationQuestions(args);
+        var isPersonalizable = GetBoolArg(args, "isPersonalizable", personalizationQuestions.Count > 0);
+        var personalizationIsRequired = GetBoolArg(args, "personalizationIsRequired", false);
+        var personalizationCharCountMax = GetNullableIntArg(args, "personalizationCharCountMax");
+        var personalizationInstructions = GetNullableStringArg(args, "personalizationInstructions");
 
         var cmd = new FastListingPublishCommand(
             ShopId: shopId,
@@ -531,17 +642,24 @@ public sealed class McpServerService : IMcpServerService
             Price: price,
             Quantity: quantity,
             TaxonomyId: taxonomyId,
-            ShippingProfileId: null,
-            ReadinessStateId: null,
-            IsDigital: false,
+            ShippingProfileId: shippingProfileId,
+            ReadinessStateId: readinessStateId,
+            IsDigital: isDigital,
             Tags: tags,
             Materials: materials.Count > 0 ? materials : new[] { "PLA Filament", "Plastic" },
             State: "draft",
-            WhoMade: "i_did",
-            WhenMade: "made_to_order",
-            Images: null,
-            Variations: null,
-            VariationGroups: null);
+            WhoMade: string.IsNullOrWhiteSpace(whoMade) ? "i_did" : whoMade,
+            WhenMade: string.IsNullOrWhiteSpace(whenMade) ? "made_to_order" : whenMade,
+            Images: images.Count > 0 ? images : null,
+            Variations: variations.Count > 0 ? variations : null,
+            VariationGroups: variationGroups.Count > 0 ? variationGroups : null,
+            ReturnPolicyId: returnPolicyId,
+            IsPersonalizable: isPersonalizable,
+            PersonalizationIsRequired: personalizationIsRequired,
+            PersonalizationCharCountMax: personalizationCharCountMax,
+            PersonalizationInstructions: personalizationInstructions,
+            Attributes: attributes.Count > 0 ? attributes : null,
+            PersonalizationQuestions: personalizationQuestions.Count > 0 ? personalizationQuestions : null);
 
         var response = await _mediator.Send(new CreateListingCommandRequest { Command = cmd }, cancellationToken);
         if (!response.Success)
@@ -703,6 +821,183 @@ public sealed class McpServerService : IMcpServerService
             }
         }
         return Array.Empty<string>();
+    }
+
+    private static string? GetNullableStringArg(JsonElement? args, string key)
+    {
+        if (args.HasValue && args.Value.ValueKind == JsonValueKind.Object && args.Value.TryGetProperty(key, out var prop))
+        {
+            if (prop.ValueKind == JsonValueKind.Null) return null;
+            var str = prop.ValueKind == JsonValueKind.String ? prop.GetString() : prop.ToString();
+            return string.IsNullOrWhiteSpace(str) ? null : str;
+        }
+        return null;
+    }
+
+    private static bool GetBoolArg(JsonElement? args, string key, bool defaultValue)
+    {
+        if (args.HasValue && args.Value.ValueKind == JsonValueKind.Object && args.Value.TryGetProperty(key, out var prop))
+        {
+            if (prop.ValueKind == JsonValueKind.True) return true;
+            if (prop.ValueKind == JsonValueKind.False) return false;
+            if (prop.ValueKind == JsonValueKind.String && bool.TryParse(prop.GetString(), out var parsed))
+                return parsed;
+        }
+        return defaultValue;
+    }
+
+    private static int? GetNullableIntArg(JsonElement? args, string key)
+    {
+        if (args.HasValue && args.Value.ValueKind == JsonValueKind.Object && args.Value.TryGetProperty(key, out var prop))
+        {
+            if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out var val)) return val;
+            if (prop.ValueKind == JsonValueKind.String && int.TryParse(prop.GetString(), out var parsed)) return parsed;
+        }
+        return null;
+    }
+
+    private static long? GetNullableLongArg(JsonElement? args, string key)
+    {
+        if (args.HasValue && args.Value.ValueKind == JsonValueKind.Object && args.Value.TryGetProperty(key, out var prop))
+        {
+            if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt64(out var val)) return val;
+            if (prop.ValueKind == JsonValueKind.String && long.TryParse(prop.GetString(), out var parsed)) return parsed;
+        }
+        return null;
+    }
+
+    private static decimal? GetNullableDecimalArg(JsonElement? args, string key)
+    {
+        if (args.HasValue && args.Value.ValueKind == JsonValueKind.Object && args.Value.TryGetProperty(key, out var prop))
+        {
+            if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDecimal(out var val)) return val;
+            if (prop.ValueKind == JsonValueKind.String && decimal.TryParse(prop.GetString(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+                return parsed;
+        }
+        return null;
+    }
+
+    private static IReadOnlyList<long> GetLongArrayArg(JsonElement? args, string key)
+    {
+        if (args.HasValue && args.Value.ValueKind == JsonValueKind.Object && args.Value.TryGetProperty(key, out var prop) && prop.ValueKind == JsonValueKind.Array)
+        {
+            var list = new List<long>();
+            foreach (var e in prop.EnumerateArray())
+            {
+                if (e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out var val))
+                    list.Add(val);
+                else if (e.ValueKind == JsonValueKind.String && long.TryParse(e.GetString(), out var parsed))
+                    list.Add(parsed);
+            }
+            return list;
+        }
+        return Array.Empty<long>();
+    }
+
+    private static List<ListingImageInput> ParseListingImages(JsonElement? args)
+    {
+        var result = new List<ListingImageInput>();
+        if (!args.HasValue || args.Value.ValueKind != JsonValueKind.Object || !args.Value.TryGetProperty("images", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return result;
+
+        int index = 0;
+        foreach (var item in arr.EnumerateArray())
+        {
+            index++;
+            if (item.ValueKind != JsonValueKind.Object) continue;
+            var url = GetNullableStringArg(item, "url");
+            var dataUrl = GetNullableStringArg(item, "dataUrl");
+            if (string.IsNullOrWhiteSpace(url) && string.IsNullOrWhiteSpace(dataUrl)) continue;
+            var rank = GetIntArg(item, "rank", index);
+            var altText = GetNullableStringArg(item, "altText");
+            result.Add(new ListingImageInput(dataUrl, url, rank > 0 ? rank : index, altText));
+        }
+        return result;
+    }
+
+    private static List<ListingVariationGroupInput> ParseVariationGroups(JsonElement? args)
+    {
+        var result = new List<ListingVariationGroupInput>();
+        if (!args.HasValue || args.Value.ValueKind != JsonValueKind.Object || !args.Value.TryGetProperty("variationGroups", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return result;
+
+        foreach (var item in arr.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) continue;
+            var name = GetNullableStringArg(item, "name");
+            var values = GetStringArrayArg(item, "values");
+            if (string.IsNullOrWhiteSpace(name) || values.Count == 0) continue;
+            result.Add(new ListingVariationGroupInput(name, values));
+        }
+        return result;
+    }
+
+    private static List<ListingVariationInput> ParseVariations(JsonElement? args)
+    {
+        var result = new List<ListingVariationInput>();
+        if (!args.HasValue || args.Value.ValueKind != JsonValueKind.Object || !args.Value.TryGetProperty("variations", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return result;
+
+        foreach (var item in arr.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) continue;
+            var key = GetNullableStringArg(item, "key");
+            if (string.IsNullOrWhiteSpace(key)) continue;
+            var price = GetDecimalArg(item, "price", 0m);
+            var qty = GetIntArg(item, "quantity", 1);
+            var active = GetBoolArg(item, "active", true);
+            var imageRank = GetNullableIntArg(item, "imageRank");
+            result.Add(new ListingVariationInput(key, price, qty, active, imageRank));
+        }
+        return result;
+    }
+
+    private static List<ListingAttributeInput> ParseAttributes(JsonElement? args)
+    {
+        var result = new List<ListingAttributeInput>();
+        if (!args.HasValue || args.Value.ValueKind != JsonValueKind.Object || !args.Value.TryGetProperty("attributes", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return result;
+
+        foreach (var item in arr.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) continue;
+            var propertyId = GetNullableLongArg(item, "propertyId");
+            if (!propertyId.HasValue || propertyId.Value <= 0) continue;
+            var valueIds = GetLongArrayArg(item, "valueIds");
+            var values = GetStringArrayArg(item, "values");
+            var scaleId = GetNullableLongArg(item, "scaleId");
+            result.Add(new ListingAttributeInput(propertyId.Value, valueIds, values, scaleId));
+        }
+        return result;
+    }
+
+    private static List<ListingPersonalizationQuestionInput> ParsePersonalizationQuestions(JsonElement? args)
+    {
+        var result = new List<ListingPersonalizationQuestionInput>();
+        if (!args.HasValue || args.Value.ValueKind != JsonValueKind.Object || !args.Value.TryGetProperty("personalizationQuestions", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return result;
+
+        foreach (var item in arr.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) continue;
+            var questionText = GetNullableStringArg(item, "questionText");
+            if (string.IsNullOrWhiteSpace(questionText)) continue;
+            var questionType = GetStringArg(item, "questionType", "text_input");
+            var required = GetBoolArg(item, "required", false);
+            var instructions = GetNullableStringArg(item, "instructions");
+            var maxChars = GetNullableIntArg(item, "maxAllowedCharacters");
+            var options = GetStringArrayArg(item, "options");
+            var addOnPrice = GetNullableDecimalArg(item, "addOnPrice");
+            result.Add(new ListingPersonalizationQuestionInput(
+                questionText,
+                questionType,
+                required,
+                instructions,
+                maxChars,
+                options.Count > 0 ? options : null,
+                addOnPrice));
+        }
+        return result;
     }
 
     private static McpToolCallResult CreateSuccessResult(string toolName, object? data)
