@@ -19,6 +19,9 @@ using EtsyMarketPlace.Domain.Shipping;
 /// </summary>
 public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvider
 {
+    public const int MaxOrderDescriptionLength = 50;
+    private const string DefaultOrderDescription = "Etsy Order Item";
+
     private readonly IShipEntegraApiClient? _apiClient;
     private readonly IShippingSessionManager? _sessionManager;
     private readonly Func<string, string>? _passwordDecryptor;
@@ -184,11 +187,7 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
             }
         }
 
-        string description = products[0].Name;
-        if (description.Length > 60)
-        {
-            description = description.Substring(0, 60);
-        }
+        string description = NormalizeOrderDescription(products[0].Name);
 
         string? normalizedIoss = string.IsNullOrWhiteSpace(order.IossNumber)
             ? null
@@ -638,6 +637,43 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// ShipEntegra /v1/orders (description) ve /v1/logistics/labels/shipentegra (content)
+    /// alanları için sipariş açıklamasını en fazla 50 karaktere normalize eder.
+    /// </summary>
+    public static string NormalizeOrderDescription(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return DefaultOrderDescription;
+        }
+
+        // Ardışık whitespace karakterlerini tek boşluğa indirge
+        string collapsed = string.Join(
+            " ",
+            raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        if (collapsed.Length <= MaxOrderDescriptionLength)
+        {
+            return collapsed;
+        }
+
+        string candidate = collapsed.Substring(0, MaxOrderDescriptionLength);
+        int lastSpace = candidate.LastIndexOf(' ');
+        if (lastSpace >= 25)
+        {
+            candidate = candidate.Substring(0, lastSpace);
+        }
+
+        candidate = candidate.TrimEnd(' ', '|', '-', ',', '/', ';', ':');
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            candidate = collapsed.Substring(0, MaxOrderDescriptionLength).Trim();
+        }
+
+        return string.IsNullOrWhiteSpace(candidate) ? DefaultOrderDescription : candidate;
     }
 
     private static ShipmentCreationResult Fail(string message) => new() { IsSuccess = false, ErrorMessage = message };

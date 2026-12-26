@@ -1,7 +1,13 @@
 namespace EtsyMarketPlace.Application.Tests;
 
+using System.Collections.Generic;
+using System.Text;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
+using EtsyMarketPlace.Application.Shipping;
+using EtsyMarketPlace.Domain.Orders;
 using EtsyMarketPlace.Domain.Shipping;
 
 /// <summary>
@@ -198,5 +204,127 @@ public sealed class ShipEntegraCreateOrderPayloadTests
         Assert.Contains("\"merchantPid\":\"ETSY-4279827950-1\"", labelJson);
         Assert.Contains("\"manufacturerPid\":\"MP-4279827950-1\"", labelJson);
         Assert.Contains("\"standardizedPid\":\"Y081\"", labelJson);
+    }
+
+    [Theory]
+    [InlineData(
+        "Captain Jack Sparrow Resin Statue | Pirates of the Caribbean Figure | 3D Printed Collectible Model | Hand Painted Movie Decor Gift",
+        "Captain Jack Sparrow Resin Statue | Pirates of")]
+    [InlineData("3D Printed Gothic Gargoyle Mini Figure", "3D Printed Gothic Gargoyle Mini Figure")]
+    [InlineData("12345678901234567890123456789012345678901234567890", "12345678901234567890123456789012345678901234567890")]
+    [InlineData("   ", "Etsy Order Item")]
+    [InlineData(null, "Etsy Order Item")]
+    public void NormalizeOrderDescription_Enforces50CharShipEntegraLimit(string? input, string expected)
+    {
+        string normalized = ShipEntegraShipmentCreationProvider.NormalizeOrderDescription(input);
+
+        Assert.Equal(expected, normalized);
+        Assert.True(normalized.Length <= ShipEntegraShipmentCreationProvider.MaxOrderDescriptionLength);
+        Assert.False(string.IsNullOrWhiteSpace(normalized));
+    }
+
+    [Fact]
+    public void NormalizeOrderDescription_TruncatesLongSpacelessTitleAtExactly50Chars()
+    {
+        string raw = new string('A', 80);
+        string normalized = ShipEntegraShipmentCreationProvider.NormalizeOrderDescription(raw);
+
+        Assert.Equal(50, normalized.Length);
+    }
+
+    [Fact]
+    public async Task CreateShipmentAsync_TruncatesLongEtsyTitleTo50Chars_ForOrderAndLabelRequests()
+    {
+        var stubClient = new CapturingShipEntegraApiClient();
+        var provider = new ShipEntegraShipmentCreationProvider(
+            apiClient: stubClient,
+            settingsProvider: () => new ShipEntegraSettings
+            {
+                BearerToken = "Bearer " + JwtTokenInspector.CreateSyntheticToken()
+            });
+
+        var context = new ShipmentCreationContext
+        {
+            Order = new EtsyOrderFulfillmentItem
+            {
+                ReceiptId = 4290487311,
+                BuyerName = "PatrickLeifeld",
+                StreetAddress = "Saarbrücker Straße 73-75",
+                City = "Essen",
+                PostalCode = "45138",
+                CountryCode = "DE",
+                IossNumber = "IM3720000224",
+                Currency = "USD",
+                TotalPrice = 145m,
+                Items =
+                {
+                    new()
+                    {
+                        ListingId = 4432074656,
+                        Title = "Captain Jack Sparrow Resin Statue | Pirates of the Caribbean Figure | 3D Printed Collectible Model | Hand Painted Movie Decor Gift",
+                        Quantity = 1,
+                        Price = 145m,
+                        HsCode = "3926400000"
+                    }
+                }
+            },
+            WeightKg = 0.5,
+            WidthCm = 20,
+            LengthCm = 26,
+            HeightCm = 15,
+            HsCode = "3926400000",
+            SelectedServiceCode = "shipentegra-worldwide-standard",
+            SelectedSubCarrier = "ShipEntegra",
+            IsDdp = true
+        };
+
+        var result = await provider.CreateShipmentAsync(context);
+
+        Assert.True(result.IsSuccess, result.ErrorMessage);
+        Assert.NotNull(stubClient.CapturedOrderRequest);
+        Assert.NotNull(stubClient.CapturedLabelRequest);
+        Assert.True(stubClient.CapturedOrderRequest!.Description.Length <= 50);
+        Assert.True(stubClient.CapturedLabelRequest!.Content.Length <= 50);
+        Assert.Equal(stubClient.CapturedOrderRequest.Description, stubClient.CapturedLabelRequest.Content);
+    }
+
+    private sealed class CapturingShipEntegraApiClient : IShipEntegraApiClient
+    {
+        public ShipEntegraCreateOrderRequest? CapturedOrderRequest { get; private set; }
+        public ShipEntegraCreateLabelRequest? CapturedLabelRequest { get; private set; }
+
+        public Task<ShipEntegraAuthTokens?> LoginAsync(string email, string password, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ShipEntegraAuthTokens?>(null);
+
+        public Task<ShipEntegraAuthTokens?> AuthenticateWithClientCredentialsAsync(string clientId, string clientSecret, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ShipEntegraAuthTokens?>(null);
+
+        public Task<List<ShipEntegraQuoteOffer>> FetchLiveQuotesAsync(ShipEntegraQuoteRequest request, string rawBearerToken, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new List<ShipEntegraQuoteOffer>());
+
+        public Task<ShipEntegraTariffResponse> CalculateTariffByCarrierAsync(ShipEntegraTariffRequest request, string rawBearerToken, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ShipEntegraTariffResponse());
+
+        public Task<ShipEntegraOrderResult> CreateOrderAsync(ShipEntegraCreateOrderRequest request, string rawBearerToken, CancellationToken cancellationToken = default)
+        {
+            CapturedOrderRequest = request;
+            return Task.FromResult(new ShipEntegraOrderResult
+            {
+                OrderId = 987654321,
+                ItemIds = new List<long> { 11223344 }
+            });
+        }
+
+        public Task<List<long>> GetOrderItemsAsync(long orderId, string rawBearerToken, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new List<long> { 11223344 });
+
+        public Task<byte[]?> CreateLabelAsync(ShipEntegraCreateLabelRequest request, string rawBearerToken, CancellationToken cancellationToken = default)
+        {
+            CapturedLabelRequest = request;
+            return Task.FromResult<byte[]?>(Encoding.UTF8.GetBytes("%PDF-1.4\n"));
+        }
+
+        public Task<byte[]?> DownloadLabelFileAsync(string url, CancellationToken cancellationToken = default) =>
+            Task.FromResult<byte[]?>(null);
     }
 }
