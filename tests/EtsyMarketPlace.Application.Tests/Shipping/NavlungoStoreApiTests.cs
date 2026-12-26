@@ -594,6 +594,60 @@ public sealed class NavlungoStoreApiTests
     }
 
     [Fact]
+    public void ParseShippingApiError_ExtractsProblemDetailsExtensionsAndBillingGuidance()
+    {
+        const string json = """
+        {
+          "type": "Validation/InvalidRequest",
+          "status": 400,
+          "problemCode": "billing_address_not_allowed",
+          "title": "Bad Request",
+          "detail": "Billing address of the organization cannot be used for a shipment. Please correct the listed fields.",
+          "extensions": {
+            "errors": {
+              "senderShippingAddress": ["Cannot match organization billing address"]
+            }
+          }
+        }
+        """;
+
+        var (code, msg) = NavlungoShippingApiClient.ParseShippingApiError(json, HttpStatusCode.BadRequest);
+
+        Assert.Equal("billing_address_not_allowed", code);
+        Assert.Contains("senderShippingAddress", msg);
+        Assert.Contains("Cannot match organization billing address", msg);
+        Assert.Contains("Navlungo organizasyon fatura adresi gönderi için kullanılamaz", msg);
+    }
+
+    [Fact]
+    public void SenderAddress_ToShippingOnlyCopy_StripsTaxOfficeWhilePreservingShippingFields()
+    {
+        var original = new NavlungoShippingSenderAddress
+        {
+            ContactName = "Erhan Keskin",
+            CompanyName = "Atolye 3D",
+            CountryCode = "TR",
+            City = "Istanbul",
+            Town = "Kadikoy",
+            PostalCode = "34710",
+            FirstLine = "Moda Caddesi No 10 Daire 2",
+            Email = "info@example.com",
+            PhoneCode = "+90",
+            PhoneNumber = "5321234567",
+            IdentificationNumber = "1234567890",
+            TaxOffice = "Kadikoy VD"
+        };
+
+        var copy = original.ToShippingOnlyCopy();
+
+        Assert.Null(copy.TaxOffice);
+        Assert.Equal("Kadikoy VD", original.TaxOffice);
+        Assert.Equal(original.ContactName, copy.ContactName);
+        Assert.Equal(original.FirstLine, copy.FirstLine);
+        Assert.Equal(original.IdentificationNumber, copy.IdentificationNumber);
+    }
+
+    [Fact]
     public async Task ShippingApiClient_CachesClientCredentialsToken_RetriesOnceOn401_AndParsesInvalidClient()
     {
         int tokenCalls = 0;

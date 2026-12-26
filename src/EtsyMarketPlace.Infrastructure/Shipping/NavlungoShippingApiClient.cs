@@ -238,6 +238,7 @@ public sealed class NavlungoShippingApiClient : INavlungoShippingApiClient
         string? type = null;
         string? detail = null;
         string? title = null;
+        var fieldDetails = new List<string>();
 
         if (!string.IsNullOrWhiteSpace(body))
         {
@@ -257,6 +258,12 @@ public sealed class NavlungoShippingApiClient : INavlungoShippingApiClient
                     detail = mProp.GetString()?.Trim();
                 if (root.TryGetProperty("title", out var tiProp) && tiProp.ValueKind == JsonValueKind.String)
                     title = tiProp.GetString()?.Trim();
+
+                // Resmî Navlungo ProblemDetails.extensions / errors / validationErrors / invalidParams alanlarını oku
+                ExtractExtensionFieldErrors(root, "extensions", fieldDetails);
+                ExtractExtensionFieldErrors(root, "errors", fieldDetails);
+                ExtractExtensionFieldErrors(root, "validationErrors", fieldDetails);
+                ExtractExtensionFieldErrors(root, "invalidParams", fieldDetails);
             }
             catch
             {
@@ -287,6 +294,19 @@ public sealed class NavlungoShippingApiClient : INavlungoShippingApiClient
             ? detail!
             : (!string.IsNullOrWhiteSpace(title) ? title! : string.Empty);
 
+        if (fieldDetails.Count > 0)
+        {
+            string joinedFields = string.Join(" | ", fieldDetails.Distinct(StringComparer.OrdinalIgnoreCase).Take(6));
+            summary = string.IsNullOrWhiteSpace(summary)
+                ? $"Alanlar: {joinedFields}"
+                : $"{summary} [Alanlar: {joinedFields}]";
+        }
+
+        if (summary.Contains("Billing address of the organization cannot be used for a shipment", StringComparison.OrdinalIgnoreCase))
+        {
+            summary += " — Navlungo organizasyon fatura adresi gönderi için kullanılamaz; lütfen Navlungo ayarlarında fatura adresinden ayrı bir fiziksel gönderici adresi girin.";
+        }
+
         if (string.IsNullOrWhiteSpace(summary) && !string.IsNullOrWhiteSpace(body))
         {
             string normalized = string.Join(" ", body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
@@ -296,6 +316,58 @@ public sealed class NavlungoShippingApiClient : INavlungoShippingApiClient
         return !string.IsNullOrWhiteSpace(summary)
             ? (effectiveCode, $"Navlungo Shipping API hatası (HTTP {(int)statusCode}): {summary}")
             : (effectiveCode, $"Navlungo Shipping API hatası (HTTP {(int)statusCode}).");
+    }
+
+    private static void ExtractExtensionFieldErrors(JsonElement root, string propertyName, List<string> target)
+    {
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty(propertyName, out var elem))
+            return;
+
+        AppendFieldElement(elem, string.Empty, target, depth: 0);
+    }
+
+    private static void AppendFieldElement(JsonElement elem, string prefix, List<string> target, int depth)
+    {
+        if (depth > 3 || target.Count >= 10) return;
+
+        switch (elem.ValueKind)
+        {
+            case JsonValueKind.String:
+                string? s = elem.GetString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(s))
+                    target.Add(string.IsNullOrWhiteSpace(prefix) ? s : $"{prefix}: {s}");
+                break;
+
+            case JsonValueKind.Array:
+                var scalarItems = new List<string>();
+                foreach (var item in elem.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String)
+                    {
+                        string? str = item.GetString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(str)) scalarItems.Add(str);
+                    }
+                    else
+                    {
+                        AppendFieldElement(item, prefix, target, depth + 1);
+                    }
+                }
+                if (scalarItems.Count > 0)
+                {
+                    string joined = string.Join(", ", scalarItems);
+                    target.Add(string.IsNullOrWhiteSpace(prefix) ? joined : $"{prefix}: {joined}");
+                }
+                break;
+
+            case JsonValueKind.Object:
+                foreach (var prop in elem.EnumerateObject())
+                {
+                    if (string.Equals(prop.Name, "traceId", StringComparison.OrdinalIgnoreCase)) continue;
+                    string nextPrefix = string.IsNullOrWhiteSpace(prefix) ? prop.Name : $"{prefix}.{prop.Name}";
+                    AppendFieldElement(prop.Value, nextPrefix, target, depth + 1);
+                }
+                break;
+        }
     }
 
     private static string? MapKnownShippingErrorCode(string? code)

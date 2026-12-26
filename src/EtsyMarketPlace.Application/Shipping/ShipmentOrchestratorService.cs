@@ -1362,7 +1362,7 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                 WeightUnit = "kg",
                 DimensionUnit = "cm",
                 IossNumber = validIoss,
-                SenderShippingAddress = creds.SenderAddress!,
+                SenderShippingAddress = creds.SenderAddress!.ToShippingOnlyCopy(),
                 SenderInvoiceAddress = creds.SenderAddress!,
                 ReceiverAddress = new NavlungoShippingReceiverAddress
                 {

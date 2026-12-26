@@ -72,6 +72,28 @@ public sealed class NavlungoShippingSenderAddress
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TaxOffice { get; set; }
 
+    /// <summary>
+    /// senderShippingAddress için fatura-özel TaxOffice alanını temizleyerek güvenli gönderici adresi kopyası üretir.
+    /// </summary>
+    public NavlungoShippingSenderAddress ToShippingOnlyCopy() => new()
+    {
+        ContactName = ContactName,
+        CompanyName = CompanyName,
+        CountryCode = CountryCode,
+        StateCode = StateCode,
+        City = City,
+        Town = Town,
+        PostalCode = PostalCode,
+        FirstLine = FirstLine,
+        SecondLine = SecondLine,
+        ThirdLine = ThirdLine,
+        Email = Email,
+        PhoneCode = PhoneCode,
+        PhoneNumber = PhoneNumber,
+        IdentificationNumber = IdentificationNumber,
+        TaxOffice = null
+    };
+
     public bool IsComplete => GetMissingFields().Count == 0;
 
     public IReadOnlyList<string> GetMissingFields()

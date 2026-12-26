@@ -515,8 +515,8 @@ public sealed class NavlungoStoreShipmentCreationProvider : IShipmentCreationPro
             WeightUnit = "kg",
             DimensionUnit = "cm",
             IossNumber = validIoss,
-            SenderShippingAddress = creds.SenderAddress,
-            SenderInvoiceAddress = creds.SenderAddress,
+            SenderShippingAddress = creds.SenderAddress!.ToShippingOnlyCopy(),
+            SenderInvoiceAddress = creds.SenderAddress!,
             ReceiverAddress = new NavlungoShippingReceiverAddress
             {
                 ContactName = NavlungoShippingFormatHelper.NormalizeContactName(order.BuyerName),
