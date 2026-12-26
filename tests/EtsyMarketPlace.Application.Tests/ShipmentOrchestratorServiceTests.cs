@@ -245,14 +245,18 @@ public sealed class ShipmentOrchestratorServiceTests
         public List<ShiptomorePriceOption> PriceOptionsToReturn { get; set; } = new();
         public List<ShiptomoreHsCode> HsCodesToReturn { get; set; } = new();
         public Exception? PriceCalculationException { get; set; }
+        public ShiptomorePriceRequest? LastPriceRequest { get; private set; }
         public Task<IReadOnlyList<string>> GetProvidersAsync(CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<string>>(new List<string> { "ups", "fedex", "dhl" });
         public Task<IReadOnlyList<ShiptomoreHsCode>> SearchHsCodesAsync(string query, int limit = 50, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ShiptomoreHsCode>>(HsCodesToReturn);
-        public Task<IReadOnlyList<ShiptomorePriceOption>> CalculatePricesAsync(ShiptomorePriceRequest request, CancellationToken ct = default) =>
-            PriceCalculationException != null
+        public Task<IReadOnlyList<ShiptomorePriceOption>> CalculatePricesAsync(ShiptomorePriceRequest request, CancellationToken ct = default)
+        {
+            LastPriceRequest = request;
+            return PriceCalculationException != null
                 ? Task.FromException<IReadOnlyList<ShiptomorePriceOption>>(PriceCalculationException)
                 : Task.FromResult<IReadOnlyList<ShiptomorePriceOption>>(PriceOptionsToReturn);
+        }
         public Task<ShiptomoreShipmentResponse> CreateShipmentAsync(ShiptomoreShipmentRequest request, CancellationToken ct = default) =>
             Task.FromResult(new ShiptomoreShipmentResponse { Id = "STM-123", TrackingNumbers = new List<string> { "STM-TRACK-999" } });
         public Task<ShiptomoreShipmentDetail> GetShipmentAsync(string slug, bool includeLabels = false, CancellationToken ct = default) =>
@@ -901,5 +905,55 @@ public sealed class ShipmentOrchestratorServiceTests
 
         Assert.NotNull(res.WarningMessage);
         Assert.Contains("Shiptomore API kimlik bilgileri tanımlı değil", res.WarningMessage);
+    }
+
+    [Fact]
+    public async Task GetCarrierQuotesAsync_ForwardsProductLinesHsCodeAndIossToShiptomorePriceApi()
+    {
+        var manager = new ShipmentCreationManager();
+        var fakeLogisticsApi = new FakeEtsyLogisticsApiClient();
+        var fakeShiptomoreApi = new FakeShiptomoreOfficialApi
+        {
+            HsCodesToReturn = new List<ShiptomoreHsCode>
+            {
+                new() { Code = "39264000", Description = "Plastic figurines" }
+            },
+            PriceOptionsToReturn = new List<ShiptomorePriceOption>
+            {
+                new() { ProviderSlug = "fedex", ServiceSlug = "fedex_express_3day", Price = 15.73m, Currency = "USD", BillingWeight = 0.60 }
+            }
+        };
+
+        var orchestrator = new ShipmentOrchestratorService(manager, fakeLogisticsApi, shiptomoreApi: fakeShiptomoreApi);
+
+        var response = await orchestrator.GetCarrierQuotesAsync(new CarrierQuotesQuery
+        {
+            CountryCode = "DE",
+            PostalCode = "10115",
+            WeightKg = 0.4,
+            WidthCm = 15,
+            LengthCm = 20,
+            HeightCm = 10,
+            HsCode = "3926400000",
+            Quantity = 2,
+            DeclaredValueUsd = new decimalUsdValueOrDefault(12.50m),
+            IsDdp = true,
+            IossNumber = "IM3720000224"
+        });
+
+        Assert.NotNull(fakeShiptomoreApi.LastPriceRequest);
+        Assert.Equal("DE", fakeShiptomoreApi.LastPriceRequest!.CountryCode);
+        Assert.Equal("DDP", fakeShiptomoreApi.LastPriceRequest.IncotermCode);
+        Assert.Equal("sale", fakeShiptomoreApi.LastPriceRequest.ShipmentType);
+        Assert.Equal("USD", fakeShiptomoreApi.LastPriceRequest.ProductCurrency);
+        Assert.Equal("IM3720000224", fakeShiptomoreApi.LastPriceRequest.CollectIdNumber);
+        var line = Assert.Single(fakeShiptomoreApi.LastPriceRequest.ProductLines!);
+        Assert.Equal("39264000", line.HsCode);
+        Assert.Equal(2, line.Qty);
+        Assert.Equal(12.50m, line.UnitPrice);
+
+        var liveQuote = Assert.Single(response.Quotes, q => q.CarrierKey == "shiptomore");
+        Assert.True(liveQuote.IsLive);
+        Assert.Equal("Canlı teklif", liveQuote.QuoteSourceBadge);
     }
 }

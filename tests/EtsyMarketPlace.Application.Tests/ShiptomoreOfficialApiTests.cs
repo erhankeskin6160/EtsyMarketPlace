@@ -95,17 +95,27 @@ public sealed class ShiptomoreOfficialApiTests
         var options = await client.CalculatePricesAsync(new ShiptomorePriceRequest
         {
             CountryCode = "DE",
+            CollectIdNumber = "IM3720000224",
             Parcels = new List<ShiptomoreParcelDimensions>
             {
                 new ShiptomoreParcelDimensions { Weight = 0.4, Height = 10, Width = 15, Length = 20 }
+            },
+            ProductLines = new List<ShiptomoreProductLine>
+            {
+                new ShiptomoreProductLine { Description = "3D Figur", Qty = 1, UnitPrice = 11m, OriginCountryCode = "TR", HsCode = "39264000" }
             }
         });
 
         string body = handler.RequestBodies[0];
         Assert.Contains("\"country_code\":\"DE\"", body);
         Assert.Contains("\"package_type\":\"custom\"", body);
+        Assert.Contains("\"shipment_type\":\"sale\"", body);
         Assert.Contains("\"incoterm_code\":\"DDP\"", body);
+        Assert.Contains("\"product_currency\":\"USD\"", body);
+        Assert.Contains("\"collect_id_number\":\"IM3720000224\"", body);
         Assert.Contains("\"parcels\":[", body);
+        Assert.Contains("\"product_lines\":[", body);
+        Assert.Contains("\"hs_code\":\"39264000\"", body);
         Assert.Contains("\"weight\":0.4", body);
         Assert.Contains("\"qty\":1", body);
 

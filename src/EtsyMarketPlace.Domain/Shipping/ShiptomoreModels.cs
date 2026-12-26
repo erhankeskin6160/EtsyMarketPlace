@@ -22,6 +22,16 @@ public sealed class ShiptomoreQuoteRequest
     public bool IsDdp { get; set; } = true;
     /// <summary>Toplam gümrük beyan değeri (USD).</summary>
     public decimal DeclaredValueUsd { get; set; }
+    /// <summary>Gümrük tarife (HS/GTİP) kodu.</summary>
+    public string? HsCode { get; set; }
+    /// <summary>Ürün açıklaması (gümrük kalemi için).</summary>
+    public string? ProductDescription { get; set; }
+    /// <summary>Ürün adedi (gümrük kalemi adedi; paket adedi Quantity'den ayrıdır).</summary>
+    public int ProductQuantity { get; set; } = 1;
+    /// <summary>Birim gümrük beyan değeri (USD).</summary>
+    public decimal UnitDeclaredValueUsd { get; set; }
+    /// <summary>Satıcının IOSS numarası (AB gönderilerinde Widect vb. için).</summary>
+    public string? IossNumber { get; set; }
 
     public double VolumetricDesi => (LengthCm * WidthCm * HeightCm) / 5000.0;
     public double BillableWeightKg => Math.Max(WeightKg, VolumetricDesi);

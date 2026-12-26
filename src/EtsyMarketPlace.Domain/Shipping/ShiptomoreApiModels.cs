@@ -12,10 +12,14 @@ public sealed class ShiptomorePriceRequest
 {
     [JsonPropertyName("country_code")] public string CountryCode { get; set; } = "US";
     [JsonPropertyName("package_type")] public string PackageType { get; set; } = "custom";
+    [JsonPropertyName("shipment_type")] public string? ShipmentType { get; set; } = "sale";
     [JsonPropertyName("incoterm_code")] public string? IncotermCode { get; set; } = "DDP";
     [JsonPropertyName("billing_weight")] public double? BillingWeight { get; set; }
     [JsonPropertyName("provider_slug")] public string? ProviderSlug { get; set; }
+    [JsonPropertyName("product_currency")] public string? ProductCurrency { get; set; } = "USD";
+    [JsonPropertyName("collect_id_number")] public string? CollectIdNumber { get; set; }
     [JsonPropertyName("parcels")] public List<ShiptomoreParcelDimensions>? Parcels { get; set; }
+    [JsonPropertyName("product_lines")] public List<ShiptomoreProductLine>? ProductLines { get; set; }
 }
 
 /// <summary>Fiyat hesaplamada kullanılan kutu ölçüsü (faturalama ağırlığını API hesaplar).</summary>

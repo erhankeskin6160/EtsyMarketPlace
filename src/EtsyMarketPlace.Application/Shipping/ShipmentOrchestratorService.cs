@@ -788,7 +788,11 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                 HeightCm = height,
                 Quantity = 1,
                 IsDdp = query.IsDdp,
-                DeclaredValueUsd = Math.Round(declaredValue * quantity, 2)
+                HsCode = hsCode,
+                ProductQuantity = quantity,
+                UnitDeclaredValueUsd = declaredValue,
+                DeclaredValueUsd = Math.Round(declaredValue * quantity, 2),
+                IossNumber = query.IossNumber
             }, cancellationToken)
             : Task.FromResult<(List<ShiptomoreQuoteOffer> Offers, string? Warning)>((new List<ShiptomoreQuoteOffer>(), null));
 

@@ -37,7 +37,28 @@ public sealed class ShiptomoreOfficialQuoteSource
             return new List<ShiptomoreQuoteOffer>();
         }
 
-        var priceRequest = BuildPriceRequest(request);
+        string packageType = string.IsNullOrWhiteSpace(request.PackageType)
+            ? "custom"
+            : request.PackageType.Trim().ToLowerInvariant();
+
+        string? resolvedHsCode = null;
+        if (!string.Equals(packageType, "document", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(request.HsCode))
+        {
+            try
+            {
+                var resolution = await ShiptomoreHsCodeResolver
+                    .ResolveAsync(request.HsCode, _api, cancellationToken)
+                    .ConfigureAwait(false);
+                resolvedHsCode = resolution.IsResolved ? resolution.Code : string.Empty;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                resolvedHsCode = string.Empty;
+            }
+        }
+
+        var priceRequest = BuildPriceRequest(request, resolvedHsCode);
 
         var options = await _api.CalculatePricesAsync(priceRequest, cancellationToken).ConfigureAwait(false);
 
@@ -48,19 +69,57 @@ public sealed class ShiptomoreOfficialQuoteSource
     }
 
     /// <summary>Paket bağlamını resmî fiyat isteğine çevirir (saf, test edilebilir).</summary>
-    public static ShiptomorePriceRequest BuildPriceRequest(ShiptomoreQuoteRequest request)
+    public static ShiptomorePriceRequest BuildPriceRequest(ShiptomoreQuoteRequest request, string? resolvedHsCode = null)
     {
         string packageType = string.IsNullOrWhiteSpace(request.PackageType)
             ? "custom"
             : request.PackageType.Trim().ToLowerInvariant();
+        bool isDocument = string.Equals(packageType, "document", StringComparison.OrdinalIgnoreCase);
+
+        List<ShiptomoreProductLine>? productLines = null;
+        if (!isDocument)
+        {
+            int itemQty = request.ProductQuantity > 0 ? request.ProductQuantity : 1;
+            decimal unitPrice = request.UnitDeclaredValueUsd > 0m
+                ? Math.Round(request.UnitDeclaredValueUsd, 2)
+                : (request.DeclaredValueUsd > 0m
+                    ? Math.Round(request.DeclaredValueUsd / itemQty, 2)
+                    : 1.00m);
+
+            if (unitPrice <= 0m)
+            {
+                unitPrice = 1.00m;
+            }
+
+            string? hsCode = resolvedHsCode != null
+                ? (string.IsNullOrWhiteSpace(resolvedHsCode) ? null : resolvedHsCode.Trim())
+                : (string.IsNullOrWhiteSpace(request.HsCode) ? null : request.HsCode.Trim());
+
+            productLines = new List<ShiptomoreProductLine>
+            {
+                new()
+                {
+                    Description = string.IsNullOrWhiteSpace(request.ProductDescription)
+                        ? "E-Commerce Product"
+                        : request.ProductDescription.Trim(),
+                    Qty = itemQty,
+                    UnitPrice = unitPrice,
+                    OriginCountryCode = string.IsNullOrWhiteSpace(request.FromCountry)
+                        ? "TR"
+                        : request.FromCountry.Trim().ToUpperInvariant(),
+                    HsCode = hsCode
+                }
+            };
+        }
 
         return new()
         {
             CountryCode = (request.ToCountry ?? string.Empty).Trim().ToUpperInvariant(),
             PackageType = packageType,
-            IncotermCode = string.Equals(packageType, "document", StringComparison.OrdinalIgnoreCase)
-                ? null
-                : (request.IsDdp ? "DDP" : "DAP"),
+            ShipmentType = "sale",
+            IncotermCode = isDocument ? null : (request.IsDdp ? "DDP" : "DAP"),
+            ProductCurrency = isDocument ? null : "USD",
+            CollectIdNumber = string.IsNullOrWhiteSpace(request.IossNumber) ? null : request.IossNumber.Trim(),
             Parcels = new List<ShiptomoreParcelDimensions>
             {
                 new()
@@ -71,7 +130,8 @@ public sealed class ShiptomoreOfficialQuoteSource
                     Length = request.LengthCm > 0 ? request.LengthCm : 20,
                     Qty = request.Quantity > 0 ? request.Quantity : 1
                 }
-            }
+            },
+            ProductLines = productLines
         };
     }
 

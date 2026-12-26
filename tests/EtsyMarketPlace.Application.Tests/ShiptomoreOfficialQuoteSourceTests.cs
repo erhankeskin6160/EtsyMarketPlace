@@ -20,12 +20,13 @@ public sealed class ShiptomoreOfficialQuoteSourceTests
         public string BaseUrl { get; set; } = "https://api.test";
         public ShiptomorePriceRequest? LastPriceRequest;
         public List<ShiptomorePriceOption> Options { get; set; } = new();
+        public List<ShiptomoreHsCode> HsCodes { get; set; } = new();
 
         public Task<IReadOnlyList<string>> GetProvidersAsync(CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
 
         public Task<IReadOnlyList<ShiptomoreHsCode>> SearchHsCodesAsync(string query, int limit = 50, CancellationToken ct = default)
-            => Task.FromResult<IReadOnlyList<ShiptomoreHsCode>>(Array.Empty<ShiptomoreHsCode>());
+            => Task.FromResult<IReadOnlyList<ShiptomoreHsCode>>(HsCodes);
 
         public Task<IReadOnlyList<ShiptomorePriceOption>> CalculatePricesAsync(ShiptomorePriceRequest request, CancellationToken ct = default)
         {
@@ -154,5 +155,69 @@ public sealed class ShiptomoreOfficialQuoteSourceTests
 
         Assert.Equal(packageType, built.PackageType);
         Assert.Equal(expectedIncoterm, built.IncotermCode);
+        if (packageType == "document")
+        {
+            Assert.Null(built.ProductLines);
+            Assert.Null(built.ProductCurrency);
+        }
+        else
+        {
+            Assert.NotNull(built.ProductLines);
+            Assert.Single(built.ProductLines!);
+            Assert.Equal("USD", built.ProductCurrency);
+        }
+    }
+
+    [Fact]
+    public void BuildPriceRequest_PopulatesProductLinesAndIossForCustomsTariffCalculation()
+    {
+        var req = Request();
+        req.HsCode = "39264000";
+        req.ProductDescription = "Captain Jack Sparrow Resin Statue";
+        req.ProductQuantity = 2;
+        req.UnitDeclaredValueUsd = 15.50m;
+        req.IossNumber = "IM3720000224";
+
+        var built = ShiptomoreOfficialQuoteSource.BuildPriceRequest(req);
+
+        Assert.Equal("sale", built.ShipmentType);
+        Assert.Equal("DDP", built.IncotermCode);
+        Assert.Equal("USD", built.ProductCurrency);
+        Assert.Equal("IM3720000224", built.CollectIdNumber);
+        var line = Assert.Single(built.ProductLines!);
+        Assert.Equal("Captain Jack Sparrow Resin Statue", line.Description);
+        Assert.Equal(2, line.Qty);
+        Assert.Equal(15.50m, line.UnitPrice);
+        Assert.Equal("TR", line.OriginCountryCode);
+        Assert.Equal("39264000", line.HsCode);
+    }
+
+    [Fact]
+    public async Task GetQuotes_Resolves10DigitHsCodeViaApiBeforePriceCalculation()
+    {
+        var api = new StubApi
+        {
+            HsCodes =
+            {
+                new ShiptomoreHsCode { Code = "39264000", Description = "Plastic figurines" }
+            },
+            Options =
+            {
+                new ShiptomorePriceOption { ProviderSlug = "fedex", ServiceSlug = "fedex_express_3day", Price = 15.73m, Currency = "USD", BillingWeight = 0.6 }
+            }
+        };
+        var source = new ShiptomoreOfficialQuoteSource(api);
+        var req = Request();
+        req.HsCode = "3926400000";
+        req.ProductQuantity = 1;
+        req.UnitDeclaredValueUsd = 1.00m;
+
+        var offers = await source.GetQuotesAsync(req);
+
+        Assert.Single(offers);
+        Assert.NotNull(api.LastPriceRequest);
+        var line = Assert.Single(api.LastPriceRequest!.ProductLines!);
+        Assert.Equal("39264000", line.HsCode);
+        Assert.Equal(1.00m, line.UnitPrice);
     }
 }
