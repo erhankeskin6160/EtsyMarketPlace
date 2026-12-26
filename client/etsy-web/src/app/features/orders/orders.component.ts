@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
-import { Subscription } from 'rxjs';
+import { Subscription, finalize } from 'rxjs';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { ToastrService } from 'ngx-toastr';
 import { OrdersService } from '../../core/services/orders.service';
@@ -834,6 +834,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
       if (!this.selectedOrder) return;
       this.isLoadingQuotes = true;
       this.quotesErrorMessage = null;
+      this.cdr.markForCheck();
       this.ordersService.fetchLiveCarrierQuotes(
         this.selectedOrder.packageSpecs,
         this.selectedOrder.countryCode,
@@ -842,7 +843,13 @@ export class OrdersComponent implements OnInit, OnDestroy {
         this.selectedOrder.city,
         this.selectedOrder.state,
         customsOpts
-      ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      ).pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isLoadingQuotes = false;
+          this.cdr.markForCheck();
+        })
+      ).subscribe({
         next: (res) => {
           this.isLoadingQuotes = false;
           this.quotesErrorMessage = res?.warningMessage?.trim() || null;
@@ -850,10 +857,12 @@ export class OrdersComponent implements OnInit, OnDestroy {
             this.carrierQuotes = res.quotes;
             this.syncSelectedQuoteCost();
           }
+          this.cdr.markForCheck();
         },
         error: () => {
           this.isLoadingQuotes = false;
           this.quotesErrorMessage = 'Canlı kargo teklifleri alınamadı. Tahmini tarifeler gösteriliyor.';
+          this.cdr.markForCheck();
         }
       });
     }, 350);
@@ -878,6 +887,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
 
     this.isLoadingQuotes = true;
     this.quotesErrorMessage = null;
+    this.cdr.markForCheck();
     this.ordersService.fetchLiveCarrierQuotes(
       this.selectedOrder.packageSpecs,
       this.selectedOrder.countryCode,
@@ -886,7 +896,13 @@ export class OrdersComponent implements OnInit, OnDestroy {
       this.selectedOrder.city,
       this.selectedOrder.state,
       customsOpts
-    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    ).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => {
+        this.isLoadingQuotes = false;
+        this.cdr.markForCheck();
+      })
+    ).subscribe({
       next: (res) => {
         this.isLoadingQuotes = false;
         this.quotesErrorMessage = res?.warningMessage?.trim() || null;
@@ -894,10 +910,12 @@ export class OrdersComponent implements OnInit, OnDestroy {
           this.carrierQuotes = res.quotes;
           this.syncSelectedQuoteCost();
         }
+        this.cdr.markForCheck();
       },
       error: () => {
         this.isLoadingQuotes = false;
         this.quotesErrorMessage = 'Canlı kargo teklifleri alınamadı. Tahmini tarifeler gösteriliyor.';
+        this.cdr.markForCheck();
       }
     });
   }
@@ -1009,7 +1027,11 @@ export class OrdersComponent implements OnInit, OnDestroy {
       this.saveSuccessMessage = saved
         ? this.transloco.translate('orders.messages.costsSavedDb')
         : this.transloco.translate('orders.messages.costsSavedSessionOnly');
-      setTimeout(() => this.saveSuccessMessage = null, 5000);
+      this.cdr.markForCheck();
+      setTimeout(() => {
+        this.saveSuccessMessage = null;
+        this.cdr.markForCheck();
+      }, 5000);
     });
   }
 
@@ -1054,6 +1076,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
     }
 
     this.isGeneratingShipment = true;
+    this.cdr.markForCheck();
     this.ordersService.executeCreateShipment({
       receiptId: rId,
       carrierKey: carrierKey,
@@ -1090,7 +1113,13 @@ export class OrdersComponent implements OnInit, OnDestroy {
         email: this.selectedOrder.buyerEmail || '',
         iossNumber: (this.selectedOrder.iossNumber || '').trim()
       }
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    }).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => {
+        this.isGeneratingShipment = false;
+        this.cdr.markForCheck();
+      })
+    ).subscribe({
       next: (res: CarrierShipmentResponseDto) => {
         this.isGeneratingShipment = false;
         if (res && res.success) {
@@ -1110,15 +1139,22 @@ export class OrdersComponent implements OnInit, OnDestroy {
                 ? this.transloco.translate('orders.messages.etsyTrackingSubmitted')
                 : (res.etsyTrackingMessage || this.transloco.translate('orders.messages.etsyTrackingFailed')))
             : this.transloco.translate('orders.messages.etsyTestModeNote');
-          this.saveSuccessMessage = this.transloco.translate('orders.messages.shipmentCreatedSuccess', {
+          const successMsg = this.transloco.translate('orders.messages.shipmentCreatedSuccess', {
             tracking: res.trackingNumber,
             note: etsyNote
           });
-          setTimeout(() => this.saveSuccessMessage = null, 9000);
+          this.saveSuccessMessage = successMsg;
+          this.toastr.success(successMsg);
+          this.cdr.markForCheck();
+          setTimeout(() => {
+            this.saveSuccessMessage = null;
+            this.cdr.markForCheck();
+          }, 9000);
         } else {
           this.toastr.warning(this.transloco.translate('orders.messages.shipmentCreateFailed', {
             error: res?.message || res?.errorMessage || this.transloco.translate('orders.messages.unknownError')
           }));
+          this.cdr.markForCheck();
         }
       },
       error: (err: unknown) => {
@@ -1130,6 +1166,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
             || extractHttpErrorText(err, this.transloco.translate('orders.messages.apiError'));
           this.toastr.error(this.transloco.translate('orders.messages.shipmentCreateError', { error: errMsg }));
         }
+        this.cdr.markForCheck();
       }
     });
   }
