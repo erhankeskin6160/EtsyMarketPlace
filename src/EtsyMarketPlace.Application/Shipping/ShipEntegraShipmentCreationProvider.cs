@@ -122,16 +122,29 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
             ? context.HsCode!
             : (order.Items.Count > 0 && !string.IsNullOrWhiteSpace(order.Items[0].HsCode) ? order.Items[0].HsCode! : "0302530000");
 
+        decimal? overrideUnitPrice = context.DeclaredValueUsd.HasValue && context.DeclaredValueUsd.Value > 0m
+            ? Math.Round(context.DeclaredValueUsd.Value, 2)
+            : null;
+        int? overrideQty = context.DeclaredQuantity.HasValue && context.DeclaredQuantity.Value > 0
+            ? context.DeclaredQuantity.Value
+            : null;
+
         var products = new List<ShipEntegraOrderProduct>();
         for (int idx = 0; idx < order.Items.Count; idx++)
         {
             var itm = order.Items[idx];
             var pid = ShipEntegraEuPidResolver.Resolve(order.CountryCode, itm.ListingId, order.ReceiptId, idx);
+            decimal unitPrice = (idx == 0 && overrideUnitPrice.HasValue)
+                ? overrideUnitPrice.Value
+                : (itm.Price > 0 ? itm.Price : (order.TotalPrice > 0 ? order.TotalPrice : 11.0m));
+            int qty = (idx == 0 && overrideQty.HasValue)
+                ? overrideQty.Value
+                : (itm.Quantity > 0 ? itm.Quantity : 1);
             products.Add(new ShipEntegraOrderProduct
             {
                 Name = NormalizeProductName(itm.Title),
-                Quantity = itm.Quantity > 0 ? itm.Quantity : 1,
-                UnitPrice = itm.Price > 0 ? itm.Price : (order.TotalPrice > 0 ? order.TotalPrice : 11.0m),
+                Quantity = qty,
+                UnitPrice = unitPrice,
                 HsCode = string.IsNullOrWhiteSpace(itm.HsCode) ? hsCode : itm.HsCode!,
                 Sku = pid.Sku,
                 MerchantPid = pid.MerchantPid,
@@ -146,8 +159,8 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
             products.Add(new ShipEntegraOrderProduct
             {
                 Name = "Etsy Order Item",
-                Quantity = 1,
-                UnitPrice = order.TotalPrice > 0 ? order.TotalPrice : 11.0m,
+                Quantity = overrideQty ?? 1,
+                UnitPrice = overrideUnitPrice ?? (order.TotalPrice > 0 ? order.TotalPrice : 11.0m),
                 HsCode = hsCode,
                 Sku = pid.Sku,
                 MerchantPid = pid.MerchantPid,
@@ -273,6 +286,8 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
 
         string specialServiceCode = ShipEntegraLabelServiceCodes.ResolveForDestination(
             context.SelectedServiceCode, context.SelectedSubCarrier, request.ShipTo.Country) ?? string.Empty;
+        // Resmî OpenAPI verpackg enum: -1 (Almanya dışı), 1 (Ambalaj yasasını biliyorum, kendim uygulayacağım), 2 (ShipEntegra yürütsün).
+        int verpackg = string.Equals(request.ShipTo.Country, "DE", StringComparison.OrdinalIgnoreCase) ? 1 : -1;
         var labelRequest = new ShipEntegraCreateLabelRequest
         {
             SpecialService = specialServiceCode,
@@ -282,23 +297,28 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
             Currency = currency,
             Items = labelItems,
             OrderId = orderResult.OrderId,
-            ServiceType = ShipEntegraLabelServiceCodes.ResolveServiceType(specialServiceCode),
+            ServiceType = ShipEntegraLabelServiceCodes.ResolveServiceType(specialServiceCode, context.ServiceType),
             Country = request.ShipTo.Country,
             Insurance = false,
             NoTracking = false,
-            Verpackg = -1
+            Verpackg = verpackg
         };
 
         byte[]? labelBytes = null;
         string labelRemoteUrl = string.Empty;
+        string? labelError = null;
         try
         {
             byte[]? labelResponseBytes = await _apiClient.CreateLabelAsync(labelRequest, token, cancellationToken);
             (labelBytes, labelRemoteUrl) = await ResolveLabelPdfAsync(labelResponseBytes, cancellationToken);
         }
-        catch (Exception)
+        catch (ShipEntegraBusinessException bex)
         {
-            // Sipariş oluştu; etiket 'Etiketi Önizle' ile yeniden alınabilir.
+            labelError = $"{bex.Description} ({bex.Code})";
+        }
+        catch (Exception ex)
+        {
+            labelError = ex.Message;
         }
 
         // Panel sözleşmesi: 200 yanıtta etiket oluşmuştur (data.label URL'si gelir).
@@ -311,6 +331,11 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
                 orderResult.OrderId,
                 JsonSerializer.Serialize(labelRequest),
                 labelRequest.SpecialService);
+
+            if (!string.IsNullOrWhiteSpace(labelError))
+            {
+                return Fail($"ShipEntegra siparişi (#{orderResult.OrderId}) oluştu ancak etiket reddedildi: {labelError}");
+            }
         }
 
         string labelPath = string.Empty;

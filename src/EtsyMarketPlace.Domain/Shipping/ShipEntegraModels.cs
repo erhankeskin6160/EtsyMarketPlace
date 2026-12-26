@@ -186,7 +186,11 @@ public sealed class ShipEntegraCreateOrderRequest
     [JsonPropertyName("shippingType")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ShippingType { get; set; }
-    [JsonPropertyName("iossNumber")]
+    /// <summary>
+    /// Resmî OpenAPI (POST /v1/orders): Hedef ülke vergi numarası (AB için IOSS, UK için HMRC, NO için VOEC).
+    /// Alan adı POST /v1/orders için 'vatNumber', POST /v1/logistics/labels/shipentegra için 'iossNumber'dır.
+    /// </summary>
+    [JsonPropertyName("vatNumber")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? IossNumber { get; set; }
     [JsonPropertyName("description")] public string Description { get; set; } = string.Empty;

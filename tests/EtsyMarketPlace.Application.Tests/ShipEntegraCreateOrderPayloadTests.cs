@@ -171,7 +171,8 @@ public sealed class ShipEntegraCreateOrderPayloadTests
         Assert.Contains("\"merchantPid\":\"ETSY-4279827950-1\"", orderJson);
         Assert.Contains("\"manufacturerPid\":\"MP-4279827950-1\"", orderJson);
         Assert.Contains("\"standardizedPid\":\"Y081\"", orderJson);
-        Assert.Contains("\"iossNumber\":\"IM3720000224\"", orderJson);
+        Assert.Contains("\"vatNumber\":\"IM3720000224\"", orderJson);
+        Assert.DoesNotContain("\"iossNumber\"", orderJson);
         Assert.Contains("\"shippingType\":3", orderJson);
 
         var labelRequest = new ShipEntegraCreateLabelRequest
@@ -292,7 +293,59 @@ public sealed class ShipEntegraCreateOrderPayloadTests
         Assert.DoesNotContain("|", stubClient.CapturedLabelRequest.Content);
         Assert.DoesNotContain("|", stubClient.CapturedOrderRequest.Products[0].Name);
         Assert.Equal("Patrick Leifeld", stubClient.CapturedOrderRequest.ShipTo.Name);
+        Assert.Equal("IM3720000224", stubClient.CapturedOrderRequest.IossNumber);
+        Assert.Equal("IM3720000224", stubClient.CapturedLabelRequest.IossNumber);
+        Assert.Equal(1, stubClient.CapturedLabelRequest.Verpackg); // DE -> 1 (Ambalaj yasasını biliyorum)
+        Assert.Equal(2, stubClient.CapturedLabelRequest.ServiceType); // worldwide-standard -> 2 (Eco)
         Assert.Equal(stubClient.CapturedOrderRequest.Description, stubClient.CapturedLabelRequest.Content);
+    }
+
+    [Fact]
+    public async Task CreateShipmentAsync_WhenLabelApiRejects_ReturnsFailureWithRealErrorMessage()
+    {
+        var stubClient = new CapturingShipEntegraApiClient
+        {
+            LabelException = new ShipEntegraBusinessException("ERR.24010.9999", "VerpackG veya IOSS hatası", 400)
+        };
+        var provider = new ShipEntegraShipmentCreationProvider(
+            apiClient: stubClient,
+            settingsProvider: () => new ShipEntegraSettings
+            {
+                BearerToken = "Bearer " + JwtTokenInspector.CreateSyntheticToken()
+            });
+
+        var context = new ShipmentCreationContext
+        {
+            Order = new EtsyOrderFulfillmentItem
+            {
+                ReceiptId = 4290487312,
+                BuyerName = "Patrick Leifeld",
+                StreetAddress = "Saarbrücker Straße 73-75",
+                City = "Essen",
+                PostalCode = "45138",
+                CountryCode = "DE",
+                IossNumber = "IM3720000224",
+                Currency = "USD",
+                TotalPrice = 145m
+            },
+            WeightKg = 0.4,
+            WidthCm = 15,
+            LengthCm = 20,
+            HeightCm = 10,
+            HsCode = "3926400000",
+            SelectedServiceCode = "shipentegra-worldwide-standard",
+            ServiceType = "ShipEntegra Worldwide Standard — ECO",
+            DeclaredValueUsd = 1.00m,
+            DeclaredQuantity = 1
+        };
+
+        var result = await provider.CreateShipmentAsync(context);
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("987654321", result.ErrorMessage);
+        Assert.Contains("ERR.24010.9999", result.ErrorMessage);
+        Assert.NotNull(stubClient.CapturedOrderRequest);
+        Assert.Equal(1.00m, stubClient.CapturedOrderRequest!.Products[0].UnitPrice);
     }
 
     [Theory]
@@ -316,6 +369,7 @@ public sealed class ShipEntegraCreateOrderPayloadTests
     {
         public ShipEntegraCreateOrderRequest? CapturedOrderRequest { get; private set; }
         public ShipEntegraCreateLabelRequest? CapturedLabelRequest { get; private set; }
+        public System.Exception? LabelException { get; set; }
 
         public Task<ShipEntegraAuthTokens?> LoginAsync(string email, string password, CancellationToken cancellationToken = default) =>
             Task.FromResult<ShipEntegraAuthTokens?>(null);
@@ -345,6 +399,10 @@ public sealed class ShipEntegraCreateOrderPayloadTests
         public Task<byte[]?> CreateLabelAsync(ShipEntegraCreateLabelRequest request, string rawBearerToken, CancellationToken cancellationToken = default)
         {
             CapturedLabelRequest = request;
+            if (LabelException != null)
+            {
+                return Task.FromException<byte[]?>(LabelException);
+            }
             return Task.FromResult<byte[]?>(Encoding.UTF8.GetBytes("%PDF-1.4\n"));
         }
 

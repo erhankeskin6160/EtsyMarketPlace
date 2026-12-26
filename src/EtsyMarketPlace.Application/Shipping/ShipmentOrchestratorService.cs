@@ -83,7 +83,12 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
         var order = command.RecipientAddress;
         if (_fulfillmentService != null && !string.IsNullOrWhiteSpace(command.ShopId))
         {
-            if (order == null || string.IsNullOrWhiteSpace(order.BuyerName) || string.IsNullOrWhiteSpace(order.StreetAddress) || string.IsNullOrWhiteSpace(order.State))
+            if (order == null
+                || string.IsNullOrWhiteSpace(order.BuyerName)
+                || string.IsNullOrWhiteSpace(order.StreetAddress)
+                || string.IsNullOrWhiteSpace(order.State)
+                || order.Items == null
+                || order.Items.Count == 0)
             {
                 try
                 {

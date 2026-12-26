@@ -73,15 +73,23 @@ public static class ShipEntegraLabelServiceCodes
     /// Panel sözleşmesi: serviceType 1 = Express, 2 = Eko
     /// (panel bundle: serviceType: "express"===shipping_service?1:2).
     /// </summary>
-    public static int ResolveServiceType(string? serviceCode)
+    public static int ResolveServiceType(string? serviceCode, string? displayServiceType = null)
     {
-        if (string.IsNullOrWhiteSpace(serviceCode))
+        string code = (serviceCode ?? string.Empty).Trim().ToLowerInvariant();
+        string display = (displayServiceType ?? string.Empty).Trim().ToLowerInvariant();
+
+        if (code.Length == 0 && display.Length == 0)
         {
             return 1;
         }
 
-        string code = serviceCode.Trim().ToLowerInvariant();
-        bool isEco = code.Contains("eko") || code.Contains("eco");
+        bool isEco = code.Contains("eko")
+            || code.Contains("eco")
+            || code.Contains("worldwide-standard")
+            || code.Contains("widect")
+            || code.Contains("ptt")
+            || display.Contains("eko")
+            || display.Contains("eco");
         return isEco ? 2 : 1;
     }
 
