@@ -246,4 +246,49 @@ public sealed class ShiptomoreProviderMappingTests
         Assert.Contains("tahmini tarifeye aittir", result.ErrorMessage);
         Assert.Null(api.LastRequest);
     }
+
+    [Fact]
+    public void BuildRequest_ForEuReceiver_PopulatesSkuAndManufacturerCodeOnEveryProductLine()
+    {
+        var ctx = Context();
+        ctx.Order.CountryCode = "DE";
+        ctx.Order.Items[0].ListingId = 1899123456;
+
+        var request = ShiptomoreOfficialShipmentCreationProvider.BuildRequest(ctx);
+
+        var line = Assert.Single(request.ProductLines);
+        Assert.Equal("ETSY-1899123456", line.Sku);
+        Assert.Equal("MP-1899123456", line.ManufacturerCode);
+        Assert.True(line.Sku!.Length <= 70);
+        Assert.True(line.ManufacturerCode!.Length <= 70);
+        Assert.Equal("USD", request.ProductCurrency);
+    }
+
+    [Fact]
+    public void BuildRequest_ForEuReceiverWithEmptyItems_PopulatesFallbackLineSkuAndManufacturerCode()
+    {
+        var ctx = Context();
+        ctx.Order.CountryCode = "DE";
+        ctx.Order.Items.Clear();
+
+        var request = ShiptomoreOfficialShipmentCreationProvider.BuildRequest(ctx);
+
+        var line = Assert.Single(request.ProductLines);
+        Assert.Equal($"ETSY-{ctx.Order.ReceiptId}-1", line.Sku);
+        Assert.Equal($"MP-{ctx.Order.ReceiptId}-1", line.ManufacturerCode);
+    }
+
+    [Fact]
+    public void BuildRequest_ForNonEuReceiver_LeavesSkuAndManufacturerCodeNull()
+    {
+        var ctx = Context();
+        ctx.Order.CountryCode = "US";
+        ctx.Order.State = "NY";
+
+        var request = ShiptomoreOfficialShipmentCreationProvider.BuildRequest(ctx);
+
+        var line = Assert.Single(request.ProductLines);
+        Assert.Null(line.Sku);
+        Assert.Null(line.ManufacturerCode);
+    }
 }

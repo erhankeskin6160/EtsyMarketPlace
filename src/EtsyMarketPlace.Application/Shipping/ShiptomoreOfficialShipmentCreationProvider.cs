@@ -298,34 +298,52 @@ public sealed class ShiptomoreOfficialShipmentCreationProvider : IShipmentCreati
             Qty = 1
         });
 
+        string euCheckCountry = string.Equals(countryCode, "EL", StringComparison.OrdinalIgnoreCase)
+            ? "GR"
+            : countryCode;
+
         if (order.Items != null)
         {
-            foreach (var item in order.Items)
+            for (int i = 0; i < order.Items.Count; i++)
             {
+                var item = order.Items[i];
+                var euPid = ShipEntegraEuPidResolver.Resolve(euCheckCountry, item.ListingId, order.ReceiptId, i);
                 request.ProductLines.Add(new ShiptomoreProductLine
                 {
                     Description = string.IsNullOrWhiteSpace(item.Title) ? "E-Ticaret Ürünü" : item.Title,
                     Qty = item.Quantity > 0 ? item.Quantity : 1,
                     UnitPrice = item.Price > 0 ? item.Price : (order.TotalPrice > 0 ? order.TotalPrice : 10m),
                     OriginCountryCode = "TR",
-                    HsCode = string.IsNullOrWhiteSpace(context.HsCode) ? null : context.HsCode.Trim()
+                    HsCode = string.IsNullOrWhiteSpace(context.HsCode) ? null : context.HsCode.Trim(),
+                    Sku = TruncateCode(euPid.Sku, 70),
+                    ManufacturerCode = TruncateCode(euPid.ManufacturerPid, 70)
                 });
             }
         }
 
         if (request.ProductLines.Count == 0)
         {
+            var euPid = ShipEntegraEuPidResolver.Resolve(euCheckCountry, 0, order.ReceiptId, 0);
             request.ProductLines.Add(new ShiptomoreProductLine
             {
                 Description = "E-Ticaret Ürünü",
                 Qty = 1,
                 UnitPrice = order.TotalPrice > 0 ? order.TotalPrice : 10m,
                 OriginCountryCode = "TR",
-                HsCode = string.IsNullOrWhiteSpace(context.HsCode) ? null : context.HsCode.Trim()
+                HsCode = string.IsNullOrWhiteSpace(context.HsCode) ? null : context.HsCode.Trim(),
+                Sku = TruncateCode(euPid.Sku, 70),
+                ManufacturerCode = TruncateCode(euPid.ManufacturerPid, 70)
             });
         }
 
         return request;
+    }
+
+    private static string? TruncateCode(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        string trimmed = value.Trim();
+        return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
     }
 
     private static (string First, string Last) SplitName(string? fullName)

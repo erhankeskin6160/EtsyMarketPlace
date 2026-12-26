@@ -66,6 +66,10 @@ public sealed class ShiptomoreQuoteOffer
     public decimal PeakSeasonFeeUsd { get; set; }
     /// <summary>Yoğun sezon ek ücreti açıklaması.</summary>
     public string? PeakSeasonFeeName { get; set; }
+    /// <summary>Resmî API'den freight_price + charges + total_price kırılımı döndü mü?</summary>
+    public bool HasOfficialPricingBreakdown { get; set; }
+    /// <summary>Resmî API indirim tutarı (0 veya negatif).</summary>
+    public decimal ApiDiscountUsd { get; set; }
 }
 
 /// <summary>

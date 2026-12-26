@@ -220,4 +220,36 @@ public sealed class ShiptomoreOfficialQuoteSourceTests
         Assert.Equal("39264000", line.HsCode);
         Assert.Equal(1.00m, line.UnitPrice);
     }
+
+    [Fact]
+    public void MapToOffer_UsesOfficialPricingBreakdownWhenPresent()
+    {
+        var option = new ShiptomorePriceOption
+        {
+            ProviderSlug = "widect",
+            ServiceSlug = "widect_standard",
+            Price = 18.31m,
+            Currency = "USD",
+            BillingWeight = 1.0,
+            Pricing = new ShiptomorePricing
+            {
+                Currency = "USD",
+                FreightPrice = 17.86m,
+                Charges = new List<ShiptomoreCharge>
+                {
+                    new() { Type = "additional_cost", Name = "DDP", Price = 0.45m }
+                },
+                Discount = 0m,
+                TotalPrice = 18.31m
+            }
+        };
+
+        var offer = ShiptomoreOfficialQuoteSource.MapToOffer(option);
+
+        Assert.True(offer.HasOfficialPricingBreakdown);
+        Assert.Equal(17.86m, offer.Price);
+        Assert.Equal(18.31m, offer.TotalPrice);
+        Assert.Equal(0.45m, offer.DdpFeeUsd);
+        Assert.Equal("DDP", offer.DdpFeeName);
+    }
 }

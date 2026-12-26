@@ -90,7 +90,7 @@ public sealed class ShiptomoreOfficialApiTests
     public async Task PriceRequest_UsesSpecFieldNames_AndMapsOptions()
     {
         var (client, handler) = Build((HttpStatusCode.OK,
-            """{"data":[{"provider_slug":"ups","service_slug":"ups_express_3day","price":12.85,"currency":"USD","billing_weight":0.6}]}"""));
+            """{"data":[{"provider_slug":"ups","service_slug":"ups_express_3day","price":12.85,"currency":"USD","billing_weight":0.6,"pricing":{"currency":"USD","freight_price":11.40,"charges":[{"type":"additional_cost","name":"DDP","price":1.45}],"discount":0,"total_price":12.85}}]}"""));
 
         var options = await client.CalculatePricesAsync(new ShiptomorePriceRequest
         {
@@ -102,7 +102,7 @@ public sealed class ShiptomoreOfficialApiTests
             },
             ProductLines = new List<ShiptomoreProductLine>
             {
-                new ShiptomoreProductLine { Description = "3D Figur", Qty = 1, UnitPrice = 11m, OriginCountryCode = "TR", HsCode = "39264000" }
+                new ShiptomoreProductLine { Description = "3D Figur", Qty = 1, UnitPrice = 11m, OriginCountryCode = "TR", HsCode = "39264000", Sku = "ETSY-123", ManufacturerCode = "MP-123" }
             }
         });
 
@@ -116,6 +116,8 @@ public sealed class ShiptomoreOfficialApiTests
         Assert.Contains("\"parcels\":[", body);
         Assert.Contains("\"product_lines\":[", body);
         Assert.Contains("\"hs_code\":\"39264000\"", body);
+        Assert.Contains("\"sku\":\"ETSY-123\"", body);
+        Assert.Contains("\"manufacturer_code\":\"MP-123\"", body);
         Assert.Contains("\"weight\":0.4", body);
         Assert.Contains("\"qty\":1", body);
 
@@ -124,6 +126,12 @@ public sealed class ShiptomoreOfficialApiTests
         Assert.Equal("ups_express_3day", option.ServiceSlug);
         Assert.Equal(12.85m, option.Price);
         Assert.Equal(0.6, option.BillingWeight, 3);
+        Assert.NotNull(option.Pricing);
+        Assert.Equal(11.40m, option.Pricing!.FreightPrice);
+        Assert.Equal(12.85m, option.Pricing.TotalPrice);
+        var charge = Assert.Single(option.Pricing.Charges);
+        Assert.Equal("DDP", charge.Name);
+        Assert.Equal(1.45m, charge.Price);
     }
 
     [Fact]

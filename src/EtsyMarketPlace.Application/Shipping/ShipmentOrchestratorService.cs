@@ -937,7 +937,6 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
             foreach (var offer in stmOffers)
             {
                 decimal priceUsd = Math.Round(offer.Price, 2);
-                var (ddpFee, ddpListFee, ddpLabel) = ResolveCarrierDdpProcessingFee("shiptomore", offer.Carrier, offer.ServiceName, offer);
                 var quote = new UnifiedCarrierQuoteDto
                 {
                     CarrierKey = "shiptomore",
@@ -953,9 +952,37 @@ public sealed class ShipmentOrchestratorService : IShipmentOrchestratorService
                     HasDetailedBreakdown = false,
                     BillableWeightKg = offer.BillableWeight > 0 ? Math.Round(offer.BillableWeight, 2) : billable
                 };
-                ApplyCustomsBreakdownToQuote(
-                    quote, declaredTotalUsd, hsCode, stmGenRate, baseAddRate, baseAddHts,
-                    ddpFee, ddpListFee, ddpLabel, stmCustomsBadge, usdTry);
+
+                if (offer.HasOfficialPricingBreakdown)
+                {
+                    // Shiptomore resmî pricing kırılımı mevcut: total_price tüm DDP/tarife/ek ücretleri zaten içerir.
+                    // Üzerine ikinci kez tahmini DDP/vergi eklenmez; portal ile birebir parite korunur.
+                    decimal grandTotalUsd = Math.Round(offer.TotalPrice ?? offer.Price, 2);
+                    decimal extraChargesUsd = Math.Round(Math.Max(0m, grandTotalUsd - priceUsd), 2);
+
+                    quote.HasCustomsBreakdown = true;
+                    quote.CustomsSourceBadge = "Canlı Shiptomore Pricing API";
+                    quote.DeclaredValueUsd = declaredTotalUsd;
+                    quote.HsCode = hsCode;
+                    quote.CarrierProcessingFeeLabel = string.IsNullOrWhiteSpace(offer.DdpFeeName)
+                        ? "Shiptomore API Ek Ücret / DDP"
+                        : offer.DdpFeeName;
+                    quote.CarrierProcessingFeeUsd = extraChargesUsd;
+                    quote.FastCustomsPaymentUsd = extraChargesUsd;
+                    quote.FastCustomsPaymentTry = Math.Round(extraChargesUsd * usdTry, 2);
+                    quote.GrandTotalUsd = grandTotalUsd;
+                    quote.GrandTotalTry = Math.Round(grandTotalUsd * usdTry, 2);
+                    quote.DiscountedFreightUsd = priceUsd;
+                    quote.DiscountedGrandTotalUsd = grandTotalUsd;
+                }
+                else
+                {
+                    var (ddpFee, ddpListFee, ddpLabel) = ResolveCarrierDdpProcessingFee("shiptomore", offer.Carrier, offer.ServiceName, offer);
+                    ApplyCustomsBreakdownToQuote(
+                        quote, declaredTotalUsd, hsCode, stmGenRate, baseAddRate, baseAddHts,
+                        ddpFee, ddpListFee, ddpLabel, stmCustomsBadge, usdTry);
+                }
+
                 quotes.Add(quote);
             }
         }

@@ -95,6 +95,10 @@ public sealed class ShiptomoreOfficialQuoteSource
                 ? (string.IsNullOrWhiteSpace(resolvedHsCode) ? null : resolvedHsCode.Trim())
                 : (string.IsNullOrWhiteSpace(request.HsCode) ? null : request.HsCode.Trim());
 
+            string countryNormalized = (request.ToCountry ?? string.Empty).Trim().ToUpperInvariant();
+            string euCheckCountry = countryNormalized == "EL" ? "GR" : countryNormalized;
+            var euPid = ShipEntegraEuPidResolver.Resolve(euCheckCountry, 0, 1, 0);
+
             productLines = new List<ShiptomoreProductLine>
             {
                 new()
@@ -107,7 +111,9 @@ public sealed class ShiptomoreOfficialQuoteSource
                     OriginCountryCode = string.IsNullOrWhiteSpace(request.FromCountry)
                         ? "TR"
                         : request.FromCountry.Trim().ToUpperInvariant(),
-                    HsCode = hsCode
+                    HsCode = hsCode,
+                    Sku = euPid.Sku,
+                    ManufacturerCode = euPid.ManufacturerPid
                 }
             };
         }
@@ -136,16 +142,53 @@ public sealed class ShiptomoreOfficialQuoteSource
     }
 
     /// <summary>Fiyat seçeneğini kokpitin beklediği teklif biçimine çevirir.</summary>
-    public static ShiptomoreQuoteOffer MapToOffer(ShiptomorePriceOption option) => new()
+    public static ShiptomoreQuoteOffer MapToOffer(ShiptomorePriceOption option)
     {
-        Carrier = option.ProviderSlug,
-        ServiceName = option.ServiceSlug,
-        DeliveryEstimate = string.Empty, // resmî fiyat yanıtı teslim süresi döndürmüyor
-        Price = option.Price,
-        Currency = string.IsNullOrWhiteSpace(option.Currency) ? "USD" : option.Currency,
-        CurrencySymbol = "$",
-        BillableWeight = option.BillingWeight,
-        Note = "Ship to More API (canlı)",
-        IsMemberRate = true
-    };
+        if (option.Pricing != null)
+        {
+            decimal freight = option.Pricing.FreightPrice > 0m ? option.Pricing.FreightPrice : option.Price;
+            decimal total = option.Pricing.TotalPrice > 0m ? option.Pricing.TotalPrice : option.Price;
+            decimal chargesTotal = option.Pricing.Charges is { Count: > 0 }
+                ? option.Pricing.Charges.Sum(c => c.Price)
+                : Math.Max(0m, total - freight);
+            string? chargeSummary = option.Pricing.Charges is { Count: > 0 }
+                ? string.Join(" + ", option.Pricing.Charges
+                    .Select(c => string.IsNullOrWhiteSpace(c.Name) ? c.Type : c.Name.Trim())
+                    .Where(n => !string.IsNullOrWhiteSpace(n)))
+                : null;
+
+            return new ShiptomoreQuoteOffer
+            {
+                Carrier = option.ProviderSlug,
+                ServiceName = option.ServiceSlug,
+                DeliveryEstimate = string.Empty,
+                Price = freight,
+                TotalPrice = total,
+                DdpFeeUsd = Math.Max(0m, chargesTotal),
+                DdpFeeName = string.IsNullOrWhiteSpace(chargeSummary) ? null : chargeSummary,
+                ApiDiscountUsd = option.Pricing.Discount,
+                HasOfficialPricingBreakdown = true,
+                Currency = string.IsNullOrWhiteSpace(option.Pricing.Currency)
+                    ? (string.IsNullOrWhiteSpace(option.Currency) ? "USD" : option.Currency)
+                    : option.Pricing.Currency,
+                CurrencySymbol = "$",
+                BillableWeight = option.BillingWeight,
+                Note = "Ship to More API (canlı)",
+                IsMemberRate = true
+            };
+        }
+
+        return new ShiptomoreQuoteOffer
+        {
+            Carrier = option.ProviderSlug,
+            ServiceName = option.ServiceSlug,
+            DeliveryEstimate = string.Empty, // resmî fiyat yanıtı teslim süresi döndürmüyor
+            Price = option.Price,
+            Currency = string.IsNullOrWhiteSpace(option.Currency) ? "USD" : option.Currency,
+            CurrencySymbol = "$",
+            BillableWeight = option.BillingWeight,
+            Note = "Ship to More API (canlı)",
+            IsMemberRate = true
+        };
+    }
 }

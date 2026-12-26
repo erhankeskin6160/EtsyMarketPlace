@@ -32,6 +32,24 @@ public sealed class ShiptomoreParcelDimensions
     [JsonPropertyName("qty")] public int Qty { get; set; } = 1;
 }
 
+/// <summary>Shiptomore API fiyat kırılımındaki tek bir ek ücret kalemi (DDP, gümrük tarifesi, sigorta vb.).</summary>
+public sealed class ShiptomoreCharge
+{
+    [JsonPropertyName("type")] public string Type { get; set; } = string.Empty;
+    [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
+    [JsonPropertyName("price")] public decimal Price { get; set; }
+}
+
+/// <summary>Shiptomore API resmî fiyat kırılımı (portal Total Price ile birebir aynı).</summary>
+public sealed class ShiptomorePricing
+{
+    [JsonPropertyName("currency")] public string Currency { get; set; } = "USD";
+    [JsonPropertyName("freight_price")] public decimal FreightPrice { get; set; }
+    [JsonPropertyName("charges")] public List<ShiptomoreCharge> Charges { get; set; } = new();
+    [JsonPropertyName("discount")] public decimal Discount { get; set; }
+    [JsonPropertyName("total_price")] public decimal TotalPrice { get; set; }
+}
+
 /// <summary>Tek bir taşıyıcı fiyat seçeneği.</summary>
 public sealed class ShiptomorePriceOption
 {
@@ -40,6 +58,7 @@ public sealed class ShiptomorePriceOption
     [JsonPropertyName("price")] public decimal Price { get; set; }
     [JsonPropertyName("currency")] public string Currency { get; set; } = "USD";
     [JsonPropertyName("billing_weight")] public double BillingWeight { get; set; }
+    [JsonPropertyName("pricing")] public ShiptomorePricing? Pricing { get; set; }
 }
 
 public sealed class ShiptomorePriceResponse
@@ -55,6 +74,12 @@ public sealed class ShiptomoreProductLine
     [JsonPropertyName("unit_price")] public decimal UnitPrice { get; set; }
     [JsonPropertyName("origin_country_code")] public string? OriginCountryCode { get; set; }
     [JsonPropertyName("hs_code")] public string? HsCode { get; set; }
+    /// <summary>Satıcı ürün kodu (SKU). AB alıcıları için zorunludur (max 70 karakter).</summary>
+    [JsonPropertyName("sku")] public string? Sku { get; set; }
+    /// <summary>Üretici / model kodu. AB alıcıları için zorunludur (max 70 karakter).</summary>
+    [JsonPropertyName("manufacturer_code")] public string? ManufacturerCode { get; set; }
+    /// <summary>EAN / barkod numarası (opsiyonel, max 70 karakter).</summary>
+    [JsonPropertyName("barcode")] public string? Barcode { get; set; }
 }
 
 /// <summary>Gönderi kutusu. Bu adımda ebat 0 olabilir (yalnız ağırlık zorunlu).</summary>
@@ -98,6 +123,7 @@ public sealed class ShiptomoreShipmentRequest
     [JsonPropertyName("shipment_type")] public string ShipmentType { get; set; } = "sale";
     [JsonPropertyName("package_type")] public string PackageType { get; set; } = "custom";
     [JsonPropertyName("incoterm_code")] public string? IncotermCode { get; set; }
+    [JsonPropertyName("product_currency")] public string? ProductCurrency { get; set; } = "USD";
 
     /// <summary>İzlenebilirlik: Etsy sipariş numarası.</summary>
     [JsonPropertyName("customer_reference")] public string? CustomerReference { get; set; }

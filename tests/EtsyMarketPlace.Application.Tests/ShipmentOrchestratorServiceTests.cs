@@ -956,4 +956,64 @@ public sealed class ShipmentOrchestratorServiceTests
         Assert.True(liveQuote.IsLive);
         Assert.Equal("Canlı teklif", liveQuote.QuoteSourceBadge);
     }
+
+    [Fact]
+    public async Task GetCarrierQuotesAsync_WhenShiptomoreReturnsPricingBreakdown_DoesNotDoubleCountDdp()
+    {
+        var manager = new ShipmentCreationManager();
+        var fakeLogisticsApi = new FakeEtsyLogisticsApiClient();
+        var fakeShiptomoreApi = new FakeShiptomoreOfficialApi
+        {
+            HsCodesToReturn = new List<ShiptomoreHsCode>
+            {
+                new() { Code = "39264000", Description = "Plastic figurines" }
+            },
+            PriceOptionsToReturn = new List<ShiptomorePriceOption>
+            {
+                new()
+                {
+                    ProviderSlug = "widect",
+                    ServiceSlug = "widect_standard",
+                    Price = 18.31m,
+                    Currency = "USD",
+                    BillingWeight = 1.00,
+                    Pricing = new ShiptomorePricing
+                    {
+                        Currency = "USD",
+                        FreightPrice = 17.86m,
+                        Charges = new List<ShiptomoreCharge>
+                        {
+                            new() { Type = "additional_cost", Name = "DDP", Price = 0.45m }
+                        },
+                        Discount = 0m,
+                        TotalPrice = 18.31m
+                    }
+                }
+            }
+        };
+
+        var orchestrator = new ShipmentOrchestratorService(manager, fakeLogisticsApi, shiptomoreApi: fakeShiptomoreApi);
+
+        var response = await orchestrator.GetCarrierQuotesAsync(new CarrierQuotesQuery
+        {
+            CountryCode = "DE",
+            PostalCode = "45138",
+            WeightKg = 0.4,
+            WidthCm = 15,
+            LengthCm = 20,
+            HeightCm = 10,
+            HsCode = "3926400000",
+            Quantity = 1,
+            DeclaredValueUsd = new decimalUsdValueOrDefault(1.00m),
+            IsDdp = true,
+            IossNumber = "IM3720000224"
+        });
+
+        var stmWidect = Assert.Single(response.Quotes, q => q.CarrierKey == "shiptomore" && q.ServiceCode == "widect:widect_standard");
+        Assert.True(stmWidect.IsLive);
+        Assert.Equal("Canlı Shiptomore Pricing API", stmWidect.CustomsSourceBadge);
+        Assert.Equal(17.86m, stmWidect.PriceUsd);
+        Assert.Equal(0.45m, stmWidect.FastCustomsPaymentUsd);
+        Assert.Equal(18.31m, stmWidect.GrandTotalUsd); // Çift DDP (+0.45 -> 18.76) OLMAMALI!
+    }
 }
