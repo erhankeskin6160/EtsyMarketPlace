@@ -20,6 +20,7 @@ using EtsyMarketPlace.Domain.Shipping;
 public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvider
 {
     public const int MaxOrderDescriptionLength = 50;
+    public const int MaxProductNameLength = 120;
     private const string DefaultOrderDescription = "Etsy Order Item";
 
     private readonly IShipEntegraApiClient? _apiClient;
@@ -128,7 +129,7 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
             var pid = ShipEntegraEuPidResolver.Resolve(order.CountryCode, itm.ListingId, order.ReceiptId, idx);
             products.Add(new ShipEntegraOrderProduct
             {
-                Name = !string.IsNullOrWhiteSpace(itm.Title) ? itm.Title : "Etsy Order Item",
+                Name = NormalizeProductName(itm.Title),
                 Quantity = itm.Quantity > 0 ? itm.Quantity : 1,
                 UnitPrice = itm.Price > 0 ? itm.Price : (order.TotalPrice > 0 ? order.TotalPrice : 11.0m),
                 HsCode = string.IsNullOrWhiteSpace(itm.HsCode) ? hsCode : itm.HsCode!,
@@ -641,36 +642,63 @@ public sealed class ShipEntegraShipmentCreationProvider : IShipmentCreationProvi
 
     /// <summary>
     /// ShipEntegra /v1/orders (description) ve /v1/logistics/labels/shipentegra (content)
-    /// alanları için sipariş açıklamasını en fazla 50 karaktere normalize eder.
+    /// alanları için sipariş açıklamasını özel karakterlerden (|, /, &amp;, ;, emoji vb.) arındırır
+    /// ve en fazla 50 karaktere normalize eder.
     /// </summary>
     public static string NormalizeOrderDescription(string? raw)
+        => NormalizeSafeText(raw, MaxOrderDescriptionLength);
+
+    /// <summary>
+    /// ShipEntegra sipariş ürün adını (items[].name) yasaklı sembollerden arındırıp
+    /// en fazla 120 karaktere normalize eder.
+    /// </summary>
+    public static string NormalizeProductName(string? raw)
+        => NormalizeSafeText(raw, MaxProductNameLength);
+
+    private static string NormalizeSafeText(string? raw, int maxLength)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
             return DefaultOrderDescription;
         }
 
-        // Ardışık whitespace karakterlerini tek boşluğa indirge
+        // Beyaz liste: yalnızca harf, rakam, boşluk, kısa tire, virgül ve nokta korunur;
+        // '|', '/', '&', ';', ':', parantez, emoji vb. ShipEntegra format hatası üreten karakterler boşluğa çevrilir.
+        var buffer = new char[raw.Length];
+        for (int i = 0; i < raw.Length; i++)
+        {
+            char c = raw[i];
+            buffer[i] = (char.IsLetterOrDigit(c) || c == ' ' || c == '-' || c == ',' || c == '.')
+                ? c
+                : ' ';
+        }
+
         string collapsed = string.Join(
             " ",
-            raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            new string(buffer).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            .Trim(' ', '-', ',', '.');
 
-        if (collapsed.Length <= MaxOrderDescriptionLength)
+        if (string.IsNullOrWhiteSpace(collapsed))
+        {
+            return DefaultOrderDescription;
+        }
+
+        if (collapsed.Length <= maxLength)
         {
             return collapsed;
         }
 
-        string candidate = collapsed.Substring(0, MaxOrderDescriptionLength);
+        string candidate = collapsed.Substring(0, maxLength);
         int lastSpace = candidate.LastIndexOf(' ');
-        if (lastSpace >= 25)
+        if (lastSpace >= Math.Min(25, maxLength / 2))
         {
             candidate = candidate.Substring(0, lastSpace);
         }
 
-        candidate = candidate.TrimEnd(' ', '|', '-', ',', '/', ';', ':');
+        candidate = candidate.Trim(' ', '-', ',', '.');
         if (string.IsNullOrWhiteSpace(candidate))
         {
-            candidate = collapsed.Substring(0, MaxOrderDescriptionLength).Trim();
+            candidate = collapsed.Substring(0, maxLength).Trim(' ', '-', ',', '.');
         }
 
         return string.IsNullOrWhiteSpace(candidate) ? DefaultOrderDescription : candidate;

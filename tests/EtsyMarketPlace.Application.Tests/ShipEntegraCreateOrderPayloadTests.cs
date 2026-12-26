@@ -209,9 +209,11 @@ public sealed class ShipEntegraCreateOrderPayloadTests
     [Theory]
     [InlineData(
         "Captain Jack Sparrow Resin Statue | Pirates of the Caribbean Figure | 3D Printed Collectible Model | Hand Painted Movie Decor Gift",
-        "Captain Jack Sparrow Resin Statue | Pirates of")]
+        "Captain Jack Sparrow Resin Statue Pirates of the")]
+    [InlineData("Gift | Hand-Painted (Limited) ✨ & Rare / Model", "Gift Hand-Painted Limited Rare Model")]
     [InlineData("3D Printed Gothic Gargoyle Mini Figure", "3D Printed Gothic Gargoyle Mini Figure")]
     [InlineData("12345678901234567890123456789012345678901234567890", "12345678901234567890123456789012345678901234567890")]
+    [InlineData("||| /// &&&", "Etsy Order Item")]
     [InlineData("   ", "Etsy Order Item")]
     [InlineData(null, "Etsy Order Item")]
     public void NormalizeOrderDescription_Enforces50CharShipEntegraLimit(string? input, string expected)
@@ -221,6 +223,7 @@ public sealed class ShipEntegraCreateOrderPayloadTests
         Assert.Equal(expected, normalized);
         Assert.True(normalized.Length <= ShipEntegraShipmentCreationProvider.MaxOrderDescriptionLength);
         Assert.False(string.IsNullOrWhiteSpace(normalized));
+        Assert.DoesNotContain("|", normalized);
     }
 
     [Fact]
@@ -285,6 +288,9 @@ public sealed class ShipEntegraCreateOrderPayloadTests
         Assert.NotNull(stubClient.CapturedLabelRequest);
         Assert.True(stubClient.CapturedOrderRequest!.Description.Length <= 50);
         Assert.True(stubClient.CapturedLabelRequest!.Content.Length <= 50);
+        Assert.DoesNotContain("|", stubClient.CapturedOrderRequest.Description);
+        Assert.DoesNotContain("|", stubClient.CapturedLabelRequest.Content);
+        Assert.DoesNotContain("|", stubClient.CapturedOrderRequest.Products[0].Name);
         Assert.Equal(stubClient.CapturedOrderRequest.Description, stubClient.CapturedLabelRequest.Content);
     }
 
