@@ -1,0 +1,10 @@
+# Domain gerektirmeyen ucretsiz ve gecerli Let's Encrypt HTTPS reverse proxy ornegi.
+# 5-180-81-148.sslip.io adresi otomatik olarak 5.180.81.148 VDS IP'sine cozulur.
+# Kullanim: Caddyfile olarak kaydedin ve `caddy run --config Caddyfile` calistirin.
+
+5-180-81-148.sslip.io {
+    reverse_proxy 127.0.0.1:5263 {
+        header_up X-Forwarded-Proto https
+        header_up X-Forwarded-Host {host}
+    }
+}

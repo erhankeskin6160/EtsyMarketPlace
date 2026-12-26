@@ -122,6 +122,20 @@ public static class ApplicationServiceExtensions
         services.AddScoped<McpToolHandler>();
         services.AddHttpClient<IEtsyOfficialMcpClient, EtsyOfficialMcpClient>();
         services.AddScoped<IMcpServerService, McpServerService>();
+        var mcpOAuthOptions = new EtsyMarketPlace.Application.Mcp.OAuth.McpOAuthOptions();
+        configuration.GetSection(EtsyMarketPlace.Application.Mcp.OAuth.McpOAuthOptions.SectionName).Bind(mcpOAuthOptions);
+        mcpOAuthOptions.ClientId = string.IsNullOrWhiteSpace(mcpOAuthOptions.ClientId)
+            ? Environment.GetEnvironmentVariable("ETSYMARKETPLACE_MCP_OAUTH_CLIENT_ID")
+            : mcpOAuthOptions.ClientId;
+        mcpOAuthOptions.ClientSecret = string.IsNullOrWhiteSpace(mcpOAuthOptions.ClientSecret)
+            ? Environment.GetEnvironmentVariable("ETSYMARKETPLACE_MCP_OAUTH_CLIENT_SECRET")
+            : mcpOAuthOptions.ClientSecret;
+        mcpOAuthOptions.PublicBaseUrl = string.IsNullOrWhiteSpace(mcpOAuthOptions.PublicBaseUrl)
+            ? Environment.GetEnvironmentVariable("ETSYMARKETPLACE_MCP_PUBLIC_BASE_URL")
+            : mcpOAuthOptions.PublicBaseUrl;
+        services.AddSingleton(mcpOAuthOptions);
+        services.AddSingleton<EtsyMarketPlace.Application.Mcp.OAuth.IMcpOAuthCodeStore, EtsyMarketPlace.Infrastructure.Mcp.InMemoryMcpOAuthCodeStore>();
+        services.AddScoped<EtsyMarketPlace.Application.Mcp.OAuth.IMcpOAuthService, EtsyMarketPlace.Application.Mcp.OAuth.McpOAuthService>();
 
         return services;
     }

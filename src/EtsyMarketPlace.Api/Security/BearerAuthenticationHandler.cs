@@ -72,6 +72,15 @@ public sealed class BearerAuthenticationHandler : AuthenticationHandler<Authenti
     {
         Response.StatusCode = StatusCodes.Status401Unauthorized;
         Response.ContentType = "application/json; charset=utf-8";
+
+        var path = Request.Path.Value ?? string.Empty;
+        if (path.Contains("/etsy/mcp", StringComparison.OrdinalIgnoreCase))
+        {
+            var baseUrl = $"{Request.Scheme}://{Request.Host}".TrimEnd('/');
+            Response.Headers.WWWAuthenticate =
+                $"Bearer resource_metadata=\"{baseUrl}/.well-known/oauth-protected-resource\"";
+        }
+
         await Response.WriteAsync("{\"error\":\"Yetkisiz erişim: geçerli bir Bearer token gerekli.\"}");
     }
 }

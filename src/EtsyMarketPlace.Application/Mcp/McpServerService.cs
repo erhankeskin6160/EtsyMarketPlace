@@ -268,12 +268,16 @@ public sealed class McpServerService : IMcpServerService
         switch (method)
         {
             case "initialize":
+                var requestedVersion = GetStringArg(rpcRequest.Params, "protocolVersion", "2025-03-26");
+                var negotiatedVersion = requestedVersion is "2025-06-18" or "2025-03-26" or "2024-11-05"
+                    ? requestedVersion
+                    : "2025-03-26";
                 return new McpJsonRpcResponse
                 {
                     Id = rpcRequest.Id,
                     Result = new
                     {
-                        protocolVersion = "2024-11-05",
+                        protocolVersion = negotiatedVersion,
                         capabilities = new
                         {
                             tools = new { listChanged = false }
