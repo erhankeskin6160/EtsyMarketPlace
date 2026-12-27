@@ -54,7 +54,7 @@ public sealed class ListingImagesUseCaseTests
         Assert.False(emptyResp.Success);
         Assert.Equal((int)HttpStatusCode.BadRequest, emptyResp.StatusCode);
 
-        var overLimitItems = Enumerable.Range(1, 11)
+        var overLimitItems = Enumerable.Range(1, SyncListingImagesCommandHandler.MaxEtsyListingImages + 1)
             .Select(r => new SyncListingImageItem(r, null, null, r))
             .ToList();
         var overResp = await handler.Handle(new SyncListingImagesCommand

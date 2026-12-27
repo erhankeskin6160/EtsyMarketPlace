@@ -1350,5 +1350,56 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
     expect(component.readinessStatesList.some(r => r.id === 776655)).toBeTrue();
     expect(component.isReadinessStateModalOpen).toBeFalse();
   });
+
+  it('supports up to 20 gallery images, renders empty upload slot while under limit, and hides it at 20', () => {
+    expect(component.MAX_GALLERY_IMAGES).toBe(20);
+    component.galleryImages = [];
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.empty-image-tile')).toBeTruthy();
+    expect(component.remainingImageSlots).toBe(20);
+
+    for (let i = 1; i <= 20; i++) {
+      component.pickFromStudio(`https://cdn.example.com/photo-${i}.jpg`);
+    }
+    fixture.detectChanges();
+
+    expect(component.galleryImages.length).toBe(20);
+    expect(component.remainingImageSlots).toBe(0);
+    expect(fixture.nativeElement.querySelector('.empty-image-tile')).toBeFalsy();
+
+    component.pickFromStudio('https://cdn.example.com/photo-21.jpg');
+    expect(component.galleryImages.length).toBe(20);
+    expect(component.galleryNoticeMessage).toBeTruthy();
+  });
+
+  it('reorders gallery images via drag-and-drop and updates cover status', () => {
+    component.galleryImages = [
+      { id: 'img-1', url: 'https://cdn.example.com/1.jpg', isCover: true, name: '1.jpg' },
+      { id: 'img-2', url: 'https://cdn.example.com/2.jpg', isCover: false, name: '2.jpg' },
+      { id: 'img-3', url: 'https://cdn.example.com/3.jpg', isCover: false, name: '3.jpg' }
+    ];
+
+    const dragEvent = {
+      preventDefault: jasmine.createSpy('preventDefault'),
+      stopPropagation: jasmine.createSpy('stopPropagation'),
+      dataTransfer: {
+        effectAllowed: '',
+        dropEffect: '',
+        setData: jasmine.createSpy('setData')
+      }
+    } as unknown as DragEvent;
+
+    component.onImageDragStart(dragEvent, 2);
+    component.onImageDragOver(dragEvent, 0);
+    expect(component.dragOverImageIndex).toBe(0);
+
+    component.onImageDrop(dragEvent, 0);
+    expect(component.galleryImages.map(i => i.id)).toEqual(['img-3', 'img-1', 'img-2']);
+    expect(component.galleryImages[0].isCover).toBeTrue();
+    expect(component.galleryImages[1].isCover).toBeFalse();
+    expect(component.draggedImageIndex).toBeNull();
+    expect(component.dragOverImageIndex).toBeNull();
+  });
 });
 

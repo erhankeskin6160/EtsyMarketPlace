@@ -10,6 +10,7 @@ using System.Text.Json;
 
 public sealed class FastListingPublishService : IFastListingPublishService
 {
+    public const int MaxListingImages = 20;
     private readonly IEtsyListingApiClient _apiClient;
     private readonly HttpClient _httpClient;
 
@@ -155,7 +156,7 @@ public sealed class FastListingPublishService : IFastListingPublishService
         if (command.Images != null && command.Images.Count > 0)
         {
             int rank = 1;
-            foreach (var img in command.Images.Take(10))
+            foreach (var img in command.Images.Take(MaxListingImages))
             {
                 try
                 {

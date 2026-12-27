@@ -85,6 +85,31 @@ public sealed class FastCreatorDraftServiceTests
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetSummariesAsync());
     }
 
+    [Fact]
+    public async Task SaveAsync_Allows20ImagesAndRejects21Images()
+    {
+        var repository = new InMemoryFastCreatorDraftRepository();
+        var service = new FastCreatorDraftService(repository, new TestCurrentUserAccessor("seller-1"));
+
+        static SaveFastCreatorDraftRequest BuildRequest(int imageCount)
+        {
+            var galleryJson = string.Join(",", Enumerable.Range(1, imageCount)
+                .Select(i => $"{{\"id\":\"img-{i}\",\"serverImageId\":\"img-{i}\",\"url\":\"\"}}"));
+            var uploads = Enumerable.Range(1, imageCount)
+                .Select(i => new FastCreatorDraftImageUpload($"img-{i}", $"photo-{i}.png", "image/png", Convert.ToBase64String(PngSignature)))
+                .ToArray();
+            return new SaveFastCreatorDraftRequest("20 Photo Lamp", $"{{\"galleryImages\":[{galleryJson}]}}", uploads);
+        }
+
+        var saved = await service.SaveAsync("draft-20", BuildRequest(20));
+        var detail = await service.GetAsync(saved.Id);
+        Assert.NotNull(detail);
+        Assert.Equal(20, detail.Images.Count);
+
+        await Assert.ThrowsAsync<FastCreatorDraftValidationException>(() =>
+            service.SaveAsync("draft-21", BuildRequest(21)));
+    }
+
     private sealed class TestCurrentUserAccessor(string? userId) : ICurrentUserAccessor
     {
         public string? UserId { get; } = userId;

@@ -282,8 +282,15 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   isGeneratingDesc = false;
   isGeneratingAll = false;
 
-  // --- COLUMN 2: GÖRSELLER & AI MOTORU (0/10) ---
+  // --- COLUMN 2: GÖRSELLER & AI MOTORU (0/20) ---
+  readonly MAX_GALLERY_IMAGES = 20;
   galleryImages: GalleryImage[] = [];
+  isGalleryFileDragOver = false;
+  private galleryDragDepth = 0;
+  draggedImageIndex: number | null = null;
+  dragOverImageIndex: number | null = null;
+  galleryNoticeMessage = '';
+  private galleryNoticeTimer: ReturnType<typeof setTimeout> | null = null;
   stagedVideo: StagedListingVideo | null = null;
   pendingRetryVideo: StagedListingVideo | null = null;
   isUploadingVideo = false;
@@ -449,7 +456,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       }
 
       const allUrls = (cloned.imageUrls && cloned.imageUrls.length > 0)
-        ? cloned.imageUrls.filter(Boolean).slice(0, 10)
+        ? cloned.imageUrls.filter(Boolean).slice(0, this.MAX_GALLERY_IMAGES)
         : (cloned.imageUrl ? [cloned.imageUrl] : []);
 
       if (allUrls.length > 0) {
@@ -3116,37 +3123,192 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     img.src = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect width="400" height="400" fill="%231e293b"/><text x="50%" y="50%" fill="%2394a3b8" font-family="sans-serif" font-size="20" text-anchor="middle" dominant-baseline="middle">${encodeURIComponent(safeLabel)}</text></svg>`;
   }
 
+  get remainingImageSlots(): number {
+    return Math.max(0, this.MAX_GALLERY_IMAGES - this.galleryImages.length);
+  }
+
+  trackByGalleryImage(_index: number, img: GalleryImage): string {
+    return img.id;
+  }
+
+  showGalleryNotice(message: string): void {
+    this.galleryNoticeMessage = message;
+    if (this.galleryNoticeTimer) {
+      clearTimeout(this.galleryNoticeTimer);
+    }
+    this.galleryNoticeTimer = setTimeout(() => {
+      this.galleryNoticeMessage = '';
+      this.galleryNoticeTimer = null;
+    }, 4500);
+  }
+
+  clearGalleryNotice(): void {
+    this.galleryNoticeMessage = '';
+    if (this.galleryNoticeTimer) {
+      clearTimeout(this.galleryNoticeTimer);
+      this.galleryNoticeTimer = null;
+    }
+  }
+
   onFilesSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     if (!input.files || input.files.length === 0) return;
 
-    const files = Array.from(input.files);
-    for (const file of files) {
-      if (this.galleryImages.length >= 10) {
-        alert(this.transloco.translate('listings.fastCreator.messages.maxImagesAlert'));
-        break;
-      }
+    this.addImageFiles(Array.from(input.files));
+    input.value = '';
+  }
+
+  addImageFiles(files: File[]): void {
+    if (!files || files.length === 0) return;
+
+    const validFiles = files.filter(file =>
+      (file.type && file.type.startsWith('image/')) ||
+      /\.(jpe?g|png|gif|webp)$/i.test(file.name || '')
+    );
+    const invalidCount = files.length - validFiles.length;
+    if (invalidCount > 0) {
+      this.showGalleryNotice(this.transloco.translate('listings.fastCreator.messages.invalidImageFileNotice', { count: invalidCount }));
+    }
+    if (validFiles.length === 0) return;
+
+    const remaining = this.remainingImageSlots;
+    if (remaining <= 0) {
+      const msg = this.transloco.translate('listings.fastCreator.messages.maxImagesAlert');
+      this.showGalleryNotice(msg);
+      this.showToast(msg);
+      return;
+    }
+
+    const filesToAdd = validFiles.slice(0, remaining);
+    if (validFiles.length > remaining) {
+      this.showGalleryNotice(
+        this.transloco.translate('listings.fastCreator.messages.limitTruncatedNotice', {
+          added: filesToAdd.length,
+          max: this.MAX_GALLERY_IMAGES
+        })
+      );
+    }
+
+    for (const file of filesToAdd) {
       const reader = new FileReader();
       reader.onload = (e: ProgressEvent<FileReader>) => {
-        if (e.target?.result && this.galleryImages.length < 10) {
+        if (e.target?.result && this.galleryImages.length < this.MAX_GALLERY_IMAGES) {
           const isFirst = this.galleryImages.length === 0;
           this.galleryImages.push({
-            id: 'local_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+            id: 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
             url: e.target.result as string,
             isCover: isFirst,
             name: file.name
           });
           this.updateCoverStatus();
+          this.saveDraftToStorage();
         }
       };
       reader.readAsDataURL(file);
     }
-    input.value = '';
+  }
+
+  private hasFilesInDrag(event: DragEvent): boolean {
+    if (this.draggedImageIndex !== null) return false;
+    const types = event.dataTransfer?.types;
+    return !!types && Array.from(types).includes('Files');
+  }
+
+  onGalleryDragEnter(event: DragEvent): void {
+    if (!this.hasFilesInDrag(event)) return;
+    event.preventDefault();
+    this.galleryDragDepth++;
+    this.isGalleryFileDragOver = true;
+  }
+
+  onGalleryDragOver(event: DragEvent): void {
+    if (!this.hasFilesInDrag(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = this.remainingImageSlots > 0 ? 'copy' : 'none';
+    }
+    this.isGalleryFileDragOver = true;
+  }
+
+  onGalleryDragLeave(event: DragEvent): void {
+    if (!this.hasFilesInDrag(event)) return;
+    event.preventDefault();
+    this.galleryDragDepth = Math.max(0, this.galleryDragDepth - 1);
+    if (this.galleryDragDepth === 0) {
+      this.isGalleryFileDragOver = false;
+    }
+  }
+
+  onGalleryDrop(event: DragEvent): void {
+    if (!this.hasFilesInDrag(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.galleryDragDepth = 0;
+    this.isGalleryFileDragOver = false;
+
+    const files = event.dataTransfer?.files;
+    if (files && files.length > 0) {
+      this.addImageFiles(Array.from(files));
+    }
+  }
+
+  onImageDragStart(event: DragEvent, index: number): void {
+    this.draggedImageIndex = index;
+    this.dragOverImageIndex = null;
+    this.isGalleryFileDragOver = false;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', String(index));
+    }
+  }
+
+  onImageDragOver(event: DragEvent, index: number): void {
+    if (this.draggedImageIndex === null) return;
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+    if (this.draggedImageIndex !== index) {
+      this.dragOverImageIndex = index;
+    }
+  }
+
+  onImageDragLeave(index: number): void {
+    if (this.dragOverImageIndex === index) {
+      this.dragOverImageIndex = null;
+    }
+  }
+
+  onImageDrop(event: DragEvent, targetIndex: number): void {
+    if (this.draggedImageIndex === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const fromIndex = this.draggedImageIndex;
+    this.draggedImageIndex = null;
+    this.dragOverImageIndex = null;
+
+    if (fromIndex === targetIndex || fromIndex < 0 || fromIndex >= this.galleryImages.length) return;
+    if (targetIndex < 0 || targetIndex >= this.galleryImages.length) return;
+
+    const [moved] = this.galleryImages.splice(fromIndex, 1);
+    this.galleryImages.splice(targetIndex, 0, moved);
+    this.updateCoverStatus();
+    this.saveDraftToStorage();
+    if (targetIndex === 0) {
+      this.showToast(this.transloco.translate('listings.fastCreator.messages.coverUpdated'));
+    }
+  }
+
+  onImageDragEnd(): void {
+    this.draggedImageIndex = null;
+    this.dragOverImageIndex = null;
   }
 
   removeImage(index: number): void {
     this.galleryImages.splice(index, 1);
     this.updateCoverStatus();
+    this.saveDraftToStorage();
   }
 
   moveImageLeft(index: number): void {
@@ -3155,6 +3317,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.galleryImages[index] = this.galleryImages[index - 1];
     this.galleryImages[index - 1] = temp;
     this.updateCoverStatus();
+    this.saveDraftToStorage();
   }
 
   moveImageRight(index: number): void {
@@ -3163,6 +3326,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.galleryImages[index] = this.galleryImages[index + 1];
     this.galleryImages[index + 1] = temp;
     this.updateCoverStatus();
+    this.saveDraftToStorage();
   }
 
   setAsCover(index: number): void {
@@ -3170,6 +3334,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     const target = this.galleryImages.splice(index, 1)[0];
     this.galleryImages.unshift(target);
     this.updateCoverStatus();
+    this.saveDraftToStorage();
     this.showToast(this.transloco.translate('listings.fastCreator.messages.coverUpdated'));
   }
 
@@ -3188,8 +3353,10 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   }
 
   pickFromStudio(url: string): void {
-    if (this.galleryImages.length >= 10) {
-      alert(this.transloco.translate('listings.fastCreator.messages.maxImagesStudioAlert'));
+    if (this.galleryImages.length >= this.MAX_GALLERY_IMAGES) {
+      const msg = this.transloco.translate('listings.fastCreator.messages.maxImagesStudioAlert');
+      this.showGalleryNotice(msg);
+      this.showToast(msg);
       return;
     }
     this.galleryImages.push({
@@ -3199,6 +3366,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       name: this.transloco.translate('listings.fastCreator.messages.studioImageName')
     });
     this.updateCoverStatus();
+    this.saveDraftToStorage();
     this.showToast(this.transloco.translate('listings.fastCreator.messages.studioImageAdded'));
   }
 
@@ -3226,8 +3394,10 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
   addGeneratedToGallery(): void {
     if (!this.lastGeneratedImage) return;
-    if (this.galleryImages.length >= 10) {
-      alert(this.transloco.translate('listings.fastCreator.messages.maxImagesAlert'));
+    if (this.galleryImages.length >= this.MAX_GALLERY_IMAGES) {
+      const msg = this.transloco.translate('listings.fastCreator.messages.maxImagesAlert');
+      this.showGalleryNotice(msg);
+      this.showToast(msg);
       return;
     }
     this.galleryImages.push({
@@ -3237,6 +3407,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       name: this.transloco.translate('listings.fastCreator.messages.aiStudioImageName')
     });
     this.updateCoverStatus();
+    this.saveDraftToStorage();
     this.lastGeneratedImage = null;
     this.showToast(this.transloco.translate('listings.fastCreator.messages.generatedImageAdded'));
   }
@@ -4746,7 +4917,7 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
 
       const currentImagesSig = this.computeEditImagesSignature();
       if (this.galleryImages.length > 0 && currentImagesSig !== this.editingOriginalImagesSig) {
-        const syncItems: SyncListingImageItemDto[] = this.galleryImages.slice(0, 10).map((img, idx) => ({
+        const syncItems: SyncListingImageItemDto[] = this.galleryImages.slice(0, this.MAX_GALLERY_IMAGES).map((img, idx) => ({
           listingImageId: img.serverImageId ? Number(img.serverImageId) : null,
           dataUrl: !img.serverImageId && img.url.startsWith('data:') ? img.url : null,
           fileName: img.name || `listing_${listingId}_${idx + 1}.jpg`,

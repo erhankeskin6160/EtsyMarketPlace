@@ -41,7 +41,7 @@ public sealed class FastCreatorDraftsController(FastCreatorDraftService service)
     }
 
     [HttpPut("{draftId}")]
-    [RequestSizeLimit(60_000_000)]
+    [RequestSizeLimit(120_000_000)]
     public async Task<ActionResult<FastCreatorDraftSummary>> Save(
         string draftId,
         [FromBody] SaveFastCreatorDraftRequest request,

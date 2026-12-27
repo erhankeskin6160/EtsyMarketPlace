@@ -32,9 +32,19 @@ public sealed class FastListingPublishServiceTests
         }
 
         public List<EtsyVariationImageItem> LastVariationImages { get; private set; } = new();
+        public List<int> UploadedImageRanks { get; } = [];
 
-        public Task<(bool Success, long ImageId)> UploadListingImageAsync(string shopId, long listingId, byte[] imageBytes, string fileName, int rank, CancellationToken ct) =>
-            Task.FromResult((true, 500000L + rank));
+        public Task<(bool Success, long ImageId)> UploadListingImageAsync(string shopId, long listingId, byte[] imageBytes, string fileName, int rank, CancellationToken ct)
+        {
+            UploadedImageRanks.Add(rank);
+            return Task.FromResult((true, 500000L + rank));
+        }
+
+        public Task<(bool Success, long ImageId)> UploadListingImageWithAltTextAsync(string shopId, long listingId, byte[] imageBytes, string fileName, int rank, string? altText, CancellationToken ct)
+        {
+            UploadedImageRanks.Add(rank);
+            return Task.FromResult((true, 500000L + rank));
+        }
 
         public Task<bool> DeleteListingImageAsync(string shopId, long listingId, long listingImageId, CancellationToken ct = default) =>
             Task.FromResult(true);
@@ -629,5 +639,40 @@ public sealed class FastListingPublishServiceTests
         Assert.Contains(513L, payload.QuantityOnProperty);
         Assert.Contains(514L, payload.QuantityOnProperty);
         Assert.Contains(513L, payload.PriceOnProperty);
+    }
+
+    [Fact]
+    public async Task PublishListingAsync_UploadsUpTo20ImagesAndCapsAt20()
+    {
+        var fakeClient = new FakeEtsyListingApiClient();
+        using var httpClient = new HttpClient();
+        var service = new FastListingPublishService(fakeClient, httpClient);
+
+        var tinyPngDataUrl = "data:image/png;base64," + Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        var images = Enumerable.Range(1, 22)
+            .Select(rank => new ListingImageInput(tinyPngDataUrl, null, rank, $"Alt text {rank}"))
+            .ToList();
+
+        var command = new FastListingPublishCommand(
+            ShopId: "53236321",
+            Title: "3D Printed Modular Wall Organizer",
+            Description: "Modular pegboard wall storage display.",
+            Price: 42m,
+            Quantity: 10,
+            TaxonomyId: 1042,
+            ShippingProfileId: 123456,
+            ReadinessStateId: 789,
+            IsDigital: false,
+            Tags: ["wall organizer"],
+            Materials: ["PLA"],
+            State: "draft",
+            Images: images);
+
+        var result = await service.PublishListingAsync(command);
+
+        Assert.True(result.Success);
+        Assert.Equal(20, result.UploadedImages);
+        Assert.Equal(20, fakeClient.UploadedImageRanks.Count);
+        Assert.Equal(Enumerable.Range(1, 20), fakeClient.UploadedImageRanks);
     }
 }

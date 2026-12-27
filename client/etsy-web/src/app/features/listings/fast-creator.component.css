@@ -1184,11 +1184,12 @@
 }
 
 /* ============================================================
-   3. COLUMN 2: GÖRSELLER & AI MOTORU (0/10)
+   3. COLUMN 2: GÖRSELLER & AI MOTORU (0/20)
    ============================================================ */
 .gallery-count-badge {
   font-size: 0.76rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   padding: 3px 8px;
   border-radius: 12px;
   background: #334155;
@@ -1199,6 +1200,12 @@
   background: rgba(16, 185, 129, 0.2);
   color: #34d399;
   border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.gallery-count-badge.is-full {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.45);
 }
 
 .gallery-toolbar-grid {
@@ -1217,73 +1224,71 @@
   padding: 8px 12px;
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color 0.15s ease-out, border-color 0.15s ease-out, color 0.15s ease-out;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
 }
 
-.btn-gallery-tool.browse:hover {
+.btn-gallery-tool:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-gallery-tool.browse:hover:not(:disabled) {
   background: #2563eb;
   border-color: #3b82f6;
   color: #ffffff;
 }
 
-.btn-gallery-tool.studio:hover {
+.btn-gallery-tool.studio:hover:not(:disabled) {
   background: #8b5cf6;
   border-color: #a78bfa;
   color: #ffffff;
 }
 
+.gallery-inline-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 6px;
+  border-radius: 7px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fde68a;
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.gallery-notice-close {
+  background: transparent;
+  border: none;
+  color: #fde68a;
+  cursor: pointer;
+  font-size: 0.8rem;
+  padding: 0 4px;
+  flex-shrink: 0;
+}
+
 /* Gallery Cards Shelf */
 .gallery-shelf-box {
   background: rgba(15, 23, 42, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 8px;
   padding: 8px;
   flex-shrink: 0;
   min-height: auto;
   width: 100%;
   box-sizing: border-box;
+  transition: border-color 0.15s ease-out, background-color 0.15s ease-out;
 }
 
-.empty-gallery-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 30px 16px;
-  border: 2px dashed #334155;
-  border-radius: 8px;
-  cursor: pointer;
-  text-align: center;
-  transition: all 0.2s;
-}
-
-.empty-gallery-state:hover {
-  border-color: #6366f1;
-  background: rgba(99, 102, 241, 0.04);
-}
-
-.empty-camera-icon {
-  font-size: 2.2rem;
-  margin-bottom: 6px;
-  opacity: 0.7;
-}
-
-.empty-title {
-  margin: 0;
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: #cbd5e1;
-}
-
-.empty-sub {
-  margin: 4px 0 0 0;
-  font-size: 0.74rem;
-  color: #64748b;
-  max-width: 280px;
+.gallery-shelf-box.is-file-dragover {
+  border: 1px dashed #3b82f6;
+  background: rgba(37, 99, 235, 0.08);
 }
 
 .gallery-cards-grid {
@@ -1300,12 +1305,162 @@
   display: flex;
   flex-direction: column;
   position: relative;
-  transition: all 0.2s;
+  cursor: grab;
+  transition: transform 0.15s ease-out, opacity 0.15s ease-out, border-color 0.15s ease-out;
+}
+
+.img-card:active {
+  cursor: grabbing;
 }
 
 .img-card.is-cover {
   border: 2px solid #f59e0b;
   box-shadow: 0 0 12px rgba(245, 158, 11, 0.25);
+}
+
+.img-card.is-dragging {
+  opacity: 0.42;
+  transform: scale(0.97);
+}
+
+.img-card.is-drag-target {
+  border: 2px solid #38bdf8;
+  transform: translateY(-2px);
+}
+
+.img-drag-grip {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #cbd5e1;
+  font-size: 0.68rem;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 4px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Empty Image Upload Tile (Matches .img-card & .empty-video-tile rhythm) */
+.empty-image-tile {
+  background: rgba(15, 23, 42, 0.55);
+  border: 1.5px dashed #475569;
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  cursor: pointer;
+  min-height: 192px;
+  transition: transform 0.15s ease-out, border-color 0.15s ease-out, background-color 0.15s ease-out;
+}
+
+.empty-image-tile:hover,
+.empty-image-tile:focus-visible {
+  border-color: #60a5fa;
+  background: rgba(37, 99, 235, 0.08);
+  outline: none;
+}
+
+.empty-image-tile:focus-visible {
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.45);
+}
+
+.empty-image-tile.is-cover-slot {
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.empty-image-tile.is-dragover {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  transform: scale(1.01);
+}
+
+.empty-tile-badge {
+  position: absolute;
+  top: 5px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.85);
+  color: #cbd5e1;
+  z-index: 2;
+}
+
+.empty-tile-badge.top-left {
+  left: 5px;
+}
+
+.empty-tile-badge.cover-slot-badge {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.empty-tile-badge.top-right.quota {
+  right: 5px;
+  font-variant-numeric: tabular-nums;
+  color: #94a3b8;
+}
+
+.empty-image-frame {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 10px 10px;
+  text-align: center;
+  gap: 5px;
+}
+
+.empty-image-icon-ring {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  color: #93c5fd;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+
+.empty-image-title {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #e2e8f0;
+  line-height: 1.25;
+}
+
+.empty-image-sub {
+  font-size: 0.68rem;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.empty-image-footer {
+  padding: 5px 8px;
+  background: rgba(15, 23, 42, 0.75);
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  text-align: center;
+  font-size: 0.65rem;
+  color: #94a3b8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .img-card,
+  .empty-image-tile,
+  .img-thumb,
+  .gallery-shelf-box {
+    transition: none !important;
+    transform: none !important;
+  }
 }
 
 .img-badge {

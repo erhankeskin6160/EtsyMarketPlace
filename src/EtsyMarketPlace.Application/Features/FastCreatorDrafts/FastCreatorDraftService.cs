@@ -10,9 +10,9 @@ public sealed class FastCreatorDraftService(
     public const int MaxDraftIdLength = 80;
     public const int MaxDraftNameLength = 256;
     public const int MaxDraftJsonLength = 2 * 1024 * 1024;
-    public const int MaxImagesPerDraft = 10;
+    public const int MaxImagesPerDraft = 20;
     public const int MaxImageBytes = 15 * 1024 * 1024;
-    public const int MaxTotalImageBytes = 40 * 1024 * 1024;
+    public const int MaxTotalImageBytes = 80 * 1024 * 1024;
 
     private static readonly HashSet<string> SupportedImageTypes = new(StringComparer.OrdinalIgnoreCase)
     {

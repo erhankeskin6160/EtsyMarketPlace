@@ -23,7 +23,7 @@ public sealed class SyncListingImagesCommandHandler(
     IExifStripper exifStripper
 ) : IRequestHandler<SyncListingImagesCommand, ServiceResponse>
 {
-    private const int MaxEtsyListingImages = 10;
+    public const int MaxEtsyListingImages = 20;
 
     public async Task<ServiceResponse> Handle(SyncListingImagesCommand request, CancellationToken cancellationToken)
     {

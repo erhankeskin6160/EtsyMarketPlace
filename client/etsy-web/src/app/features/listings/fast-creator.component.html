@@ -714,7 +714,7 @@
     </div>
 
     <!-- ========================================== -->
-    <!-- COLUMN 2: GÖRSELLER & AI MOTORU (0/10)     -->
+    <!-- COLUMN 2: GÖRSELLER & AI MOTORU (0/20)     -->
     <!-- ========================================== -->
     <div class="studio-col col-gallery">
       <div class="col-card">
@@ -723,8 +723,8 @@
           <div class="col-title">
             <span class="sec-num">2.</span> {{ t('listings.fastCreator.colGallery.title') }}
           </div>
-          <div class="gallery-count-badge notranslate" [class.has-images]="galleryImages.length > 0 || !!stagedVideo" translate="no">
-            📷 {{ galleryImages.length }}/10 · 🎬 {{ stagedVideo ? '1/1' : '0/1' }}
+          <div class="gallery-count-badge notranslate" [class.has-images]="galleryImages.length > 0 || !!stagedVideo" [class.is-full]="galleryImages.length >= MAX_GALLERY_IMAGES" translate="no">
+            📷 {{ galleryImages.length }}/{{ MAX_GALLERY_IMAGES }} · 🎬 {{ stagedVideo ? '1/1' : '0/1' }}
           </div>
         </div>
 
@@ -732,7 +732,7 @@
           <!-- Top Upload Toolbar -->
           <div class="gallery-toolbar-grid">
             <input type="file" multiple accept="image/*" #fileInput style="display: none" (change)="onFilesSelected($event)" />
-            <button type="button" class="btn-gallery-tool browse" (click)="fileInput.click()">
+            <button type="button" class="btn-gallery-tool browse" [disabled]="remainingImageSlots === 0" (click)="fileInput.click()">
               {{ t('listings.fastCreator.colGallery.browseBtn') }}
             </button>
             <button type="button" class="btn-gallery-tool studio" (click)="router.navigate(['/ai-studio'])" [title]="t('listings.fastCreator.colGallery.studioBtnTooltip')">
@@ -752,59 +752,84 @@
             </button>
           </div>
 
-          <!-- Gallery Cards Grid / Sortable Shelf -->
-          <div class="gallery-shelf-box">
-            <!-- Empty State -->
-            <div *ngIf="galleryImages.length === 0" class="empty-gallery-state" (click)="fileInput.click()">
-              <span class="empty-camera-icon">📷</span>
-              <p class="empty-title">{{ t('listings.fastCreator.colGallery.emptyTitle') }}</p>
-              <p class="empty-sub">{{ t('listings.fastCreator.colGallery.emptySub') }}</p>
-            </div>
+          <!-- Inline Gallery Notice (Action-adjacent feedback) -->
+          <div *ngIf="galleryNoticeMessage" class="gallery-inline-notice" role="status" aria-live="polite">
+            <span>{{ galleryNoticeMessage }}</span>
+            <button type="button" class="gallery-notice-close" (click)="clearGalleryNotice()" aria-label="Kapat">✕</button>
+          </div>
 
-            <!-- Image Cards + Square Product Video Tile (Single mounted instance preserves stagedVideo across 0->1 photo) -->
-            <div class="gallery-cards-grid" [style.margin-top.px]="galleryImages.length === 0 ? 10 : 0">
-              <div *ngFor="let img of galleryImages; let i = index" class="img-card" [class.is-cover]="i === 0">
+          <!-- Gallery Cards Grid / Drag-and-Drop Shelf -->
+          <div
+            class="gallery-shelf-box"
+            [class.is-file-dragover]="isGalleryFileDragOver"
+            (dragenter)="onGalleryDragEnter($event)"
+            (dragover)="onGalleryDragOver($event)"
+            (dragleave)="onGalleryDragLeave($event)"
+            (drop)="onGalleryDrop($event)">
+
+            <!-- Image Cards + Empty Upload Tile + Square Product Video Tile -->
+            <div class="gallery-cards-grid">
+              <div
+                *ngFor="let img of galleryImages; let i = index; trackBy: trackByGalleryImage"
+                class="img-card"
+                [class.is-cover]="i === 0"
+                [class.is-dragging]="draggedImageIndex === i"
+                [class.is-drag-target]="dragOverImageIndex === i"
+                draggable="true"
+                (dragstart)="onImageDragStart($event, i)"
+                (dragover)="onImageDragOver($event, i)"
+                (dragleave)="onImageDragLeave(i)"
+                (drop)="onImageDrop($event, i)"
+                (dragend)="onImageDragEnd()"
+                [title]="t('listings.fastCreator.colGallery.dragToReorderTooltip')">
                 <!-- Cover Badge -->
                 <div class="img-badge" [class.cover-badge]="i === 0">
                   {{ i === 0 ? t('listings.fastCreator.colGallery.coverBadge') : ('#' + (i + 1)) }}
                 </div>
 
+                <!-- Drag Handle Indicator -->
+                <div class="img-drag-grip" aria-hidden="true">⋮⋮</div>
+
                 <!-- Image Frame -->
                 <div class="img-thumb-frame">
-                  <img [src]="img.url" [alt]="img.altText || img.name" class="img-thumb" (error)="onImgError($event)" />
+                  <img [src]="img.url" [alt]="img.altText || img.name" class="img-thumb" draggable="false" (error)="onImgError($event)" />
                 </div>
 
                 <!-- 4-Button Reordering Toolbar: [ ◀ ] [ ⭐ ] [ ▶ ] [ 🗑️ ] -->
                 <div class="card-btn-row">
-                  <button 
-                    type="button" 
-                    class="btn-sort" 
-                    [disabled]="i === 0" 
-                    (click)="moveImageLeft(i)" 
-                    [title]="t('listings.fastCreator.colGallery.moveLeftTooltip')">
+                  <button
+                    type="button"
+                    class="btn-sort"
+                    [disabled]="i === 0"
+                    (click)="moveImageLeft(i)"
+                    [title]="t('listings.fastCreator.colGallery.moveLeftTooltip')"
+                    [attr.aria-label]="t('listings.fastCreator.colGallery.moveLeftTooltip')">
                     ◀
                   </button>
-                  <button 
-                    type="button" 
-                    class="btn-sort star" 
-                    [disabled]="i === 0" 
-                    (click)="setAsCover(i)" 
-                    [title]="t('listings.fastCreator.colGallery.setCoverTooltip')">
+                  <button
+                    type="button"
+                    class="btn-sort star"
+                    [disabled]="i === 0"
+                    (click)="setAsCover(i)"
+                    [title]="t('listings.fastCreator.colGallery.setCoverTooltip')"
+                    [attr.aria-label]="t('listings.fastCreator.colGallery.setCoverTooltip')">
                     ⭐
                   </button>
-                  <button 
-                    type="button" 
-                    class="btn-sort" 
-                    [disabled]="i === galleryImages.length - 1" 
-                    (click)="moveImageRight(i)" 
-                    [title]="t('listings.fastCreator.colGallery.moveRightTooltip')">
+                  <button
+                    type="button"
+                    class="btn-sort"
+                    [disabled]="i === galleryImages.length - 1"
+                    (click)="moveImageRight(i)"
+                    [title]="t('listings.fastCreator.colGallery.moveRightTooltip')"
+                    [attr.aria-label]="t('listings.fastCreator.colGallery.moveRightTooltip')">
                     ▶
                   </button>
-                  <button 
-                    type="button" 
-                    class="btn-sort delete" 
-                    (click)="removeImage(i)" 
-                    [title]="t('listings.fastCreator.colGallery.deleteTooltip')">
+                  <button
+                    type="button"
+                    class="btn-sort delete"
+                    (click)="removeImage(i)"
+                    [title]="t('listings.fastCreator.colGallery.deleteTooltip')"
+                    [attr.aria-label]="t('listings.fastCreator.colGallery.deleteTooltip')">
                     🗑️
                   </button>
                 </div>
@@ -823,7 +848,50 @@
                 </div>
               </div>
 
-              <!-- Etsy Product Video Square Slot (right next to last photo) -->
+              <!-- Empty Image Upload Slot (Always available while < 20 photos) -->
+              <div
+                *ngIf="remainingImageSlots > 0"
+                class="empty-image-tile"
+                [class.is-cover-slot]="galleryImages.length === 0"
+                [class.is-dragover]="isGalleryFileDragOver"
+                role="button"
+                tabindex="0"
+                [attr.aria-label]="galleryImages.length === 0 ? t('listings.fastCreator.colGallery.addSlotCoverTitle') : t('listings.fastCreator.colGallery.addSlotTitle')"
+                (click)="fileInput.click()"
+                (keydown.enter)="fileInput.click()"
+                (keydown.space)="$event.preventDefault(); fileInput.click()">
+                <div class="empty-tile-badge top-left" [class.cover-slot-badge]="galleryImages.length === 0">
+                  {{ galleryImages.length === 0 ? t('listings.fastCreator.colGallery.coverBadge') : ('📷 #' + (galleryImages.length + 1)) }}
+                </div>
+                <div class="empty-tile-badge top-right quota notranslate" translate="no">
+                  {{ galleryImages.length }}/{{ MAX_GALLERY_IMAGES }}
+                </div>
+
+                <div class="empty-image-frame">
+                  <div class="empty-image-icon-ring" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="5" width="18" height="14" rx="2.5"></rect>
+                      <circle cx="8.5" cy="10" r="1.5"></circle>
+                      <path d="M21 15l-4.5-4.5L9 18"></path>
+                      <path d="M12 2v4m-2-2h4" stroke-width="2"></path>
+                    </svg>
+                  </div>
+                  <span class="empty-image-title">
+                    {{ isGalleryFileDragOver
+                      ? t('listings.fastCreator.colGallery.addSlotDropActive')
+                      : (galleryImages.length === 0 ? t('listings.fastCreator.colGallery.addSlotCoverTitle') : t('listings.fastCreator.colGallery.addSlotTitle')) }}
+                  </span>
+                  <span class="empty-image-sub">
+                    {{ t('listings.fastCreator.colGallery.addSlotRemaining', { count: remainingImageSlots }) }}
+                  </span>
+                </div>
+
+                <div class="empty-image-footer">
+                  <span>{{ t('listings.fastCreator.colGallery.addSlotSpec') }}</span>
+                </div>
+              </div>
+
+              <!-- Etsy Product Video Square Slot (right next to last photo / empty upload tile) -->
               <app-listing-video-uploader
                 [video]="stagedVideo"
                 [disabled]="isSavingDraft || isUploadingVideo"
