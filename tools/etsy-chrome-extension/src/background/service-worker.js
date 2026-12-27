@@ -16,7 +16,8 @@ import {
   checkVdsHealth,
   syncOrdersToVds,
   syncFinanceSnapshotToVds,
-  parseAddressViaAi
+  parseAddressViaAi,
+  uploadMcpImagesToVds
 } from './vds-api-client.js';
 
 import {
@@ -44,7 +45,8 @@ async function loadSettings() {
     apiKey: saved.apiKey || res.apiKey || DEFAULT_SETTINGS.apiKey,
     shopId: saved.shopId || res.shopId || DEFAULT_SETTINGS.shopId,
     autoSyncFinance: Boolean(saved.autoSyncFinance ?? res.autoSync ?? DEFAULT_SETTINGS.autoSyncFinance),
-    autoExpandAddresses: Boolean(saved.autoExpandAddresses ?? res.autoExpandAddresses ?? DEFAULT_SETTINGS.autoExpandAddresses)
+    autoExpandAddresses: Boolean(saved.autoExpandAddresses ?? res.autoExpandAddresses ?? DEFAULT_SETTINGS.autoExpandAddresses),
+    autoInsertGeminiImageLinks: Boolean(saved.autoInsertGeminiImageLinks ?? DEFAULT_SETTINGS.autoInsertGeminiImageLinks)
   };
 }
 
@@ -487,6 +489,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         case ACTIONS.SW_FETCH_LISTING_VARIATIONS: {
           const res = await fetchCompetitorListingVariations(message.listingId, message.listingUrl);
           sendResponse(res);
+          return;
+        }
+
+        case ACTIONS.SW_GET_GEMINI_BRIDGE_CONFIG: {
+          const settings = await loadSettings();
+          sendResponse({
+            ok: true,
+            autoInsertGeminiImageLinks: Boolean(settings.autoInsertGeminiImageLinks),
+            hasApiKey: Boolean(settings.apiKey)
+          });
+          return;
+        }
+
+        case ACTIONS.SW_UPLOAD_MCP_IMAGES: {
+          const settings = await loadSettings();
+          const res = await uploadMcpImagesToVds(settings, message.files || []);
+          sendResponse({
+            ...res,
+            autoInsertGeminiImageLinks: Boolean(settings.autoInsertGeminiImageLinks)
+          });
           return;
         }
 

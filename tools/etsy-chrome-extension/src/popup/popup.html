@@ -110,8 +110,9 @@
         <div class="field-group">
           <label>Hızlı Sunucu Seçimi:</label>
           <div class="chip-row">
+            <button type="button" class="chip-btn" id="btnPresetHttps">🔒 HTTPS (sslip.io)</button>
             <button type="button" class="chip-btn" id="btnPresetLocal">🖥️ VDS İçi (localhost)</button>
-            <button type="button" class="chip-btn" id="btnPresetRemote">🌐 Sabit IP (5.180.81.148)</button>
+            <button type="button" class="chip-btn" id="btnPresetRemote">🌐 Sabit IP</button>
           </div>
         </div>
 
@@ -133,6 +134,11 @@
         <label class="check-row" for="cfgAutoExpand">
           <input type="checkbox" id="cfgAutoExpand" checked>
           <span>Siparişler sayfasında satır içi açık adresleri otomatik çöz (Önerilen)</span>
+        </label>
+
+        <label class="check-row" for="cfgAutoInsertGemini">
+          <input type="checkbox" id="cfgAutoInsertGemini">
+          <span>Gemini sohbetine görsel URL'lerini otomatik ekle</span>
         </label>
 
         <label class="check-row" for="cfgAutoSync">

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Etsy MarketPlace Satıcı Asistanı (Copilot v2)",
-  "version": "2.7.0",
-  "description": "Etsy Mağazası için React Bellek + Yapısal DOM Tabanlı Sipariş, Müşteri Adresi, Fon Rezervi ve Rakip Varyasyon VDS Köprüsü (Sıfır Bot Riski)",
+  "version": "2.8.0",
+  "description": "Etsy Mağazası için React Bellek + Yapısal DOM Tabanlı Sipariş, Müşteri Adresi, Fon Rezervi, Rakip Varyasyon ve Gemini Web Görsel VDS Köprüsü",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",
@@ -16,13 +16,15 @@
   ],
   "host_permissions": [
     "*://*.etsy.com/*",
+    "https://gemini.google.com/*",
+    "https://5-180-81-148.sslip.io/*",
     "http://localhost:4300/*",
     "http://localhost:5263/*",
     "http://5.180.81.148:5263/*"
   ],
   "action": {
     "default_popup": "src/popup/popup.html",
-    "default_title": "Etsy Copilot v2.7.0 — VDS Satıcı Köprüsü",
+    "default_title": "Etsy Copilot v2.8.0 — VDS Satıcı Köprüsü",
     "default_icon": {
       "16": "icons/icon-16.png",
       "48": "icons/icon-48.png",
@@ -52,6 +54,15 @@
       ],
       "js": [
         "src/content/web-bridge.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://gemini.google.com/*"
+      ],
+      "js": [
+        "src/content/gemini-image-bridge.js"
       ],
       "run_at": "document_idle"
     }

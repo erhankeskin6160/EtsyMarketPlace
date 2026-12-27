@@ -69,7 +69,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const cfgApiKey = document.getElementById('cfgApiKey');
   const cfgShopId = document.getElementById('cfgShopId');
   const cfgAutoExpand = document.getElementById('cfgAutoExpand');
+  const cfgAutoInsertGemini = document.getElementById('cfgAutoInsertGemini');
   const cfgAutoSync = document.getElementById('cfgAutoSync');
+  const btnPresetHttps = document.getElementById('btnPresetHttps');
   const btnPresetLocal = document.getElementById('btnPresetLocal');
   const btnPresetRemote = document.getElementById('btnPresetRemote');
   const btnSaveSettings = document.getElementById('btnSaveSettings');
@@ -289,6 +291,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (cfgAutoExpand) {
       cfgAutoExpand.checked = Boolean(healthRes.settings.autoExpandAddresses !== false);
     }
+    if (cfgAutoInsertGemini) {
+      cfgAutoInsertGemini.checked = Boolean(healthRes.settings.autoInsertGeminiImageLinks);
+    }
     cfgAutoSync.checked = Boolean(healthRes.settings.autoSyncFinance);
   }
   if (healthRes?.health?.online) {
@@ -470,6 +475,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // 10. Ayarlar
+  if (btnPresetHttps) {
+    btnPresetHttps.addEventListener('click', () => { cfgApiUrl.value = 'https://5-180-81-148.sslip.io'; });
+  }
   btnPresetLocal.addEventListener('click', () => { cfgApiUrl.value = 'http://localhost:5263'; });
   btnPresetRemote.addEventListener('click', () => { cfgApiUrl.value = 'http://5.180.81.148:5263'; });
 
@@ -487,6 +495,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         apiKey,
         shopId: cfgShopId.value.trim() || '53236321',
         autoExpandAddresses: cfgAutoExpand ? cfgAutoExpand.checked : true,
+        autoInsertGeminiImageLinks: cfgAutoInsertGemini ? cfgAutoInsertGemini.checked : false,
         autoSyncFinance: cfgAutoSync.checked
       }
     });

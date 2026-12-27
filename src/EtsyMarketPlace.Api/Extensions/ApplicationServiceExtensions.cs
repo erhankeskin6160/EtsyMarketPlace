@@ -136,6 +136,14 @@ public static class ApplicationServiceExtensions
         services.AddSingleton(mcpOAuthOptions);
         services.AddSingleton<EtsyMarketPlace.Application.Mcp.OAuth.IMcpOAuthCodeStore, EtsyMarketPlace.Infrastructure.Mcp.InMemoryMcpOAuthCodeStore>();
         services.AddScoped<EtsyMarketPlace.Application.Mcp.OAuth.IMcpOAuthService, EtsyMarketPlace.Application.Mcp.OAuth.McpOAuthService>();
+        var mcpMediaOptions = new EtsyMarketPlace.Application.Mcp.Media.McpMediaOptions();
+        configuration.GetSection(EtsyMarketPlace.Application.Mcp.Media.McpMediaOptions.SectionName).Bind(mcpMediaOptions);
+        mcpMediaOptions.PublicBaseUrl = string.IsNullOrWhiteSpace(mcpMediaOptions.PublicBaseUrl)
+            ? (Environment.GetEnvironmentVariable("ETSYMARKETPLACE_MCP_PUBLIC_BASE_URL") ?? mcpOAuthOptions.PublicBaseUrl)
+            : mcpMediaOptions.PublicBaseUrl;
+        services.AddSingleton(mcpMediaOptions);
+        services.AddSingleton<EtsyMarketPlace.Application.Mcp.Media.IMcpMediaStorage, EtsyMarketPlace.Infrastructure.Mcp.FileSystemMcpMediaStorage>();
+        services.AddScoped<EtsyMarketPlace.Application.Mcp.Media.IMcpMediaStagingService, EtsyMarketPlace.Application.Mcp.Media.McpMediaStagingService>();
 
         return services;
     }

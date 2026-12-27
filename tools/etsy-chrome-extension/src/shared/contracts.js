@@ -1,6 +1,6 @@
 // Etsy Copilot v2.6.0 — Ortak Sözleşmeler, Depolama Anahtarları ve VDS DTO Eşleyicileri
 
-export const EXTENSION_VERSION = '2.7.0';
+export const EXTENSION_VERSION = '2.8.0';
 export const STORAGE_SCHEMA_VERSION = 2;
 
 export const STORAGE_KEYS = Object.freeze({
@@ -10,12 +10,13 @@ export const STORAGE_KEYS = Object.freeze({
 });
 
 export const DEFAULT_SETTINGS = Object.freeze({
-  apiUrl: 'http://localhost:5263',
+  apiUrl: 'https://5-180-81-148.sslip.io',
   fallbackApiUrl: 'http://5.180.81.148:5263',
   apiKey: '',
   shopId: '53236321',
   autoSyncFinance: false,
-  autoExpandAddresses: false
+  autoExpandAddresses: false,
+  autoInsertGeminiImageLinks: false
 });
 
 export const ACTIONS = Object.freeze({
@@ -30,6 +31,8 @@ export const ACTIONS = Object.freeze({
   SW_SAVE_SETTINGS: 'SW_SAVE_SETTINGS',
   SW_GET_DIAGNOSTICS: 'SW_GET_DIAGNOSTICS',
   SW_FETCH_LISTING_VARIATIONS: 'SW_FETCH_LISTING_VARIATIONS',
+  SW_UPLOAD_MCP_IMAGES: 'SW_UPLOAD_MCP_IMAGES',
+  SW_GET_GEMINI_BRIDGE_CONFIG: 'SW_GET_GEMINI_BRIDGE_CONFIG',
 
   // Content Agent <-> Service Worker
   CA_EXTRACT_STRUCTURAL: 'CA_EXTRACT_STRUCTURAL',
