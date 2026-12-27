@@ -213,6 +213,25 @@ public sealed class McpServerServiceTests
         Assert.Equal(200L, cmd.Attributes![0].PropertyId);
     }
 
+    [Theory]
+    [InlineData("{\"title\":\"T\",\"priceUsd\":10,\"tags\":[\"a\"],\"description\":\"d\"}", "draft")]
+    [InlineData("{\"title\":\"T\",\"priceUsd\":10,\"tags\":[\"a\"],\"description\":\"d\",\"state\":\"active\"}", "active")]
+    [InlineData("{\"title\":\"T\",\"priceUsd\":10,\"tags\":[\"a\"],\"description\":\"d\",\"state\":\"invalid_value\"}", "draft")]
+    public async Task ExecuteToolAsync_CreateEtsyDraftListing_RespectsSafeStateParameter(string payload, string expectedState)
+    {
+        var mediator = new FakeMediator();
+        var sut = CreateSut(mediator);
+        using var doc = JsonDocument.Parse(payload);
+
+        var result = await sut.ExecuteToolAsync(
+            new McpToolCallRequest("create_etsy_draft_listing", doc.RootElement),
+            "53236321");
+
+        Assert.False(result.IsError);
+        Assert.NotNull(mediator.LastCreateCommand);
+        Assert.Equal(expectedState, mediator.LastCreateCommand!.State);
+    }
+
     private sealed class FakeMediator : IMediator
     {
         public EtsyMarketPlace.Application.ListingOptimization.FastListingPublishCommand? LastCreateCommand { get; private set; }

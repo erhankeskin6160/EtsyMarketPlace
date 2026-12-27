@@ -134,6 +134,7 @@ public sealed class McpServerService : IMcpServerService
                         isDigital = new { type = "boolean", description = "Dijital ürün ise true (varsayılan: false)" },
                         whoMade = new { type = "string", description = "Üretici: 'i_did', 'someone_else', 'collective' (varsayılan: 'i_did')" },
                         whenMade = new { type = "string", description = "Üretim zamanı: 'made_to_order', '2020_2026' vb. (varsayılan: 'made_to_order')" },
+                        state = new { type = "string", description = "Yayın durumu: 'draft' (varsayılan, güvenli taslak) veya 'active' (yalnızca kullanıcı açıkça canlı yayın istediğinde)", @enum = new[] { "draft", "active" } },
                         images = new
                         {
                             type = "array",
@@ -623,6 +624,8 @@ public sealed class McpServerService : IMcpServerService
         var isDigital = GetBoolArg(args, "isDigital", false);
         var whoMade = GetStringArg(args, "whoMade", "i_did");
         var whenMade = GetStringArg(args, "whenMade", "made_to_order");
+        var requestedState = GetStringArg(args, "state", "draft").Trim().ToLowerInvariant();
+        var state = requestedState == "active" ? "active" : "draft";
         var tags = GetStringArrayArg(args, "tags");
         var materials = GetStringArrayArg(args, "materials");
         var images = ParseListingImages(args);
@@ -647,7 +650,7 @@ public sealed class McpServerService : IMcpServerService
             IsDigital: isDigital,
             Tags: tags,
             Materials: materials.Count > 0 ? materials : new[] { "PLA Filament", "Plastic" },
-            State: "draft",
+            State: state,
             WhoMade: string.IsNullOrWhiteSpace(whoMade) ? "i_did" : whoMade,
             WhenMade: string.IsNullOrWhiteSpace(whenMade) ? "made_to_order" : whenMade,
             Images: images.Count > 0 ? images : null,
