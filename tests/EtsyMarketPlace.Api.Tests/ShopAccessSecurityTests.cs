@@ -237,4 +237,22 @@ public sealed class ShopAccessSecurityTests : IClassFixture<ApiTestFactory>
         var json = await response.Content.ReadAsStringAsync();
         Assert.DoesNotContain("53236321", json);
     }
+
+    [Theory]
+    [InlineData("/api/etsy/ab-tests?shopId=53236321")]
+    [InlineData("/api/etsy/batch-queue?shopId=53236321")]
+    [InlineData("/api/etsy/tracking?shopId=53236321")]
+    public async Task Phase1Controllers_StoreOwnerAccessingOtherShop_Returns403Forbidden(string url)
+    {
+        var client = TestAuthHelper.CreateAuthenticatedClient(
+            _factory,
+            userId: "phase1-idor-owner",
+            securityStamp: "phase1-idor-stamp",
+            role: UserRoles.StoreOwner,
+            assignedShopIds: ["11111111"]);
+
+        var response = await client.GetAsync(url);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
 }

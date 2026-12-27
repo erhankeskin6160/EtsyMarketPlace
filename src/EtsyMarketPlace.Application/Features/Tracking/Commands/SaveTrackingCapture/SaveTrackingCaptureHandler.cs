@@ -19,7 +19,9 @@ public class SaveTrackingCaptureHandler(
         if (request.Capture == null)
             return ServiceResponse.CreateError("Takip görüntüsü boş olamaz.", HttpStatusCode.BadRequest);
 
-        var item = await repository.SaveCaptureAsync(request.Capture, cancellationToken);
+        var item = !string.IsNullOrWhiteSpace(request.ShopId)
+            ? await repository.SaveCaptureForShopAsync(request.ShopId, request.Capture, request.OwnerUserId, cancellationToken)
+            : await repository.SaveCaptureAsync(request.Capture, cancellationToken);
         return ServiceResponse.CreateSuccess("Takip görüntüsü başarıyla kaydedildi.", item);
     }
 }

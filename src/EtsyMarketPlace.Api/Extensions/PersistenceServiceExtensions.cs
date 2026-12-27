@@ -132,6 +132,7 @@ public static class PersistenceServiceExtensions
         services.AddScoped<IBatchQueueRepository, EfPostgreSqlBatchQueueRepository>();
         services.AddScoped<ITrackingRepository, EfPostgreSqlTrackingRepository>();
         services.AddScoped<IFastCreatorDraftRepository, EfPostgreSqlFastCreatorDraftRepository>();
+        services.AddScoped<EtsyMarketPlace.Application.ListingOptimization.PreFlight.IListingRevisionSnapshotRepository, EfPostgreSqlListingRevisionSnapshotRepository>();
 
         // Yönetişim, Feature Flag, Navlungo & Sipariş Depoları
         services.AddScoped<IFeatureFlagRepository, EfPostgreSqlFeatureFlagRepository>();

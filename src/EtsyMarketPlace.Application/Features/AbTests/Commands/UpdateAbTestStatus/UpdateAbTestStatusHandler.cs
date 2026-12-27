@@ -16,7 +16,9 @@ public class UpdateAbTestStatusHandler(
         if (cancellationToken.IsCancellationRequested)
             return ServiceResponse.CreateError(ResponseMessage.OperationCancelled, HttpStatusCode.RequestTimeout);
 
-        var updated = await repository.UpdateStatusAsync(request.Id, request.Status, cancellationToken);
+        var updated = !string.IsNullOrWhiteSpace(request.ShopId)
+            ? await repository.UpdateStatusForShopAsync(request.ShopId, request.Id, request.Status, cancellationToken)
+            : await repository.UpdateStatusAsync(request.Id, request.Status, cancellationToken);
         if (updated is null)
         {
             return ServiceResponse.CreateNotFound($"A/B test #{request.Id} bulunamadı.");

@@ -16,7 +16,9 @@ public class GetTrackingItemsHandler(
         if (cancellationToken.IsCancellationRequested)
             return ServiceResponse.CreateError(ResponseMessage.OperationCancelled, HttpStatusCode.RequestTimeout);
 
-        var items = await repository.GetItemsAsync(cancellationToken);
+        var items = !string.IsNullOrWhiteSpace(request.ShopId)
+            ? await repository.GetItemsForShopAsync(request.ShopId, cancellationToken)
+            : await repository.GetItemsAsync(cancellationToken);
         return ServiceResponse.CreateSuccess(ResponseMessage.Succeed, items);
     }
 }

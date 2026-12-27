@@ -6,5 +6,7 @@ using MediatR;
 
 public class CreateAbTestRequest : IRequest<ServiceResponse>
 {
+    public string ShopId { get; set; } = string.Empty;
+    public string? OwnerUserId { get; set; }
     public SaveAbTestExperiment Experiment { get; set; } = null!;
 }

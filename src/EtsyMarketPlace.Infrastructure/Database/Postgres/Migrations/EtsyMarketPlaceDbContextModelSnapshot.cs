@@ -698,6 +698,11 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                         .HasDefaultValue(0)
                         .HasColumnName("overall_score");
 
+                    b.Property<string>("OwnerUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("owner_user_id");
+
                     b.Property<DateTime?>("ProcessedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("processed_at");
@@ -708,6 +713,14 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                         .HasColumnType("text")
                         .HasDefaultValue("[]")
                         .HasColumnName("risk_warnings");
+
+                    b.Property<string>("ShopId")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasDefaultValue("")
+                        .HasColumnName("shop_id");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -732,6 +745,8 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Status");
+
+                    b.HasIndex("ShopId", "Status");
 
                     b.ToTable("batch_queue_items", (string)null);
                 });
@@ -1107,6 +1122,19 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                         .HasDefaultValue("")
                         .HasColumnName("listing_title");
 
+                    b.Property<string>("OwnerUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<string>("ShopId")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasDefaultValue("")
+                        .HasColumnName("shop_id");
+
                     b.Property<DateTime>("StartDate")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("start_date");
@@ -1166,6 +1194,8 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                     b.HasIndex("CreatedAt");
 
                     b.HasIndex("ListingId");
+
+                    b.HasIndex("ShopId", "CreatedAt");
 
                     b.ToTable("listing_ab_tests", (string)null);
                 });
@@ -1232,6 +1262,86 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                     b.HasKey("ShopId", "ListingId");
 
                     b.ToTable("listing_ai_audits", (string)null);
+                });
+
+            modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.ListingRevisionSnapshotEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("description");
+
+                    b.Property<long>("ListingId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("listing_id");
+
+                    b.Property<string>("MaterialsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("materials_json");
+
+                    b.Property<string>("OwnerUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<decimal?>("PriceUsd")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("price_usd");
+
+                    b.Property<int?>("Quantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("ShopId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("shop_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasDefaultValue("update-listing")
+                        .HasColumnName("source");
+
+                    b.Property<string>("TagsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("tags_json");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ShopId", "ListingId", "CreatedAtUtc");
+
+                    b.ToTable("listing_revision_snapshots", (string)null);
                 });
 
             modelBuilder.Entity("EtsyMarketPlace.Domain.Entities.ListingTrafficDaily", b =>
@@ -1932,6 +2042,19 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("external_key");
 
+                    b.Property<string>("OwnerUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<string>("ShopId")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasDefaultValue("")
+                        .HasColumnName("shop_id");
+
                     b.Property<string>("Url")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1941,7 +2064,9 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EntityType", "ExternalKey")
+                    b.HasIndex("ShopId");
+
+                    b.HasIndex("ShopId", "EntityType", "ExternalKey")
                         .IsUnique();
 
                     b.ToTable("tracking_items", (string)null);

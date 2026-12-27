@@ -32,4 +32,36 @@ public interface IAbTestRepository
     Task<bool> DeleteAsync(
         long id,
         CancellationToken cancellationToken = default);
+
+    Task<ListingAbTestExperiment> SaveForShopAsync(
+        string shopId,
+        SaveAbTestExperiment experiment,
+        string? ownerUserId = null,
+        CancellationToken cancellationToken = default) =>
+        SaveAsync(experiment, cancellationToken);
+
+    Task<IReadOnlyList<ListingAbTestExperiment>> GetRecentForShopAsync(
+        string shopId,
+        int limit = 50,
+        CancellationToken cancellationToken = default) =>
+        GetRecentAsync(limit, cancellationToken);
+
+    Task<IReadOnlyList<ListingAbTestExperiment>> GetByListingIdForShopAsync(
+        string shopId,
+        string listingId,
+        CancellationToken cancellationToken = default) =>
+        GetByListingIdAsync(listingId, cancellationToken);
+
+    Task<ListingAbTestExperiment?> UpdateStatusForShopAsync(
+        string shopId,
+        long id,
+        AbTestStatus status,
+        CancellationToken cancellationToken = default) =>
+        UpdateStatusAsync(id, status, cancellationToken);
+
+    Task<bool> DeleteForShopAsync(
+        string shopId,
+        long id,
+        CancellationToken cancellationToken = default) =>
+        DeleteAsync(id, cancellationToken);
 }

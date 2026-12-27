@@ -13,12 +13,15 @@ interface BatchItem {
   originalDescription: string;
   targetKeyword: string;
   category: string;
-  status: 'Pending' | 'Processing' | 'Completed' | 'RiskWarning' | 'SyncedToEtsy';
+  status: 'Pending' | 'Processing' | 'Completed' | 'RiskWarning' | 'Failed' | 'SyncedToEtsy';
   overallScore: number;
   optimizedTitle: string;
   optimizedDescription: string;
   optimizedTags: string[];
+  riskWarnings: string[];
+  errorMessage?: string;
   processedAt?: string;
+  isBusy?: boolean;
 }
 
 @Component({
@@ -68,7 +71,9 @@ interface BatchItem {
         </div>
         <div class="kpi-card">
           <span class="kpi-label">{{ t('tools.batchQueue.kpi.riskPolicyCheck') }}</span>
-          <span class="kpi-val text-emerald">{{ t('tools.batchQueue.kpi.zeroWarnings') }}</span>
+          <span class="kpi-val" [ngClass]="getRiskWarningCount() > 0 ? 'text-amber' : 'text-emerald'">
+            {{ getRiskWarningCount() > 0 ? (getRiskWarningCount() + ' ⚠️') : t('tools.batchQueue.kpi.zeroWarnings') }}
+          </span>
           <span class="kpi-sub">{{ t('tools.batchQueue.kpi.antiBanVerified') }}</span>
         </div>
       </div>
@@ -125,13 +130,16 @@ interface BatchItem {
                 </td>
                 <td>
                   <div class="action-btn-row">
-                    <button *ngIf="item.status === 'Pending'" class="btn-single-opt" (click)="optimizeSingle(item)">
-                      {{ t('tools.batchQueue.optimizeBtn') }}
+                    <button *ngIf="item.status === 'Pending' || item.status === 'Failed'" class="btn-single-opt" [disabled]="item.isBusy || isProcessingBatch" (click)="optimizeSingle(item)">
+                      {{ item.isBusy ? '⏳' : t('tools.batchQueue.optimizeBtn') }}
                     </button>
-                    <button *ngIf="item.status === 'Completed'" class="btn-sync-etsy" (click)="syncItemToEtsy(item)">
-                      {{ t('tools.batchQueue.pushToEtsyBtn') }}
+                    <button *ngIf="item.status === 'Completed' || item.status === 'RiskWarning'" class="btn-sync-etsy" [disabled]="item.isBusy || isProcessingBatch" (click)="syncItemToEtsy(item)">
+                      {{ item.isBusy ? '⏳' : t('tools.batchQueue.pushToEtsyBtn') }}
                     </button>
                     <span *ngIf="item.status === 'SyncedToEtsy'" class="synced-check">{{ t('tools.batchQueue.liveBadge') }}</span>
+                  </div>
+                  <div *ngIf="item.riskWarnings.length > 0" class="risk-inline-hint" [title]="item.riskWarnings.join(' | ')">
+                    ⚠️ {{ item.riskWarnings[0] }}
                   </div>
                 </td>
               </tr>
@@ -400,24 +408,43 @@ export class BatchQueueComponent implements OnInit {
     this.loadQueue();
   }
 
+  private mapApiItem(d: any): BatchItem {
+    const rawStatus = d?.status;
+    let status: BatchItem['status'] = 'Pending';
+    if (rawStatus === 1 || rawStatus === 'Processing') status = 'Processing';
+    else if (rawStatus === 2 || rawStatus === 'Completed') status = 'Completed';
+    else if (rawStatus === 3 || rawStatus === 'RiskWarning') status = 'RiskWarning';
+    else if (rawStatus === 4 || rawStatus === 'Failed') status = 'Failed';
+    else if (rawStatus === 5 || rawStatus === 'SyncedToEtsy' || d?.isSyncedToEtsy) status = 'SyncedToEtsy';
+
+    return {
+      id: d.id,
+      listingId: d.listingId || d.listing_id || '',
+      originalTitle: d.originalTitle || d.original_title || '',
+      originalDescription: d.originalDescription || d.original_description || '',
+      targetKeyword: d.targetKeyword || d.target_keyword || '',
+      category: d.category || 'Genel',
+      status,
+      overallScore: d.overallScore ?? d.overall_score ?? 0,
+      optimizedTitle: d.optimizedTitle || d.optimized_title || '',
+      optimizedDescription: d.optimizedDescription || d.optimized_description || '',
+      optimizedTags: Array.isArray(d.optimizedTags || d.optimized_tags) ? (d.optimizedTags || d.optimized_tags) : [],
+      riskWarnings: Array.isArray(d.riskWarnings || d.risk_warnings) ? (d.riskWarnings || d.risk_warnings) : [],
+      errorMessage: d.errorMessage || d.error_message || undefined,
+      processedAt: d.processedAt || d.processed_at || undefined,
+      isBusy: false
+    };
+  }
+
+  private showToast(msg: string, durationMs = 3500): void {
+    this.toastMessage = msg;
+    scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', durationMs);
+  }
+
   loadQueue(): void {
     this.etsyApi.getBatchQueue().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (data) => {
-        if (data && data.length > 0) {
-          this.items = data.map((d: any) => ({
-            id: d.id,
-            listingId: d.listingId || d.listing_id,
-            originalTitle: d.originalTitle || d.original_title,
-            originalDescription: d.originalDescription || d.original_description,
-            targetKeyword: d.targetKeyword || d.target_keyword,
-            category: d.category || 'Genel',
-            status: d.status === 2 ? 'Completed' : (d.status === 5 ? 'SyncedToEtsy' : 'Pending'),
-            overallScore: d.overallScore || d.overall_score || 75,
-            optimizedTitle: d.optimizedTitle || d.optimized_title || '',
-            optimizedDescription: d.optimizedDescription || d.optimized_description || '',
-            optimizedTags: d.optimizedTags || d.optimized_tags || []
-          }));
-        }
+        this.items = Array.isArray(data) ? data.map(d => this.mapApiItem(d)) : [];
       }
     });
   }
@@ -435,121 +462,104 @@ export class BatchQueueComponent implements OnInit {
     return this.items.filter(i => i.status === 'SyncedToEtsy').length;
   }
 
+  getRiskWarningCount(): number {
+    return this.items.filter(i => i.status === 'RiskWarning' || i.riskWarnings.length > 0).length;
+  }
+
   getAverageScore(): number {
-    if (this.items.length === 0) return 0;
-    const sum = this.items.reduce((acc, i) => acc + (i.overallScore || 0), 0);
-    return Math.round(sum / this.items.length);
-  }
-
-  private generateDynamicSeoTitle(item: BatchItem): string {
-    const kw = (item.targetKeyword || 'Handmade Gift').trim();
-    const orig = (item.originalTitle || 'Artisan Craft Item').slice(0, 48).trim();
-    return `${kw} - ${orig}, Artisan Custom Display Decor, Unique Collectible Present`;
-  }
-
-  private generateDynamicTags(item: BatchItem): string[] {
-    const base = item.targetKeyword ? item.targetKeyword.toLowerCase().trim() : 'handmade gift';
-    const words = base.split(' ').filter(Boolean);
-    const tags = [
-      base,
-      ...words.map(w => `${w} decor`),
-      ...words.map(w => `${w} gift`),
-      'artisan craft',
-      'etsy best seller',
-      'custom handmade',
-      'unique design',
-      'room aesthetic'
-    ];
-    return Array.from(new Set(tags)).slice(0, 13);
+    const scored = this.items.filter(i => i.overallScore > 0);
+    if (scored.length === 0) return 0;
+    const sum = scored.reduce((acc, i) => acc + i.overallScore, 0);
+    return Math.round(sum / scored.length);
   }
 
   optimizeSingle(item: BatchItem): void {
-    item.status = 'Completed';
-    item.overallScore = 93;
-    item.optimizedTitle = this.generateDynamicSeoTitle(item);
-    item.optimizedDescription = `Handcrafted premium quality ${item.targetKeyword || 'item'}. Produced with eco-friendly durable materials. Specially packaged for gift giving with fast and secure international shipping.`;
-    item.optimizedTags = this.generateDynamicTags(item);
+    if (item.isBusy || this.isProcessingBatch) return;
+    item.isBusy = true;
+    item.status = 'Processing';
 
-    this.etsyApi.processBatchItem(item.id, {
-      optimizedTitle: item.optimizedTitle,
-      optimizedDescription: item.optimizedDescription,
-      optimizedTags: item.optimizedTags,
-      overallScore: 93,
-      status: 2
-    }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
-      next: () => {
-        this.toastMessage = this.transloco.translate('tools.batchQueue.toasts.optimizedAi', {
-          listingId: item.listingId,
-          keyword: item.targetKeyword
-        });
-        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
-      },
-      error: () => {
-        this.toastMessage = this.transloco.translate('tools.batchQueue.toasts.optimizedLocal', {
-          listingId: item.listingId
-        });
-        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
-      }
-    });
+    this.etsyApi.optimizeSingleBatchItem(item.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(markForCheckOnEmit(this._onPushCdr))
+      .subscribe({
+        next: (updated) => {
+          const mapped = this.mapApiItem(updated);
+          const idx = this.items.findIndex(x => x.id === item.id);
+          if (idx >= 0) this.items[idx] = mapped;
+          this.showToast(
+            this.transloco.translate('tools.batchQueue.toasts.optimizedAi', {
+              listingId: mapped.listingId,
+              keyword: mapped.targetKeyword
+            })
+          );
+        },
+        error: (err) => {
+          item.isBusy = false;
+          item.status = 'Pending';
+          this.showToast(`❌ ${err?.error?.message || err?.message || 'Sunucu optimizasyonu başarısız oldu.'}`, 4500);
+        }
+      });
   }
 
   runBatchOptimization(): void {
     const pendings = this.items.filter(i => i.status === 'Pending');
     if (pendings.length === 0) {
-      this.toastMessage = this.transloco.translate('tools.batchQueue.toasts.noPending');
-      scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
+      this.showToast(this.transloco.translate('tools.batchQueue.toasts.noPending'));
       return;
     }
 
     this.isProcessingBatch = true;
-    this.processProgress = 10;
-    const interval = scheduleOnPushInterval(this._onPushCdr, () => {
-      this.processProgress += 30;
-      if (this.processProgress >= 100) {
-        clearInterval(interval);
-        this.isProcessingBatch = false;
-        pendings.forEach(p => {
-          p.status = 'Completed';
-          p.overallScore = 94;
-          p.optimizedTitle = this.generateDynamicSeoTitle(p);
-          p.optimizedDescription = `Handcrafted premium quality ${p.targetKeyword}. Specially packaged with secure shipping.`;
-          p.optimizedTags = this.generateDynamicTags(p);
-          this.etsyApi.processBatchItem(p.id, {
-            optimizedTitle: p.optimizedTitle,
-            optimizedDescription: p.optimizedDescription,
-            optimizedTags: p.optimizedTags,
-            overallScore: 94,
-            status: 2
-          }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({ error: () => {} });
-        });
-        this.toastMessage = this.transloco.translate('tools.batchQueue.toasts.batchDone', { count: pendings.length });
-        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 4000);
-      }
-    }, 600);
+    this.processProgress = 15;
+
+    this.etsyApi.runBatchQueue(Math.min(100, pendings.length))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(markForCheckOnEmit(this._onPushCdr))
+      .subscribe({
+        next: (res) => {
+          this.isProcessingBatch = false;
+          this.processProgress = 100;
+          this.loadQueue();
+          this.showToast(
+            this.transloco.translate('tools.batchQueue.toasts.batchDone', {
+              count: res?.processedCount ?? pendings.length
+            }),
+            4000
+          );
+        },
+        error: (err) => {
+          this.isProcessingBatch = false;
+          this.processProgress = 0;
+          this.showToast(`❌ ${err?.error?.message || err?.message || 'Toplu kuyruk çalıştırılamadı.'}`, 4500);
+        }
+      });
   }
 
   syncItemToEtsy(item: BatchItem): void {
-    item.status = 'SyncedToEtsy';
-    this.etsyApi.processBatchItem(item.id, {
-      optimizedTitle: item.optimizedTitle,
-      optimizedDescription: item.optimizedDescription,
-      optimizedTags: item.optimizedTags,
-      overallScore: item.overallScore,
-      status: 5
-    }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
-      next: () => {
-        this.toastMessage = this.transloco.translate('tools.batchQueue.toasts.syncedEtsy', { listingId: item.listingId });
-        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
-      }
-    });
+    if (item.isBusy || this.isProcessingBatch) return;
+    item.isBusy = true;
+
+    this.etsyApi.syncBatchItemToEtsy(item.id, false)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(markForCheckOnEmit(this._onPushCdr))
+      .subscribe({
+        next: (updated) => {
+          const mapped = this.mapApiItem(updated);
+          const idx = this.items.findIndex(x => x.id === item.id);
+          if (idx >= 0) this.items[idx] = mapped;
+          this.showToast(this.transloco.translate('tools.batchQueue.toasts.syncedEtsy', { listingId: mapped.listingId }));
+        },
+        error: (err) => {
+          item.isBusy = false;
+          this.showToast(`⚠️ ${err?.error?.message || err?.message || 'Etsy aktarımı engellendi veya başarısız oldu.'}`, 5000);
+        }
+      });
   }
 
   clearCompleted(): void {
-    this.items = this.items.filter(i => i.status === 'Pending');
     this.etsyApi.clearCompletedBatch().pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: () => {
-        this.toastMessage = this.transloco.translate('tools.batchQueue.toasts.cleared');
-        scheduleOnPushTimeout(this._onPushCdr, () => this.toastMessage = '', 3000);
+        this.loadQueue();
+        this.showToast(this.transloco.translate('tools.batchQueue.toasts.cleared'));
       }
     });
   }

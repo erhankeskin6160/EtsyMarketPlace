@@ -5,4 +5,5 @@ using MediatR;
 
 public class ClearCompletedBatchRequest : IRequest<ServiceResponse>
 {
+    public string ShopId { get; set; } = string.Empty;
 }

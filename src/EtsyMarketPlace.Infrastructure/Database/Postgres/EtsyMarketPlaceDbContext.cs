@@ -46,6 +46,7 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
     public DbSet<OrderAddress> OrderAddresses => Set<OrderAddress>();
     public DbSet<ListingAbTest> ListingAbTests => Set<ListingAbTest>();
     public DbSet<BatchQueueItemEntity> BatchQueueItems => Set<BatchQueueItemEntity>();
+    public DbSet<ListingRevisionSnapshotEntity> ListingRevisionSnapshots => Set<ListingRevisionSnapshotEntity>();
     public DbSet<AiUsageRecordEntity> AiUsageHistory => Set<AiUsageRecordEntity>();
     public DbSet<TrackingItemEntity> TrackingItems => Set<TrackingItemEntity>();
     public DbSet<TrackingSnapshotEntity> TrackingSnapshots => Set<TrackingSnapshotEntity>();
@@ -454,6 +455,8 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
             entity.ToTable("listing_ab_tests");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(e => e.ShopId).HasColumnName("shop_id").HasMaxLength(64).HasDefaultValue(string.Empty);
+            entity.Property(e => e.OwnerUserId).HasColumnName("owner_user_id").HasMaxLength(128);
             entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone");
             entity.Property(e => e.ListingId).HasColumnName("listing_id").HasMaxLength(64).HasDefaultValue(string.Empty);
             entity.Property(e => e.ListingTitle).HasColumnName("listing_title").HasMaxLength(500).HasDefaultValue(string.Empty);
@@ -476,6 +479,7 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
 
             entity.HasIndex(e => e.CreatedAt);
             entity.HasIndex(e => e.ListingId);
+            entity.HasIndex(e => new { e.ShopId, e.CreatedAt });
         });
 
         // 19. BatchQueueItemEntity
@@ -484,6 +488,8 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
             entity.ToTable("batch_queue_items");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(e => e.ShopId).HasColumnName("shop_id").HasMaxLength(64).HasDefaultValue(string.Empty);
+            entity.Property(e => e.OwnerUserId).HasColumnName("owner_user_id").HasMaxLength(128);
             entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone");
             entity.Property(e => e.ListingId).HasColumnName("listing_id").HasMaxLength(64).HasDefaultValue(string.Empty);
             entity.Property(e => e.OriginalTitle).HasColumnName("original_title").HasColumnType("text").HasDefaultValue(string.Empty);
@@ -507,6 +513,28 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
             entity.Property(e => e.AbTestStatus).HasColumnName("ab_test_status").HasMaxLength(50);
 
             entity.HasIndex(e => e.Status);
+            entity.HasIndex(e => new { e.ShopId, e.Status });
+        });
+
+        // 19b. ListingRevisionSnapshotEntity (F1 Pre-Flight otomatik geri alma yedeği)
+        modelBuilder.Entity<ListingRevisionSnapshotEntity>(entity =>
+        {
+            entity.ToTable("listing_revision_snapshots");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(e => e.ShopId).HasColumnName("shop_id").IsRequired().HasMaxLength(64);
+            entity.Property(e => e.ListingId).HasColumnName("listing_id");
+            entity.Property(e => e.OwnerUserId).HasColumnName("owner_user_id").HasMaxLength(128);
+            entity.Property(e => e.Source).HasColumnName("source").HasMaxLength(64).HasDefaultValue("update-listing");
+            entity.Property(e => e.Title).HasColumnName("title").HasColumnType("text").HasDefaultValue(string.Empty);
+            entity.Property(e => e.Description).HasColumnName("description").HasColumnType("text").HasDefaultValue(string.Empty);
+            entity.Property(e => e.TagsJson).HasColumnName("tags_json").HasColumnType("text").HasDefaultValue("[]");
+            entity.Property(e => e.MaterialsJson).HasColumnName("materials_json").HasColumnType("text").HasDefaultValue("[]");
+            entity.Property(e => e.PriceUsd).HasColumnName("price_usd").HasPrecision(18, 2);
+            entity.Property(e => e.Quantity).HasColumnName("quantity");
+            entity.Property(e => e.CreatedAtUtc).HasColumnName("created_at_utc").HasColumnType("timestamp with time zone");
+
+            entity.HasIndex(e => new { e.ShopId, e.ListingId, e.CreatedAtUtc });
         });
 
         // 20. AiUsageRecordEntity
@@ -537,13 +565,16 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
             entity.ToTable("tracking_items");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(e => e.ShopId).HasColumnName("shop_id").HasMaxLength(64).HasDefaultValue(string.Empty);
+            entity.Property(e => e.OwnerUserId).HasColumnName("owner_user_id").HasMaxLength(128);
             entity.Property(e => e.EntityType).HasColumnName("entity_type");
             entity.Property(e => e.ExternalKey).HasColumnName("external_key").HasMaxLength(128).IsRequired();
             entity.Property(e => e.DisplayName).HasColumnName("display_name").HasMaxLength(255).IsRequired();
             entity.Property(e => e.Url).HasColumnName("url").HasColumnType("text").HasDefaultValue(string.Empty);
             entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone");
 
-            entity.HasIndex(e => new { e.EntityType, e.ExternalKey }).IsUnique();
+            entity.HasIndex(e => new { e.ShopId, e.EntityType, e.ExternalKey }).IsUnique();
+            entity.HasIndex(e => e.ShopId);
 
             entity.HasMany(e => e.Snapshots)
                 .WithOne(s => s.TrackingItem)

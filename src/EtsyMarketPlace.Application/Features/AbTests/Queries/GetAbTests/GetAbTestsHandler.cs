@@ -16,9 +16,10 @@ public class GetAbTestsHandler(
         if (cancellationToken.IsCancellationRequested)
             return ServiceResponse.CreateError(ResponseMessage.OperationCancelled, HttpStatusCode.RequestTimeout);
 
+        var hasShop = !string.IsNullOrWhiteSpace(request.ShopId);
         var tests = string.IsNullOrWhiteSpace(request.ListingId)
-            ? await repository.GetRecentAsync(request.Limit, cancellationToken)
-            : await repository.GetByListingIdAsync(request.ListingId, cancellationToken);
+            ? (hasShop ? await repository.GetRecentForShopAsync(request.ShopId, request.Limit, cancellationToken) : await repository.GetRecentAsync(request.Limit, cancellationToken))
+            : (hasShop ? await repository.GetByListingIdForShopAsync(request.ShopId, request.ListingId, cancellationToken) : await repository.GetByListingIdAsync(request.ListingId, cancellationToken));
 
         return ServiceResponse.CreateSuccess(ResponseMessage.Succeed, tests);
     }

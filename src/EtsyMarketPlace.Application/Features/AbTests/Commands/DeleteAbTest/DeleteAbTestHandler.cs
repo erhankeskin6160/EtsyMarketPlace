@@ -16,7 +16,9 @@ public class DeleteAbTestHandler(
         if (cancellationToken.IsCancellationRequested)
             return ServiceResponse.CreateError(ResponseMessage.OperationCancelled, HttpStatusCode.RequestTimeout);
 
-        var deleted = await repository.DeleteAsync(request.Id, cancellationToken);
+        var deleted = !string.IsNullOrWhiteSpace(request.ShopId)
+            ? await repository.DeleteForShopAsync(request.ShopId, request.Id, cancellationToken)
+            : await repository.DeleteAsync(request.Id, cancellationToken);
         if (!deleted)
         {
             return ServiceResponse.CreateNotFound($"Silinecek A/B test #{request.Id} bulunamadı.");

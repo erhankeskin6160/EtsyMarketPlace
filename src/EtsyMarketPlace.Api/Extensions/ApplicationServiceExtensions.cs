@@ -101,6 +101,7 @@ public static class ApplicationServiceExtensions
         services.AddScoped<IFastListingPublishService, FastListingPublishService>();
         services.AddScoped<IEtsyListingService, EtsyListingService>();
         services.AddScoped<IAiListingOptimizerUseCase, AiListingOptimizationUseCase>();
+        services.AddSingleton<EtsyMarketPlace.Application.ListingOptimization.PreFlight.IPreFlightListingGate, EtsyMarketPlace.Application.ListingOptimization.PreFlight.PreFlightListingGateService>();
 
         services.AddHttpClient<IShopierApiClient, ShopierApiClient>(client =>
         {

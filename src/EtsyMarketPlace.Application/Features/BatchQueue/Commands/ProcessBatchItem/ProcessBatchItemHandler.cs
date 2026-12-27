@@ -17,7 +17,10 @@ public class ProcessBatchItemHandler(
         if (cancellationToken.IsCancellationRequested)
             return ServiceResponse.CreateError(ResponseMessage.OperationCancelled, HttpStatusCode.RequestTimeout);
 
-        var existing = await repository.GetByIdAsync(request.Id, cancellationToken);
+        var hasShop = !string.IsNullOrWhiteSpace(request.ShopId);
+        var existing = hasShop
+            ? await repository.GetByIdForShopAsync(request.ShopId, request.Id, cancellationToken)
+            : await repository.GetByIdAsync(request.Id, cancellationToken);
         if (existing == null)
         {
             return ServiceResponse.CreateNotFound($"Kuyruk öğesi #{request.Id} bulunamadı.");
@@ -33,7 +36,9 @@ public class ProcessBatchItemHandler(
             ProcessedAt = DateTimeOffset.UtcNow
         };
 
-        var result = await repository.UpdateItemAsync(updated, cancellationToken);
+        var result = hasShop
+            ? await repository.UpdateItemForShopAsync(request.ShopId, updated, cancellationToken)
+            : await repository.UpdateItemAsync(updated, cancellationToken);
         return ServiceResponse.CreateSuccess("Kuyruk öğesi başarıyla güncellendi.", result);
     }
 }

@@ -17,9 +17,10 @@ public class GetBatchQueueHandler(
         if (cancellationToken.IsCancellationRequested)
             return ServiceResponse.CreateError(ResponseMessage.OperationCancelled, HttpStatusCode.RequestTimeout);
 
+        var hasShop = !string.IsNullOrWhiteSpace(request.ShopId);
         var items = string.Equals(request.Status, "Pending", StringComparison.OrdinalIgnoreCase)
-            ? await repository.GetPendingAsync(100, cancellationToken)
-            : await repository.GetAllAsync(200, cancellationToken);
+            ? (hasShop ? await repository.GetPendingForShopAsync(request.ShopId, 100, cancellationToken) : await repository.GetPendingAsync(100, cancellationToken))
+            : (hasShop ? await repository.GetAllForShopAsync(request.ShopId, 200, cancellationToken) : await repository.GetAllAsync(200, cancellationToken));
 
         return ServiceResponse.CreateSuccess(ResponseMessage.Succeed, items);
     }

@@ -5,6 +5,8 @@ using EtsyMarketPlace.Api.Security;
 using EtsyMarketPlace.Application.Common.Localization;
 using EtsyMarketPlace.Application.Features.Listings.Commands.AiOptimizeListing;
 using EtsyMarketPlace.Application.Features.Listings.Commands.CreateListing;
+using EtsyMarketPlace.Application.Features.Listings.Commands.EvaluatePreFlight;
+using EtsyMarketPlace.Application.Features.Listings.Commands.RollbackListingSnapshot;
 using EtsyMarketPlace.Application.Features.Listings.Commands.RunVariationPricingAgent;
 using EtsyMarketPlace.Application.Features.Listings.Commands.SuggestListingVariations;
 using EtsyMarketPlace.Application.Features.Listings.Commands.UpdateListing;
@@ -12,9 +14,11 @@ using EtsyMarketPlace.Application.Features.Listings.Commands.UpdateListingState;
 using EtsyMarketPlace.Application.Features.Listings.Images;
 using EtsyMarketPlace.Application.Features.Listings.Inventory;
 using EtsyMarketPlace.Application.Features.Listings.Queries.GetListingAudits;
+using EtsyMarketPlace.Application.Features.Listings.Queries.GetListingSnapshots;
 using EtsyMarketPlace.Application.Features.Listings.Queries.GetShopListings;
 using EtsyMarketPlace.Application.Features.Listings.Queries.GetTaxonomyProperties;
 using EtsyMarketPlace.Application.ListingOptimization;
+using EtsyMarketPlace.Application.ListingOptimization.PreFlight;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -256,6 +260,54 @@ public class EtsyListingsController(
 
         var enrichedRequest = request with { ApiKey = ResolveAiApiKey(request.Provider, request.ApiKey) };
         return FromServiceResponse(await mediator.Send(new SuggestListingVariationsCommand(enrichedRequest), cancellationToken));
+    }
+
+    [HttpPost("listings/pre-flight")]
+    [EndpointSummary("F1: Birleşik Pre-Flight Kalite, IP/Marka ve En Kötü Senaryo Marj (C_max) Değerlendirmesi")]
+    public async Task<IActionResult> EvaluatePreFlight(
+        [FromBody] PreFlightListingInput input,
+        [FromQuery] string? shopId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var resolvedShopId = ResolveShopId(shopId, config);
+        return FromServiceResponse(await mediator.Send(
+            new EvaluatePreFlightCommand { ShopId = resolvedShopId, Input = input },
+            cancellationToken));
+    }
+
+    [HttpGet("listings/{listingId:long}/snapshots")]
+    [EndpointSummary("F1: İlanın Otomatik Alınmış Geri Alma Anlık Görüntülerini (Snapshots) Listele")]
+    public async Task<IActionResult> GetListingSnapshots(
+        long listingId,
+        [FromQuery] string? shopId = null,
+        [FromQuery] int limit = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var resolvedShopId = ResolveShopId(shopId, config);
+        return FromServiceResponse(await mediator.Send(
+            new GetListingSnapshotsQuery { ShopId = resolvedShopId, ListingId = listingId, Limit = limit },
+            cancellationToken));
+    }
+
+    [HttpPost("listings/{listingId:long}/snapshots/{snapshotId:long}/rollback")]
+    [EndpointSummary("F1: İlanı Seçilen Snapshot Sürümüne Geri Döndür")]
+    public async Task<IActionResult> RollbackListingSnapshot(
+        long listingId,
+        long snapshotId,
+        [FromQuery] string? shopId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var resolvedShopId = ResolveShopId(shopId, config);
+        var ownerId = User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? User?.Identity?.Name;
+        return FromServiceResponse(await mediator.Send(
+            new RollbackListingSnapshotCommand
+            {
+                ShopId = resolvedShopId,
+                ListingId = listingId,
+                SnapshotId = snapshotId,
+                OwnerUserId = ownerId
+            },
+            cancellationToken));
     }
 
     private string ResolveAiApiKey(string? provider, string? requestApiKey)

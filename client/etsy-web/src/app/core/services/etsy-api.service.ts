@@ -1210,24 +1210,79 @@ export class EtsyApiService {
     return this.http.post<Record<string, unknown>>(`${this.API_BASE}/api/etsy/ai-usage`, record);
   }
 
-  // ── Batch Queue Endpoints ─────────────────────────────────────────────────
-  getBatchQueue(status?: string): Observable<any[]> {
+  // ── Pre-Flight Gate & Revision Snapshots (F1) ─────────────────────────
+  evaluatePreFlightListing(input: Record<string, unknown>, shopId?: string): Observable<Record<string, unknown>> {
+    const sid = encodeURIComponent(shopId || this.activeShopId());
+    return this.http.post<Record<string, unknown>>(`${this.API_BASE}/api/etsy/listings/pre-flight?shopId=${sid}`, input);
+  }
+
+  getListingSnapshots(listingId: number, limit = 20, shopId?: string): Observable<Record<string, unknown>[]> {
+    const sid = encodeURIComponent(shopId || this.activeShopId());
+    return this.http.get<Record<string, unknown>[]>(
+      `${this.API_BASE}/api/etsy/listings/${listingId}/snapshots?shopId=${sid}&limit=${limit}`
+    );
+  }
+
+  rollbackListingSnapshot(listingId: number, snapshotId: number, shopId?: string): Observable<Record<string, unknown>> {
+    const sid = encodeURIComponent(shopId || this.activeShopId());
+    return this.http.post<Record<string, unknown>>(
+      `${this.API_BASE}/api/etsy/listings/${listingId}/snapshots/${snapshotId}/rollback?shopId=${sid}`,
+      {}
+    );
+  }
+
+  // ── Batch Queue Endpoints (F2 — ShopId İzole + Gerçek Sunucu Motoru) ──
+  getBatchQueue(status?: string, shopId?: string): Observable<any[]> {
+    const sid = encodeURIComponent(shopId || this.activeShopId());
     const url = status
-      ? `${this.API_BASE}/api/etsy/batch-queue?status=${encodeURIComponent(status)}`
-      : `${this.API_BASE}/api/etsy/batch-queue`;
+      ? `${this.API_BASE}/api/etsy/batch-queue?shopId=${sid}&status=${encodeURIComponent(status)}`
+      : `${this.API_BASE}/api/etsy/batch-queue?shopId=${sid}`;
     return this.http.get<any[]>(url);
   }
 
-  enqueueBatch(items: Record<string, unknown>[]): Observable<Record<string, unknown>[]> {
-    return this.http.post<Record<string, unknown>[]>(`${this.API_BASE}/api/etsy/batch-queue/enqueue`, { items });
+  enqueueBatch(items: Record<string, unknown>[], shopId?: string): Observable<Record<string, unknown>[]> {
+    const sid = encodeURIComponent(shopId || this.activeShopId());
+    return this.http.post<Record<string, unknown>[]>(`${this.API_BASE}/api/etsy/batch-queue/enqueue?shopId=${sid}`, { items });
   }
 
-  processBatchItem(id: number, req: Record<string, unknown>): Observable<Record<string, unknown>> {
-    return this.http.post<Record<string, unknown>>(`${this.API_BASE}/api/etsy/batch-queue/${id}/process`, req);
+  runBatchQueue(maxItems = 25, shopId?: string): Observable<{
+    processedCount: number;
+    completedCount: number;
+    riskWarningCount: number;
+    failedCount: number;
+    items: any[];
+  }> {
+    const sid = encodeURIComponent(shopId || this.activeShopId());
+    return this.http.post<{
+      processedCount: number;
+      completedCount: number;
+      riskWarningCount: number;
+      failedCount: number;
+      items: any[];
+    }>(`${this.API_BASE}/api/etsy/batch-queue/run?shopId=${sid}&maxItems=${maxItems}`, {});
   }
 
-  clearCompletedBatch(): Observable<{ success: boolean; cleared: number }> {
-    return this.http.delete<{ success: boolean; cleared: number }>(`${this.API_BASE}/api/etsy/batch-queue/completed`);
+  optimizeSingleBatchItem(id: number, shopId?: string): Observable<any> {
+    const sid = encodeURIComponent(shopId || this.activeShopId());
+    return this.http.post<any>(`${this.API_BASE}/api/etsy/batch-queue/${id}/optimize?shopId=${sid}`, {});
+  }
+
+  syncBatchItemToEtsy(id: number, acknowledgeRiskOverride = false, shopId?: string): Observable<any> {
+    const sid = encodeURIComponent(shopId || this.activeShopId());
+    return this.http.post<any>(
+      `${this.API_BASE}/api/etsy/batch-queue/${id}/sync-etsy?shopId=${sid}&acknowledgeRiskOverride=${acknowledgeRiskOverride}`,
+      {}
+    );
+  }
+
+  processBatchItem(id: number, req: Record<string, unknown>, shopId?: string): Observable<Record<string, unknown>> {
+    const sid = encodeURIComponent(shopId || this.activeShopId());
+    return this.http.post<Record<string, unknown>>(`${this.API_BASE}/api/etsy/batch-queue/${id}/process?shopId=${sid}`, req);
+  }
+
+  clearCompletedBatch(shopId?: string): Observable<{ success: boolean; cleared: number }> {
+    const sid = encodeURIComponent(shopId || this.activeShopId());
+    return this.http.delete<{ success: boolean; cleared: number }>(`${this.API_BASE}/api/etsy/batch-queue/completed?shopId=${sid}`);
   }
 
   // ── Pazar Araştırması: Kelime Takibi (Snapshot) ─────────────────────────

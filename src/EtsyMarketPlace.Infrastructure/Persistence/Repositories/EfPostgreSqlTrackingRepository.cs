@@ -136,4 +136,115 @@ public sealed class EfPostgreSqlTrackingRepository : ITrackingRepository
             await _context.SaveChangesAsync(cancellationToken);
         }
     }
+
+    public async Task<TrackingItem> SaveCaptureForShopAsync(
+        string shopId,
+        TrackingCapture capture,
+        string? ownerUserId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (capture == null) throw new ArgumentNullException(nameof(capture));
+        var normalizedShop = (shopId ?? string.Empty).Trim();
+
+        var item = await _context.TrackingItems
+            .FirstOrDefaultAsync(
+                x => x.ShopId == normalizedShop && x.EntityType == (int)capture.EntityType && x.ExternalKey == capture.ExternalKey,
+                cancellationToken);
+
+        if (item is null)
+        {
+            item = new TrackingItemEntity
+            {
+                ShopId = normalizedShop,
+                OwnerUserId = ownerUserId,
+                EntityType = (int)capture.EntityType,
+                ExternalKey = capture.ExternalKey ?? string.Empty,
+                DisplayName = capture.DisplayName ?? string.Empty,
+                Url = capture.Url ?? string.Empty,
+                CreatedAt = DateTime.UtcNow
+            };
+            _context.TrackingItems.Add(item);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        var snap = capture.Snapshot;
+        if (snap != null)
+        {
+            _context.TrackingSnapshots.Add(new TrackingSnapshotEntity
+            {
+                TrackingItemId = item.Id,
+                CapturedAt = snap.CapturedAt.UtcDateTime,
+                Price = snap.Price,
+                CurrencyCode = snap.CurrencyCode ?? string.Empty,
+                Favorites = snap.Favorites,
+                Views = snap.Views,
+                ShopSales = snap.ShopSales,
+                ReviewCount = snap.ReviewCount,
+                ReviewAverage = snap.ReviewAverage,
+                SeoScore = snap.SeoScore,
+                MarketScore = snap.MarketScore,
+                DemandScore = snap.DemandScore,
+                CompetitionScore = snap.CompetitionScore,
+                OpportunityScore = snap.OpportunityScore
+            });
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        return new TrackingItem(
+            item.Id,
+            (TrackingEntityType)item.EntityType,
+            item.ExternalKey,
+            item.DisplayName,
+            item.Url,
+            item.CreatedAt.ToUtcOffset());
+    }
+
+    public async Task<IReadOnlyList<TrackingItem>> GetItemsForShopAsync(
+        string shopId,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedShop = (shopId ?? string.Empty).Trim();
+        var entities = await _context.TrackingItems
+            .AsNoTracking()
+            .Where(x => x.ShopId == normalizedShop)
+            .OrderByDescending(x => x.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(e => new TrackingItem(
+            e.Id,
+            (TrackingEntityType)e.EntityType,
+            e.ExternalKey,
+            e.DisplayName,
+            e.Url,
+            e.CreatedAt.ToUtcOffset())).ToList();
+    }
+
+    public async Task<IReadOnlyList<TrackingSnapshot>> GetSnapshotsForShopAsync(
+        string shopId,
+        long trackingItemId,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedShop = (shopId ?? string.Empty).Trim();
+        var ownsItem = await _context.TrackingItems
+            .AsNoTracking()
+            .AnyAsync(x => x.Id == trackingItemId && x.ShopId == normalizedShop, cancellationToken);
+        if (!ownsItem) return [];
+
+        return await GetSnapshotsAsync(trackingItemId, cancellationToken);
+    }
+
+    public async Task<bool> DeleteItemForShopAsync(
+        string shopId,
+        long trackingItemId,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedShop = (shopId ?? string.Empty).Trim();
+        var item = await _context.TrackingItems
+            .FirstOrDefaultAsync(x => x.Id == trackingItemId && x.ShopId == normalizedShop, cancellationToken);
+        if (item is null) return false;
+
+        _context.TrackingItems.Remove(item);
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
 }

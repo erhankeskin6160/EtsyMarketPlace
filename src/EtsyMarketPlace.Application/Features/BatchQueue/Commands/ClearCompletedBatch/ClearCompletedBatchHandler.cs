@@ -16,7 +16,9 @@ public class ClearCompletedBatchHandler(
         if (cancellationToken.IsCancellationRequested)
             return ServiceResponse.CreateError(ResponseMessage.OperationCancelled, HttpStatusCode.RequestTimeout);
 
-        var count = await repository.ClearCompletedAsync(cancellationToken);
+        var count = !string.IsNullOrWhiteSpace(request.ShopId)
+            ? await repository.ClearCompletedForShopAsync(request.ShopId, cancellationToken)
+            : await repository.ClearCompletedAsync(cancellationToken);
         return ServiceResponse.CreateSuccess("Tamamlanan kuyruk öğeleri temizlendi.", new { success = true, cleared = count });
     }
 }

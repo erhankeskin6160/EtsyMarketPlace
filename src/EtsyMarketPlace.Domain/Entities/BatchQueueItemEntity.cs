@@ -5,6 +5,8 @@ using System;
 public class BatchQueueItemEntity
 {
     public long Id { get; set; }
+    public string ShopId { get; set; } = string.Empty;
+    public string? OwnerUserId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public string ListingId { get; set; } = string.Empty;
     public string OriginalTitle { get; set; } = string.Empty;

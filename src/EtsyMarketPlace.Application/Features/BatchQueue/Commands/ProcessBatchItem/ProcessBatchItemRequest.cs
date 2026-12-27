@@ -8,6 +8,7 @@ using MediatR;
 
 public class ProcessBatchItemRequest : IRequest<ServiceResponse>
 {
+    public string ShopId { get; set; } = string.Empty;
     public long Id { get; set; }
     public string? OptimizedTitle { get; set; }
     public string? OptimizedDescription { get; set; }

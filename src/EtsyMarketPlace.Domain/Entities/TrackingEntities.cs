@@ -6,6 +6,8 @@ using System.Collections.Generic;
 public class TrackingItemEntity
 {
     public long Id { get; set; }
+    public string ShopId { get; set; } = string.Empty;
+    public string? OwnerUserId { get; set; }
     public int EntityType { get; set; }
     public string ExternalKey { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;

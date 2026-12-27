@@ -6,6 +6,7 @@ using MediatR;
 
 public class UpdateAbTestStatusRequest : IRequest<ServiceResponse>
 {
+    public string ShopId { get; set; } = string.Empty;
     public long Id { get; set; }
     public AbTestStatus Status { get; set; }
 }

@@ -16,7 +16,9 @@ public class GetTrackingSnapshotsHandler(
         if (cancellationToken.IsCancellationRequested)
             return ServiceResponse.CreateError(ResponseMessage.OperationCancelled, HttpStatusCode.RequestTimeout);
 
-        var snapshots = await repository.GetSnapshotsAsync(request.TrackingItemId, cancellationToken);
+        var snapshots = !string.IsNullOrWhiteSpace(request.ShopId)
+            ? await repository.GetSnapshotsForShopAsync(request.ShopId, request.TrackingItemId, cancellationToken)
+            : await repository.GetSnapshotsAsync(request.TrackingItemId, cancellationToken);
         return ServiceResponse.CreateSuccess(ResponseMessage.Succeed, snapshots);
     }
 }

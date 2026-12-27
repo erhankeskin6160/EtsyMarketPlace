@@ -16,7 +16,16 @@ public class DeleteTrackingItemHandler(
         if (cancellationToken.IsCancellationRequested)
             return ServiceResponse.CreateError(ResponseMessage.OperationCancelled, HttpStatusCode.RequestTimeout);
 
-        await repository.DeleteItemAsync(request.Id, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(request.ShopId))
+        {
+            var deleted = await repository.DeleteItemForShopAsync(request.ShopId, request.Id, cancellationToken);
+            if (!deleted)
+                return ServiceResponse.CreateNotFound($"Takip öğesi #{request.Id} bulunamadı.");
+        }
+        else
+        {
+            await repository.DeleteItemAsync(request.Id, cancellationToken);
+        }
         return ServiceResponse.CreateSuccess("Takip öğesi başarıyla silindi.", new { success = true });
     }
 }

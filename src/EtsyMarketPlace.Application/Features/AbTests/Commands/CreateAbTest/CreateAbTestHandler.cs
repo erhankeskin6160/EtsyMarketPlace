@@ -16,7 +16,9 @@ public class CreateAbTestHandler(
         if (cancellationToken.IsCancellationRequested)
             return ServiceResponse.CreateError(ResponseMessage.OperationCancelled, HttpStatusCode.RequestTimeout);
 
-        var saved = await repository.SaveAsync(request.Experiment, cancellationToken);
+        var saved = !string.IsNullOrWhiteSpace(request.ShopId)
+            ? await repository.SaveForShopAsync(request.ShopId, request.Experiment, request.OwnerUserId, cancellationToken)
+            : await repository.SaveAsync(request.Experiment, cancellationToken);
         return ServiceResponse.CreateSuccess("A/B test deneyi başarıyla başlatıldı.", saved);
     }
 }

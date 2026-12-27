@@ -16,7 +16,9 @@ public class EnqueueBatchItemsHandler(
         if (cancellationToken.IsCancellationRequested)
             return ServiceResponse.CreateError(ResponseMessage.OperationCancelled, HttpStatusCode.RequestTimeout);
 
-        var enqueued = await repository.EnqueueBatchAsync(request.Items, cancellationToken);
+        var enqueued = !string.IsNullOrWhiteSpace(request.ShopId)
+            ? await repository.EnqueueBatchForShopAsync(request.ShopId, request.Items, request.OwnerUserId, cancellationToken)
+            : await repository.EnqueueBatchAsync(request.Items, cancellationToken);
         return ServiceResponse.CreateSuccess("İlanlar başarıyla toplu işlem kuyruğuna eklendi.", enqueued);
     }
 }

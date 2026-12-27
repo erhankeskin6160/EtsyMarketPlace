@@ -160,6 +160,126 @@ public sealed class EfPostgreSqlBatchQueueRepository : IBatchQueueRepository
         return await _context.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<BatchQueueItem>> EnqueueBatchForShopAsync(
+        string shopId,
+        IReadOnlyList<SaveBatchQueueItem> items,
+        string? ownerUserId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (items == null || items.Count == 0) return [];
+        var normalizedShop = (shopId ?? string.Empty).Trim();
+
+        var entities = items.Select(item => new BatchQueueItemEntity
+        {
+            ShopId = normalizedShop,
+            OwnerUserId = ownerUserId,
+            CreatedAt = DateTime.UtcNow,
+            ListingId = item.ListingId ?? string.Empty,
+            OriginalTitle = item.OriginalTitle ?? string.Empty,
+            OriginalDescription = item.OriginalDescription ?? string.Empty,
+            OriginalTags = JsonSerializer.Serialize(item.OriginalTags ?? []),
+            TargetKeyword = item.TargetKeyword ?? string.Empty,
+            Category = item.Category ?? string.Empty,
+            Status = BatchQueueItemStatus.Pending.ToString()
+        }).ToList();
+
+        _context.BatchQueueItems.AddRange(entities);
+        await _context.SaveChangesAsync(cancellationToken);
+        return entities.Select(ToModel).ToList();
+    }
+
+    public async Task<BatchQueueItem?> GetByIdForShopAsync(
+        string shopId,
+        long id,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedShop = (shopId ?? string.Empty).Trim();
+        var entity = await _context.BatchQueueItems
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id && x.ShopId == normalizedShop, cancellationToken);
+        return entity is null ? null : ToModel(entity);
+    }
+
+    public async Task<IReadOnlyList<BatchQueueItem>> GetPendingForShopAsync(
+        string shopId,
+        int limit = 100,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedShop = (shopId ?? string.Empty).Trim();
+        var pendingStatuses = new[] { BatchQueueItemStatus.Pending.ToString(), BatchQueueItemStatus.Processing.ToString() };
+        var entities = await _context.BatchQueueItems
+            .AsNoTracking()
+            .Where(x => x.ShopId == normalizedShop && pendingStatuses.Contains(x.Status))
+            .OrderBy(x => x.CreatedAt)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+        return entities.Select(ToModel).ToList();
+    }
+
+    public async Task<IReadOnlyList<BatchQueueItem>> GetAllForShopAsync(
+        string shopId,
+        int limit = 500,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedShop = (shopId ?? string.Empty).Trim();
+        var entities = await _context.BatchQueueItems
+            .AsNoTracking()
+            .Where(x => x.ShopId == normalizedShop)
+            .OrderByDescending(x => x.CreatedAt)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+        return entities.Select(ToModel).ToList();
+    }
+
+    public async Task<BatchQueueItem?> UpdateItemForShopAsync(
+        string shopId,
+        BatchQueueItem item,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedShop = (shopId ?? string.Empty).Trim();
+        var entity = await _context.BatchQueueItems
+            .FirstOrDefaultAsync(x => x.Id == item.Id && x.ShopId == normalizedShop, cancellationToken);
+        if (entity is null) return null;
+
+        entity.Status = item.Status.ToString();
+        entity.OverallScore = item.OverallScore;
+        entity.OptimizedTitle = item.OptimizedTitle ?? string.Empty;
+        entity.OptimizedDescription = item.OptimizedDescription ?? string.Empty;
+        entity.OptimizedTags = JsonSerializer.Serialize(item.OptimizedTags ?? []);
+        entity.OptimizedMaterials = JsonSerializer.Serialize(item.OptimizedMaterials ?? []);
+        entity.RiskWarnings = JsonSerializer.Serialize(item.RiskWarnings ?? []);
+        entity.Issues = JsonSerializer.Serialize(item.Issues ?? []);
+        entity.ProcessedAt = item.ProcessedAt?.UtcDateTime;
+        entity.ErrorMessage = item.ErrorMessage;
+        entity.IsSyncedToEtsy = item.IsSyncedToEtsy;
+        entity.SyncedAt = item.SyncedAt?.UtcDateTime;
+        entity.AbTestExperimentId = item.AbTestExperimentId;
+        entity.AbTestStatus = item.AbTestStatus;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return ToModel(entity);
+    }
+
+    public async Task<int> ClearCompletedForShopAsync(
+        string shopId,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedShop = (shopId ?? string.Empty).Trim();
+        var completedStatuses = new[]
+        {
+            BatchQueueItemStatus.Completed.ToString(),
+            BatchQueueItemStatus.SyncedToEtsy.ToString(),
+            BatchQueueItemStatus.RolledBack.ToString()
+        };
+
+        var items = await _context.BatchQueueItems
+            .Where(x => x.ShopId == normalizedShop && completedStatuses.Contains(x.Status))
+            .ToListAsync(cancellationToken);
+
+        _context.BatchQueueItems.RemoveRange(items);
+        return await _context.SaveChangesAsync(cancellationToken);
+    }
+
     private static BatchQueueItem ToModel(BatchQueueItemEntity e)
     {
         var status = Enum.TryParse<BatchQueueItemStatus>(e.Status, true, out var s) ? s : BatchQueueItemStatus.Pending;
