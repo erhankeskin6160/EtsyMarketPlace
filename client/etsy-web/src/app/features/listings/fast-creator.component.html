@@ -1363,6 +1363,22 @@
               {{ isSavingDraft ? t('listings.fastCreator.publishBox.sendingBtn') : (isLivePublish ? t('listings.fastCreator.publishBox.sendLiveBtn') : t('listings.fastCreator.publishBox.sendDraftBtn')) }}
             </button>
 
+            <!-- Live Publish Progress & Recovery Strip -->
+            <div *ngIf="isSavingDraft || isCheckingPublishOnEtsy" class="publish-progress-strip" role="status" aria-live="polite">
+              <span class="publish-elapsed-label">
+                {{ isCheckingPublishOnEtsy
+                  ? t('listings.fastCreator.publishBox.checkingOnEtsyBtn')
+                  : t('listings.fastCreator.publishBox.elapsedHint', { seconds: publishElapsedSeconds }) }}
+              </span>
+              <button
+                *ngIf="isSavingDraft && !isCheckingPublishOnEtsy && publishElapsedSeconds >= 20"
+                type="button"
+                class="btn-check-publish-etsy"
+                (click)="checkPendingPublishOnEtsy()">
+                {{ t('listings.fastCreator.publishBox.checkOnEtsyBtn') }}
+              </button>
+            </div>
+
             <!-- Secondary Preview Button -->
             <button type="button" class="btn-secondary-preview" (click)="openPreviewModal()">
               {{ t('listings.fastCreator.publishBox.localPreviewBtn') }}

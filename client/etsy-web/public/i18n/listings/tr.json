@@ -590,7 +590,10 @@
       "sendLiveBtn": "🚀 Etsy'ye Gönder (Canlı)",
       "sendDraftBtn": "💾 Etsy'ye Gönder (Taslak)",
       "localPreviewBtn": "👁️ Yerel form önizlemesi",
-      "safetyNote": "🛡️ Güvenli Gönderim: Taslak listelemeler mağazanızda doğrudan görünmez, Etsy panelinizden onaylayabilirsiniz."
+      "safetyNote": "🛡️ Güvenli Gönderim: Taslak listelemeler mağazanızda doğrudan görünmez, Etsy panelinizden onaylayabilirsiniz.",
+      "elapsedHint": "⏳ Etsy aktarımı sürüyor ({{seconds}} sn)...",
+      "checkOnEtsyBtn": "🔍 Etsy'de Kontrol Et",
+      "checkingOnEtsyBtn": "🔍 Etsy mağazası kontrol ediliyor..."
     },
     "qualityCard": {
       "title": "✨ Etsy Algoritma & Kalite Özeti",
@@ -792,6 +795,9 @@
       "maxImagesStudioAlert": "Maksimum 20 görsel sınırına ulaşıldı.",
       "invalidImageFileNotice": "{{count}} dosya desteklenen görsel formatında değil (JPG, PNG, GIF, WebP kullanın).",
       "limitTruncatedNotice": "Etsy 20 görsel sınırına göre ilk {{added}} fotoğraf eklendi (max {{max}}).",
+      "publishRecoveredOnEtsy": "✅ Bağlantı kesildi ancak ilanınız Etsy'de #{{id}} kimliğiyle başarıyla oluşturuldu!",
+      "publishTimeoutError": "Etsy yanıtı zaman aşımına uğradı. Çift ilan açmamak için mağaza listenizi kontrol edip gerekirse tekrar deneyin.",
+      "publishNotFoundOnEtsy": "İlan henüz Etsy aktif listesinde görünmüyor (taslak olarak kaydedilmiş olabilir; Etsy panelinden kontrol edin).",
       "studioImageName": "Stüdyo Görseli",
       "studioImageAdded": "🎨 Görsel stüdyodan galeriye eklendi!",
       "enterTitleFirstAlert": "Önce sol panelden bir ürün başlığı girin.",

@@ -79,6 +79,7 @@ public class EtsyListingsController(
     }
 
     [HttpPost("listings")]
+    [RequestSizeLimit(120_000_000)]
     [EndpointSummary("Hızlı Ürün Ekleme (Fast Creator) ile Etsy'de ilan, varyasyon ve personalization soruları oluştur")]
     public async Task<IActionResult> CreateListing(
         [FromBody] CreateListingApiRequest request,

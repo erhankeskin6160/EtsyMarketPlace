@@ -1,6 +1,7 @@
 namespace EtsyMarketPlace.Application.Tests;
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Threading;
@@ -32,7 +33,7 @@ public sealed class FastListingPublishServiceTests
         }
 
         public List<EtsyVariationImageItem> LastVariationImages { get; private set; } = new();
-        public List<int> UploadedImageRanks { get; } = [];
+        public ConcurrentBag<int> UploadedImageRanks { get; } = [];
 
         public Task<(bool Success, long ImageId)> UploadListingImageAsync(string shopId, long listingId, byte[] imageBytes, string fileName, int rank, CancellationToken ct)
         {
@@ -673,6 +674,6 @@ public sealed class FastListingPublishServiceTests
         Assert.True(result.Success);
         Assert.Equal(20, result.UploadedImages);
         Assert.Equal(20, fakeClient.UploadedImageRanks.Count);
-        Assert.Equal(Enumerable.Range(1, 20), fakeClient.UploadedImageRanks);
+        Assert.Equal(Enumerable.Range(1, 20), fakeClient.UploadedImageRanks.OrderBy(r => r));
     }
 }

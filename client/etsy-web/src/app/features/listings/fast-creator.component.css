@@ -1463,6 +1463,41 @@
   }
 }
 
+.publish-progress-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  font-size: 0.74rem;
+  color: #cbd5e1;
+}
+
+.publish-elapsed-label {
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-check-publish-etsy {
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-check-publish-etsy:hover {
+  background: rgba(56, 189, 248, 0.28);
+  color: #ffffff;
+}
+
 .img-badge {
   position: absolute;
   top: 5px;

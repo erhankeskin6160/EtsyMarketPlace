@@ -66,8 +66,8 @@ import { calculateEtsyNetProfit, calculateVariationNetProfits, EtsyNetProfitBrea
 import { formatEtsyDescriptionForReadability } from '../../core/utils/etsy-description-template.util';
 import { calculatePrePublishConversionScore, PrePublishConversionScore } from '../../core/utils/pre-publish-conversion-scorer.util';
 import { StagedListingVideo, formatVideoDuration } from '../../core/utils/listing-video-media.util';
-import { Observable, firstValueFrom, forkJoin, of } from 'rxjs';
-import { catchError, map, switchMap, tap } from 'rxjs/operators';
+import { Observable, Subscription, TimeoutError, firstValueFrom, forkJoin, of } from 'rxjs';
+import { catchError, finalize, map, switchMap, tap, timeout } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 export interface GalleryImage {
@@ -389,6 +389,19 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
   isPreviewModalOpen = false;
   isGeneratingAi = false;
   isSavingDraft = false;
+  publishElapsedSeconds = 0;
+  isCheckingPublishOnEtsy = false;
+  private publishElapsedTimer: ReturnType<typeof setInterval> | null = null;
+  private publishSubscription: Subscription | null = null;
+  private pendingPublishContext: {
+    title: string;
+    price: number;
+    quantity: number;
+    fallbackImageCount: number;
+    state: 'draft' | 'active';
+    videoSnapshot: StagedListingVideo | null;
+  } | null = null;
+  readonly PUBLISH_REQUEST_TIMEOUT_MS = 180_000;
   successMessage = '';
   validationErrorSummary = '';
   validationFieldErrors: FieldValidationError[] = [];
@@ -634,6 +647,9 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       clearTimeout(timer);
     }
     this.serverDraftSaveTimers.clear();
+    this.stopPublishElapsedTimer();
+    this.publishSubscription?.unsubscribe();
+    this.publishSubscription = null;
     this.saveDraftToStorage();
   }
 
@@ -4443,11 +4459,139 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     });
   }
 
+  private startPublishElapsedTimer(): void {
+    this.stopPublishElapsedTimer();
+    this.publishElapsedSeconds = 0;
+    this.publishElapsedTimer = setInterval(() => {
+      this.publishElapsedSeconds++;
+    }, 1000);
+  }
+
+  private stopPublishElapsedTimer(): void {
+    if (this.publishElapsedTimer) {
+      clearInterval(this.publishElapsedTimer);
+      this.publishElapsedTimer = null;
+    }
+  }
+
+  private finishPublishCycle(): void {
+    this.isSavingDraft = false;
+    this.stopPublishElapsedTimer();
+    this.publishSubscription = null;
+  }
+
+  private isRecoverablePublishDisconnect(err: unknown): boolean {
+    if (err instanceof TimeoutError) return true;
+    const anyErr = err as { name?: string; status?: number } | null;
+    if (!anyErr) return false;
+    return (
+      anyErr.name === 'TimeoutError' ||
+      anyErr.status === 0 ||
+      anyErr.status === 502 ||
+      anyErr.status === 504
+    );
+  }
+
+  private normalizeTitleForMatch(value: string): string {
+    return (value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  private reconcilePublishWithShopListings(
+    ctx: {
+      title: string;
+      price: number;
+      quantity: number;
+      fallbackImageCount: number;
+      state: 'draft' | 'active';
+      videoSnapshot: StagedListingVideo | null;
+    },
+    originalError: unknown
+  ): void {
+    this.isCheckingPublishOnEtsy = true;
+    const expectedTitle = this.normalizeTitleForMatch(ctx.title);
+
+    this.etsyApi.getShopActiveListings(undefined, 25).pipe(
+      timeout(15_000),
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => {
+        this.isCheckingPublishOnEtsy = false;
+      })
+    ).subscribe({
+      next: (items) => {
+        const matched = (items || []).find(item =>
+          this.normalizeTitleForMatch(item.title || '') === expectedTitle
+        );
+        if (matched && matched.listingId > 0) {
+          this.pendingPublishContext = null;
+          this.clearDraftFromStorage();
+          this.hasRestoredDraft = false;
+          const listingUrl = `https://www.etsy.com/listing/${matched.listingId}`;
+          this.createdListingResult = {
+            listingId: matched.listingId,
+            url: listingUrl,
+            state: matched.state || ctx.state,
+            title: matched.title || ctx.title,
+            price: ctx.price,
+            quantity: ctx.quantity,
+            uploadedImages: ctx.fallbackImageCount,
+            variationImagesCount: 0,
+            attributesUpdatedCount: 0,
+            attributesWarning: null,
+            personalizationQuestionsCount: 0,
+            personalizationWarning: null,
+            activationWarning: null,
+            videoStatus: ctx.videoSnapshot ? 'uploading' : 'none',
+            videoProgress: 0,
+            videoError: null,
+            uploadedVideo: null
+          };
+          this.pendingRetryVideo = ctx.videoSnapshot;
+          this.isPublishSuccessModalOpen = true;
+          this.resetForm();
+          this.showToast(
+            this.transloco.translate('listings.fastCreator.messages.publishRecoveredOnEtsy', {
+              id: matched.listingId
+            })
+          );
+          if (ctx.videoSnapshot) {
+            this.startListingVideoUpload(matched.listingId, ctx.videoSnapshot);
+          }
+          return;
+        }
+
+        if (originalError) {
+          const fallback = originalError instanceof TimeoutError || (originalError as { name?: string })?.name === 'TimeoutError'
+            ? this.transloco.translate('listings.fastCreator.messages.publishTimeoutError')
+            : this.transloco.translate('listings.fastCreator.messages.publishError');
+          this.applyClientValidationError(originalError, fallback);
+        } else {
+          this.validationErrorSummary = this.transloco.translate('listings.fastCreator.messages.publishNotFoundOnEtsy');
+        }
+      },
+      error: () => {
+        const fallback = originalError instanceof TimeoutError || (originalError as { name?: string })?.name === 'TimeoutError'
+          ? this.transloco.translate('listings.fastCreator.messages.publishTimeoutError')
+          : this.transloco.translate('listings.fastCreator.messages.publishError');
+        this.applyClientValidationError(originalError || new Error(fallback), fallback);
+      }
+    });
+  }
+
+  checkPendingPublishOnEtsy(): void {
+    if (this.isCheckingPublishOnEtsy) return;
+    const ctx = this.pendingPublishContext;
+    this.publishSubscription?.unsubscribe();
+    this.finishPublishCycle();
+    if (!ctx) return;
+    this.reconcilePublishWithShopListings(ctx, null);
+  }
+
   publishListingToEtsy(): void {
     if (this.editingListingId !== null) {
       void this.updateExistingListingOnEtsy();
       return;
     }
+    if (this.isSavingDraft) return;
     this.clearValidationErrors();
     const personalizationError = this.getPersonalizationValidationError();
     if (personalizationError) {
@@ -4467,133 +4611,159 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (this.enableVariations) {
-      this.rebuildVariationGrid();
-    }
-
     this.isSavingDraft = true;
+    this.startPublishElapsedTimer();
+
     const videoSnapshot = this.stagedVideo;
     const fallbackImageCount = this.galleryImages.length;
+    let payload: Parameters<EtsyApiService['createListing']>[0];
+    let effectivePrice = 39.90;
+    let effectiveQuantity = 15;
 
-    // Prepare gallery images (with SEO Alt-Text)
-    const imagesPayload = this.galleryImages.map((img, idx) => ({
-      dataUrl: img.url.startsWith('data:') ? img.url : undefined,
-      url: !img.url.startsWith('data:') ? img.url : undefined,
-      rank: idx + 1,
-      altText: img.altText?.trim() ? img.altText.trim().slice(0, 500) : undefined
-    }));
+    try {
+      if (this.enableVariations) {
+        this.rebuildVariationGrid();
+      }
 
-    const effectivePrice = this.effectivePrice > 0 ? this.effectivePrice : 39.90;
-    const effectiveQuantity = this.effectiveQuantity > 0 ? this.effectiveQuantity : 15;
+      // Prepare gallery images (with SEO Alt-Text)
+      const imagesPayload = this.galleryImages.map((img, idx) => ({
+        dataUrl: img.url.startsWith('data:') ? img.url : undefined,
+        url: !img.url.startsWith('data:') ? img.url : undefined,
+        rank: idx + 1,
+        altText: img.altText?.trim() ? img.altText.trim().slice(0, 500) : undefined
+      }));
 
-    // Prepare variation groups (yalnızca boş olmayan gruplar gönderilir)
-    const rawGroup1Vals = this.parseVariationOptionGroup(this.varValues1).map(o => o.cleanValue);
-    const rawGroup2Vals = this.enableVar2 ? this.parseVariationOptionGroup(this.varValues2).map(o => o.cleanValue) : [];
-    const builtGroups = this.enableVariations && this.variationRows.length > 0
-      ? [
-          ...(rawGroup1Vals.length > 0 ? [{ name: this.varType1, values: rawGroup1Vals }] : []),
-          ...(rawGroup2Vals.length > 0 ? [{ name: this.varType2, values: rawGroup2Vals }] : [])
-        ]
-      : [];
-    const variationGroupsPayload = builtGroups.length > 0 ? builtGroups : undefined;
+      effectivePrice = this.effectivePrice > 0 ? this.effectivePrice : 39.90;
+      effectiveQuantity = this.effectiveQuantity > 0 ? this.effectiveQuantity : 15;
 
-    // Prepare variations (iki grupta hariç tutulan kombinasyonlar Etsy'de pasif olarak işaretlenir)
-    let variationsPayload = this.enableVariations && this.variationRows.length > 0
-      ? this.variationRows.map(r => ({
-          key: r.key,
-          price: r.price,
-          quantity: r.quantity,
-          active: r.active,
-          imageRank: r.imageRank
-        }))
-      : undefined;
+      // Prepare variation groups (yalnızca boş olmayan gruplar gönderilir)
+      const rawGroup1Vals = this.parseVariationOptionGroup(this.varValues1).map(o => o.cleanValue);
+      const rawGroup2Vals = this.enableVar2 ? this.parseVariationOptionGroup(this.varValues2).map(o => o.cleanValue) : [];
+      const builtGroups = this.enableVariations && this.variationRows.length > 0
+        ? [
+            ...(rawGroup1Vals.length > 0 ? [{ name: this.varType1, values: rawGroup1Vals }] : []),
+            ...(rawGroup2Vals.length > 0 ? [{ name: this.varType2, values: rawGroup2Vals }] : [])
+          ]
+        : [];
+      const variationGroupsPayload = builtGroups.length > 0 ? builtGroups : undefined;
 
-    if (variationsPayload && builtGroups.length === 2 && this.excludedVariationKeys.length > 0) {
-      const existingLower = new Set(variationsPayload.map(v => v.key.trim().toLowerCase()));
-      const excludedSet = new Set(this.excludedVariationKeys.map(k => k.trim().toLowerCase()));
-      const fallbackInactiveQty = Math.max(1, Number(variationsPayload[0]?.quantity) || 1);
-      for (const v1 of builtGroups[0].values) {
-        for (const v2 of builtGroups[1].values) {
-          const comboKey = `${v1} / ${v2}`;
-          const lower = comboKey.toLowerCase();
-          if (excludedSet.has(lower) && !existingLower.has(lower)) {
-            variationsPayload.push({
-              key: comboKey,
-              price: effectivePrice,
-              quantity: fallbackInactiveQty,
-              active: false,
-              imageRank: undefined
-            });
+      // Prepare variations (iki grupta hariç tutulan kombinasyonlar Etsy'de pasif olarak işaretlenir)
+      let variationsPayload = this.enableVariations && this.variationRows.length > 0
+        ? this.variationRows.map(r => ({
+            key: r.key,
+            price: r.price,
+            quantity: r.quantity,
+            active: r.active,
+            imageRank: r.imageRank
+          }))
+        : undefined;
+
+      if (variationsPayload && builtGroups.length === 2 && this.excludedVariationKeys.length > 0) {
+        const existingLower = new Set(variationsPayload.map(v => v.key.trim().toLowerCase()));
+        const excludedSet = new Set(this.excludedVariationKeys.map(k => k.trim().toLowerCase()));
+        const fallbackInactiveQty = Math.max(1, Number(variationsPayload[0]?.quantity) || 1);
+        for (const v1 of builtGroups[0].values) {
+          for (const v2 of builtGroups[1].values) {
+            const comboKey = `${v1} / ${v2}`;
+            const lower = comboKey.toLowerCase();
+            if (excludedSet.has(lower) && !existingLower.has(lower)) {
+              variationsPayload.push({
+                key: comboKey,
+                price: effectivePrice,
+                quantity: fallbackInactiveQty,
+                active: false,
+                imageRank: undefined
+              });
+            }
           }
         }
       }
+
+      // Clean tags (Etsy max 13, <=20 chars)
+      const validTags = this.tags
+        .map(t => t.trim())
+        .filter(t => t.length > 0 && t.length <= 20)
+        .slice(0, 13);
+
+      // Shipping profile ID parsing
+      let shippingProfileId: number | null = this.selectedShippingProfileId;
+      if (!shippingProfileId && this.shippingProfile && !isNaN(Number(this.shippingProfile))) {
+        shippingProfileId = Number(this.shippingProfile);
+      }
+      if (!shippingProfileId && this.shippingProfilesList.length > 0) {
+        shippingProfileId = this.shippingProfilesList[0].id;
+      }
+
+      // Readiness state ID parsing
+      let readinessStateId: number | null = this.selectedReadinessStateId;
+      if (!readinessStateId && this.readinessStatesList.length > 0) {
+        readinessStateId = this.readinessStatesList[0].id;
+      }
+
+      // Return policy ID parsing
+      let returnPolicyId: number | null = this.listingType === 'digital' ? null : this.selectedReturnPolicyId;
+      if (this.listingType !== 'digital' && !returnPolicyId && this.returnPoliciesList.length > 0) {
+        returnPolicyId = this.returnPoliciesList[0].returnPolicyId;
+      }
+
+      payload = {
+        title: this.title.trim(),
+        description: this.description.trim() || 'Handmade custom design artisan product.',
+        price: effectivePrice,
+        quantity: effectiveQuantity,
+        taxonomyId: this.selectedTaxonomyId > 0 ? this.selectedTaxonomyId : 1042,
+        shippingProfileId,
+        readinessStateId,
+        returnPolicyId,
+        isDigital: this.listingType === 'digital',
+        tags: validTags,
+        materials: this.sanitizeMaterialsForPayload(this.materials),
+        state: (this.isLivePublish ? 'active' : 'draft') as 'draft' | 'active',
+        images: imagesPayload,
+        variations: variationsPayload,
+        variationGroups: variationGroupsPayload,
+        isPersonalizable: this.personalizationQuestions.length > 0 || (this.isPersonalizable && this.personalizationQuestions.length === 0),
+        personalizationIsRequired: this.personalizationQuestions.length === 0 && this.personalizationIsRequired,
+        personalizationCharCountMax: this.personalizationQuestions.length === 0 && this.isPersonalizable ? Math.min(1024, Math.max(1, Number(this.personalizationCharCountMax) || 256)) : null,
+        personalizationInstructions: this.personalizationQuestions.length === 0 && this.isPersonalizable ? (this.personalizationInstructions || '').trim().slice(0, 256) : null,
+        personalizationQuestions: this.personalizationQuestions.map(question => ({
+          ...question,
+          questionText: question.questionText.trim(),
+          instructions: question.questionType === 'dropdown' ? null : question.instructions?.trim() || null,
+          options: question.questionType === 'dropdown' ? question.options?.map(option => option.trim()).filter(Boolean) || [] : []
+        })),
+        attributes: this.buildAttributesPayload()
+      };
+    } catch (prepErr) {
+      this.finishPublishCycle();
+      this.applyClientValidationError(prepErr, this.transloco.translate('listings.fastCreator.messages.publishError'));
+      return;
     }
 
-    // Clean tags (Etsy max 13, <=20 chars)
-    const validTags = this.tags
-      .map(t => t.trim())
-      .filter(t => t.length > 0 && t.length <= 20)
-      .slice(0, 13);
-
-    // Shipping profile ID parsing
-    let shippingProfileId: number | null = this.selectedShippingProfileId;
-    if (!shippingProfileId && this.shippingProfile && !isNaN(Number(this.shippingProfile))) {
-      shippingProfileId = Number(this.shippingProfile);
-    }
-    if (!shippingProfileId && this.shippingProfilesList.length > 0) {
-      shippingProfileId = this.shippingProfilesList[0].id;
-    }
-
-    // Readiness state ID parsing
-    let readinessStateId: number | null = this.selectedReadinessStateId;
-    if (!readinessStateId && this.readinessStatesList.length > 0) {
-      readinessStateId = this.readinessStatesList[0].id;
-    }
-
-    // Return policy ID parsing
-    let returnPolicyId: number | null = this.listingType === 'digital' ? null : this.selectedReturnPolicyId;
-    if (this.listingType !== 'digital' && !returnPolicyId && this.returnPoliciesList.length > 0) {
-      returnPolicyId = this.returnPoliciesList[0].returnPolicyId;
-    }
-
-    const payload = {
-      title: this.title.trim(),
-      description: this.description.trim() || 'Handmade custom design artisan product.',
+    const publishCtx = {
+      title: payload.title,
       price: effectivePrice,
       quantity: effectiveQuantity,
-      taxonomyId: this.selectedTaxonomyId > 0 ? this.selectedTaxonomyId : 1042,
-      shippingProfileId,
-      readinessStateId,
-      returnPolicyId,
-      isDigital: this.listingType === 'digital',
-      tags: validTags,
-      materials: this.sanitizeMaterialsForPayload(this.materials),
+      fallbackImageCount,
       state: (this.isLivePublish ? 'active' : 'draft') as 'draft' | 'active',
-      images: imagesPayload,
-      variations: variationsPayload,
-      variationGroups: variationGroupsPayload,
-      isPersonalizable: this.personalizationQuestions.length > 0 || (this.isPersonalizable && this.personalizationQuestions.length === 0),
-      personalizationIsRequired: this.personalizationQuestions.length === 0 && this.personalizationIsRequired,
-      personalizationCharCountMax: this.personalizationQuestions.length === 0 && this.isPersonalizable ? Math.min(1024, Math.max(1, Number(this.personalizationCharCountMax) || 256)) : null,
-      personalizationInstructions: this.personalizationQuestions.length === 0 && this.isPersonalizable ? (this.personalizationInstructions || '').trim().slice(0, 256) : null,
-      personalizationQuestions: this.personalizationQuestions.map(question => ({
-        ...question,
-        questionText: question.questionText.trim(),
-        instructions: question.questionType === 'dropdown' ? null : question.instructions?.trim() || null,
-        options: question.questionType === 'dropdown' ? question.options?.map(option => option.trim()).filter(Boolean) || [] : []
-      })),
-      attributes: this.buildAttributesPayload()
+      videoSnapshot
     };
+    this.pendingPublishContext = publishCtx;
 
-    this.etsyApi.createListing(payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.publishSubscription?.unsubscribe();
+    this.publishSubscription = this.etsyApi.createListing(payload).pipe(
+      timeout(this.PUBLISH_REQUEST_TIMEOUT_MS),
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.finishPublishCycle())
+    ).subscribe({
       next: (res) => {
-        this.isSavingDraft = false;
+        this.pendingPublishContext = null;
         if (res && res.success) {
           this.clearDraftFromStorage();
           this.hasRestoredDraft = false;
           this.createdListingResult = {
             ...res,
-            title: this.title,
+            title: publishCtx.title,
             price: effectivePrice,
             quantity: effectiveQuantity,
             uploadedImages: typeof res.uploadedImages === 'number' ? res.uploadedImages : fallbackImageCount,
@@ -4630,7 +4800,11 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
         }
       },
       error: (err) => {
-        this.isSavingDraft = false;
+        if (this.isRecoverablePublishDisconnect(err)) {
+          this.reconcilePublishWithShopListings(publishCtx, err);
+          return;
+        }
+        this.pendingPublishContext = null;
         this.applyClientValidationError(err, this.transloco.translate('listings.fastCreator.messages.publishError'));
       }
     });

@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HttpEvent, HttpEventType, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpEvent, HttpEventType, HttpResponse } from '@angular/common/http';
 import { Injectable, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
@@ -226,6 +226,7 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
       runVariationPricingAgent: runVariationPricingAgentSpy,
       suggestListingVariations: suggestListingVariationsSpy,
       createListing: createListingSpy,
+      getShopActiveListings: jasmine.createSpy('getShopActiveListings').and.returnValue(of([])),
       uploadListingVideoWithProgress: uploadListingVideoWithProgressSpy,
       updateListingState: jasmine.createSpy('updateListingState').and.returnValue(of({})),
       searchMarket: searchMarketSpy,
@@ -1400,6 +1401,55 @@ describe('FastCreatorComponent (Pricing Agent, AI Variations & Removal Regressio
     expect(component.galleryImages[1].isCover).toBeFalse();
     expect(component.draggedImageIndex).toBeNull();
     expect(component.dragOverImageIndex).toBeNull();
+  });
+
+  it('clears isSavingDraft and recovers published listing on Etsy when connection drops (status 0)', () => {
+    const etsyApiMock = TestBed.inject(EtsyApiService) as unknown as {
+      getShopActiveListings: jasmine.Spy;
+    };
+    createListingSpy.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0, statusText: 'Unknown Error' })));
+    etsyApiMock.getShopActiveListings.and.returnValue(of([
+      {
+        listingId: 889911,
+        title: 'Rotating 3-Tier Modular Wall Storage Organizer',
+        state: 'active',
+        url: 'https://www.etsy.com/listing/889911',
+        priceAmount: 57,
+        quantity: 10,
+        tags: []
+      }
+    ]));
+
+    component.title = 'Rotating 3-Tier Modular Wall Storage Organizer';
+    component.priceUsd = 57;
+    component.quantity = 10;
+    component.isLivePublish = true;
+
+    component.publishListingToEtsy();
+
+    expect(component.isSavingDraft).toBeFalse();
+    expect(component.isCheckingPublishOnEtsy).toBeFalse();
+    expect(etsyApiMock.getShopActiveListings).toHaveBeenCalledTimes(1);
+    expect(component.isPublishSuccessModalOpen).toBeTrue();
+    expect(component.createdListingResult?.listingId).toBe(889911);
+  });
+
+  it('clears isSavingDraft and shows validation error when publish disconnects and listing is not on Etsy', () => {
+    const etsyApiMock = TestBed.inject(EtsyApiService) as unknown as {
+      getShopActiveListings: jasmine.Spy;
+    };
+    createListingSpy.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0, statusText: 'Unknown Error' })));
+    etsyApiMock.getShopActiveListings.and.returnValue(of([]));
+
+    component.title = 'Unpublished Modular Desk Lamp';
+    component.priceUsd = 39;
+    component.quantity = 5;
+
+    component.publishListingToEtsy();
+
+    expect(component.isSavingDraft).toBeFalse();
+    expect(component.isPublishSuccessModalOpen).toBeFalse();
+    expect(component.validationErrorSummary).toBeTruthy();
   });
 });
 

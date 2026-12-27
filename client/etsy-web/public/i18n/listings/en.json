@@ -590,7 +590,10 @@
       "sendLiveBtn": "🚀 Send to Etsy (Live)",
       "sendDraftBtn": "💾 Send to Etsy (Draft)",
       "localPreviewBtn": "👁️ Local form preview",
-      "safetyNote": "🛡️ Safe Submission: Draft listings are not visible in your shop until you approve them in Etsy Dashboard."
+      "safetyNote": "🛡️ Safe Submission: Draft listings are not visible in your shop until you approve them in Etsy Dashboard.",
+      "elapsedHint": "⏳ Sending to Etsy ({{seconds}}s)...",
+      "checkOnEtsyBtn": "🔍 Check on Etsy",
+      "checkingOnEtsyBtn": "🔍 Checking Etsy shop..."
     },
     "qualityCard": {
       "title": "✨ Etsy Algorithm & Quality Summary",
@@ -792,6 +795,9 @@
       "maxImagesStudioAlert": "Maximum limit of 20 images reached.",
       "invalidImageFileNotice": "{{count}} file(s) are not supported image formats (use JPG, PNG, GIF, or WebP).",
       "limitTruncatedNotice": "Added the first {{added}} photo(s) to stay within Etsy's {{max}}-image limit.",
+      "publishRecoveredOnEtsy": "✅ Connection dropped, but your listing was confirmed on Etsy as #{{id}}!",
+      "publishTimeoutError": "Etsy publish timed out. Please check your shop listings to avoid duplicates before retrying.",
+      "publishNotFoundOnEtsy": "Listing not found in active Etsy listings yet (it may have been saved as a draft; please verify in Etsy Dashboard).",
       "studioImageName": "Studio Image",
       "studioImageAdded": "🎨 Image added to gallery from studio!",
       "enterTitleFirstAlert": "Please enter a product title in the left panel first.",

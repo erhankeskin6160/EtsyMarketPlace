@@ -1,6 +1,7 @@
 namespace EtsyMarketPlace.Application.ListingOptimization;
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -11,6 +12,10 @@ using System.Text.Json;
 public sealed class FastListingPublishService : IFastListingPublishService
 {
     public const int MaxListingImages = 20;
+    private const int MaxConcurrentEtsyCalls = 3;
+    private static readonly TimeSpan PerImageUploadTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan PerAttributeUpdateTimeout = TimeSpan.FromSeconds(25);
+    private static readonly TimeSpan StateActivationTimeout = TimeSpan.FromSeconds(30);
     private readonly IEtsyListingApiClient _apiClient;
     private readonly HttpClient _httpClient;
 
@@ -150,56 +155,71 @@ public sealed class FastListingPublishService : IFastListingPublishService
             return Failure(0, "", "İlan oluşturuldu ancak geçerli bir listing_id alınamadı.");
         }
 
-        // 4. Görselleri Sırayla Yükleme
+        // 4. Görselleri Kontrollü Eşzamanlılıkla Yükleme (Etsy QPS:5 limitine saygılı, en fazla 3 paralel)
         int uploadedImageCount = 0;
-        var rankToImageId = new Dictionary<int, long>();
+        var rankToImageId = new ConcurrentDictionary<int, long>();
         if (command.Images != null && command.Images.Count > 0)
         {
-            int rank = 1;
-            foreach (var img in command.Images.Take(MaxListingImages))
+            var indexedImages = command.Images
+                .Take(MaxListingImages)
+                .Select((img, idx) => (Image: img, Rank: idx + 1))
+                .ToList();
+
+            using var imageGate = new SemaphoreSlim(MaxConcurrentEtsyCalls, MaxConcurrentEtsyCalls);
+            var uploadTasks = indexedImages.Select(async item =>
             {
+                await imageGate.WaitAsync(cancellationToken);
                 try
                 {
-                    byte[]? imageBytes = null;
-                    string fileName = $"image_{rank}.jpg";
+                    using var callCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    callCts.CancelAfter(PerImageUploadTimeout);
+                    var callCt = callCts.Token;
 
-                    if (!string.IsNullOrWhiteSpace(img.DataUrl) && img.DataUrl.StartsWith("data:image/"))
+                    byte[]? imageBytes = null;
+                    string fileName = $"image_{item.Rank}.jpg";
+
+                    if (!string.IsNullOrWhiteSpace(item.Image.DataUrl) && item.Image.DataUrl.StartsWith("data:image/"))
                     {
-                        var base64Part = img.DataUrl[(img.DataUrl.IndexOf(',') + 1)..];
+                        var base64Part = item.Image.DataUrl[(item.Image.DataUrl.IndexOf(',') + 1)..];
                         imageBytes = Convert.FromBase64String(base64Part);
                     }
-                    else if (!string.IsNullOrWhiteSpace(img.Url) && (img.Url.StartsWith("http://") || img.Url.StartsWith("https://")))
+                    else if (!string.IsNullOrWhiteSpace(item.Image.Url) && (item.Image.Url.StartsWith("http://") || item.Image.Url.StartsWith("https://")))
                     {
-                        using var imgDownload = await _httpClient.GetAsync(img.Url, cancellationToken);
+                        using var imgDownload = await _httpClient.GetAsync(item.Image.Url, callCt);
                         if (imgDownload.IsSuccessStatusCode)
                         {
-                            imageBytes = await imgDownload.Content.ReadAsByteArrayAsync(cancellationToken);
+                            imageBytes = await imgDownload.Content.ReadAsByteArrayAsync(callCt);
                         }
                     }
 
                     if (imageBytes != null && imageBytes.Length > 0)
                     {
-                        var cleanAlt = string.IsNullOrWhiteSpace(img.AltText)
+                        var cleanAlt = string.IsNullOrWhiteSpace(item.Image.AltText)
                             ? null
-                            : (img.AltText.Trim().Length > 500 ? img.AltText.Trim()[..500] : img.AltText.Trim());
+                            : (item.Image.AltText.Trim().Length > 500 ? item.Image.AltText.Trim()[..500] : item.Image.AltText.Trim());
                         var (uploadSuccess, imageId) = await _apiClient.UploadListingImageWithAltTextAsync(
-                            shopId, createdListingId, imageBytes, fileName, rank, cleanAlt, cancellationToken);
+                            shopId, createdListingId, imageBytes, fileName, item.Rank, cleanAlt, callCt);
                         if (uploadSuccess)
                         {
-                            uploadedImageCount++;
+                            Interlocked.Increment(ref uploadedImageCount);
                             if (imageId > 0)
                             {
-                                rankToImageId[rank] = imageId;
+                                rankToImageId[item.Rank] = imageId;
                             }
                         }
                     }
                 }
                 catch
                 {
-                    // Görsel yükleme hatası ilanın tamamını durdurmaz
+                    // Tekil görsel yükleme/timeout hatası ilanın tamamını durdurmaz
                 }
-                rank++;
-            }
+                finally
+                {
+                    imageGate.Release();
+                }
+            });
+
+            await Task.WhenAll(uploadTasks);
         }
 
         // 5. Varyasyonları ve Envanteri Hazırlayıp Güncelleme
@@ -293,38 +313,50 @@ public sealed class FastListingPublishService : IFastListingPublishService
             }
         }
 
-        // 5.5 Etsy Attributes (Kategori Özellikleri) Güncelleme
+        // 5.5 Etsy Attributes (Kategori Özellikleri) Güncelleme (kontrollü eşzamanlı + per-call timeout)
         int attributesUpdatedCount = 0;
-        var attributeErrors = new List<string>();
+        var attributeErrors = new ConcurrentBag<string>();
         if (command.Attributes != null && command.Attributes.Count > 0)
         {
-            foreach (var attr in command.Attributes)
-            {
-                if (attr.PropertyId <= 0 || ((attr.ValueIds == null || attr.ValueIds.Count == 0) && (attr.Values == null || attr.Values.Count == 0)))
-                {
-                    continue;
-                }
+            var validAttrs = command.Attributes
+                .Where(attr => attr.PropertyId > 0 && ((attr.ValueIds != null && attr.ValueIds.Count > 0) || (attr.Values != null && attr.Values.Count > 0)))
+                .ToList();
 
-                try
+            if (validAttrs.Count > 0)
+            {
+                using var attrGate = new SemaphoreSlim(MaxConcurrentEtsyCalls, MaxConcurrentEtsyCalls);
+                var attrTasks = validAttrs.Select(async attr =>
                 {
-                    var (attrSuccess, attrErr) = await _apiClient.UpdateListingPropertyAsync(
-                        shopId, createdListingId, attr, cancellationToken);
-                    if (attrSuccess)
+                    await attrGate.WaitAsync(cancellationToken);
+                    try
                     {
-                        attributesUpdatedCount++;
+                        using var callCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                        callCts.CancelAfter(PerAttributeUpdateTimeout);
+                        var (attrSuccess, attrErr) = await _apiClient.UpdateListingPropertyAsync(
+                            shopId, createdListingId, attr, callCts.Token);
+                        if (attrSuccess)
+                        {
+                            Interlocked.Increment(ref attributesUpdatedCount);
+                        }
+                        else if (!string.IsNullOrWhiteSpace(attrErr))
+                        {
+                            attributeErrors.Add($"Property #{attr.PropertyId}: {attrErr}");
+                        }
                     }
-                    else if (!string.IsNullOrWhiteSpace(attrErr))
+                    catch (Exception ex)
                     {
-                        attributeErrors.Add($"Property #{attr.PropertyId}: {attrErr}");
+                        attributeErrors.Add($"Property #{attr.PropertyId}: {ex.Message}");
                     }
-                }
-                catch (Exception ex)
-                {
-                    attributeErrors.Add($"Property #{attr.PropertyId}: {ex.Message}");
-                }
+                    finally
+                    {
+                        attrGate.Release();
+                    }
+                });
+
+                await Task.WhenAll(attrTasks);
             }
         }
-        string? attributesWarning = attributeErrors.Count > 0 ? string.Join(" | ", attributeErrors) : null;
+        string? attributesWarning = !attributeErrors.IsEmpty ? string.Join(" | ", attributeErrors) : null;
 
         int personalizationQuestionsCount = 0;
         string? personalizationWarning = null;
@@ -365,8 +397,10 @@ public sealed class FastListingPublishService : IFastListingPublishService
             {
                 try
                 {
+                    using var activationCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    activationCts.CancelAfter(StateActivationTimeout);
                     var (activated, activationError) = await _apiClient.SetListingStateWithDetailsAsync(
-                        shopId, createdListingId, "active", cancellationToken);
+                        shopId, createdListingId, "active", activationCts.Token);
                     if (activated)
                     {
                         finalState = "active";
