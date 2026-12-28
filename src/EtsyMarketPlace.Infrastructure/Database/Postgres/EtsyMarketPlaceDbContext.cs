@@ -554,6 +554,9 @@ public class EtsyMarketPlaceDbContext : IdentityDbContext<ApplicationIdentityUse
             entity.Property(e => e.CostTry).HasColumnName("cost_try").HasPrecision(18, 6).HasDefaultValue(0m);
             entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(50).HasDefaultValue("Başarılı");
             entity.Property(e => e.Note).HasColumnName("note").HasColumnType("text");
+            entity.Property(e => e.PromptTemplateVersion).HasColumnName("prompt_template_version").HasMaxLength(64).HasDefaultValue(string.Empty);
+            entity.Property(e => e.LatencyMs).HasColumnName("latency_ms").HasDefaultValue(0L);
+            entity.Property(e => e.RepairIterations).HasColumnName("repair_iterations").HasDefaultValue(0);
 
             entity.HasIndex(e => e.CreatedAt);
             entity.HasIndex(e => e.Provider);

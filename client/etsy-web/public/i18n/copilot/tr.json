@@ -30,7 +30,8 @@
     "attachedImageAlt": "Ekli Görsel",
     "zoomBadge": "🔍 Büyüt",
     "defaultImageName": "Görsel.png",
-    "thinkingFallback": "{{ provider }} düşünüyor ve mağazanızı analiz ediyor..."
+    "thinkingFallback": "{{ provider }} düşünüyor ve mağazanızı analiz ediyor...",
+    "streamingLabel": "Yanıt akışı..."
   },
   "quickChips": {
     "liveMarket": "⚡ Canlı Pazar & Kargo Modülü",
@@ -154,13 +155,17 @@
   },
   "assistant": {
     "status": {
-      "searchingMarketAndShipping": "🔍 Canlı Pazar Analizi (\"{{ keyword }}\") ve Kargo Teklif Motoru sorgulanıyor..."
+      "searchingMarketAndShipping": "🔍 Canlı Pazar Analizi (\"{{ keyword }}\") ve Kargo Teklif Motoru sorgulanıyor...",
+      "fallbackSwitched": "🔄 {{ fromProvider }} ({{ fromModel }}) yoğun/limitli — {{ provider }} ({{ model }}) modeline geçildi...",
+      "executingTools": "⚙️ Canlı araçlar çalıştırılıyor ({{ tools }})...",
+      "synthesizingTools": "🧠 Canlı veriler {{ provider }} ile analiz ediliyor..."
     },
     "badges": {
       "liveModulesRun": "Canlı Modüller Çalıştırıldı:",
       "liveModulesDetail": "Pazar Analizi (\"{{ keyword }}\") & Taşıyıcı Kargo Motoru Entegre Edildi",
       "liveDataFetched": "Canlı Mağaza & Etsy Verisi Çekildi:",
-      "mcpToolExecuted": "VDS & Etsy MCP Aracı Çalıştırıldı:"
+      "mcpToolExecuted": "VDS & Etsy MCP Aracı Çalıştırıldı:",
+      "budgetWarning": "Aylık AI bütçe uyarı eşiğine ulaşıldı."
     },
     "toolResult": {
       "executed": "⚡ **{{ tools }}** çalıştırıldı.",
@@ -183,7 +188,12 @@
       "providerEmptyDetail": "Bu işlem tamamlanmadı; modelden yanıt alınamadı. Lütfen tekrar deneyin veya farklı bir model seçin.",
       "strictModeNoFallback": "Canlı AI Zorunlu modu aktif olduğu için çevrimdışı yedek yanıt üretilmedi. Lütfen API anahtarınızı veya model seçiminizi kontrol edin.",
       "providerErrorShort": "{{ provider }} API Hatası ({{ status }}): {{ detail }}",
-      "emptyProviderResponse": "Boş {{ provider }} yanıtı"
+      "emptyProviderResponse": "Boş {{ provider }} yanıtı",
+      "sessionExpired": "Oturumunuzun süresi doldu veya yetkisiz işlem. Lütfen tekrar giriş yapın.",
+      "budgetExceededTitle": "⚠️ Aylık AI Bütçe Limiti Aşıldı:",
+      "budgetExceededDetail": "AiGovernancePolicy kapsamında tanımlı aylık AI bütçe limiti veya hız sınırı aşıldı (HTTP 429).",
+      "gatewayBadRequestTitle": "⚠️ AI Gateway Yapılandırma / İstek Hatası (HTTP 400):",
+      "gatewayUnavailableTitle": "⚠️ AI Gateway Sağlayıcı Hatası (HTTP {{ status }}):"
     },
     "offline": {
       "mcpActive": "### ⚡ Evet, MCP Sisteme %100 Başarıyla Bağlı ve Aktif! 🎉\n\nKardeşim, hiçbir şüphen olmasın; **Model Context Protocol (MCP)** ve **Canlı Otonom Araç Motoru** sisteme **tam entegre edilmiştir ve şu an devrededir**!\n\nÖnceki mesajdaki \"MCP bağlı değil\" ifadesi, dil modelinin önceki konuşma geçmişini veya genel sohbet kalıplarını tekrarlamasından ibaret bir halüsinasyondu. Fakat hemen sohbette gördüğün **\"🪄 Hızlı İlan Taslağı Hazırlandı (TASLAK KAYDEDİLDİ)\"** işlem kartı, bizzat MCP motorunun canlı çalışarak ürettiği somut kanıttır.\n\n### 🛠️ Şu Anda Aktif ve Çalışan MCP Yeteneklerim:\n1. **`create_etsy_draft_listing`:** Canlı Etsy v3 API üzerinden doğrudan taslak oluşturma ve mağazaya gönderme.\n2. **`populate_fast_creator`:** Hızlı Ürün Ekle (`/listings/fast-creator`) formuna 13 SEO etiketi, başlık, kâr hesabı ve açıklamayı aktarma.\n3. **`search_market_intelligence`:** Canlı Etsy pazar ve rakip istihbaratını çekme.\n4. **`calculate_shipping_rates`:** VDS kargo motorundan Navlungo, ShipEntegra ve Aras tekliflerini anında getirme.\n\nİstediğin ürünü danışabilir, doğrudan Etsy taslağına dönüştürmemi isteyebilirsin! 🚀",

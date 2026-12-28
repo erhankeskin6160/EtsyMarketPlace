@@ -30,7 +30,8 @@
     "attachedImageAlt": "Attached Image",
     "zoomBadge": "🔍 Zoom",
     "defaultImageName": "Image.png",
-    "thinkingFallback": "{{ provider }} is thinking and analyzing your shop..."
+    "thinkingFallback": "{{ provider }} is thinking and analyzing your shop...",
+    "streamingLabel": "Streaming..."
   },
   "quickChips": {
     "liveMarket": "⚡ Live Market & Shipping Module",
@@ -154,13 +155,17 @@
   },
   "assistant": {
     "status": {
-      "searchingMarketAndShipping": "🔍 Querying Live Market Analysis (\"{{ keyword }}\") & Carrier Shipping Engine..."
+      "searchingMarketAndShipping": "🔍 Querying Live Market Analysis (\"{{ keyword }}\") & Carrier Shipping Engine...",
+      "fallbackSwitched": "🔄 {{ fromProvider }} ({{ fromModel }}) busy/limited — switched to {{ provider }} ({{ model }})...",
+      "executingTools": "⚙️ Running live tools ({{ tools }})...",
+      "synthesizingTools": "🧠 Synthesizing live results with {{ provider }}..."
     },
     "badges": {
       "liveModulesRun": "Live Modules Executed:",
       "liveModulesDetail": "Market Analysis (\"{{ keyword }}\") & Carrier Shipping Engine Integrated",
       "liveDataFetched": "Live Shop & Etsy Data Fetched:",
-      "mcpToolExecuted": "VDS & Etsy MCP Tool Executed:"
+      "mcpToolExecuted": "VDS & Etsy MCP Tool Executed:",
+      "budgetWarning": "Monthly AI budget warning threshold reached."
     },
     "toolResult": {
       "executed": "⚡ **{{ tools }}** executed.",
@@ -183,7 +188,12 @@
       "providerEmptyDetail": "This operation was not completed; no model answer was received. Please try again or choose another model.",
       "strictModeNoFallback": "Offline fallback was not generated because Strict Live AI Mode is enabled. Please check your API key or model selection.",
       "providerErrorShort": "{{ provider }} API Error ({{ status }}): {{ detail }}",
-      "emptyProviderResponse": "Empty {{ provider }} response"
+      "emptyProviderResponse": "Empty {{ provider }} response",
+      "sessionExpired": "Your session has expired or is unauthorized. Please sign in again.",
+      "budgetExceededTitle": "⚠️ Monthly AI Budget Limit Exceeded:",
+      "budgetExceededDetail": "The monthly AI budget limit configured in AiGovernancePolicy has been exceeded or rate limited (HTTP 429).",
+      "gatewayBadRequestTitle": "⚠️ AI Gateway Configuration / Request Error (HTTP 400):",
+      "gatewayUnavailableTitle": "⚠️ AI Gateway Provider Error (HTTP {{ status }}):"
     },
     "offline": {
       "mcpActive": "### ⚡ Yes, MCP is 100% Connected and Active! 🎉\n\nRest assured — the **Model Context Protocol (MCP)** and **Live Autonomous Tool Engine** are **fully integrated and active right now**!\n\nAny earlier message claiming \"MCP is not connected\" was just a generic LLM hallucination from prior chat patterns. The **\"🪄 Fast Listing Draft Prepared (DRAFT SAVED)\"** action card in the chat is direct live proof produced by the MCP engine.\n\n### 🛠️ Currently Active MCP Capabilities:\n1. **`create_etsy_draft_listing`:** Creates a draft listing directly on your shop via the live Etsy v3 API.\n2. **`populate_fast_creator`:** Populates the Fast Product Creator (`/listings/fast-creator`) form with 13 SEO tags, title, profit breakdown, and description.\n3. **`search_market_intelligence`:** Fetches live Etsy market and competitor intelligence.\n4. **`calculate_shipping_rates`:** Retrieves instant Navlungo, ShipEntegra, and Aras quotes from the VDS shipping engine.\n\nAsk about any product and I can turn it directly into an Etsy draft for you! 🚀",

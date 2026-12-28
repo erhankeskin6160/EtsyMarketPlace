@@ -302,7 +302,9 @@
       "deepSeekBalanceError": "Balance Error (402): Your DeepSeek account does not have sufficient balance. Please top up at platform.deepseek.com.",
       "deepSeekApiError": "DeepSeek API Error: {{message}}",
       "deepSeekUnreachable": "Could not reach DeepSeek servers.",
-      "genericTestSuccess": "Success! Pinged {{provider}} ({{model}}) in {{latency}}ms. API quota and authorization verified."
+      "genericTestSuccess": "Success! Pinged {{provider}} ({{model}}) in {{latency}}ms. API quota and authorization verified.",
+      "serverStoredKeyReady": "Saved securely on server ({{maskedKey}})",
+      "testGatewayError": "Gateway connection test failed: {{message}}"
     },
     "etsyApi": {
       "oauthConnected": "Etsy v3 OAuth Connected ({{shopId}})",

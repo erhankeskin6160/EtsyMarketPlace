@@ -16,4 +16,7 @@ public class AiUsageRecordEntity
     public decimal CostTry { get; set; }
     public string Status { get; set; } = "Başarılı";
     public string? Note { get; set; }
+    public string PromptTemplateVersion { get; set; } = string.Empty;
+    public long LatencyMs { get; set; }
+    public int RepairIterations { get; set; }
 }

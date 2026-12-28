@@ -328,6 +328,12 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<long>("LatencyMs")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("latency_ms");
+
                     b.Property<string>("ModelName")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -348,6 +354,14 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                         .HasColumnType("text")
                         .HasColumnName("note");
 
+                    b.Property<string>("PromptTemplateVersion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasDefaultValue("")
+                        .HasColumnName("prompt_template_version");
+
                     b.Property<int>("PromptTokens")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -361,6 +375,12 @@ namespace EtsyMarketPlace.Infrastructure.Database.Postgres.Migrations
                         .HasColumnType("character varying(50)")
                         .HasDefaultValue("")
                         .HasColumnName("provider");
+
+                    b.Property<int>("RepairIterations")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("repair_iterations");
 
                     b.Property<string>("Status")
                         .IsRequired()

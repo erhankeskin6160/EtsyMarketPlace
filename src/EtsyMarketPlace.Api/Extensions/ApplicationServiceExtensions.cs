@@ -98,6 +98,13 @@ public static class ApplicationServiceExtensions
             client.Timeout = TimeSpan.FromSeconds(120);
         });
         services.AddScoped<IEvrenAiGatewayService, EvrenAiGatewayService>();
+        services.AddHttpClient<IAiProviderClient, UnifiedAiProviderClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(120);
+        });
+        services.AddScoped<AiResilienceInvoker>();
+        services.AddScoped<PromptChainExecutor>();
+        services.AddScoped<IUnifiedAiGatewayService, UnifiedAiGatewayService>();
         services.AddScoped<IFastListingPublishService, FastListingPublishService>();
         services.AddScoped<IEtsyListingService, EtsyListingService>();
         services.AddScoped<IAiListingOptimizerUseCase, AiListingOptimizationUseCase>();

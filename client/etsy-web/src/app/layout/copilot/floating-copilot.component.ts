@@ -1,5 +1,5 @@
 import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
-import { Component, OnInit, ElementRef, ViewChild, HostListener, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, ElementRef, ViewChild, HostListener, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -136,7 +136,16 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
           <span class="msg-time">{{ msg.time }}</span>
         </div>
 
-        <div *ngIf="isThinking" class="msg-bubble assistant thinking">
+        <div *ngIf="isThinking && activeStreamingHtml" class="msg-bubble assistant streaming">
+          <div class="msg-author">
+            {{ t('copilot.messages.authorAssistant', { provider: activeProvider }) }}
+            <span class="streaming-badge">{{ t('copilot.messages.streamingLabel') }}</span>
+          </div>
+          <div *ngIf="assistantAi.liveToolStatus()" class="streaming-status-pill">{{ assistantAi.liveToolStatus() }}</div>
+          <div class="msg-text" [innerHTML]="activeStreamingHtml"></div>
+        </div>
+
+        <div *ngIf="isThinking && !activeStreamingHtml" class="msg-bubble assistant thinking">
           <div class="typing-dots">
             <span></span><span></span><span></span>
           </div>
@@ -798,6 +807,22 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       color: #94a3b8;
       font-style: italic;
     }
+    .streaming-badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 0.65rem;
+      font-weight: 600;
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .streaming-status-pill {
+      font-size: 0.72rem;
+      color: #93c5fd;
+      margin-bottom: 6px;
+    }
 
     .quick-prompts {
       display: flex;
@@ -1093,6 +1118,23 @@ export class FloatingCopilotComponent implements OnInit {
 
   get activeModel(): string {
     return this.assistantAi.getActiveModel();
+  }
+
+  get activeStreamingHtml(): string {
+    const id = this.activeSession?.id;
+    if (!id) return '';
+    return this.assistantAi.streamingReplyHtmlBySession()[id] || '';
+  }
+
+  constructor() {
+    effect(() => {
+      const streamMap = this.assistantAi.streamingReplyHtmlBySession();
+      const activeId = this.activeSession?.id;
+      if (activeId && streamMap[activeId]) {
+        this._onPushCdr.markForCheck();
+        this.scrollToBottom();
+      }
+    });
   }
 
   async ngOnInit(): Promise<void> {
@@ -1546,7 +1588,7 @@ export class FloatingCopilotComponent implements OnInit {
     this.refreshSavedSessionsList();
     scheduleOnPushTimeout(this._onPushCdr, () => this.scrollToBottom(), 50);
 
-    this.assistantAi.generateResponse(displayText, attachmentsToSend, sessionHistorySnapshot).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
+    this.assistantAi.generateResponse(displayText, attachmentsToSend, sessionHistorySnapshot, targetSessionId).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.generatingSessionIds.delete(targetSessionId);
         const assistantMsg: AssistantChatMessage = {

@@ -11,6 +11,8 @@ using Microsoft.Data.Sqlite;
 public sealed class SqliteAiUsageRepository : IAiUsageRepository
 {
     private readonly string _connectionString;
+    private readonly SemaphoreSlim _initLock = new(1, 1);
+    private volatile bool _initialized;
 
     public SqliteAiUsageRepository(string databasePath)
     {
@@ -31,66 +33,143 @@ public sealed class SqliteAiUsageRepository : IAiUsageRepository
         return conn;
     }
 
+    private Task EnsureInitializedAsync(CancellationToken cancellationToken)
+    {
+        return _initialized ? Task.CompletedTask : InitializeAsync(cancellationToken);
+    }
+
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        await using var connection = await OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = """
-            CREATE TABLE IF NOT EXISTS ai_usage_history (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at TEXT NOT NULL,
-                module_name TEXT NOT NULL DEFAULT '',
-                provider TEXT NOT NULL DEFAULT '',
-                model_name TEXT NOT NULL DEFAULT '',
-                prompt_tokens INTEGER NOT NULL DEFAULT 0,
-                completion_tokens INTEGER NOT NULL DEFAULT 0,
-                total_tokens INTEGER NOT NULL DEFAULT 0,
-                cost_usd REAL NOT NULL DEFAULT 0,
-                cost_try REAL NOT NULL DEFAULT 0,
-                status TEXT NOT NULL DEFAULT 'Başarılı',
-                note TEXT
-            );
+        if (_initialized) return;
 
-            CREATE INDEX IF NOT EXISTS ix_ai_usage_history_created
-                ON ai_usage_history(created_at DESC);
+        await _initLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_initialized) return;
 
-            CREATE INDEX IF NOT EXISTS ix_ai_usage_history_provider
-                ON ai_usage_history(provider);
+            await using var connection = await OpenAsync(cancellationToken);
+            await using (var command = connection.CreateCommand())
+            {
+                command.CommandText = """
+                    CREATE TABLE IF NOT EXISTS ai_usage_history (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        created_at TEXT NOT NULL,
+                        module_name TEXT NOT NULL DEFAULT '',
+                        provider TEXT NOT NULL DEFAULT '',
+                        model_name TEXT NOT NULL DEFAULT '',
+                        prompt_tokens INTEGER NOT NULL DEFAULT 0,
+                        completion_tokens INTEGER NOT NULL DEFAULT 0,
+                        total_tokens INTEGER NOT NULL DEFAULT 0,
+                        cost_usd REAL NOT NULL DEFAULT 0,
+                        cost_try REAL NOT NULL DEFAULT 0,
+                        status TEXT NOT NULL DEFAULT 'Başarılı',
+                        note TEXT,
+                        prompt_template_version TEXT NOT NULL DEFAULT '',
+                        latency_ms INTEGER NOT NULL DEFAULT 0,
+                        repair_iterations INTEGER NOT NULL DEFAULT 0
+                    );
 
-            CREATE TABLE IF NOT EXISTS ai_remote_usage_cache (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                provider TEXT NOT NULL,
-                cache_key TEXT NOT NULL,
-                category TEXT NOT NULL DEFAULT 'general',
-                payload_json TEXT NOT NULL,
-                is_finalized INTEGER NOT NULL DEFAULT 0,
-                expires_at TEXT,
-                updated_at TEXT NOT NULL
-            );
+                    CREATE INDEX IF NOT EXISTS ix_ai_usage_history_created
+                        ON ai_usage_history(created_at DESC);
 
-            CREATE UNIQUE INDEX IF NOT EXISTS ux_ai_remote_cache_key
-                ON ai_remote_usage_cache(provider, cache_key);
+                    CREATE INDEX IF NOT EXISTS ix_ai_usage_history_provider
+                        ON ai_usage_history(provider);
 
-            CREATE INDEX IF NOT EXISTS ix_ai_remote_cache_cat
-                ON ai_remote_usage_cache(provider, category, is_finalized);
-            """;
-        await command.ExecuteNonQueryAsync(cancellationToken);
+                    CREATE TABLE IF NOT EXISTS ai_remote_usage_cache (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        provider TEXT NOT NULL,
+                        cache_key TEXT NOT NULL,
+                        category TEXT NOT NULL DEFAULT 'general',
+                        payload_json TEXT NOT NULL,
+                        is_finalized INTEGER NOT NULL DEFAULT 0,
+                        expires_at TEXT,
+                        updated_at TEXT NOT NULL
+                    );
+
+                    CREATE UNIQUE INDEX IF NOT EXISTS ux_ai_remote_cache_key
+                        ON ai_remote_usage_cache(provider, cache_key);
+
+                    CREATE INDEX IF NOT EXISTS ix_ai_remote_cache_cat
+                        ON ai_remote_usage_cache(provider, category, is_finalized);
+                    """;
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            var existingColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            await using (var pragmaCmd = connection.CreateCommand())
+            {
+                pragmaCmd.CommandText = "PRAGMA table_info(ai_usage_history);";
+                await using var reader = await pragmaCmd.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    if (!reader.IsDBNull(1))
+                    {
+                        existingColumns.Add(reader.GetString(1));
+                    }
+                }
+            }
+
+            if (!existingColumns.Contains("prompt_template_version"))
+            {
+                await ExecuteAlterColumnAsync(
+                    connection,
+                    "ALTER TABLE ai_usage_history ADD COLUMN prompt_template_version TEXT NOT NULL DEFAULT '';",
+                    cancellationToken);
+            }
+
+            if (!existingColumns.Contains("latency_ms"))
+            {
+                await ExecuteAlterColumnAsync(
+                    connection,
+                    "ALTER TABLE ai_usage_history ADD COLUMN latency_ms INTEGER NOT NULL DEFAULT 0;",
+                    cancellationToken);
+            }
+
+            if (!existingColumns.Contains("repair_iterations"))
+            {
+                await ExecuteAlterColumnAsync(
+                    connection,
+                    "ALTER TABLE ai_usage_history ADD COLUMN repair_iterations INTEGER NOT NULL DEFAULT 0;",
+                    cancellationToken);
+            }
+
+            _initialized = true;
+        }
+        finally
+        {
+            _initLock.Release();
+        }
+    }
+
+    private static async Task ExecuteAlterColumnAsync(
+        SqliteConnection connection,
+        string sql,
+        CancellationToken cancellationToken)
+    {
+        await using var alterCmd = connection.CreateCommand();
+        alterCmd.CommandText = sql;
+        await alterCmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task<AiUsageRecord> SaveUsageAsync(AiUsageRecord record, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(record);
+        await EnsureInitializedAsync(cancellationToken);
+
         await using var connection = await OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO ai_usage_history(
                 created_at, module_name, provider, model_name,
                 prompt_tokens, completion_tokens, total_tokens,
-                cost_usd, cost_try, status, note
+                cost_usd, cost_try, status, note,
+                prompt_template_version, latency_ms, repair_iterations
             )
             VALUES (
                 $created_at, $module_name, $provider, $model_name,
                 $prompt_tokens, $completion_tokens, $total_tokens,
-                $cost_usd, $cost_try, $status, $note
+                $cost_usd, $cost_try, $status, $note,
+                $prompt_template_version, $latency_ms, $repair_iterations
             );
             SELECT last_insert_rowid();
             """;
@@ -106,6 +185,9 @@ public sealed class SqliteAiUsageRepository : IAiUsageRepository
         command.Parameters.AddWithValue("$cost_try", (double)record.EstimatedCostTry);
         command.Parameters.AddWithValue("$status", record.Status ?? "Başarılı");
         command.Parameters.AddWithValue("$note", (object?)record.Note ?? DBNull.Value);
+        command.Parameters.AddWithValue("$prompt_template_version", record.PromptTemplateVersion ?? "");
+        command.Parameters.AddWithValue("$latency_ms", Math.Max(0L, record.LatencyMs));
+        command.Parameters.AddWithValue("$repair_iterations", Math.Max(0, record.RepairIterations));
 
         var idObj = await command.ExecuteScalarAsync(cancellationToken);
         record.Id = Convert.ToInt64(idObj);
@@ -119,11 +201,20 @@ public sealed class SqliteAiUsageRepository : IAiUsageRepository
         DateTimeOffset? until = null,
         CancellationToken cancellationToken = default)
     {
+        await EnsureInitializedAsync(cancellationToken);
+
         var results = new List<AiUsageRecord>();
         await using var connection = await OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
 
-        var query = "SELECT id, created_at, module_name, provider, model_name, prompt_tokens, completion_tokens, total_tokens, cost_usd, cost_try, status, note FROM ai_usage_history WHERE 1=1";
+        var query = """
+            SELECT id, created_at, module_name, provider, model_name,
+                   prompt_tokens, completion_tokens, total_tokens,
+                   cost_usd, cost_try, status, note,
+                   prompt_template_version, latency_ms, repair_iterations
+            FROM ai_usage_history
+            WHERE 1=1
+            """;
 
         if (!string.IsNullOrWhiteSpace(providerFilter) && !providerFilter.Equals("Tümü", StringComparison.OrdinalIgnoreCase))
         {
@@ -164,7 +255,10 @@ public sealed class SqliteAiUsageRepository : IAiUsageRepository
                 EstimatedCostUsd = Convert.ToDecimal(reader.GetDouble(8)),
                 EstimatedCostTry = Convert.ToDecimal(reader.GetDouble(9)),
                 Status = reader.GetString(10),
-                Note = reader.IsDBNull(11) ? null : reader.GetString(11)
+                Note = reader.IsDBNull(11) ? null : reader.GetString(11),
+                PromptTemplateVersion = reader.IsDBNull(12) ? string.Empty : reader.GetString(12),
+                LatencyMs = reader.IsDBNull(13) ? 0L : reader.GetInt64(13),
+                RepairIterations = reader.IsDBNull(14) ? 0 : reader.GetInt32(14)
             });
         }
 
@@ -177,6 +271,8 @@ public sealed class SqliteAiUsageRepository : IAiUsageRepository
         DateTimeOffset? until = null,
         CancellationToken cancellationToken = default)
     {
+        await EnsureInitializedAsync(cancellationToken);
+
         var stats = new AiUsageSummaryStats
         {
             ProviderFilter = string.IsNullOrWhiteSpace(providerFilter) ? "Tümü" : providerFilter
@@ -223,6 +319,7 @@ public sealed class SqliteAiUsageRepository : IAiUsageRepository
 
     public async Task<string?> GetCachedPayloadAsync(string provider, string cacheKey, CancellationToken cancellationToken = default)
     {
+        await EnsureInitializedAsync(cancellationToken);
         await using var connection = await OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
@@ -248,6 +345,7 @@ public sealed class SqliteAiUsageRepository : IAiUsageRepository
         DateTimeOffset? expiresAt = null,
         CancellationToken cancellationToken = default)
     {
+        await EnsureInitializedAsync(cancellationToken);
         await using var connection = await OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
@@ -277,6 +375,7 @@ public sealed class SqliteAiUsageRepository : IAiUsageRepository
         DateTimeOffset since,
         CancellationToken cancellationToken = default)
     {
+        await EnsureInitializedAsync(cancellationToken);
         var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         await using var connection = await OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
@@ -302,6 +401,7 @@ public sealed class SqliteAiUsageRepository : IAiUsageRepository
 
     public async Task InvalidateCacheAsync(string? provider = null, string? cacheKey = null, CancellationToken cancellationToken = default)
     {
+        await EnsureInitializedAsync(cancellationToken);
         await using var connection = await OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
 

@@ -1,69 +1,36 @@
 namespace SimilarProductsWinForms.Services;
 
 using System;
-using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Text;
-using System.Text.Json;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
+using EtsyMarketPlace.Application.AiGateway;
+using EtsyMarketPlace.Application.AiUsage;
 
 /// <summary>
-/// Tüm AI provider'larına (OpenAI, Gemini, Claude) birleşik çağrı arayüzü.
-/// AiModelRouter'ın yönlendirme kararlarıyla birlikte kullanılır.
+/// Tüm AI provider'larına (OpenAI, Gemini, Claude, DeepSeek, Grok) birleşik çağrı arayüzü.
+/// EtsyMarketPlace.Application.AiGateway + UnifiedAiProviderClient üzerinden yürütülür.
 /// </summary>
 internal static class AiProviderCaller
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(90) };
-
-    // =========================================================================
-    // OpenAI
-    // =========================================================================
-    public static async Task<string> CallOpenAiAsync(
+    public static Task<string> CallOpenAiAsync(
         string system, string user, string apiKey, string model,
         int maxTokens = 4096, double temperature = 0.5,
         CancellationToken ct = default,
-        string moduleName = "Genel AI")
-    {
-        using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/chat/completions");
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
-
-        var payload = new
-        {
+        string moduleName = "Genel AI") =>
+        CallTextProviderAsync(
+            AiProviderNames.OpenAI,
+            "OpenAI",
+            "OpenAI",
+            system,
+            user,
+            apiKey,
             model,
-            messages = new[]
-            {
-                new { role = "system", content = system },
-                new { role = "user", content = user }
-            },
-            max_tokens = maxTokens,
-            temperature
-        };
-
-        req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-        using var resp = await Http.SendAsync(req, ct);
-        var body = await resp.Content.ReadAsStringAsync(ct);
-        if (!resp.IsSuccessStatusCode)
-        {
-            AiTokenUsageTrackerService.TrackBlockedOrError(moduleName, "OpenAI", model, (int)resp.StatusCode, resp.ReasonPhrase);
-            string err = ExtractErrorMessage(body, resp.ReasonPhrase ?? "İstek başarısız");
-            return $"⚠️ OpenAI API Hatası (HTTP {(int)resp.StatusCode}): {err}";
-        }
-
-        using var doc = JsonDocument.Parse(body);
-        if (doc.RootElement.TryGetProperty("usage", out var uEl))
-        {
-            int pTokens = uEl.TryGetProperty("prompt_tokens", out var p) ? p.GetInt32() : 0;
-            int cTokens = uEl.TryGetProperty("completion_tokens", out var c) ? c.GetInt32() : 0;
-            AiTokenUsageTrackerService.TrackUsage(moduleName, "OpenAI", model, pTokens, cTokens);
-        }
-
-        if (doc.RootElement.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
-        {
-            return choices[0].GetProperty("message").GetProperty("content").GetString() ?? "";
-        }
-        return "⚠️ OpenAI geçerli bir yanıt içeriği döndürmedi.";
-    }
+            maxTokens,
+            temperature,
+            moduleName,
+            ct);
 
     /// <summary>OpenAI Vision API çağrısı — base64 veya URL ile görsel gönderir.</summary>
     public static async Task<string> CallOpenAiVisionAsync(
@@ -71,53 +38,45 @@ internal static class AiProviderCaller
         string[] imageUrls, int maxTokens = 1000, double temperature = 0.4,
         CancellationToken ct = default)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/chat/completions");
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
-
-        var contentList = new System.Collections.Generic.List<object>
+        var normalizedModel = AiModelNormalizer.NormalizeOpenAiTextModel(model);
+        var attachments = new List<AiAttachmentDto>();
+        if (imageUrls != null)
         {
-            new { type = "text", text = $"{system}\n\n{user}" }
-        };
-
-        foreach (var url in imageUrls)
-        {
-            contentList.Add(new { type = "image_url", image_url = new { url, detail = "low" } });
-        }
-
-        var payload = new
-        {
-            model,
-            messages = new[]
+            for (int i = 0; i < imageUrls.Length; i++)
             {
-                new { role = "user", content = contentList }
-            },
-            max_tokens = maxTokens,
-            temperature
-        };
-
-        req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-        using var resp = await Http.SendAsync(req, ct);
-        var body = await resp.Content.ReadAsStringAsync(ct);
-        if (!resp.IsSuccessStatusCode) return "";
-
-        using var doc = JsonDocument.Parse(body);
-        if (doc.RootElement.TryGetProperty("usage", out var uEl))
-        {
-            int pTokens = uEl.TryGetProperty("prompt_tokens", out var p) ? p.GetInt32() : 0;
-            int cTokens = uEl.TryGetProperty("completion_tokens", out var c) ? c.GetInt32() : 0;
-            AiTokenUsageTrackerService.TrackUsage("AI Vision", "OpenAI", model, pTokens, cTokens);
+                if (string.IsNullOrWhiteSpace(imageUrls[i])) continue;
+                attachments.Add(new AiAttachmentDto(
+                    Name: $"image-{i + 1}",
+                    Type: "image",
+                    MimeType: "image/jpeg",
+                    DataUrl: imageUrls[i].Trim()));
+            }
         }
 
-        if (doc.RootElement.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
-        {
-            return choices[0].GetProperty("message").GetProperty("content").GetString() ?? "";
-        }
-        return "";
+        var promptText = string.IsNullOrWhiteSpace(system) ? user : $"{system}\n\n{user}";
+        var request = new AiGatewayChatRequest(
+            Provider: AiProviderNames.OpenAI,
+            Model: normalizedModel,
+            SystemPrompt: null,
+            Messages: [new AiChatMessageDto("user", promptText, attachments.Count > 0 ? attachments : null)],
+            Temperature: temperature,
+            MaxTokens: maxTokens,
+            ModuleName: "AI Vision",
+            PromptTemplateVersion: "winforms-vision-v1",
+            RequiresVision: true);
+
+        var result = await ExecuteCascadeWithTelemetryAsync(
+            AiProviderNames.OpenAI,
+            "OpenAI",
+            normalizedModel,
+            apiKey,
+            request,
+            "AI Vision",
+            ct);
+
+        return result.Success ? (result.Content ?? string.Empty) : string.Empty;
     }
 
-    // =========================================================================
-    // Google Gemini
-    // =========================================================================
     public static async Task<string> CallGeminiAsync(
         string system, string user, string apiKey, string model,
         int maxTokens = 4096, double temperature = 0.5,
@@ -125,190 +84,65 @@ internal static class AiProviderCaller
         string moduleName = "Genel AI")
     {
         string normalizedModel = AiModelNormalizer.NormalizeGeminiTextModel(model);
-        string url = $"https://generativelanguage.googleapis.com/v1beta/models/{normalizedModel}:generateContent?key={Uri.EscapeDataString(apiKey.Trim())}";
-        using var req = new HttpRequestMessage(HttpMethod.Post, url);
+        var request = new AiGatewayChatRequest(
+            Provider: AiProviderNames.Gemini,
+            Model: normalizedModel,
+            SystemPrompt: system,
+            Messages: [new AiChatMessageDto("user", user)],
+            Temperature: temperature,
+            MaxTokens: maxTokens,
+            ModuleName: moduleName,
+            PromptTemplateVersion: "winforms-caller-v1");
 
-        var payload = new
+        var result = await ExecuteCascadeWithTelemetryAsync(
+            AiProviderNames.Gemini,
+            "Google Gemini",
+            normalizedModel,
+            apiKey,
+            request,
+            moduleName,
+            ct);
+
+        if (!result.Success)
         {
-            systemInstruction = new { parts = new[] { new { text = system } } },
-            contents = new[]
-            {
-                new { parts = new[] { new { text = user } } }
-            },
-            generationConfig = new { maxOutputTokens = maxTokens, temperature }
-        };
-
-        req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-        using var resp = await Http.SendAsync(req, ct);
-        var body = await resp.Content.ReadAsStringAsync(ct);
-
-        if (!resp.IsSuccessStatusCode)
-        {
-            AiTokenUsageTrackerService.TrackBlockedOrError(moduleName, "Google Gemini", normalizedModel, (int)resp.StatusCode, resp.ReasonPhrase);
-
-            // Model adı bulunamadıysa (404) veya geçersiz modelse gemini-2.5-flash ile fallback dene
-            if (resp.StatusCode == System.Net.HttpStatusCode.NotFound && normalizedModel != "gemini-2.5-flash")
-            {
-                try
-                {
-                    string fallbackUrl = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={Uri.EscapeDataString(apiKey.Trim())}";
-                    using var fbReq = new HttpRequestMessage(HttpMethod.Post, fallbackUrl)
-                    {
-                        Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
-                    };
-                    using var fbResp = await Http.SendAsync(fbReq, ct);
-                    var fbBody = await fbResp.Content.ReadAsStringAsync(ct);
-                    if (fbResp.IsSuccessStatusCode)
-                    {
-                        using var fbDoc = JsonDocument.Parse(fbBody);
-                        if (fbDoc.RootElement.TryGetProperty("usageMetadata", out var fbMeta))
-                        {
-                            int pTokens = fbMeta.TryGetProperty("promptTokenCount", out var p) ? p.GetInt32() : 0;
-                            int cTokens = fbMeta.TryGetProperty("candidatesTokenCount", out var c) ? c.GetInt32() : 0;
-                            AiTokenUsageTrackerService.TrackUsage(moduleName, "Google Gemini", "gemini-2.5-flash", pTokens, cTokens);
-                        }
-                        if (fbDoc.RootElement.TryGetProperty("candidates", out var fbCands) && fbCands.GetArrayLength() > 0)
-                        {
-                            string fbText = ExtractGeminiCandidateText(fbCands[0], "gemini-2.5-flash");
-                            if (!string.IsNullOrWhiteSpace(fbText)) return fbText;
-                        }
-                    }
-                }
-                catch (Exception caught) { AppLog.Swallowed(caught); }
-            }
-
-            string err = ExtractErrorMessage(body, resp.ReasonPhrase ?? "İstek başarısız");
-            return $"⚠️ Google Gemini API Hatası (HTTP {(int)resp.StatusCode}): {err}";
+            return $"⚠️ Google Gemini API Hatası (HTTP {result.StatusCode}): {result.ErrorMessage}";
         }
 
-        using var doc = JsonDocument.Parse(body);
-        if (doc.RootElement.TryGetProperty("usageMetadata", out var meta))
-        {
-            int pTokens = meta.TryGetProperty("promptTokenCount", out var p) ? p.GetInt32() : 0;
-            int cTokens = meta.TryGetProperty("candidatesTokenCount", out var c) ? c.GetInt32() : 0;
-            AiTokenUsageTrackerService.TrackUsage(moduleName, "Google Gemini", normalizedModel, pTokens, cTokens);
-        }
-
-        if (doc.RootElement.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
-        {
-            string text = ExtractGeminiCandidateText(candidates[0], normalizedModel);
-            if (!string.IsNullOrWhiteSpace(text)) return text;
-        }
-        return "⚠️ Google Gemini yanıt üretemedi (Filtrelenmiş olabilir).";
-    }
-
-    private static string ExtractGeminiCandidateText(JsonElement candidate, string normalizedModel)
-    {
-        var sbAnswer = new StringBuilder();
-        var sbThought = new StringBuilder();
-
-        if (candidate.TryGetProperty("content", out var contentEl) && contentEl.TryGetProperty("parts", out var parts))
-        {
-            foreach (var part in parts.EnumerateArray())
-            {
-                bool isThought = false;
-                if (part.TryGetProperty("thought", out var tProp) && tProp.GetBoolean())
-                {
-                    isThought = true;
-                }
-
-                if (part.TryGetProperty("text", out var textProp))
-                {
-                    string t = textProp.GetString() ?? "";
-                    if (isThought)
-                    {
-                        sbThought.Append(t);
-                    }
-                    else
-                    {
-                        sbAnswer.Append(t);
-                    }
-                }
-            }
-        }
-
-        string answer = sbAnswer.ToString().Trim();
-        string thought = sbThought.ToString().Trim();
+        string answer = (result.Content ?? string.Empty).Trim();
+        string thought = (result.ReasoningContent ?? string.Empty).Trim();
 
         if (string.IsNullOrWhiteSpace(answer))
         {
             answer = thought;
         }
-        else if (!string.IsNullOrWhiteSpace(thought) && normalizedModel.Contains("thinking", StringComparison.OrdinalIgnoreCase))
+        else if (!string.IsNullOrWhiteSpace(thought) &&
+                 result.ResolvedModel.Contains("thinking", StringComparison.OrdinalIgnoreCase))
         {
             answer = $"💭 [Gemini Düşünce Akışı]:\n{thought}\n\n━━━━━━━━━━━━━━━━━━━━\n\n🎯 [Doktor Teşhis & Reçete]:\n{answer}";
         }
 
-        return answer;
+        return string.IsNullOrWhiteSpace(answer)
+            ? "⚠️ Google Gemini yanıt üretemedi (Filtrelenmiş olabilir)."
+            : answer;
     }
 
-    // =========================================================================
-    // Anthropic Claude
-    // =========================================================================
-    public static async Task<string> CallClaudeAsync(
+    public static Task<string> CallClaudeAsync(
         string system, string user, string apiKey, string model,
         int maxTokens = 4096, double temperature = 0.5,
         CancellationToken ct = default,
-        string moduleName = "Genel AI")
-    {
-        string normalizedModel = AiModelNormalizer.NormalizeClaudeTextModel(model);
-        using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.anthropic.com/v1/messages");
-        req.Headers.Add("x-api-key", apiKey.Trim());
-        req.Headers.Add("anthropic-version", "2023-06-01");
-
-        var payload = new
-        {
-            model = normalizedModel,
-            max_tokens = maxTokens,
-            temperature,
+        string moduleName = "Genel AI") =>
+        CallTextProviderAsync(
+            AiProviderNames.Claude,
+            "Claude",
+            "Claude",
             system,
-            messages = new[]
-            {
-                new { role = "user", content = user }
-            }
-        };
-
-        req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-        using var resp = await Http.SendAsync(req, ct);
-        var body = await resp.Content.ReadAsStringAsync(ct);
-        if (!resp.IsSuccessStatusCode)
-        {
-            AiTokenUsageTrackerService.TrackBlockedOrError(moduleName, "Claude", normalizedModel, (int)resp.StatusCode, resp.ReasonPhrase);
-            string err = ExtractErrorMessage(body, resp.ReasonPhrase ?? "İstek başarısız");
-            return $"⚠️ Claude API Hatası (HTTP {(int)resp.StatusCode}): {err}";
-        }
-
-        using var doc = JsonDocument.Parse(body);
-        if (doc.RootElement.TryGetProperty("usage", out var uEl))
-        {
-            int pTokens = uEl.TryGetProperty("input_tokens", out var p) ? p.GetInt32() : 0;
-            int cTokens = uEl.TryGetProperty("output_tokens", out var c) ? c.GetInt32() : 0;
-            AiTokenUsageTrackerService.TrackUsage(moduleName, "Claude", normalizedModel, pTokens, cTokens);
-        }
-
-        if (doc.RootElement.TryGetProperty("content", out var content) && content.GetArrayLength() > 0)
-        {
-            return content[0].GetProperty("text").GetString() ?? "";
-        }
-        return "⚠️ Claude geçerli bir yanıt içeriği döndürmedi.";
-    }
-
-    private static string ExtractErrorMessage(string body, string defaultError)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.TryGetProperty("error", out var errorEl))
-            {
-                if (errorEl.ValueKind == JsonValueKind.String)
-                    return errorEl.GetString() ?? defaultError;
-                if (errorEl.TryGetProperty("message", out var msgEl))
-                    return msgEl.GetString() ?? defaultError;
-            }
-        }
-        catch (Exception caught) { AppLog.Swallowed(caught); }
-        return defaultError;
-    }
+            user,
+            apiKey,
+            model,
+            maxTokens,
+            temperature,
+            moduleName,
+            ct);
 
     /// <summary>Claude Vision API — base64 görsel gönderimli multimodal çağrı.</summary>
     public static async Task<string> CallClaudeVisionAsync(
@@ -318,65 +152,47 @@ internal static class AiProviderCaller
         CancellationToken ct = default)
     {
         string normalizedModel = AiModelNormalizer.NormalizeClaudeTextModel(model);
-        using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.anthropic.com/v1/messages");
-        req.Headers.Add("x-api-key", apiKey.Trim());
-        req.Headers.Add("anthropic-version", "2023-06-01");
-
-        var contentParts = new System.Collections.Generic.List<object>();
-
-        // Görselleri ekle (Claude formatı: base64 source)
-        for (int i = 0; i < imageDataList.Length && i < 10; i++)
+        var attachments = new List<AiAttachmentDto>();
+        if (imageDataList != null)
         {
-            contentParts.Add(new
+            for (int i = 0; i < imageDataList.Length && i < 10; i++)
             {
-                type = "image",
-                source = new
-                {
-                    type = "base64",
-                    media_type = i < mediaTypes.Length ? mediaTypes[i] : "image/jpeg",
-                    data = Convert.ToBase64String(imageDataList[i])
-                }
-            });
-        }
-
-        // Metin talimatını ekle
-        contentParts.Add(new { type = "text", text = userText });
-
-        var payload = new
-        {
-            model = normalizedModel,
-            max_tokens = maxTokens,
-            temperature,
-            system,
-            messages = new[]
-            {
-                new { role = "user", content = contentParts }
+                if (imageDataList[i] == null || imageDataList[i].Length == 0) continue;
+                var mimeType = mediaTypes != null && i < mediaTypes.Length && !string.IsNullOrWhiteSpace(mediaTypes[i])
+                    ? mediaTypes[i]
+                    : "image/jpeg";
+                var dataUrl = $"data:{mimeType};base64,{Convert.ToBase64String(imageDataList[i])}";
+                attachments.Add(new AiAttachmentDto(
+                    Name: $"image-{i + 1}",
+                    Type: "image",
+                    MimeType: mimeType,
+                    DataUrl: dataUrl));
             }
-        };
-
-        req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-        using var resp = await Http.SendAsync(req, ct);
-        var body = await resp.Content.ReadAsStringAsync(ct);
-        if (!resp.IsSuccessStatusCode) return "";
-
-        using var doc = JsonDocument.Parse(body);
-        if (doc.RootElement.TryGetProperty("usage", out var uEl))
-        {
-            int pTokens = uEl.TryGetProperty("input_tokens", out var p) ? p.GetInt32() : 0;
-            int cTokens = uEl.TryGetProperty("output_tokens", out var c) ? c.GetInt32() : 0;
-            AiTokenUsageTrackerService.TrackUsage("AI Vision", "Claude", normalizedModel, pTokens, cTokens);
         }
 
-        if (doc.RootElement.TryGetProperty("content", out var content) && content.GetArrayLength() > 0)
-        {
-            return content[0].GetProperty("text").GetString() ?? "";
-        }
-        return "";
+        var request = new AiGatewayChatRequest(
+            Provider: AiProviderNames.Claude,
+            Model: normalizedModel,
+            SystemPrompt: system,
+            Messages: [new AiChatMessageDto("user", userText, attachments.Count > 0 ? attachments : null)],
+            Temperature: temperature,
+            MaxTokens: maxTokens,
+            ModuleName: "AI Vision",
+            PromptTemplateVersion: "winforms-vision-v1",
+            RequiresVision: true);
+
+        var result = await ExecuteCascadeWithTelemetryAsync(
+            AiProviderNames.Claude,
+            "Claude",
+            normalizedModel,
+            apiKey,
+            request,
+            "AI Vision",
+            ct);
+
+        return result.Success ? (result.Content ?? string.Empty) : string.Empty;
     }
 
-    // =========================================================================
-    // DeepSeek (R1 Reasoner & V3 Chat)
-    // =========================================================================
     public static async Task<string> CallDeepSeekAsync(
         string system, string user, string apiKey, string model,
         int maxTokens = 4096, double temperature = 0.6,
@@ -384,101 +200,148 @@ internal static class AiProviderCaller
         string moduleName = "Genel AI")
     {
         string normalizedModel = AiModelNormalizer.NormalizeDeepSeekModel(model);
-        using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.deepseek.com/chat/completions");
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+        var request = new AiGatewayChatRequest(
+            Provider: AiProviderNames.DeepSeek,
+            Model: normalizedModel,
+            SystemPrompt: system,
+            Messages: [new AiChatMessageDto("user", user)],
+            Temperature: temperature,
+            MaxTokens: maxTokens,
+            ModuleName: moduleName,
+            PromptTemplateVersion: "winforms-caller-v1");
 
-        var payload = new
-        {
-            model = normalizedModel,
-            messages = new[]
-            {
-                new { role = "system", content = system },
-                new { role = "user", content = user }
-            },
-            max_tokens = maxTokens,
-            temperature
-        };
+        var result = await ExecuteCascadeWithTelemetryAsync(
+            AiProviderNames.DeepSeek,
+            "DeepSeek",
+            normalizedModel,
+            apiKey,
+            request,
+            moduleName,
+            ct);
 
-        req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-        using var resp = await Http.SendAsync(req, ct);
-        var body = await resp.Content.ReadAsStringAsync(ct);
-        if (!resp.IsSuccessStatusCode)
+        if (!result.Success)
         {
-            AiTokenUsageTrackerService.TrackBlockedOrError(moduleName, "DeepSeek", normalizedModel, (int)resp.StatusCode, resp.ReasonPhrase);
-            string err = ExtractErrorMessage(body, resp.ReasonPhrase ?? "İstek başarısız");
-            return $"⚠️ DeepSeek API Hatası (HTTP {(int)resp.StatusCode}): {err}";
+            return $"⚠️ DeepSeek API Hatası (HTTP {result.StatusCode}): {result.ErrorMessage}";
         }
 
-        using var doc = JsonDocument.Parse(body);
-        if (doc.RootElement.TryGetProperty("usage", out var uEl))
+        string text = result.Content ?? string.Empty;
+        string reasoning = result.ReasoningContent ?? string.Empty;
+
+        if (!string.IsNullOrWhiteSpace(reasoning) && !string.IsNullOrWhiteSpace(text))
         {
-            int pTokens = uEl.TryGetProperty("prompt_tokens", out var p) ? p.GetInt32() : 0;
-            int cTokens = uEl.TryGetProperty("completion_tokens", out var c) ? c.GetInt32() : 0;
-            AiTokenUsageTrackerService.TrackUsage(moduleName, "DeepSeek", normalizedModel, pTokens, cTokens);
+            return $"💭 [DeepSeek Düşünce Akışı]:\n{reasoning}\n\n━━━━━━━━━━━━━━━━━━━━\n\n🎯 [Doktor Teşhis & Reçete]:\n{text}";
         }
 
-        if (doc.RootElement.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
-        {
-            var msg = choices[0].GetProperty("message");
-            string text = msg.TryGetProperty("content", out var cEl) ? cEl.GetString() ?? "" : "";
-            string reasoning = msg.TryGetProperty("reasoning_content", out var rEl) ? rEl.GetString() ?? "" : "";
-
-            if (!string.IsNullOrWhiteSpace(reasoning) && !string.IsNullOrWhiteSpace(text))
-            {
-                return $"💭 [DeepSeek Düşünce Akışı]:\n{reasoning}\n\n━━━━━━━━━━━━━━━━━━━━\n\n🎯 [Doktor Teşhis & Reçete]:\n{text}";
-            }
-            return !string.IsNullOrWhiteSpace(text) ? text : reasoning;
-        }
+        if (!string.IsNullOrWhiteSpace(text)) return text;
+        if (!string.IsNullOrWhiteSpace(reasoning)) return reasoning;
         return "⚠️ DeepSeek geçerli bir yanıt içeriği döndürmedi.";
     }
 
-    // =========================================================================
-    // xAI Grok (Grok-3 & Grok-2)
-    // =========================================================================
-    public static async Task<string> CallGrokAsync(
+    public static Task<string> CallGrokAsync(
         string system, string user, string apiKey, string model,
         int maxTokens = 4096, double temperature = 0.5,
         CancellationToken ct = default,
-        string moduleName = "Genel AI")
+        string moduleName = "Genel AI") =>
+        CallTextProviderAsync(
+            AiProviderNames.Grok,
+            "xAI Grok",
+            "xAI Grok",
+            system,
+            user,
+            apiKey,
+            model,
+            maxTokens,
+            temperature,
+            moduleName,
+            ct);
+
+    private static async Task<string> CallTextProviderAsync(
+        string provider,
+        string telemetryProviderLabel,
+        string displayProviderName,
+        string system,
+        string user,
+        string apiKey,
+        string model,
+        int maxTokens,
+        double temperature,
+        string moduleName,
+        CancellationToken ct)
     {
-        string normalizedModel = AiModelNormalizer.NormalizeGrokModel(model);
-        using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.x.ai/v1/chat/completions");
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+        string normalizedModel = AiModelNormalizer.NormalizeForProvider(provider, model);
+        var request = new AiGatewayChatRequest(
+            Provider: provider,
+            Model: normalizedModel,
+            SystemPrompt: system,
+            Messages: [new AiChatMessageDto("user", user)],
+            Temperature: temperature,
+            MaxTokens: maxTokens,
+            ModuleName: moduleName,
+            PromptTemplateVersion: "winforms-caller-v1");
 
-        var payload = new
-        {
-            model = normalizedModel,
-            messages = new[]
-            {
-                new { role = "system", content = system },
-                new { role = "user", content = user }
-            },
-            max_tokens = maxTokens,
-            temperature
-        };
+        var result = await ExecuteCascadeWithTelemetryAsync(
+            provider,
+            telemetryProviderLabel,
+            normalizedModel,
+            apiKey,
+            request,
+            moduleName,
+            ct);
 
-        req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-        using var resp = await Http.SendAsync(req, ct);
-        var body = await resp.Content.ReadAsStringAsync(ct);
-        if (!resp.IsSuccessStatusCode)
+        if (!result.Success)
         {
-            AiTokenUsageTrackerService.TrackBlockedOrError(moduleName, "xAI Grok", normalizedModel, (int)resp.StatusCode, resp.ReasonPhrase);
-            string err = ExtractErrorMessage(body, resp.ReasonPhrase ?? "İstek başarısız");
-            return $"⚠️ xAI Grok API Hatası (HTTP {(int)resp.StatusCode}): {err}";
+            return $"⚠️ {displayProviderName} API Hatası (HTTP {result.StatusCode}): {result.ErrorMessage}";
         }
 
-        using var doc = JsonDocument.Parse(body);
-        if (doc.RootElement.TryGetProperty("usage", out var uEl))
-        {
-            int pTokens = uEl.TryGetProperty("prompt_tokens", out var p) ? p.GetInt32() : 0;
-            int cTokens = uEl.TryGetProperty("completion_tokens", out var c) ? c.GetInt32() : 0;
-            AiTokenUsageTrackerService.TrackUsage(moduleName, "xAI Grok", normalizedModel, pTokens, cTokens);
-        }
+        return !string.IsNullOrEmpty(result.Content)
+            ? result.Content
+            : $"⚠️ {displayProviderName} geçerli bir yanıt içeriği döndürmedi.";
+    }
 
-        if (doc.RootElement.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
-        {
-            return choices[0].GetProperty("message").GetProperty("content").GetString() ?? "";
-        }
-        return "⚠️ xAI Grok geçerli bir yanıt içeriği döndürmedi.";
+    private static async Task<AiCascadeExecutionResult> ExecuteCascadeWithTelemetryAsync(
+        string provider,
+        string telemetryProviderLabel,
+        string normalizedModel,
+        string apiKey,
+        AiGatewayChatRequest request,
+        string moduleName,
+        CancellationToken ct)
+    {
+        var candidates = AiResilienceInvoker.BuildCandidates(provider, normalizedModel, apiKey?.Trim() ?? string.Empty);
+        var sw = Stopwatch.StartNew();
+        var result = await AiResilienceInvoker.SharedAppInvoker.ExecuteWithCascadeAsync(request, candidates, ct);
+        sw.Stop();
+
+        var effectiveProvider = string.Equals(result.Provider, provider, StringComparison.OrdinalIgnoreCase)
+            ? telemetryProviderLabel
+            : result.Provider;
+
+        var costUsd = result.Success
+            ? AiPriceCalculator.CalculateCostUsd(result.ResolvedModel, result.PromptTokens, result.CompletionTokens)
+            : 0m;
+        var costTry = AiPriceCalculator.CalculateCostTry(costUsd);
+
+        var telemetry = new AiGatewayTelemetry(
+            PromptTemplateVersion: request.PromptTemplateVersion,
+            LatencyMs: sw.ElapsedMilliseconds,
+            RepairIterations: request.RepairIterations,
+            CostUsd: costUsd,
+            CostTry: costTry,
+            PromptTokens: result.PromptTokens,
+            CompletionTokens: result.CompletionTokens,
+            TotalTokens: result.TotalTokens,
+            Provider: effectiveProvider,
+            ResolvedModel: result.ResolvedModel,
+            FallbackTriggered: result.FallbackTriggered,
+            FallbackReason: result.FallbackReason,
+            StatusCode: result.StatusCode);
+
+        AiTokenUsageTrackerService.TrackGatewayTelemetry(
+            moduleName,
+            telemetry,
+            result.Success,
+            result.ErrorMessage);
+
+        return result;
     }
 }

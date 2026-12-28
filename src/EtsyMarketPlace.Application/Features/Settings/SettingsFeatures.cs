@@ -3,6 +3,7 @@ namespace EtsyMarketPlace.Application.Features.Settings;
 using System;
 using System.Collections.Generic;
 using System.Net;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using EtsyMarketPlace.Application.AiSettings;
@@ -61,13 +62,31 @@ public sealed class SaveAiSettingsHandler(
         if (string.IsNullOrWhiteSpace(request.SettingsJson))
             return ServiceResponse.CreateError("Ayarlar boş olamaz.", HttpStatusCode.BadRequest);
 
+        JsonObject? incomingObj;
+        try
+        {
+            incomingObj = JsonNode.Parse(request.SettingsJson) as JsonObject;
+        }
+        catch
+        {
+            incomingObj = null;
+        }
+
+        if (incomingObj is null)
+            return ServiceResponse.CreateError("Geçersiz AI ayarları JSON formatı.", HttpStatusCode.BadRequest);
+
         if (!string.IsNullOrWhiteSpace(request.UserId) && !request.IsApiClient)
         {
-            await userAiSettingsRepository.SaveUserAiSettingsJsonAsync(request.UserId.Trim(), request.SettingsJson, cancellationToken);
+            var userId = request.UserId.Trim();
+            var existingJson = await userAiSettingsRepository.GetUserAiSettingsJsonAsync(userId, cancellationToken);
+            var mergedJson = AiSettingsJsonSecretHelper.MergePreservingExistingKeys(existingJson, incomingObj);
+            await userAiSettingsRepository.SaveUserAiSettingsJsonAsync(userId, mergedJson, cancellationToken);
         }
         else if (request.IsApiClient)
         {
-            await shopSettingsRepository.SaveAiSettingsJsonAsync(request.ShopId, request.SettingsJson, cancellationToken);
+            var existingJson = await shopSettingsRepository.GetAiSettingsJsonAsync(request.ShopId, cancellationToken);
+            var mergedJson = AiSettingsJsonSecretHelper.MergePreservingExistingKeys(existingJson, incomingObj);
+            await shopSettingsRepository.SaveAiSettingsJsonAsync(request.ShopId, mergedJson, cancellationToken);
         }
         else
         {

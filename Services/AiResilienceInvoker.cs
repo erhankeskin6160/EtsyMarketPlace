@@ -2,24 +2,33 @@ namespace SimilarProductsWinForms.Services;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using EtsyMarketPlace.Application.AiGateway;
+using EtsyMarketPlace.Application.AiUsage;
+using EtsyMarketPlace.Infrastructure.AiGateway;
+using AppAiModelRouter = EtsyMarketPlace.Application.AiGateway.AiModelRouter;
+using AppAiResilienceInvoker = EtsyMarketPlace.Application.AiGateway.AiResilienceInvoker;
+using AppPromptChainExecutor = EtsyMarketPlace.Application.AiGateway.PromptChainExecutor;
 
 /// <summary>
 /// AI API Çağrıları için Kurumsal Dayanıklılık ve Fallback Yöneticisi (Resilience & Failover Handler)
-/// - HTTP 503 (High Demand), 429 (Rate Limit), 500, 502, 504 ve Zaman Aşımı durumlarında Exponential Backoff ile Retry yapar.
-/// - Model meşgul veya ulaşılamaz olduğunda otomatik olarak yedek model zincirini (Cascade Fallback) dener.
-/// - Ham JSON hata mesajlarını temizleyerek kullanıcı dostu Türkçe bilgilendirme üretir.
+/// EtsyMarketPlace.Application.AiGateway.AiResilienceInvoker ve UnifiedAiProviderClient için WinForms adaptörü.
 /// </summary>
 internal static class AiResilienceInvoker
 {
-    private static readonly HttpClient HttpClient = new()
+    private static readonly HttpClient SharedHttpClient = new()
     {
-        Timeout = TimeSpan.FromSeconds(35)
+        Timeout = TimeSpan.FromSeconds(90)
     };
+
+    internal static readonly UnifiedAiProviderClient SharedProviderClient = new(SharedHttpClient);
+    internal static readonly AppAiResilienceInvoker SharedAppInvoker = new(SharedProviderClient);
+    internal static readonly AppPromptChainExecutor SharedChainExecutor = new(SharedAppInvoker);
 
     /// <summary>
     /// Gemini API'sine hataya dayanıklı (resilient) istek gönderir.
@@ -37,87 +46,26 @@ internal static class AiResilienceInvoker
         }
 
         string cleanKey = apiKey.Trim();
-        string primaryModel = AiModelNormalizer.NormalizeGeminiTextModel(requestedModel);
+        string normalizedPrimary = AiModelNormalizer.NormalizeGeminiTextModel(requestedModel);
+        var chatRequest = TranslateGeminiPayload(payload, normalizedPrimary);
+        var candidates = BuildCandidates(AiProviderNames.Gemini, normalizedPrimary, cleanKey);
 
-        // Fallback Modelleri Listesi (Birincil Model -> Yedek Hızlı Modeller)
-        var modelCandidateChain = new List<string> { primaryModel };
-        var backupModels = new[] { "gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro" };
+        var sw = Stopwatch.StartNew();
+        var result = await SharedAppInvoker.ExecuteWithCascadeAsync(chatRequest, candidates, cancellationToken);
+        sw.Stop();
 
-        foreach (var backup in backupModels)
+        RecordResilienceTelemetry("AI Resilience (Gemini)", "winforms-resilience-gemini-v1", sw.ElapsedMilliseconds, result);
+
+        if (!result.Success)
         {
-            if (!modelCandidateChain.Contains(backup))
-            {
-                modelCandidateChain.Add(backup);
-            }
+            throw new InvalidOperationException(result.ErrorMessage ?? "Gemini modellerine ulaşılamadı.");
         }
 
-        Exception? lastException = null;
-
-        foreach (var currentModel in modelCandidateChain)
-        {
-            string url = $"https://generativelanguage.googleapis.com/v1beta/models/{currentModel}:generateContent?key={cleanKey}";
-            const int maxRetriesPerModel = 2;
-
-            for (int attempt = 1; attempt <= maxRetriesPerModel; attempt++)
-            {
-                try
-                {
-                    using var request = new HttpRequestMessage(HttpMethod.Post, url);
-                    request.Content = new StringContent(
-                        JsonSerializer.Serialize(payload),
-                        Encoding.UTF8,
-                        "application/json");
-
-                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                    cts.CancelAfter(TimeSpan.FromSeconds(25));
-
-                    using var response = await HttpClient.SendAsync(request, cts.Token);
-                    var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
-
-                    if (response.IsSuccessStatusCode)
-                    {
-                        return responseBody;
-                    }
-
-                    int statusCode = (int)response.StatusCode;
-                    bool isTransient = statusCode == 503 || statusCode == 429 || statusCode == 500 || statusCode == 502 || statusCode == 504;
-
-                    if (isTransient && attempt < maxRetriesPerModel)
-                    {
-                        // 1. denemede 1.2 sn bekle, tekrar dene
-                        await Task.Delay(1200 * attempt, cancellationToken);
-                        continue;
-                    }
-
-                    // Transient hata devam ediyorsa veya model bulunamadıysa bir sonraki modele geç
-                    string friendlyError = SanitizeApiErrorMessage(responseBody, statusCode, currentModel);
-                    lastException = new InvalidOperationException(friendlyError);
-                    break; // sonraki modele geç
-                }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-                {
-                    // İstek zaman aşımına uğradı, bir sonraki modeli dene
-                    lastException = new TimeoutException($"Gemini ({currentModel}) yanıt süresi doldu.");
-                    break;
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    lastException = ex;
-                    if (attempt < maxRetriesPerModel)
-                    {
-                        await Task.Delay(1000, cancellationToken);
-                        continue;
-                    }
-                    break;
-                }
-            }
-        }
-
-        throw lastException ?? new InvalidOperationException("Gemini modellerine ulaşılamadı.");
+        return WrapAsGeminiRawJson(result);
     }
 
     /// <summary>
-    /// OpenAI API'sine hataya dayanıklı istek gönderir.
+    /// OpenAI-uyumlu API'ye hataya dayanıklı istek gönderir.
     /// </summary>
     public static async Task<string> ExecuteOpenAiWithFallbackAsync(
         string apiKey,
@@ -126,119 +74,478 @@ internal static class AiResilienceInvoker
         string endpoint = "https://api.openai.com/v1/chat/completions",
         CancellationToken cancellationToken = default)
     {
+        string provider = ResolveProviderFromEndpoint(endpoint);
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            throw new InvalidOperationException("OpenAI API anahtarı girilmemiş.");
+            throw new InvalidOperationException($"{provider} API anahtarı girilmemiş.");
         }
 
         string cleanKey = apiKey.Trim();
-        const int maxRetries = 2;
-        Exception? lastException = null;
+        var (chatRequest, resolvedModel) = TranslateOpenAiPayload(payload, provider, requestedModel);
+        var candidates = BuildCandidates(provider, resolvedModel, cleanKey);
 
-        for (int attempt = 1; attempt <= maxRetries; attempt++)
+        var sw = Stopwatch.StartNew();
+        var result = await SharedAppInvoker.ExecuteWithCascadeAsync(chatRequest, candidates, cancellationToken);
+        sw.Stop();
+
+        RecordResilienceTelemetry($"AI Resilience ({provider})", "winforms-resilience-openai-v1", sw.ElapsedMilliseconds, result);
+
+        if (!result.Success)
         {
-            try
-            {
-                using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
-                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", cleanKey);
-                request.Content = new StringContent(
-                    JsonSerializer.Serialize(payload),
-                    Encoding.UTF8,
-                    "application/json");
-
-                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                cts.CancelAfter(TimeSpan.FromSeconds(30));
-
-                using var response = await HttpClient.SendAsync(request, cts.Token);
-                var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
-
-                if (response.IsSuccessStatusCode)
-                {
-                    return responseBody;
-                }
-
-                int statusCode = (int)response.StatusCode;
-                if ((statusCode == 429 || statusCode >= 500) && attempt < maxRetries)
-                {
-                    await Task.Delay(1500 * attempt, cancellationToken);
-                    continue;
-                }
-
-                string friendlyError = SanitizeApiErrorMessage(responseBody, statusCode, requestedModel);
-                throw new InvalidOperationException(friendlyError);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                lastException = ex;
-                if (attempt < maxRetries)
-                {
-                    await Task.Delay(1000, cancellationToken);
-                    continue;
-                }
-                break;
-            }
+            throw new InvalidOperationException(result.ErrorMessage ?? $"{provider} servisine ulaşılamadı.");
         }
 
-        throw lastException ?? new InvalidOperationException("OpenAI servisine ulaşılamadı.");
+        return WrapAsOpenAiRawJson(result);
     }
 
     /// <summary>
     /// Ham JSON hata mesajlarını ayrıştırarak temiz ve anlaşılır Türkçe mesaja dönüştürür.
     /// </summary>
-    public static string SanitizeApiErrorMessage(string rawResponse, int statusCode, string model)
+    public static string SanitizeApiErrorMessage(string rawResponse, int statusCode, string model) =>
+        AppAiResilienceInvoker.SanitizeApiErrorMessage(rawResponse, statusCode, model);
+
+    internal static IReadOnlyList<AiCascadeCandidate> BuildCandidates(
+        string provider,
+        string? primaryModel,
+        string apiKey)
     {
-        if (string.IsNullOrWhiteSpace(rawResponse))
+        var models = AppAiModelRouter.GetModelBackupChain(provider, primaryModel);
+        var candidates = new List<AiCascadeCandidate>(models.Count);
+        foreach (var model in models)
         {
-            return $"HTTP {statusCode} hatası alındı ({model}).";
+            candidates.Add(new AiCascadeCandidate(provider, model, apiKey));
+        }
+        return candidates;
+    }
+
+    private static string ResolveProviderFromEndpoint(string? endpoint)
+    {
+        if (string.IsNullOrWhiteSpace(endpoint))
+            return AiProviderNames.OpenAI;
+
+        if (endpoint.Contains("deepseek.com", StringComparison.OrdinalIgnoreCase))
+            return AiProviderNames.DeepSeek;
+        if (endpoint.Contains("x.ai", StringComparison.OrdinalIgnoreCase))
+            return AiProviderNames.Grok;
+        if (endpoint.Contains("evren", StringComparison.OrdinalIgnoreCase))
+            return AiProviderNames.Evren;
+
+        return AiProviderNames.OpenAI;
+    }
+
+    private static AiGatewayChatRequest TranslateGeminiPayload(object payload, string model)
+    {
+        if (payload is null)
+        {
+            return new AiGatewayChatRequest(
+                Provider: AiProviderNames.Gemini,
+                Model: model,
+                Messages: [new AiChatMessageDto("user", string.Empty)],
+                ModuleName: "AI Resilience (Gemini)",
+                PromptTemplateVersion: "winforms-resilience-gemini-v1");
         }
 
-        try
+        var root = JsonSerializer.SerializeToElement(payload);
+        string? systemPrompt = null;
+
+        if (TryGetPropertyIgnoreCase(root, out var sysEl, "system_instruction", "systemInstruction"))
         {
-            using var doc = JsonDocument.Parse(rawResponse);
-            if (doc.RootElement.TryGetProperty("error", out var errObj))
+            systemPrompt = ExtractGeminiPartsText(sysEl);
+        }
+
+        var messages = new List<AiChatMessageDto>();
+        if (TryGetPropertyIgnoreCase(root, out var contentsEl, "contents") && contentsEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var contentItem in contentsEl.EnumerateArray())
             {
-                string msg = "";
-                if (errObj.TryGetProperty("message", out var msgElem))
+                if (contentItem.ValueKind != JsonValueKind.Object)
+                    continue;
+
+                var rawRole = contentItem.TryGetProperty("role", out var roleEl) && roleEl.ValueKind == JsonValueKind.String
+                    ? roleEl.GetString()
+                    : "user";
+                var normalizedRole = string.Equals(rawRole, "model", StringComparison.OrdinalIgnoreCase) ||
+                                     string.Equals(rawRole, "assistant", StringComparison.OrdinalIgnoreCase)
+                    ? "assistant"
+                    : "user";
+
+                var textSb = new StringBuilder();
+                var attachments = new List<AiAttachmentDto>();
+
+                if (TryGetPropertyIgnoreCase(contentItem, out var partsEl, "parts") && partsEl.ValueKind == JsonValueKind.Array)
                 {
-                    msg = msgElem.GetString() ?? "";
+                    foreach (var part in partsEl.EnumerateArray())
+                    {
+                        if (part.ValueKind != JsonValueKind.Object)
+                            continue;
+
+                        if (part.TryGetProperty("text", out var textEl) && textEl.ValueKind == JsonValueKind.String)
+                        {
+                            var t = textEl.GetString();
+                            if (!string.IsNullOrEmpty(t))
+                            {
+                                if (textSb.Length > 0) textSb.AppendLine();
+                                textSb.Append(t);
+                            }
+                        }
+
+                        if (TryGetPropertyIgnoreCase(part, out var inlineEl, "inlineData", "inline_data") &&
+                            inlineEl.ValueKind == JsonValueKind.Object)
+                        {
+                            var mime = TryGetStringProperty(inlineEl, "mimeType", "mime_type") ?? "image/jpeg";
+                            var data = TryGetStringProperty(inlineEl, "data");
+                            if (!string.IsNullOrWhiteSpace(data))
+                            {
+                                var attType = string.Equals(mime, "application/pdf", StringComparison.OrdinalIgnoreCase)
+                                    ? "pdf"
+                                    : "image";
+                                attachments.Add(new AiAttachmentDto(
+                                    Name: $"inline-{attachments.Count + 1}",
+                                    Type: attType,
+                                    MimeType: mime,
+                                    DataUrl: $"data:{mime};base64,{data}"));
+                            }
+                        }
+                    }
                 }
 
-                if (statusCode == 503 || msg.Contains("high demand", StringComparison.OrdinalIgnoreCase) || msg.Contains("UNAVAILABLE", StringComparison.OrdinalIgnoreCase))
+                messages.Add(new AiChatMessageDto(
+                    Role: normalizedRole,
+                    Content: textSb.ToString(),
+                    Attachments: attachments.Count > 0 ? attachments : null));
+            }
+        }
+
+        if (messages.Count == 0)
+        {
+            messages.Add(new AiChatMessageDto("user", root.GetRawText()));
+        }
+
+        double? temperature = null;
+        int? maxTokens = null;
+        bool jsonMode = false;
+
+        if (TryGetPropertyIgnoreCase(root, out var genCfg, "generationConfig", "generation_config") &&
+            genCfg.ValueKind == JsonValueKind.Object)
+        {
+            if (genCfg.TryGetProperty("temperature", out var tempEl) && tempEl.TryGetDouble(out var tVal))
+                temperature = tVal;
+
+            if (TryGetPropertyIgnoreCase(genCfg, out var maxEl, "maxOutputTokens", "max_output_tokens") &&
+                maxEl.TryGetInt32(out var mVal))
+                maxTokens = mVal;
+
+            var mimeType = TryGetStringProperty(genCfg, "response_mime_type", "responseMimeType");
+            if (string.Equals(mimeType, "application/json", StringComparison.OrdinalIgnoreCase))
+                jsonMode = true;
+        }
+
+        return new AiGatewayChatRequest(
+            Provider: AiProviderNames.Gemini,
+            Model: model,
+            SystemPrompt: systemPrompt,
+            Messages: messages,
+            Temperature: temperature,
+            MaxTokens: maxTokens,
+            JsonMode: jsonMode,
+            ModuleName: "AI Resilience (Gemini)",
+            PromptTemplateVersion: "winforms-resilience-gemini-v1");
+    }
+
+    private static (AiGatewayChatRequest Request, string Model) TranslateOpenAiPayload(
+        object payload,
+        string provider,
+        string requestedModel)
+    {
+        if (payload is null)
+        {
+            var fallbackModel = AiModelNormalizer.NormalizeForProvider(provider, requestedModel);
+            return (new AiGatewayChatRequest(
+                Provider: provider,
+                Model: fallbackModel,
+                Messages: [new AiChatMessageDto("user", string.Empty)],
+                ModuleName: $"AI Resilience ({provider})",
+                PromptTemplateVersion: "winforms-resilience-openai-v1"), fallbackModel);
+        }
+
+        var root = JsonSerializer.SerializeToElement(payload);
+        var payloadModel = TryGetStringProperty(root, "model");
+        var effectiveModel = !string.IsNullOrWhiteSpace(requestedModel)
+            ? requestedModel
+            : (payloadModel ?? string.Empty);
+        effectiveModel = AiModelNormalizer.NormalizeForProvider(provider, effectiveModel);
+
+        var systemParts = new List<string>();
+        var messages = new List<AiChatMessageDto>();
+
+        if (TryGetPropertyIgnoreCase(root, out var msgsEl, "messages") && msgsEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var msgEl in msgsEl.EnumerateArray())
+            {
+                if (msgEl.ValueKind != JsonValueKind.Object)
+                    continue;
+
+                var role = (TryGetStringProperty(msgEl, "role") ?? "user").Trim().ToLowerInvariant();
+                var textSb = new StringBuilder();
+                var attachments = new List<AiAttachmentDto>();
+
+                if (msgEl.TryGetProperty("content", out var contentEl))
                 {
-                    return $"Google Gemini sunucularında geçici yoğunluk yaşanıyor (HTTP 503). Model: {model}";
+                    if (contentEl.ValueKind == JsonValueKind.String)
+                    {
+                        textSb.Append(contentEl.GetString() ?? string.Empty);
+                    }
+                    else if (contentEl.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var part in contentEl.EnumerateArray())
+                        {
+                            if (part.ValueKind == JsonValueKind.String)
+                            {
+                                var str = part.GetString();
+                                if (!string.IsNullOrEmpty(str))
+                                {
+                                    if (textSb.Length > 0) textSb.AppendLine();
+                                    textSb.Append(str);
+                                }
+                            }
+                            else if (part.ValueKind == JsonValueKind.Object)
+                            {
+                                var partType = TryGetStringProperty(part, "type");
+                                if (string.Equals(partType, "image_url", StringComparison.OrdinalIgnoreCase) &&
+                                    part.TryGetProperty("image_url", out var imgEl))
+                                {
+                                    var url = imgEl.ValueKind == JsonValueKind.Object
+                                        ? TryGetStringProperty(imgEl, "url")
+                                        : (imgEl.ValueKind == JsonValueKind.String ? imgEl.GetString() : null);
+
+                                    if (!string.IsNullOrWhiteSpace(url))
+                                    {
+                                        attachments.Add(new AiAttachmentDto(
+                                            Name: $"image-{attachments.Count + 1}",
+                                            Type: "image",
+                                            MimeType: "image/jpeg",
+                                            DataUrl: url));
+                                    }
+                                }
+                                else if (part.TryGetProperty("text", out var txtEl) && txtEl.ValueKind == JsonValueKind.String)
+                                {
+                                    var txt = txtEl.GetString();
+                                    if (!string.IsNullOrEmpty(txt))
+                                    {
+                                        if (textSb.Length > 0) textSb.AppendLine();
+                                        textSb.Append(txt);
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
-                if (statusCode == 429 || msg.Contains("quota", StringComparison.OrdinalIgnoreCase) || msg.Contains("RESOURCE_EXHAUSTED", StringComparison.OrdinalIgnoreCase))
+                if (role == "system")
                 {
-                    return $"API istek kotası / hız sınırı aşıldı (HTTP 429). Lütfen biraz bekleyin.";
+                    var sysText = textSb.ToString();
+                    if (!string.IsNullOrWhiteSpace(sysText))
+                        systemParts.Add(sysText);
                 }
-
-                if (statusCode == 404)
+                else
                 {
-                    return $"'{model}' modeli bulunamadı veya bu API anahtarı için yetkili değil (HTTP 404).";
-                }
-
-                if (!string.IsNullOrWhiteSpace(msg))
-                {
-                    return $"{msg} (HTTP {statusCode})";
+                    messages.Add(new AiChatMessageDto(
+                        Role: role == "model" ? "assistant" : role,
+                        Content: textSb.ToString(),
+                        Attachments: attachments.Count > 0 ? attachments : null));
                 }
             }
         }
-        catch
+
+        if (messages.Count == 0)
         {
-            // JSON parse edilemediyse
+            messages.Add(new AiChatMessageDto("user", root.GetRawText()));
         }
 
-        if (statusCode == 503)
+        double? temperature = root.TryGetProperty("temperature", out var tempEl) && tempEl.TryGetDouble(out var tVal)
+            ? tVal
+            : null;
+
+        int? maxTokens = null;
+        if (TryGetPropertyIgnoreCase(root, out var maxEl, "max_tokens", "max_completion_tokens") &&
+            maxEl.TryGetInt32(out var mVal))
         {
-            return $"AI sunucularında geçici yoğunluk (HTTP 503 - High Demand). Model: {model}";
+            maxTokens = mVal;
         }
 
-        if (rawResponse.Length > 100)
+        bool jsonMode = false;
+        if (TryGetPropertyIgnoreCase(root, out var rfEl, "response_format") &&
+            rfEl.ValueKind == JsonValueKind.Object)
         {
-            return $"HTTP {statusCode} ({model}): {rawResponse[..95]}...";
+            var rfType = TryGetStringProperty(rfEl, "type");
+            if (string.Equals(rfType, "json_object", StringComparison.OrdinalIgnoreCase))
+                jsonMode = true;
         }
 
-        return $"HTTP {statusCode} ({model}): {rawResponse}";
+        var request = new AiGatewayChatRequest(
+            Provider: provider,
+            Model: effectiveModel,
+            SystemPrompt: systemParts.Count > 0 ? string.Join("\n\n", systemParts) : null,
+            Messages: messages,
+            Temperature: temperature,
+            MaxTokens: maxTokens,
+            JsonMode: jsonMode,
+            ModuleName: $"AI Resilience ({provider})",
+            PromptTemplateVersion: "winforms-resilience-openai-v1");
+
+        return (request, effectiveModel);
+    }
+
+    private static string? ExtractGeminiPartsText(JsonElement sysEl)
+    {
+        if (sysEl.ValueKind == JsonValueKind.String)
+            return sysEl.GetString();
+
+        if (sysEl.ValueKind != JsonValueKind.Object)
+            return null;
+
+        if (TryGetPropertyIgnoreCase(sysEl, out var partsEl, "parts") && partsEl.ValueKind == JsonValueKind.Array)
+        {
+            var sb = new StringBuilder();
+            foreach (var part in partsEl.EnumerateArray())
+            {
+                if (part.ValueKind == JsonValueKind.Object &&
+                    part.TryGetProperty("text", out var txtEl) &&
+                    txtEl.ValueKind == JsonValueKind.String)
+                {
+                    var t = txtEl.GetString();
+                    if (!string.IsNullOrEmpty(t))
+                    {
+                        if (sb.Length > 0) sb.AppendLine();
+                        sb.Append(t);
+                    }
+                }
+            }
+            return sb.Length > 0 ? sb.ToString() : null;
+        }
+
+        return sysEl.TryGetProperty("text", out var singleText) && singleText.ValueKind == JsonValueKind.String
+            ? singleText.GetString()
+            : null;
+    }
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement element, out JsonElement value, params string[] names)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var name in names)
+            {
+                if (element.TryGetProperty(name, out value))
+                    return true;
+            }
+
+            foreach (var prop in element.EnumerateObject())
+            {
+                foreach (var name in names)
+                {
+                    if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        value = prop.Value;
+                        return true;
+                    }
+                }
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static string? TryGetStringProperty(JsonElement element, params string[] names)
+    {
+        return TryGetPropertyIgnoreCase(element, out var val, names) && val.ValueKind == JsonValueKind.String
+            ? val.GetString()
+            : null;
+    }
+
+    private static void RecordResilienceTelemetry(
+        string moduleName,
+        string templateVersion,
+        long latencyMs,
+        AiCascadeExecutionResult result)
+    {
+        var costUsd = result.Success
+            ? AiPriceCalculator.CalculateCostUsd(result.ResolvedModel, result.PromptTokens, result.CompletionTokens)
+            : 0m;
+        var costTry = AiPriceCalculator.CalculateCostTry(costUsd);
+
+        var telemetry = new AiGatewayTelemetry(
+            PromptTemplateVersion: templateVersion,
+            LatencyMs: latencyMs,
+            RepairIterations: 0,
+            CostUsd: costUsd,
+            CostTry: costTry,
+            PromptTokens: result.PromptTokens,
+            CompletionTokens: result.CompletionTokens,
+            TotalTokens: result.TotalTokens,
+            Provider: result.Provider,
+            ResolvedModel: result.ResolvedModel,
+            FallbackTriggered: result.FallbackTriggered,
+            FallbackReason: result.FallbackReason,
+            StatusCode: result.StatusCode);
+
+        AiTokenUsageTrackerService.TrackGatewayTelemetry(
+            moduleName,
+            telemetry,
+            result.Success,
+            result.ErrorMessage);
+    }
+
+    private static string WrapAsGeminiRawJson(AiCascadeExecutionResult result)
+    {
+        return JsonSerializer.Serialize(new
+        {
+            candidates = new[]
+            {
+                new
+                {
+                    content = new
+                    {
+                        parts = new[]
+                        {
+                            new { text = result.Content ?? string.Empty }
+                        }
+                    }
+                }
+            },
+            usageMetadata = new
+            {
+                promptTokenCount = result.PromptTokens,
+                candidatesTokenCount = result.CompletionTokens,
+                totalTokenCount = result.TotalTokens
+            }
+        });
+    }
+
+    private static string WrapAsOpenAiRawJson(AiCascadeExecutionResult result)
+    {
+        var text = result.Content ?? string.Empty;
+        return JsonSerializer.Serialize(new
+        {
+            choices = new[]
+            {
+                new
+                {
+                    message = new
+                    {
+                        role = "assistant",
+                        content = text,
+                        reasoning_content = result.ReasoningContent
+                    }
+                }
+            },
+            output_text = text,
+            usage = new
+            {
+                prompt_tokens = result.PromptTokens,
+                completion_tokens = result.CompletionTokens,
+                total_tokens = result.TotalTokens
+            }
+        });
     }
 }

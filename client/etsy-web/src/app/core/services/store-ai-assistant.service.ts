@@ -1,24 +1,11 @@
-import {
-  AiErrorEnvelope,
-  AnthropicContentBlockWire,
-  AnthropicMessageResponseWire,
-  AnthropicRequestContentPartWire,
-  GeminiGenerateContentResponseWire,
-  GeminiPartWire,
-  JsonRecord,
-  OpenAiChatRequestWire,
-  OpenAiChatResponseWire,
-  OpenAiChoiceWire,
-  OpenAiContentPartWire,
-  OpenAiToolCallWire
-} from '../models/ai-provider-wire.model';
+import { JsonRecord } from '../models/ai-provider-wire.model';
 import { appLogger } from '../utils/app-logger.util';
 import { Injectable, inject, signal } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, of, forkJoin } from 'rxjs';
-import { map, catchError, switchMap } from 'rxjs/operators';
+import { map, catchError, switchMap, finalize } from 'rxjs/operators';
 import { TRANSLOCO_LOADER, TranslocoService } from '@jsverse/transloco';
-import { AiOptimizationSettings, AiSettingsService } from './ai-settings.service';
+import { AiSettingsService } from './ai-settings.service';
+import { AuthService } from './auth.service';
 import { EtsyApiService, FinancialPerformanceDto, ShopListingItemDto, MarketSearchResponseDto } from './etsy-api.service';
 import { CopilotToolRegistryService, ToolExecutionResult } from './copilot-tool-registry.service';
 import { LanguageService } from '../i18n/language.service';
@@ -56,7 +43,7 @@ export interface AiResponseResult {
 export interface LiveToolContext {
   keyword: string;
   marketResult?: MarketSearchResponseDto | null;
-  shippingResult?: { quotes?: Array<{ carrierName?: string; serviceType?: string; priceUsd?: number; priceTry?: number; estimatedDays?: string; isLive?: boolean }> } | null;
+  shippingResult?: { quotes?: Array<{ carrierName?: string; serviceType?: string; serviceName?: string; carrierKey?: string; priceUsd?: number; priceTry?: number; estimatedDays?: string; estimatedDaysMin?: number; estimatedDaysMax?: number; isLive?: boolean }> } | null;
 }
 
 export interface StoreContextSnapshot {
@@ -87,12 +74,68 @@ export interface StoreContextSnapshot {
   lastUpdated: string;
 }
 
+interface GatewayToolCallDto {
+  id: string;
+  name: string;
+  arguments: JsonRecord;
+}
+
+interface GatewayTelemetryDto {
+  promptTemplateVersion?: string;
+  latencyMs?: number;
+  repairIterations?: number;
+  costUsd?: number;
+  costTry?: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  totalTokens?: number;
+  provider?: string;
+  resolvedModel?: string;
+  fallbackTriggered?: boolean;
+  fallbackReason?: string;
+  statusCode?: number;
+  isBudgetExceeded?: boolean;
+}
+
+interface GatewayStreamEventDto {
+  eventType?: string;
+  delta?: string;
+  reasoningDelta?: string;
+  provider?: string;
+  model?: string;
+  fromProvider?: string;
+  fromModel?: string;
+  reason?: string;
+  toolCall?: GatewayToolCallDto;
+  telemetry?: GatewayTelemetryDto;
+  isBudgetWarning?: boolean;
+  errorMessage?: string;
+  statusCode?: number;
+}
+
+interface GatewayStreamOutcome {
+  text: string;
+  reasoning: string;
+  toolCalls: GatewayToolCallDto[];
+  provider: string;
+  model: string;
+  telemetry?: GatewayTelemetryDto;
+  isBudgetWarning: boolean;
+}
+
+interface GatewayErrorPayload {
+  status?: number;
+  isSessionExpired?: boolean;
+  isBudgetExceeded?: boolean;
+  message?: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
 export class StoreAiAssistantService {
-  private http = inject(HttpClient);
   private aiSettings = inject(AiSettingsService);
+  private authService = inject(AuthService, { optional: true });
   private etsyApi = inject(EtsyApiService);
   private toolRegistry = inject(CopilotToolRegistryService);
   private languageService = inject(LanguageService);
@@ -116,6 +159,12 @@ export class StoreAiAssistantService {
   }[] = [];
   private cachedSnapshot: StoreContextSnapshot | null = null;
   private lastSnapshotTime = 0;
+
+  /** Current live tool execution progress/status badge for the UI */
+  public readonly liveToolStatus = signal<string>('');
+
+  /** Session-keyed progressive streaming HTML for FloatingCopilotComponent */
+  public readonly streamingReplyHtmlBySession = signal<Record<string, string>>({});
 
   constructor() {
     this.refreshStoreSnapshot();
@@ -149,8 +198,23 @@ export class StoreAiAssistantService {
     return this.aiSettings.activeModelName();
   }
 
-  /** Current live tool execution progress/status badge for the UI */
-  public readonly liveToolStatus = signal<string>('');
+  private setSessionStreamingHtml(sessionKey: string, html: string): void {
+    this.streamingReplyHtmlBySession.update(curr => ({
+      ...curr,
+      [sessionKey]: html
+    }));
+  }
+
+  private clearSessionStreamingHtml(sessionKey: string): void {
+    this.streamingReplyHtmlBySession.update(curr => {
+      if (!(sessionKey in curr)) {
+        return curr;
+      }
+      const next = { ...curr };
+      delete next[sessionKey];
+      return next;
+    });
+  }
 
   /**
    * Refreshes the live store context from the VDS API finance engine and Etsy APIs.
@@ -182,21 +246,21 @@ export class StoreAiAssistantService {
         const f = finance as FinancialPerformanceDto | null;
         const af = allTimeFinance as FinancialPerformanceDto | null;
         const mOrders = (monthOrders?.orders || []) as Array<{
-      receiptId?: string | number;
-      productTitle?: string;
-      saleTotal?: number;
-      totalCosts?: number;
-      unitProductCost?: number;
-      quantity?: number;
-      shippingCost?: number;
-      packagingCost?: number;
-      hasCostData?: boolean;
-      orderStatus?: string;
-      netOrderProfit?: number;
-      productCostUsd?: number;
-      shippingCostUsd?: number;
-      buyerName?: string;
-    }>;
+          receiptId?: string | number;
+          productTitle?: string;
+          saleTotal?: number;
+          totalCosts?: number;
+          unitProductCost?: number;
+          quantity?: number;
+          shippingCost?: number;
+          packagingCost?: number;
+          hasCostData?: boolean;
+          orderStatus?: string;
+          netOrderProfit?: number;
+          productCostUsd?: number;
+          shippingCostUsd?: number;
+          buyerName?: string;
+        }>;
         const lList = (listings || []) as ShopListingItemDto[];
 
         // Detect missing costs using official hasCostData rule (matching Accounting page)
@@ -443,7 +507,7 @@ export class StoreAiAssistantService {
       return of(null);
     }
 
-    const isDirectInquiry = 
+    const isDirectInquiry =
       lower.includes('satılır mı') || lower.includes('satilir mi') ||
       lower.includes('kaça satılır') || lower.includes('kaca satilir') ||
       lower.includes('kaça') || lower.includes('kaca') ||
@@ -453,7 +517,7 @@ export class StoreAiAssistantService {
       lower.includes('kazanirim') || hasAttachments;
 
     // Detect follow-up queries: e.g. "evet sonuç ne", "ne çıktı", "sonuçları ver", "bekliyorum", "hadi", "çek bakalım"
-    const isFollowUp = 
+    const isFollowUp =
       lower.includes('sonuç ne') || lower.includes('sonuc ne') ||
       lower.includes('ne çıktı') || lower.includes('ne cikti') ||
       lower.includes('çıktı mı') || lower.includes('cikti mi') ||
@@ -512,21 +576,25 @@ export class StoreAiAssistantService {
   }
 
   /**
-   * Main multi-LLM dispatch method. Calls the currently active AI model configured in AiSettingsService,
-   * injecting live store metrics, live market search & carrier shipping tool results, and attached files.
+   * Main multi-LLM dispatch method. Routes ALL providers (OpenAI, Gemini, Claude, Grok, DeepSeek, Evren)
+   * exclusively through VDS AI Gateway SSE streaming (`POST /api/ai/chat/stream`), keeping API keys off the browser.
    */
   public generateResponse(
     userPrompt: string,
     attachments?: ChatAttachment[],
-    sessionHistory?: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[]
+    sessionHistory?: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
+    sessionId?: string
   ): Observable<AiResponseResult> {
+    const sessionKey = sessionId || '__default__';
+    this.clearSessionStreamingHtml(sessionKey);
+
     return forkJoin({
       toolContext: this.detectAndExecuteTools(userPrompt, attachments, sessionHistory),
       snap: this.ensureStoreSnapshot$()
     }).pipe(
       switchMap(({ toolContext, snap }) => {
         const settings = this.aiSettings.settings();
-        const provider = settings.provider || 'DeepSeek';
+        const provider = settings.provider || 'Gemini';
         const activeModel = this.aiSettings.activeModelName();
         const systemPrompt = this.buildSystemPrompt(snap, provider, activeModel, toolContext);
 
@@ -535,13 +603,13 @@ export class StoreAiAssistantService {
 
         // Check if user is asking about MCP connection or status
         const lowerPrompt = (userPrompt || '').toLowerCase();
-        const isMcpInquiry = 
+        const isMcpInquiry =
           lowerPrompt.includes('bağlı değil') || lowerPrompt.includes('bagli degil') ||
           lowerPrompt.includes('bağlamadık mı') || lowerPrompt.includes('baglamadik mi') ||
           lowerPrompt.includes('bağlı mı') || lowerPrompt.includes('bagli mi') ||
           lowerPrompt.includes('çalışıyor mu') || lowerPrompt.includes('calisiyor mu') ||
           (lowerPrompt.includes('mcp') && (
-            lowerPrompt.includes('durum') || lowerPrompt.includes('aktif') || 
+            lowerPrompt.includes('durum') || lowerPrompt.includes('aktif') ||
             lowerPrompt.includes('bağlı') || lowerPrompt.includes('bagli') ||
             lowerPrompt.includes('var mı') || lowerPrompt.includes('var mi') ||
             lowerPrompt.includes('açık mı') || lowerPrompt.includes('acik mi')
@@ -582,36 +650,14 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
           (lowerPrompt.includes('kargo') && lowerPrompt.includes('maliyet') && (lowerPrompt.includes('müşteri') || lowerPrompt.includes('musteri') || lowerPrompt.includes('ürün') || lowerPrompt.includes('urun')))
         );
 
-        let autoAction$: Observable<ToolExecutionResult | null>;
-        if (isShipmentReport) {
-          autoAction$ = this.toolRegistry.executeTool('match_and_save_shipping_report', { rawReportText: augmentedPrompt });
-        } else {
-          autoAction$ = of<ToolExecutionResult | null>(null);
-        }
+        const autoAction$: Observable<ToolExecutionResult | null> = isShipmentReport
+          ? this.toolRegistry.executeTool('match_and_save_shipping_report', { rawReportText: augmentedPrompt })
+          : of<ToolExecutionResult | null>(null);
 
         return autoAction$.pipe(
           switchMap((actionResult: ToolExecutionResult | null): Observable<AiResponseResult> => {
-            // Check API Key
-            const apiKey = this.getApiKeyForProvider(provider, settings);
-            if (!apiKey || apiKey.trim().length === 0 || provider === 'Offline') {
-              if (settings.strictNeverOffline && provider !== 'Offline') {
-                const strictTitle = this.tr('copilot.assistant.errors.strictModeTitle', '⚠️ Canlı AI Zorunlu Modu Aktif:');
-                const missingKeyDetail = this.tr(
-                  'copilot.assistant.errors.missingApiKeyDetail',
-                  '<b>{{ provider }}</b> için API anahtarı tanımlı değil. Lütfen sağ üstteki ⚙️ <b>Yapay Zeka &amp; Model Ayarları</b> penceresinden geçerli bir API anahtarı girin.',
-                  { provider }
-                );
-                const errHtml = `<div style="background:rgba(239,68,68,0.12);border:1px solid rgba(248,113,113,0.45);border-radius:8px;padding:12px 14px;color:#fecaca;"><strong>${strictTitle}</strong> ${missingKeyDetail}</div>`;
-                const updatedHistory = [...history, {
-                  role: 'assistant' as const,
-                  content: this.tr('copilot.assistant.errors.missingApiKeyShort', '{{ provider }} API anahtarı eksik.', { provider })
-                }];
-                if (!sessionHistory) {
-                  this.conversationHistory = updatedHistory;
-                }
-                return of({ replyHtml: errHtml, updatedHistory });
-              }
-
+            // Explicit Offline mode when strictNeverOffline is disabled
+            if (provider === 'Offline' && !settings.strictNeverOffline) {
               let intelligentReply = this.generateDynamicDataReply(userPrompt, snap, provider, activeModel, attachments, toolContext, actionResult);
               if (actionResult?.actionCardHtml) {
                 intelligentReply = actionResult.actionCardHtml + '<br>' + intelligentReply;
@@ -627,57 +673,577 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
             }
 
             const sanitizedHistory = this.sanitizeHistoryForLlm(history);
-            let reply$: Observable<AiResponseResult>;
-            switch (provider) {
-              case 'DeepSeek':
-                reply$ = this.callDeepSeek(augmentedPrompt, systemPrompt, apiKey, activeModel, snap, sanitizedHistory, attachments, toolContext);
-                break;
-              case 'Evren':
-                reply$ = this.callEvren(augmentedPrompt, systemPrompt, apiKey, activeModel, snap, sanitizedHistory, attachments, toolContext);
-                break;
-              case 'OpenAI':
-                reply$ = this.callOpenAi(augmentedPrompt, systemPrompt, apiKey, activeModel, snap, sanitizedHistory, attachments, toolContext);
-                break;
-              case 'Claude':
-                reply$ = this.callClaude(augmentedPrompt, systemPrompt, apiKey, activeModel, snap, sanitizedHistory, attachments, toolContext);
-                break;
-              case 'Grok':
-                reply$ = this.callGrok(augmentedPrompt, systemPrompt, apiKey, activeModel, snap, sanitizedHistory, attachments, toolContext);
-                break;
-              case 'Gemini':
-              default:
-                reply$ = this.callGemini(augmentedPrompt, systemPrompt, apiKey, activeModel, snap, sanitizedHistory, attachments, toolContext);
-                break;
-            }
+            const liveModulesBadge = !actionResult?.actionCardHtml && toolContext && (toolContext.marketResult || toolContext.shippingResult)
+              ? this.buildLiveModulesBadge(toolContext.keyword)
+              : '';
+            const turnPrefixHtml = (actionResult?.actionCardHtml ? actionResult.actionCardHtml + '<br>' : '') + liveModulesBadge;
 
-            return reply$.pipe(
-              map(res => {
-                let replyText = res.replyHtml;
-                if (actionResult?.actionCardHtml) {
-                  replyText = actionResult.actionCardHtml + '<br>' + replyText;
-                } else if (toolContext && (toolContext.marketResult || toolContext.shippingResult)) {
-                  const liveModulesRun = this.tr('copilot.assistant.badges.liveModulesRun', 'Canlı Modüller Çalıştırıldı:');
-                  const liveModulesDetail = this.tr(
-                    'copilot.assistant.badges.liveModulesDetail',
-                    'Pazar Analizi ("{{ keyword }}") & Taşıyıcı Kargo Motoru Entegre Edildi',
-                    { keyword: toolContext.keyword }
+            const gatewayMessages = sanitizedHistory.map((m, idx) => ({
+              role: m.role === 'assistant' ? 'assistant' : (m.role === 'system' ? 'system' : 'user'),
+              content: m.content,
+              attachments: idx === sanitizedHistory.length - 1 && attachments && attachments.length > 0
+                ? attachments.map(a => ({
+                    name: a.name,
+                    type: a.type,
+                    mimeType: a.mimeType,
+                    dataUrl: a.dataUrl,
+                    extractedText: a.extractedText
+                  }))
+                : undefined
+            }));
+
+            const gatewayRequest = {
+              provider,
+              model: activeModel,
+              systemPrompt,
+              messages: gatewayMessages,
+              temperature: 0.65,
+              maxTokens: 2500,
+              jsonMode: false,
+              moduleName: 'Store AI Assistant',
+              promptTemplateVersion: 'copilot-v1.0',
+              repairIterations: 0,
+              shopId: this.etsyApi.activeShopId(),
+              taskType: 'store_doctor_chat',
+              requiresVision: Boolean(attachments?.some(a => a.type === 'image' || a.type === 'pdf')),
+              tools: this.toolRegistry.getGeminiFunctionDeclarations()
+            };
+
+            return this.streamGatewayTurn$(gatewayRequest, sessionKey, turnPrefixHtml).pipe(
+              switchMap(outcome => {
+                if (outcome.toolCalls.length > 0) {
+                  return this.handleGatewayToolCalls$(
+                    outcome,
+                    actionResult?.actionCardHtml,
+                    systemPrompt,
+                    augmentedPrompt,
+                    snap,
+                    sanitizedHistory,
+                    history,
+                    attachments,
+                    toolContext,
+                    sessionKey
                   );
-                  const badge = `<div style="display:inline-flex;align-items:center;gap:6px;background:rgba(14,165,233,0.12);border:1px solid rgba(56,189,248,0.3);border-radius:6px;padding:4px 10px;margin-bottom:12px;font-size:0.75rem;color:#38bdf8;"><span>⚡</span><span><strong>${liveModulesRun}</strong> ${liveModulesDetail}</span></div><br>`;
-                  replyText = badge + replyText;
                 }
+
+                const rawText = (outcome.text || outcome.reasoning || '').trim();
+                if (!rawText) {
+                  throw {
+                    status: 502,
+                    message: `AI_EMPTY_CONTENT:${outcome.provider}:${outcome.model}`
+                  } as GatewayErrorPayload;
+                }
+
+                const completedText = this.ensureCompleteReply(
+                  rawText,
+                  toolContext,
+                  augmentedPrompt,
+                  snap,
+                  outcome.provider || provider,
+                  outcome.model || activeModel,
+                  attachments
+                );
+                const budgetBadge = outcome.isBudgetWarning ? this.buildBudgetWarningBadge() : '';
+                const replyHtml = budgetBadge + turnPrefixHtml + this.formatMarkdown(completedText);
+                const updatedHistory = [...history, { role: 'assistant' as const, content: completedText }];
+
+                this.clearSessionStreamingHtml(sessionKey);
+                this.liveToolStatus.set('');
+
                 if (!sessionHistory) {
-                  this.conversationHistory = res.updatedHistory;
+                  this.conversationHistory = updatedHistory;
                 }
-                return {
-                  replyHtml: replyText,
-                  updatedHistory: res.updatedHistory
-                };
+
+                return of({ replyHtml, updatedHistory });
+              }),
+              catchError((err: unknown) => {
+                this.clearSessionStreamingHtml(sessionKey);
+                this.liveToolStatus.set('');
+                return this.handleGatewayError(
+                  err,
+                  provider,
+                  activeModel,
+                  augmentedPrompt,
+                  snap,
+                  history,
+                  sessionHistory,
+                  attachments,
+                  toolContext
+                );
               })
             );
           })
         );
+      }),
+      finalize(() => {
+        this.clearSessionStreamingHtml(sessionKey);
+        this.liveToolStatus.set('');
       })
     );
+  }
+
+  private streamGatewayTurn$(
+    requestBody: Record<string, unknown>,
+    sessionKey: string,
+    streamPrefixHtml = ''
+  ): Observable<GatewayStreamOutcome> {
+    return new Observable<GatewayStreamOutcome>(subscriber => {
+      const controller = new AbortController();
+      const url = `${environment.apiBaseUrl}/api/ai/chat/stream`;
+      const token = this.authService?.getStoredToken();
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'Accept': 'text/event-stream',
+        'X-App-Language': this.languageService.activeLang()
+      };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const execute = async () => {
+        try {
+          const response = await fetch(url, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(requestBody),
+            signal: controller.signal
+          });
+
+          if (response.status === 401) {
+            this.authService?.logout(false);
+            throw {
+              status: 401,
+              isSessionExpired: true,
+              message: this.tr('copilot.assistant.errors.sessionExpired', 'Oturumunuzun süresi doldu veya yetkisiz işlem. Lütfen tekrar giriş yapın.')
+            } as GatewayErrorPayload;
+          }
+
+          if (!response.ok) {
+            const errBody = await response.json().catch(() => ({})) as {
+              message?: string;
+              error?: string;
+              errorMessage?: string;
+              isBudgetExceeded?: boolean;
+              statusCode?: number;
+            };
+            const msg = errBody?.errorMessage || errBody?.message || errBody?.error || `HTTP ${response.status} ${response.statusText}`;
+            throw {
+              status: response.status,
+              isBudgetExceeded: Boolean(errBody?.isBudgetExceeded),
+              message: msg
+            } as GatewayErrorPayload;
+          }
+
+          if (!response.body) {
+            throw {
+              status: 502,
+              message: this.tr('copilot.assistant.errors.emptyProviderResponse', 'Boş {{ provider }} yanıtı', {
+                provider: String(requestBody['provider'] || 'AI Gateway')
+              })
+            } as GatewayErrorPayload;
+          }
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let buffer = '';
+
+          let accumulatedText = '';
+          let accumulatedReasoning = '';
+          const toolCalls: GatewayToolCallDto[] = [];
+          let resolvedProvider = String(requestBody['provider'] || 'Gemini');
+          let resolvedModel = String(requestBody['model'] || '');
+          let telemetry: GatewayTelemetryDto | undefined;
+          let isBudgetWarning = false;
+
+          const processFrame = (rawFrame: string): void => {
+            const trimmed = rawFrame.trim();
+            if (!trimmed) return;
+
+            let eventType = '';
+            const dataLines: string[] = [];
+
+            for (const line of rawFrame.split('\n')) {
+              if (line.startsWith(':')) continue;
+              if (line.startsWith('event:')) {
+                eventType = line.slice(6).trim();
+              } else if (line.startsWith('data:')) {
+                dataLines.push(line.slice(5).trimStart());
+              }
+            }
+
+            if (dataLines.length === 0) return;
+            const rawData = dataLines.join('\n').trim();
+            if (!rawData || rawData === '[DONE]') return;
+
+            let parsed: GatewayStreamEventDto;
+            try {
+              parsed = JSON.parse(rawData) as GatewayStreamEventDto;
+            } catch {
+              return;
+            }
+
+            const kind = (parsed.eventType || eventType || '').toLowerCase();
+
+            switch (kind) {
+              case 'meta':
+                if (parsed.provider) resolvedProvider = parsed.provider;
+                if (parsed.model) resolvedModel = parsed.model;
+                if (parsed.isBudgetWarning) isBudgetWarning = true;
+                break;
+
+              case 'fallback':
+                if (parsed.provider) resolvedProvider = parsed.provider;
+                if (parsed.model) resolvedModel = parsed.model;
+                this.liveToolStatus.set(
+                  this.tr(
+                    'copilot.assistant.status.fallbackSwitched',
+                    '🔄 {{ fromProvider }} ({{ fromModel }}) yoğun/limitli — {{ provider }} ({{ model }}) modeline geçildi...',
+                    {
+                      fromProvider: parsed.fromProvider || '',
+                      fromModel: parsed.fromModel || '',
+                      provider: parsed.provider || '',
+                      model: parsed.model || ''
+                    }
+                  )
+                );
+                break;
+
+              case 'delta':
+                if (parsed.provider) resolvedProvider = parsed.provider;
+                if (parsed.model) resolvedModel = parsed.model;
+                if (parsed.delta) {
+                  accumulatedText += parsed.delta;
+                  this.setSessionStreamingHtml(
+                    sessionKey,
+                    streamPrefixHtml + this.formatMarkdown(accumulatedText)
+                  );
+                }
+                if (parsed.reasoningDelta) {
+                  accumulatedReasoning += parsed.reasoningDelta;
+                }
+                break;
+
+              case 'tool_call':
+                if (parsed.toolCall && parsed.toolCall.name) {
+                  toolCalls.push(parsed.toolCall);
+                }
+                break;
+
+              case 'done':
+                if (parsed.provider) resolvedProvider = parsed.provider;
+                if (parsed.model) resolvedModel = parsed.model;
+                if (parsed.telemetry) telemetry = parsed.telemetry;
+                if (parsed.isBudgetWarning) isBudgetWarning = true;
+                break;
+
+              case 'error':
+                throw {
+                  status: parsed.statusCode || 502,
+                  message: parsed.errorMessage || this.tr('copilot.assistant.errors.unknown', 'Bilinmeyen hata')
+                } as GatewayErrorPayload;
+            }
+          };
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (value) {
+              buffer = (buffer + decoder.decode(value, { stream: !done })).replace(/\r\n/g, '\n');
+            }
+            if (done) {
+              const trailing = decoder.decode();
+              if (trailing) {
+                buffer = (buffer + trailing).replace(/\r\n/g, '\n');
+              }
+            }
+
+            let sepIdx = buffer.indexOf('\n\n');
+            while (sepIdx !== -1) {
+              const frame = buffer.slice(0, sepIdx);
+              buffer = buffer.slice(sepIdx + 2);
+              processFrame(frame);
+              sepIdx = buffer.indexOf('\n\n');
+            }
+
+            if (done) {
+              if (buffer.trim().length > 0) {
+                processFrame(buffer);
+                buffer = '';
+              }
+              break;
+            }
+          }
+
+          subscriber.next({
+            text: accumulatedText,
+            reasoning: accumulatedReasoning,
+            toolCalls,
+            provider: resolvedProvider,
+            model: resolvedModel,
+            telemetry,
+            isBudgetWarning
+          });
+          subscriber.complete();
+        } catch (err: unknown) {
+          if (controller.signal.aborted) {
+            return;
+          }
+          subscriber.error(err);
+        }
+      };
+
+      void execute();
+
+      return () => {
+        controller.abort();
+      };
+    });
+  }
+
+  private handleGatewayToolCalls$(
+    turn1Outcome: GatewayStreamOutcome,
+    existingActionCardHtml: string | undefined,
+    systemPrompt: string,
+    augmentedPrompt: string,
+    snap: StoreContextSnapshot,
+    sanitizedHistory: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
+    rawHistory: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
+    attachments: ChatAttachment[] | undefined,
+    toolContext: LiveToolContext | null | undefined,
+    sessionKey: string
+  ): Observable<AiResponseResult> {
+    const parsedCalls = turn1Outcome.toolCalls
+      .map(tc => {
+        let parsedArgs: JsonRecord = {};
+        if (typeof tc.arguments === 'string') {
+          try {
+            parsedArgs = JSON.parse(tc.arguments) as JsonRecord;
+          } catch {
+            parsedArgs = {};
+          }
+        } else if (tc.arguments && typeof tc.arguments === 'object') {
+          parsedArgs = tc.arguments;
+        }
+        return { fnName: tc.name, parsedArgs };
+      })
+      .filter(c => Boolean(c.fnName));
+
+    const toolNames = parsedCalls.map(c => c.fnName).join(', ');
+    this.liveToolStatus.set(
+      this.tr('copilot.assistant.status.executingTools', '⚙️ Canlı araçlar çalıştırılıyor ({{ tools }})...', { tools: toolNames })
+    );
+
+    const exec$: Observable<ToolExecutionResult[]> = parsedCalls.length === 1
+      ? this.toolRegistry.executeTool(parsedCalls[0].fnName, parsedCalls[0].parsedArgs, attachments).pipe(map(r => [r]))
+      : forkJoin(parsedCalls.map(c => this.toolRegistry.executeTool(c.fnName, c.parsedArgs, attachments)));
+
+    return exec$.pipe(
+      switchMap((results: ToolExecutionResult[]) => {
+        const isSingle = parsedCalls.length === 1;
+        const badgeLabel = isSingle
+          ? this.tr('copilot.assistant.badges.mcpToolExecuted', 'VDS & Etsy MCP Aracı Çalıştırıldı:')
+          : this.tr('copilot.assistant.badges.liveDataFetched', 'Canlı Mağaza & Etsy Verisi Çekildi:');
+        const badgeIcon = isSingle ? '🔌' : '⚡';
+        const mcpBadge = `<div style="display:inline-flex;align-items:center;gap:6px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.35);border-radius:6px;padding:4px 10px;margin-bottom:12px;font-size:0.75rem;color:#34d399;"><span>${badgeIcon}</span><span><strong>${badgeLabel}</strong> <code>${toolNames}</code></span></div><br>`;
+
+        const actionCardHtml = existingActionCardHtml || results.find(r => Boolean(r.actionCardHtml))?.actionCardHtml;
+        const prefixHtml = mcpBadge + (actionCardHtml ? actionCardHtml + '<br>' : '');
+        const initialText = (turn1Outcome.text || '').trim();
+
+        // If Turn #1 already produced a substantial final answer alongside tool_call, use it immediately
+        if (initialText.length >= 140) {
+          const completedText = this.ensureCompleteReply(
+            initialText,
+            toolContext,
+            augmentedPrompt,
+            snap,
+            turn1Outcome.provider,
+            turn1Outcome.model,
+            attachments
+          );
+          this.clearSessionStreamingHtml(sessionKey);
+          this.liveToolStatus.set('');
+          const updatedHistory = [...rawHistory, { role: 'assistant' as const, content: completedText }];
+          if (sessionKey === '__default__') {
+            this.conversationHistory = updatedHistory;
+          }
+          return of({
+            replyHtml: prefixHtml + this.formatMarkdown(completedText),
+            updatedHistory
+          });
+        }
+
+        // Turn #2 synthesis streamed through VDS AI Gateway
+        const combinedPayload = isSingle
+          ? (results[0].data ?? { message: results[0].message })
+          : results.map((r, i) => ({
+              tool: parsedCalls[i].fnName,
+              arguments: parsedCalls[i].parsedArgs,
+              result: r.data ?? r.message
+            }));
+        const toolJson = JSON.stringify(combinedPayload, null, 2);
+
+        const followUpPrompt = isSingle
+          ? `${augmentedPrompt}\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n🔌 [CANLI VDS & ETSY MCP ARACI ÇIKTISI — ${toolNames}]:\nAşağıdaki JSON verisi az önce çağırdığın "${toolNames}" aracından canlı olarak dönmüştür. Lütfen bu gerçek verileri analiz ederek kullanıcının sorusunu eksiksiz, somut rakamlarla ve tablolarla yanıtla (asla "şimdi çekiyorum" deme, veri aşağıdadır):\n\`\`\`json\n${toolJson.slice(0, 6000)}\n\`\`\`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`
+          : `${augmentedPrompt}\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n⚡ [CANLI MAĞAZA & ETSY VERİ ÇIKTILARI — ${toolNames}]:\nAşağıdaki JSON verileri az önce kendi zekanla çağırdığın araçlardan canlı olarak dönmüştür. Lütfen bu gerçek verileri analiz ederek kullanıcının sorusunu eksiksiz, somut rakamlarla ve tablolarla yanıtla (kullanıcıya teknik araç/MCP terimleri kullanmadan doğal bir danışman gibi anlat):\n\`\`\`json\n${toolJson.slice(0, 7500)}\n\`\`\`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
+
+        this.liveToolStatus.set(
+          this.tr('copilot.assistant.status.synthesizingTools', '🧠 Canlı veriler {{ provider }} ile analiz ediliyor...', {
+            provider: turn1Outcome.provider
+          })
+        );
+
+        const turn2Messages = [
+          ...sanitizedHistory.slice(0, -1).map(m => ({
+            role: m.role === 'assistant' ? 'assistant' : (m.role === 'system' ? 'system' : 'user'),
+            content: m.content
+          })),
+          { role: 'user', content: followUpPrompt }
+        ];
+
+        const turn2Request = {
+          provider: turn1Outcome.provider,
+          model: turn1Outcome.model,
+          systemPrompt,
+          messages: turn2Messages,
+          temperature: 0.5,
+          maxTokens: 2500,
+          jsonMode: false,
+          moduleName: 'Store AI Assistant (Tool Synthesis)',
+          promptTemplateVersion: 'copilot-tool-turn2-v1.0',
+          repairIterations: 0,
+          shopId: this.etsyApi.activeShopId(),
+          taskType: 'store_doctor_chat'
+        };
+
+        return this.streamGatewayTurn$(turn2Request, sessionKey, prefixHtml).pipe(
+          map(turn2Outcome => {
+            const synthesized = (turn2Outcome.text || turn2Outcome.reasoning || initialText || results[0]?.message || this.tr('copilot.assistant.toolResult.executedSuccess', '⚡ **{{ tools }}** başarıyla çalıştırıldı.', { tools: toolNames })).trim();
+            const budgetBadge = (turn1Outcome.isBudgetWarning || turn2Outcome.isBudgetWarning) ? this.buildBudgetWarningBadge() : '';
+            this.clearSessionStreamingHtml(sessionKey);
+            this.liveToolStatus.set('');
+            const updatedHistory = [...rawHistory, { role: 'assistant' as const, content: synthesized }];
+            if (sessionKey === '__default__') {
+              this.conversationHistory = updatedHistory;
+            }
+            return {
+              replyHtml: budgetBadge + prefixHtml + this.formatMarkdown(synthesized),
+              updatedHistory
+            };
+          })
+        );
+      })
+    );
+  }
+
+  private buildLiveModulesBadge(keyword: string): string {
+    const liveModulesRun = this.tr('copilot.assistant.badges.liveModulesRun', 'Canlı Modüller Çalıştırıldı:');
+    const liveModulesDetail = this.tr(
+      'copilot.assistant.badges.liveModulesDetail',
+      'Pazar Analizi ("{{ keyword }}") & Taşıyıcı Kargo Motoru Entegre Edildi',
+      { keyword }
+    );
+    return `<div style="display:inline-flex;align-items:center;gap:6px;background:rgba(14,165,233,0.12);border:1px solid rgba(56,189,248,0.3);border-radius:6px;padding:4px 10px;margin-bottom:12px;font-size:0.75rem;color:#38bdf8;"><span>⚡</span><span><strong>${liveModulesRun}</strong> ${liveModulesDetail}</span></div><br>`;
+  }
+
+  private buildBudgetWarningBadge(): string {
+    const warningText = this.tr('copilot.assistant.badges.budgetWarning', 'Aylık AI bütçe uyarı eşiğine ulaşıldı.');
+    return `<div style="display:inline-flex;align-items:center;gap:6px;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.4);border-radius:6px;padding:4px 10px;margin-bottom:10px;font-size:0.74rem;color:#fde68a;"><span>⚠️</span><span>${warningText}</span></div><br>`;
+  }
+
+  /**
+   * Surfaces VDS AI Gateway HTTP/SSE errors transparently and respects strictNeverOffline.
+   */
+  private handleGatewayError(
+    err: unknown,
+    providerLabel: string,
+    modelName: string,
+    augmentedPrompt: string,
+    snap: StoreContextSnapshot,
+    history: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
+    sessionHistory: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[] | undefined,
+    attachments?: ChatAttachment[],
+    toolContext?: LiveToolContext | null
+  ): Observable<AiResponseResult> {
+    const e = (err ?? {}) as GatewayErrorPayload;
+    const statusCode = typeof e?.status === 'number' ? e.status : undefined;
+    const detail = e?.message || this.tr('copilot.assistant.errors.unknown', 'Bilinmeyen hata');
+    const isEmptyResponse = /ai_empty_content|empty .*response|empty content|no user-visible content|bo\u015f .*yan\u0131t|bo\u015f .*response|i\u00e7eri\u011fi bo\u015f/i.test(detail);
+
+    appLogger.warn(`[StoreAiAssistant] VDS AI Gateway hatası (${statusCode ?? 'network'}):`, detail);
+
+    if (e?.isSessionExpired || statusCode === 401) {
+      const sessionMsg = this.tr(
+        'copilot.assistant.errors.sessionExpired',
+        'Oturumunuzun süresi doldu veya yetkisiz işlem. Lütfen tekrar giriş yapın.'
+      );
+      const sessionBanner = `<div style="background:rgba(239,68,68,0.14);border:1px solid rgba(248,113,113,0.5);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:0.82rem;color:#fecaca;"><strong>🔒 ${sessionMsg}</strong></div>`;
+      return of({ replyHtml: sessionBanner, updatedHistory: history });
+    }
+
+    let failedTitle: string;
+    let errorDetail = detail;
+    if (isEmptyResponse) {
+      failedTitle = this.tr('copilot.assistant.errors.providerEmptyTitle', '⚠️ {{ provider }} ({{ model }}) returned an empty response:', {
+        provider: providerLabel,
+        model: modelName
+      });
+      errorDetail = this.tr('copilot.assistant.errors.providerEmptyDetail', 'This operation was not completed; no model answer was received. Please try again or choose another model.');
+    } else if (statusCode === 429) {
+      failedTitle = this.tr('copilot.assistant.errors.budgetExceededTitle', '⚠️ Aylık AI Bütçe Limiti Aşıldı:');
+      errorDetail = detail || this.tr('copilot.assistant.errors.budgetExceededDetail', 'AiGovernancePolicy kapsamında tanımlı aylık AI bütçe limiti veya hız sınırı aşıldı (HTTP 429).');
+    } else if (statusCode === 400) {
+      failedTitle = this.tr('copilot.assistant.errors.gatewayBadRequestTitle', '⚠️ AI Gateway Yapılandırma / İstek Hatası (HTTP 400):');
+    } else if (statusCode) {
+      failedTitle = this.tr('copilot.assistant.errors.gatewayUnavailableTitle', '⚠️ AI Gateway Sağlayıcı Hatası (HTTP {{ status }}):', {
+        status: statusCode
+      });
+    } else {
+      failedTitle = this.tr('copilot.assistant.errors.providerFailedTitle', '⚠️ {{ provider }} ({{ model }}) Yanıt Vermedi ({{ status }}):', {
+        provider: providerLabel,
+        model: modelName,
+        status: this.tr('copilot.assistant.errors.networkCors', 'Ağ/CORS Hatası')
+      });
+    }
+
+    const errorBanner = `<div style="background:rgba(239,68,68,0.12);border:1px solid rgba(248,113,113,0.45);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:0.82rem;color:#fecaca;"><strong>${failedTitle}</strong> ${errorDetail}</div>`;
+
+    if (isEmptyResponse) {
+      return of({ replyHtml: errorBanner, updatedHistory: history });
+    }
+
+    const isStrict = this.aiSettings.settings().strictNeverOffline;
+    if (isStrict || e?.isBudgetExceeded) {
+      const strictNoFallback = this.tr(
+        'copilot.assistant.errors.strictModeNoFallback',
+        'Canlı AI Zorunlu modu aktif olduğu için çevrimdışı yedek yanıt üretilmedi. Lütfen API anahtarınızı veya model seçiminizi kontrol edin.'
+      );
+      const updatedHistory = [...history, {
+        role: 'assistant' as const,
+        content: this.tr('copilot.assistant.errors.providerErrorShort', '{{ provider }} API Hatası ({{ status }}): {{ detail }}', {
+          provider: providerLabel,
+          status: statusCode ? `HTTP ${statusCode}` : 'Gateway',
+          detail: errorDetail
+        })
+      }];
+      if (!sessionHistory) {
+        this.conversationHistory = updatedHistory;
+      }
+      return of({
+        replyHtml: errorBanner + (isStrict ? `<p style="color:#cbd5e1;font-size:0.85rem;">${strictNoFallback}</p>` : ''),
+        updatedHistory
+      });
+    }
+
+    const fallback = this.generateDynamicDataReply(augmentedPrompt, snap, providerLabel, modelName, attachments, toolContext);
+    const updatedHistory = [...history, { role: 'assistant' as const, content: fallback }];
+    if (!sessionHistory) {
+      this.conversationHistory = updatedHistory;
+    }
+    return of({
+      replyHtml: errorBanner + fallback,
+      updatedHistory
+    });
   }
 
   /**
@@ -800,801 +1366,6 @@ net, samimi, sıcak ve kendinden emin bir dille açıkla ve doğrula. Asla "bağ
     }
     result += '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━';
     return result;
-  }
-
-  private getApiKeyForProvider(provider: string, settings: Partial<AiOptimizationSettings>): string {
-    switch (provider) {
-      case 'DeepSeek': return settings.deepSeekApiKey || '';
-      case 'Evren': return settings.evrenApiKey || '';
-      case 'OpenAI': return settings.openAiApiKey || '';
-      case 'Claude': return settings.claudeApiKey || '';
-      case 'Grok': return settings.grokApiKey || '';
-      case 'Gemini': return settings.geminiApiKey || '';
-      default: return '';
-    }
-  }
-
-  /**
-   * Executes Turn #2 synthesis for tool-calling across all 5 LLM providers (Gemini, Claude, DeepSeek, OpenAI, Grok).
-   */
-  private synthesizeToolTurn2$(
-    normProvider: string,
-    modelName: string,
-    apiKey: string,
-    systemPrompt: string,
-    followUpPrompt: string,
-    history: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[]
-  ): Observable<string> {
-    if (normProvider === 'Gemini') {
-      const mName = modelName || 'gemini-2.5-flash';
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mName)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-      const contents = [
-        ...history.slice(0, -1).map(m => ({
-          role: m.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: m.content }]
-        })),
-        { role: 'user', parts: [{ text: followUpPrompt }] }
-      ];
-      return this.http.post<GeminiGenerateContentResponseWire & AnthropicMessageResponseWire>(url, {
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents,
-        generationConfig: { temperature: 0.5, maxOutputTokens: 2500 }
-      }).pipe(
-        map(res => this.requireProviderText(res?.candidates?.[0]?.content?.parts, 'Gemini', mName))
-      );
-    }
-
-    if (normProvider === 'Claude') {
-      const url = 'https://api.anthropic.com/v1/messages';
-      const headers = new HttpHeaders({
-        'x-api-key': apiKey.trim(),
-        'anthropic-version': '2023-06-01',
-        'dangerously-allow-browser': 'true',
-        'Content-Type': 'application/json'
-      });
-      const messages = [
-        ...history.slice(0, -1).filter(m => m.role !== 'system').map(m => ({
-          role: m.role === 'assistant' ? 'assistant' : 'user',
-          content: m.content
-        })),
-        { role: 'user', content: followUpPrompt }
-      ];
-      return this.http.post<GeminiGenerateContentResponseWire & AnthropicMessageResponseWire>(url, {
-        model: modelName || 'claude-3-7-sonnet-20250219',
-        system: systemPrompt,
-        messages,
-        max_tokens: 2500,
-        temperature: 0.5
-      }, { headers }).pipe(
-        map(res => this.requireProviderText(res?.content, 'Claude', modelName || 'claude-3-7-sonnet-20250219'))
-      );
-    }
-
-    if (normProvider === 'Evren') {
-      const messages = [
-        { role: 'system', content: systemPrompt },
-        ...history.slice(0, -1).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })),
-        { role: 'user', content: followUpPrompt }
-      ];
-      return this.http.post<OpenAiChatResponseWire>(`${environment.apiBaseUrl}/api/ai/evren/chat-completions`, {
-        apiKey: apiKey.trim(),
-        model: modelName || 'deepseek-v4.1-flash',
-        messages,
-        maxTokens: 2500,
-        temperature: 0.5,
-        moduleName: 'EVREN Mağaza Asistanı'
-      }).pipe(
-        map(res2 => {
-          if (res2?.success === false) {
-            throw new Error(res2?.message || this.tr('copilot.assistant.errors.emptyProviderResponse', 'Empty {{ provider }} response', { provider: 'EVREN' }));
-          }
-          return this.requireProviderText(res2?.content, 'Evren', modelName || 'deepseek-v4.1-flash');
-        })
-      );
-    }
-
-    const url = normProvider === 'OpenAI'
-      ? 'https://api.openai.com/v1/chat/completions'
-      : normProvider === 'Grok'
-        ? 'https://api.x.ai/v1/chat/completions'
-        : 'https://api.deepseek.com/chat/completions';
-
-    const headers = new HttpHeaders({
-      'Authorization': `Bearer ${apiKey.trim()}`,
-      'Content-Type': 'application/json'
-    });
-
-    const body: OpenAiChatRequestWire = {
-      model: normProvider === 'DeepSeek' ? this.normalizeDeepSeekModel(modelName) : modelName,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        ...history.slice(0, -1).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })),
-        { role: 'user', content: followUpPrompt }
-      ],
-      max_tokens: 2500
-    };
-    if (body.model !== 'deepseek-reasoner') {
-      body.temperature = 0.5;
-    }
-
-    return this.http.post<OpenAiChatResponseWire & AnthropicMessageResponseWire>(url, body, { headers }).pipe(
-      map(res2 => this.requireProviderText(res2?.choices?.[0]?.message?.content, normProvider, body.model))
-    );
-  }
-
-  private extractProviderText(content: unknown): string {
-    const textParts: string[] = [];
-    const appendText = (part: unknown): void => {
-      if (typeof part === 'string') {
-        textParts.push(part);
-      } else if (typeof part === 'object' && part !== null && 'text' in part && typeof part.text === 'string') {
-        textParts.push(part.text);
-      }
-    };
-
-    if (Array.isArray(content)) {
-      content.forEach(appendText);
-    } else {
-      appendText(content);
-    }
-    return textParts.join('\n').trim();
-  }
-
-  private requireProviderText(content: unknown, provider: string, model: string): string {
-    const text = this.extractProviderText(content);
-    if (!text) {
-      throw new Error(`AI_EMPTY_CONTENT:${provider}:${model}`);
-    }
-    return text;
-  }
-
-  /**
-   * Surfaces provider HTTP errors transparently and respects strictNeverOffline.
-   */
-  private handleProviderError(
-    err: unknown,
-    providerLabel: string,
-    modelName: string,
-    augmentedPrompt: string,
-    snap: StoreContextSnapshot,
-    history: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
-    attachments?: ChatAttachment[],
-    toolContext?: LiveToolContext | null
-  ): Observable<AiResponseResult> {
-    const e = (err ?? {}) as AiErrorEnvelope;
-    const status = e?.status ? `HTTP ${e.status}` : this.tr('copilot.assistant.errors.networkCors', 'Ağ/CORS Hatası');
-    const detail = e?.error?.error?.message || e?.error?.message || e?.message || this.tr('copilot.assistant.errors.unknown', 'Bilinmeyen hata');
-    const isEmptyResponse = /ai_empty_content|empty .*response|empty content|no user-visible content|bo\u015f .*yan\u0131t|bo\u015f .*response|i\u00e7eri\u011fi bo\u015f/i.test(`${detail} ${e?.message || ''}`);
-    appLogger.warn(`[StoreAiAssistant] ${providerLabel} API hatası (${status}):`, detail);
-
-    const isStrict = this.aiSettings.settings().strictNeverOffline;
-    const failedTitle = isEmptyResponse
-      ? this.tr('copilot.assistant.errors.providerEmptyTitle', '⚠️ {{ provider }} ({{ model }}) returned an empty response:', { provider: providerLabel, model: modelName })
-      : this.tr(
-        'copilot.assistant.errors.providerFailedTitle',
-        '⚠️ {{ provider }} ({{ model }}) Yanıt Vermedi ({{ status }}):',
-        { provider: providerLabel, model: modelName, status }
-      );
-    const errorDetail = isEmptyResponse
-      ? this.tr('copilot.assistant.errors.providerEmptyDetail', 'This operation was not completed; no model answer was received. Please try again or choose another model.')
-      : detail;
-    const errorBanner = `<div style="background:rgba(239,68,68,0.12);border:1px solid rgba(248,113,113,0.45);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:0.82rem;color:#fecaca;"><strong>${failedTitle}</strong> ${errorDetail}</div>`;
-
-    if (isEmptyResponse) {
-      return of({ replyHtml: errorBanner, updatedHistory: history });
-    }
-
-    if (isStrict) {
-      const strictNoFallback = this.tr(
-        'copilot.assistant.errors.strictModeNoFallback',
-        'Canlı AI Zorunlu modu aktif olduğu için çevrimdışı yedek yanıt üretilmedi. Lütfen API anahtarınızı veya model seçiminizi kontrol edin.'
-      );
-      return of({
-        replyHtml: errorBanner + `<p style="color:#cbd5e1;font-size:0.85rem;">${strictNoFallback}</p>`,
-        updatedHistory: [...history, {
-          role: 'assistant' as const,
-          content: this.tr('copilot.assistant.errors.providerErrorShort', '{{ provider }} API Hatası ({{ status }}): {{ detail }}', {
-            provider: providerLabel,
-            status,
-            detail
-          })
-        }]
-      });
-    }
-
-    const fallback = this.generateDynamicDataReply(augmentedPrompt, snap, providerLabel, modelName, attachments, toolContext);
-    return of({
-      replyHtml: errorBanner + fallback,
-      updatedHistory: [...history, { role: 'assistant' as const, content: fallback }]
-    });
-  }
-
-  private synthesizeCombinedTools$(
-    combinedNames: string,
-    combinedData: unknown[],
-    actionCardHtml: string | undefined,
-    initialText: string | undefined,
-    providerLabel: string,
-    modelName: string,
-    augmentedPrompt: string,
-    snap: StoreContextSnapshot,
-    history: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
-    attachments?: ChatAttachment[],
-    toolContext?: LiveToolContext | null
-  ): Observable<AiResponseResult> {
-    const liveDataLabel = this.tr('copilot.assistant.badges.liveDataFetched', 'Canlı Mağaza & Etsy Verisi Çekildi:');
-    const mcpBadge = `<div style="display:inline-flex;align-items:center;gap:6px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.35);border-radius:6px;padding:4px 10px;margin-bottom:12px;font-size:0.75rem;color:#34d399;"><span>⚡</span><span><strong>${liveDataLabel}</strong> <code>${combinedNames}</code></span></div><br>`;
-    const settings = this.aiSettings.settings();
-    const normProvider = providerLabel.includes('Gemini') ? 'Gemini' : providerLabel;
-    const apiKey = this.getApiKeyForProvider(normProvider, settings);
-    const toolJson = JSON.stringify(combinedData, null, 2);
-
-    if (!apiKey) {
-      const fallbackText = `${this.tr('copilot.assistant.toolResult.executed', '⚡ **{{ tools }}** çalıştırıldı.', { tools: combinedNames })}\n\n\`\`\`json\n${toolJson.slice(0, 2000)}\n\`\`\``;
-      return of({
-        replyHtml: mcpBadge + (actionCardHtml ? actionCardHtml + '<br>' : '') + this.formatMarkdown(fallbackText),
-        updatedHistory: [...history, { role: 'assistant' as const, content: fallbackText }]
-      });
-    }
-
-    const followUpPrompt = `${augmentedPrompt}\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n⚡ [CANLI MAĞAZA & ETSY VERİ ÇIKTILARI — ${combinedNames}]:\nAşağıdaki JSON verileri az önce kendi zekanla çağırdığın araçlardan canlı olarak dönmüştür. Lütfen bu gerçek verileri analiz ederek kullanıcının sorusunu eksiksiz, somut rakamlarla ve tablolarla yanıtla (kullanıcıya teknik araç/MCP terimleri kullanmadan doğal bir danışman gibi anlat):\n\`\`\`json\n${toolJson.slice(0, 7500)}\n\`\`\`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
-    const systemPrompt = this.buildSystemPrompt(snap, providerLabel, modelName, toolContext);
-
-    return this.synthesizeToolTurn2$(normProvider, modelName, apiKey, systemPrompt, followUpPrompt, history).pipe(
-      map(text2 => {
-        const synthesized = text2 || initialText || this.tr('copilot.assistant.toolResult.executedSuccess', '⚡ **{{ tools }}** başarıyla çalıştırıldı.', { tools: combinedNames });
-        return {
-          replyHtml: mcpBadge + (actionCardHtml ? actionCardHtml + '<br>' : '') + this.formatMarkdown(synthesized),
-          updatedHistory: [...history, { role: 'assistant' as const, content: synthesized }]
-        };
-      }),
-      catchError(err => this.handleProviderError(err, providerLabel, modelName, augmentedPrompt, snap, history, attachments, toolContext))
-    );
-  }
-
-  private executeAndSynthesizeTool$(
-    fnName: string,
-    parsedArgs: JsonRecord,
-    initialText: string | undefined,
-    providerLabel: string,
-    modelName: string,
-    augmentedPrompt: string,
-    snap: StoreContextSnapshot,
-    history: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
-    attachments?: ChatAttachment[],
-    toolContext?: LiveToolContext | null
-  ): Observable<AiResponseResult> {
-    return this.toolRegistry.executeTool(fnName, parsedArgs, attachments).pipe(
-      switchMap(toolRes => {
-        const mcpExecutedLabel = this.tr('copilot.assistant.badges.mcpToolExecuted', 'VDS & Etsy MCP Aracı Çalıştırıldı:');
-        const mcpBadge = `<div style="display:inline-flex;align-items:center;gap:6px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.35);border-radius:6px;padding:4px 10px;margin-bottom:12px;font-size:0.75rem;color:#34d399;"><span>🔌</span><span><strong>${mcpExecutedLabel}</strong> <code>${fnName}</code></span></div><br>`;
-
-        // If LLM already wrote a detailed final answer alongside the tool call, return it immediately
-        if (initialText && initialText.length >= 140) {
-          const completedText = this.ensureCompleteReply(initialText, toolContext, augmentedPrompt, snap, providerLabel, modelName, attachments);
-          const html = mcpBadge + (toolRes.actionCardHtml ? toolRes.actionCardHtml + '<br>' : '') + this.formatMarkdown(completedText);
-          return of({
-            replyHtml: html,
-            updatedHistory: [...history, { role: 'assistant' as const, content: completedText }]
-          });
-        }
-
-        // Otherwise, perform Turn #2 of the Multi-Turn Agentic MCP Loop: feed live JSON tool output back to LLM
-        const settings = this.aiSettings.settings();
-        const normProvider = providerLabel.includes('Gemini') ? 'Gemini' : providerLabel;
-        const apiKey = this.getApiKeyForProvider(normProvider, settings);
-        const toolJson = JSON.stringify(toolRes.data ?? { message: toolRes.message }, null, 2);
-
-        if (!apiKey) {
-          const fallbackText = `${toolRes.message || this.tr('copilot.assistant.toolResult.executed', '⚡ **{{ tools }}** çalıştırıldı.', { tools: fnName })}\n\n\`\`\`json\n${toolJson.slice(0, 1800)}\n\`\`\``;
-          return of({
-            replyHtml: mcpBadge + (toolRes.actionCardHtml ? toolRes.actionCardHtml + '<br>' : '') + this.formatMarkdown(fallbackText),
-            updatedHistory: [...history, { role: 'assistant' as const, content: fallbackText }]
-          });
-        }
-
-        const followUpPrompt = `${augmentedPrompt}\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n🔌 [CANLI VDS & ETSY MCP ARACI ÇIKTISI — ${fnName}]:\nAşağıdaki JSON verisi az önce çağırdığın "${fnName}" aracından canlı olarak dönmüştür. Lütfen bu gerçek verileri analiz ederek kullanıcının sorusunu eksiksiz, somut rakamlarla ve tablolarla yanıtla (asla "şimdi çekiyorum" deme, veri aşağıdadır):\n\`\`\`json\n${toolJson.slice(0, 6000)}\n\`\`\`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
-        const systemPrompt = this.buildSystemPrompt(snap, providerLabel, modelName, toolContext);
-
-        return this.synthesizeToolTurn2$(normProvider, modelName, apiKey, systemPrompt, followUpPrompt, history).pipe(
-          map(text2 => {
-            const synthesized = text2 || toolRes.message || this.tr('copilot.assistant.toolResult.executedSuccess', '⚡ **{{ tools }}** başarıyla çalıştırıldı.', { tools: fnName });
-            const html = mcpBadge + (toolRes.actionCardHtml ? toolRes.actionCardHtml + '<br>' : '') + this.formatMarkdown(synthesized);
-            return {
-              replyHtml: html,
-              updatedHistory: [...history, { role: 'assistant' as const, content: synthesized }]
-            };
-          }),
-          catchError(err => this.handleProviderError(err, providerLabel, modelName, augmentedPrompt, snap, history, attachments, toolContext))
-        );
-      })
-    );
-  }
-
-  private dispatchParsedToolCalls$(
-    parsedCalls: { fnName: string; parsedArgs: JsonRecord }[],
-    text: string | undefined,
-    providerLabel: string,
-    modelName: string,
-    augmentedPrompt: string,
-    snap: StoreContextSnapshot,
-    history: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
-    attachments?: ChatAttachment[],
-    toolContext?: LiveToolContext | null
-  ): Observable<AiResponseResult> {
-    if (parsedCalls.length === 1) {
-      return this.executeAndSynthesizeTool$(
-        parsedCalls[0].fnName,
-        parsedCalls[0].parsedArgs,
-        text,
-        providerLabel,
-        modelName,
-        augmentedPrompt,
-        snap,
-        history,
-        attachments,
-        toolContext
-      );
-    }
-
-    return forkJoin<ToolExecutionResult[]>(
-      parsedCalls.map(c => this.toolRegistry.executeTool(c.fnName, c.parsedArgs, attachments))
-    ).pipe(
-      switchMap((results: ToolExecutionResult[]) => {
-        const combinedNames = parsedCalls.map(c => c.fnName).join(', ');
-        const combinedData = results.map((r, i) => ({
-          tool: parsedCalls[i].fnName,
-          arguments: parsedCalls[i].parsedArgs,
-          result: r.data ?? r.message
-        }));
-        return this.synthesizeCombinedTools$(
-          combinedNames,
-          combinedData,
-          results.find(r => Boolean(r.actionCardHtml))?.actionCardHtml,
-          text,
-          providerLabel,
-          modelName,
-          augmentedPrompt,
-          snap,
-          history,
-          attachments,
-          toolContext
-        );
-      })
-    );
-  }
-
-  private handleLlmChoice$(
-    choice: OpenAiChoiceWire | undefined,
-    providerLabel: string,
-    modelName: string,
-    augmentedPrompt: string,
-    snap: StoreContextSnapshot,
-    history: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
-    attachments?: ChatAttachment[],
-    toolContext?: LiveToolContext | null
-  ): Observable<AiResponseResult> {
-    const text = this.extractProviderText(choice?.message?.content);
-    const toolCalls = choice?.message?.tool_calls;
-
-    if (toolCalls && toolCalls.length > 0) {
-      const parsedCalls = toolCalls
-        .map((tc: OpenAiToolCallWire) => {
-          const fn = tc?.function;
-          const fnName = fn?.name || '';
-          let parsedArgs: JsonRecord = {};
-          try {
-            parsedArgs = typeof fn?.arguments === 'string' ? JSON.parse(fn.arguments) : (fn?.arguments || {});
-          } catch {
-            parsedArgs = {};
-          }
-          return { fnName, parsedArgs };
-        })
-        .filter((c): c is { fnName: string; parsedArgs: JsonRecord } => Boolean(c.fnName));
-
-      if (parsedCalls.length > 0) {
-        return this.dispatchParsedToolCalls$(parsedCalls, text, providerLabel, modelName, augmentedPrompt, snap, history, attachments, toolContext);
-      }
-    }
-
-    if (text) {
-      const completedText = this.ensureCompleteReply(text, toolContext, augmentedPrompt, snap, providerLabel, modelName, attachments);
-      return of({
-        replyHtml: this.formatMarkdown(completedText),
-        updatedHistory: [...history, { role: 'assistant' as const, content: completedText }]
-      });
-    }
-    throw new Error(this.tr('copilot.assistant.errors.emptyProviderResponse', 'Boş {{ provider }} yanıtı', { provider: providerLabel }));
-  }
-
-  // ── DEEPSEEK DISPATCHER ───────────────────────────────────────────────────
-  private callDeepSeek(
-    augmentedPrompt: string,
-    systemPrompt: string,
-    apiKey: string,
-    model: string,
-    snap: StoreContextSnapshot,
-    history: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
-    attachments?: ChatAttachment[],
-    toolContext?: LiveToolContext | null
-  ): Observable<AiResponseResult> {
-    const normalizedModel = this.normalizeDeepSeekModel(model);
-    const url = 'https://api.deepseek.com/chat/completions';
-
-    const messages = [
-      { role: 'system', content: systemPrompt },
-      ...history.map(m => ({
-        role: m.role === 'assistant' ? 'assistant' : 'user',
-        content: m.content
-      }))
-    ];
-
-    const body: OpenAiChatRequestWire = {
-      model: normalizedModel,
-      messages,
-      max_tokens: 2500
-    };
-    if (normalizedModel !== 'deepseek-reasoner') {
-      body.temperature = 0.6;
-      body.tools = this.toolRegistry.getToolDefinitions();
-      body.tool_choice = 'auto';
-    }
-
-    const headers = new HttpHeaders({
-      'Authorization': `Bearer ${apiKey.trim()}`,
-      'Content-Type': 'application/json'
-    });
-
-    return this.http.post<OpenAiChatResponseWire & AnthropicMessageResponseWire>(url, body, { headers }).pipe(
-      switchMap(res => {
-        if (res?.usage) {
-          this.trackAiUsage('DeepSeek', normalizedModel, 'DeepSeek Mağaza Asistanı', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
-        }
-        return this.handleLlmChoice$(res?.choices?.[0], 'DeepSeek', normalizedModel, augmentedPrompt, snap, history, attachments, toolContext);
-      }),
-      catchError(err => this.handleProviderError(err, 'DeepSeek', normalizedModel, augmentedPrompt, snap, history, attachments, toolContext))
-    );
-  }
-
-  // ── EVREN (T.C. SSB MILLI AI) DISPATCHER (VDS CORS-SAFE GATEWAY) ─────────
-  private callEvren(
-    augmentedPrompt: string,
-    systemPrompt: string,
-    apiKey: string,
-    model: string,
-    snap: StoreContextSnapshot,
-    history: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
-    attachments?: ChatAttachment[],
-    toolContext?: LiveToolContext | null
-  ): Observable<AiResponseResult> {
-    const resolvedModel = (model || 'deepseek-v4.1-flash').trim();
-    const messages = [
-      { role: 'system', content: systemPrompt },
-      ...history.map(m => ({
-        role: m.role === 'assistant' ? 'assistant' : 'user',
-        content: m.content
-      }))
-    ];
-
-    return this.http.post<OpenAiChatResponseWire>(`${environment.apiBaseUrl}/api/ai/evren/chat-completions`, {
-      apiKey: apiKey.trim(),
-      model: resolvedModel,
-      messages,
-      maxTokens: 2500,
-      temperature: 0.6,
-      moduleName: 'EVREN Mağaza Asistanı'
-    }).pipe(
-      switchMap(res => {
-        const fakeChoice = {
-          message: {
-            role: 'assistant',
-            content: res?.content || ''
-          }
-        };
-        return this.handleLlmChoice$(fakeChoice, 'Evren', resolvedModel, augmentedPrompt, snap, history, attachments, toolContext);
-      }),
-      catchError(err => this.handleProviderError(err, 'Evren', resolvedModel, augmentedPrompt, snap, history, attachments, toolContext))
-    );
-  }
-
-  // ── OPENAI DISPATCHER (VISION SUPPORTED) ──────────────────────────────────
-  private callOpenAi(
-    augmentedPrompt: string,
-    systemPrompt: string,
-    apiKey: string,
-    model: string,
-    snap: StoreContextSnapshot,
-    history: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
-    attachments?: ChatAttachment[],
-    toolContext?: LiveToolContext | null
-  ): Observable<AiResponseResult> {
-    const url = 'https://api.openai.com/v1/chat/completions';
-    const imageAttachments = (attachments || []).filter(a => a.type === 'image' && Boolean(a.dataUrl));
-
-    // Construct messages with multimodal vision content
-    const messages: JsonRecord[] = [{ role: 'system', content: systemPrompt }];
-
-    for (let i = 0; i < history.length; i++) {
-      const turn = history[i];
-      if (turn.role === 'user' && i === history.length - 1 && imageAttachments.length > 0) {
-        // Last user turn with image attachments
-        const contentParts: Array<OpenAiContentPartWire | AnthropicRequestContentPartWire> = [{ type: 'text', text: turn.content }];
-        for (const img of imageAttachments) {
-          if (img.dataUrl) {
-            contentParts.push({
-              type: 'image_url',
-              image_url: { url: img.dataUrl, detail: 'auto' }
-            });
-          }
-        }
-        messages.push({ role: 'user', content: contentParts });
-      } else {
-        messages.push({
-          role: turn.role === 'assistant' ? 'assistant' : 'user',
-          content: turn.content
-        });
-      }
-    }
-
-    const body: OpenAiChatRequestWire = {
-      model: model || 'gpt-4o',
-      messages,
-      temperature: 0.6,
-      max_tokens: 2500,
-      tools: this.toolRegistry.getToolDefinitions(),
-      tool_choice: 'auto'
-    };
-
-    const headers = new HttpHeaders({
-      'Authorization': `Bearer ${apiKey.trim()}`,
-      'Content-Type': 'application/json'
-    });
-
-    return this.http.post<OpenAiChatResponseWire & AnthropicMessageResponseWire>(url, body, { headers }).pipe(
-      switchMap(res => {
-        if (res?.usage) {
-          this.trackAiUsage('OpenAI', model, 'OpenAI Mağaza Asistanı', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
-        }
-        return this.handleLlmChoice$(res?.choices?.[0], 'OpenAI', model, augmentedPrompt, snap, history, attachments, toolContext);
-      }),
-      catchError(err => this.handleProviderError(err, 'OpenAI', model, augmentedPrompt, snap, history, attachments, toolContext))
-    );
-  }
-
-  // ── CLAUDE (ANTHROPIC) DISPATCHER (VISION & DOCUMENT SUPPORTED) ───────────
-  private callClaude(
-    augmentedPrompt: string,
-    systemPrompt: string,
-    apiKey: string,
-    model: string,
-    snap: StoreContextSnapshot,
-    history: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
-    attachments?: ChatAttachment[],
-    toolContext?: LiveToolContext | null
-  ): Observable<AiResponseResult> {
-    const url = 'https://api.anthropic.com/v1/messages';
-    const imageAttachments = (attachments || []).filter(a => a.type === 'image' && Boolean(a.dataUrl));
-    const pdfAttachments = (attachments || []).filter(a => a.type === 'pdf' && Boolean(a.dataUrl));
-
-    const messages: JsonRecord[] = [];
-    const historyWithoutSystem = history.filter(m => m.role !== 'system');
-
-    for (let i = 0; i < historyWithoutSystem.length; i++) {
-      const turn = historyWithoutSystem[i];
-      if (turn.role === 'user' && i === historyWithoutSystem.length - 1 && (imageAttachments.length > 0 || pdfAttachments.length > 0)) {
-        const contentParts: Array<OpenAiContentPartWire | AnthropicRequestContentPartWire> = [{ type: 'text', text: turn.content }];
-
-        for (const img of imageAttachments) {
-          const parts = (img.dataUrl || '').split(',');
-          const base64Data = parts[1];
-          const mediaType = (parts[0] || '').split(';')[0].replace('data:', '') || 'image/jpeg';
-          contentParts.push({
-            type: 'image',
-            source: {
-              type: 'base64',
-              media_type: mediaType,
-              data: base64Data
-            }
-          });
-        }
-
-        for (const pdf of pdfAttachments) {
-          const parts = (pdf.dataUrl || '').split(',');
-          const base64Data = parts[1];
-          contentParts.push({
-            type: 'document',
-            source: {
-              type: 'base64',
-              media_type: 'application/pdf',
-              data: base64Data
-            }
-          });
-        }
-
-        messages.push({ role: 'user', content: contentParts });
-      } else {
-        messages.push({
-          role: turn.role === 'assistant' ? 'assistant' : 'user',
-          content: turn.content
-        });
-      }
-    }
-
-    const body = {
-      model: model || 'claude-3-7-sonnet-20250219',
-      system: systemPrompt,
-      messages,
-      max_tokens: 2800,
-      temperature: 0.6,
-      tools: this.toolRegistry.getAnthropicTools()
-    };
-
-    const headers = new HttpHeaders({
-      'x-api-key': apiKey.trim(),
-      'anthropic-version': '2023-06-01',
-      'dangerously-allow-browser': 'true',
-      'Content-Type': 'application/json'
-    });
-
-    return this.http.post<OpenAiChatResponseWire & AnthropicMessageResponseWire>(url, body, { headers }).pipe(
-      switchMap(res => {
-        if (res?.usage) {
-          this.trackAiUsage('Claude', model, 'Claude Mağaza Asistanı', res.usage.input_tokens, res.usage.output_tokens, ((res.usage.input_tokens || 0) + (res.usage.output_tokens || 0)));
-        }
-        const blocks: AnthropicContentBlockWire[] = Array.isArray(res?.content) ? res.content : [];
-        const text = blocks.filter(b => b?.type === 'text' && b?.text).map(b => b.text).join('\n').trim();
-        const toolUses = blocks.filter(b => b?.type === 'tool_use' && b?.name);
-
-        if (toolUses.length > 0) {
-          const parsedCalls = toolUses.map(tu => ({ fnName: tu.name || '', parsedArgs: tu.input || {} })).filter(c => Boolean(c.fnName));
-          return this.dispatchParsedToolCalls$(parsedCalls, text, 'Claude', model, augmentedPrompt, snap, history, attachments, toolContext);
-        }
-
-        if (text) {
-          const completedText = this.ensureCompleteReply(text, toolContext, augmentedPrompt, snap, 'Claude', model, attachments);
-          return of({
-            replyHtml: this.formatMarkdown(completedText),
-            updatedHistory: [...history, { role: 'assistant' as const, content: completedText }]
-          });
-        }
-        throw new Error(this.tr('copilot.assistant.errors.emptyProviderResponse', 'Boş {{ provider }} yanıtı', { provider: 'Claude' }));
-      }),
-      catchError(err => this.handleProviderError(err, 'Claude', model, augmentedPrompt, snap, history, attachments, toolContext))
-    );
-  }
-
-  // ── XAI GROK DISPATCHER ───────────────────────────────────────────────────
-  private callGrok(
-    augmentedPrompt: string,
-    systemPrompt: string,
-    apiKey: string,
-    model: string,
-    snap: StoreContextSnapshot,
-    history: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
-    attachments?: ChatAttachment[],
-    toolContext?: LiveToolContext | null
-  ): Observable<AiResponseResult> {
-    const url = 'https://api.x.ai/v1/chat/completions';
-    const messages = [
-      { role: 'system', content: systemPrompt },
-      ...history.map(m => ({
-        role: m.role === 'assistant' ? 'assistant' : 'user',
-        content: m.content
-      }))
-    ];
-
-    const body: OpenAiChatRequestWire = {
-      model: model || 'grok-3',
-      messages,
-      temperature: 0.6,
-      max_tokens: 2500,
-      tools: this.toolRegistry.getToolDefinitions(),
-      tool_choice: 'auto'
-    };
-
-    const headers = new HttpHeaders({
-      'Authorization': `Bearer ${apiKey.trim()}`,
-      'Content-Type': 'application/json'
-    });
-
-    return this.http.post<OpenAiChatResponseWire & AnthropicMessageResponseWire>(url, body, { headers }).pipe(
-      switchMap(res => {
-        if (res?.usage) {
-          this.trackAiUsage('Grok', model, 'Grok Mağaza Asistanı', res.usage.prompt_tokens, res.usage.completion_tokens, res.usage.total_tokens);
-        }
-        return this.handleLlmChoice$(res?.choices?.[0], 'Grok', model, augmentedPrompt, snap, history, attachments, toolContext);
-      }),
-      catchError(err => this.handleProviderError(err, 'Grok', model, augmentedPrompt, snap, history, attachments, toolContext))
-    );
-  }
-
-  // ── GOOGLE GEMINI DISPATCHER (NATIVE MULTIMODAL & PDF) ────────────────────
-  private callGemini(
-    augmentedPrompt: string,
-    systemPrompt: string,
-    apiKey: string,
-    model: string,
-    snap: StoreContextSnapshot,
-    history: { role: 'user' | 'assistant' | 'system'; content: string; attachments?: ChatAttachment[] }[],
-    attachments?: ChatAttachment[],
-    toolContext?: LiveToolContext | null
-  ): Observable<AiResponseResult> {
-    const modelName = model || 'gemini-2.5-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-
-    const geminiHistory: JsonRecord[] = [];
-    for (let i = 0; i < history.length; i++) {
-      const turn = history[i];
-      const isLatestTurn = i === history.length - 1;
-      const parts: GeminiPartWire[] = [{ text: turn.content }];
-
-      // Attach visual/pdf parts to latest turn
-      if (turn.role === 'user' && isLatestTurn && attachments && attachments.length > 0) {
-        for (const att of attachments) {
-          if (att.dataUrl) {
-            const [hdr, base64Data] = att.dataUrl.split(',');
-            const mime = att.mimeType || (hdr.split(';')[0].replace('data:', '') || 'image/jpeg');
-            if (att.type === 'image' || att.type === 'pdf') {
-              parts.push({
-                inlineData: {
-                  mimeType: mime,
-                  data: base64Data
-                }
-              });
-            }
-          }
-        }
-      }
-
-      geminiHistory.push({
-        role: turn.role === 'assistant' ? 'model' : 'user',
-        parts
-      });
-    }
-
-    const body = {
-      systemInstruction: {
-        parts: [{ text: systemPrompt }]
-      },
-      contents: geminiHistory,
-      tools: [{
-        functionDeclarations: this.toolRegistry.getGeminiFunctionDeclarations()
-      }],
-      generationConfig: {
-        temperature: 0.7,
-        topP: 0.95,
-        maxOutputTokens: 2500
-      }
-    };
-
-    return this.http.post<GeminiGenerateContentResponseWire>(url, body).pipe(
-      switchMap(res => {
-        if (res?.usageMetadata) {
-          this.trackAiUsage('Google Gemini', modelName, 'Gemini Mağaza Asistanı', res.usageMetadata.promptTokenCount, res.usageMetadata.candidatesTokenCount, res.usageMetadata.totalTokenCount);
-        }
-        const parts: GeminiPartWire[] = res?.candidates?.[0]?.content?.parts || [];
-        const functionCalls = parts.filter(p => Boolean(p?.functionCall?.name)).map(p => p.functionCall);
-        const text = parts.filter(p => typeof p?.text === 'string').map(p => p.text).join('\n').trim();
-
-        if (functionCalls.length > 0) {
-          const parsedCalls = functionCalls.map((fc) => ({
-            fnName: fc?.name || '',
-            parsedArgs: fc?.args || {}
-          })).filter(c => Boolean(c.fnName));
-          return this.dispatchParsedToolCalls$(parsedCalls, text, 'Gemini', modelName, augmentedPrompt, snap, history, attachments, toolContext);
-        }
-
-        if (text) {
-          const completedText = this.ensureCompleteReply(text, toolContext, augmentedPrompt, snap, 'Google Gemini', modelName, attachments);
-          return of({
-            replyHtml: this.formatMarkdown(completedText),
-            updatedHistory: [...history, { role: 'assistant' as const, content: completedText }]
-          });
-        }
-        throw new Error(this.tr('copilot.assistant.errors.emptyProviderResponse', 'Boş {{ provider }} yanıtı', { provider: 'Gemini' }));
-      }),
-      catchError(err => this.handleProviderError(err, 'Google Gemini', modelName, augmentedPrompt, snap, history, attachments, toolContext))
-    );
   }
 
   // ── SYSTEM PROMPT & LIVE STORE CONTEXT BUILDER ────────────────────────────
@@ -1758,26 +1529,26 @@ Kullanıcı herhangi bir ürün, el yapımı eşya, 3D model, cosplay eşyası, 
 Her zaman Türk e-ticaret satıcısının kârını maksimize eden, gerçekçi ve çözüm odaklı bir ortak ol.`;
   }
 
-  // ── DYNAMIC LOCAL REASONING (IF API KEY IS NOT CONFIGURED) ────────────────
+  // ── DYNAMIC LOCAL REASONING (WHEN EXPLICIT OFFLINE MODE OR FALLBACK ENABLED) ─
   private generateDynamicDataReply(
     userPrompt: string,
     snap: StoreContextSnapshot,
     provider: string,
-    model: string,
+    _model: string,
     attachments?: ChatAttachment[],
     toolContext?: LiveToolContext | null,
-    actionResult?: ToolExecutionResult | null
+    _actionResult?: ToolExecutionResult | null
   ): string {
     const lower = userPrompt.toLowerCase().trim();
     const hasAttachments = Boolean(attachments && attachments.length > 0);
 
-    const isMcpInquiry = 
+    const isMcpInquiry =
       lower.includes('bağlı değil') || lower.includes('bagli degil') ||
       lower.includes('bağlamadık mı') || lower.includes('baglamadik mi') ||
       lower.includes('bağlı mı') || lower.includes('bagli mi') ||
       lower.includes('çalışıyor mu') || lower.includes('calisiyor mu') ||
       (lower.includes('mcp') && (
-        lower.includes('durum') || lower.includes('aktif') || 
+        lower.includes('durum') || lower.includes('aktif') ||
         lower.includes('bağlı') || lower.includes('bagli') ||
         lower.includes('var mı') || lower.includes('var mi') ||
         lower.includes('açık mı') || lower.includes('acik mi')
@@ -2019,14 +1790,6 @@ ${marketVerdict}`;
     );
   }
 
-  private normalizeDeepSeekModel(model: string): string {
-    const m = (model || '').trim();
-    if (m === 'DeepSeek-V4.1-Flash-1214' || m === 'DeepSeek-V4-Flash' || m === 'deepseek-chat' || !m) {
-      return 'deepseek-chat';
-    }
-    return m;
-  }
-
   private formatMarkdown(raw: string): string {
     if (!raw) return '';
 
@@ -2164,49 +1927,5 @@ ${marketVerdict}`;
       .replace(/`([^`]+)`/g, '<code class="copilot-inline-code">$1</code>')
       .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
       .replace(/\*(.*?)\*/g, '<em>$1</em>');
-  }
-
-  private trackAiUsage(
-    provider: string,
-    model: string,
-    moduleName: string,
-    promptTokens?: number,
-    completionTokens?: number,
-    totalTokens?: number
-  ): void {
-    const prompt = Number(promptTokens) || 0;
-    const comp = Number(completionTokens) || 0;
-    const total = Number(totalTokens) || (prompt + comp);
-    if (total <= 0 && prompt <= 0 && comp <= 0) return;
-
-    let costUsd = 0;
-    if (provider === 'DeepSeek') {
-      costUsd = ((prompt * 0.14) + (comp * 0.28)) / 1_000_000;
-    } else if (provider === 'OpenAI') {
-      costUsd = ((prompt * 2.50) + (comp * 10.00)) / 1_000_000;
-    } else if (provider === 'Claude') {
-      costUsd = ((prompt * 3.00) + (comp * 15.00)) / 1_000_000;
-    } else {
-      costUsd = ((prompt * 0.15) + (comp * 0.60)) / 1_000_000;
-    }
-
-    const payload = {
-      timestamp: new Date().toISOString(),
-      moduleName: moduleName || 'Etsy Akıllı Asistanı',
-      provider,
-      modelName: model,
-      promptTokens: prompt,
-      completionTokens: comp,
-      totalTokens: total,
-      estimatedCostUsd: Number(costUsd.toFixed(6)),
-      estimatedCostTry: Number((costUsd * 49.73).toFixed(4)),
-      status: 'Başarılı',
-      note: 'Web Studio Canlı Asistan Danışmanlığı'
-    };
-
-    this.etsyApi.recordAiUsage(payload).subscribe({
-      next: () => {},
-      error: (err) => appLogger.warn('[StoreAiAssistant] AI kullanım kaydı gönderilemedi:', err)
-    });
   }
 }

@@ -17,6 +17,9 @@ public sealed class AiUsageRecord
     public decimal EstimatedCostTry { get; set; }
     public string Status { get; set; } = "Başarılı";
     public string? Note { get; set; }
+    public string PromptTemplateVersion { get; set; } = string.Empty;
+    public long LatencyMs { get; set; }
+    public int RepairIterations { get; set; }
 }
 
 public sealed class AiProviderBalanceInfo

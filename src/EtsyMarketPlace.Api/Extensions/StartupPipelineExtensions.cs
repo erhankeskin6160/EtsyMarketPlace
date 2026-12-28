@@ -49,6 +49,7 @@ public static class StartupPipelineExtensions
             await SubscriptionPostgresSchemaBootstrapper.EnsureTablesExistAsync(db, app.Logger, cts.Token);
             await IdentityPostgresSchemaBootstrapper.EnsureTablesExistAsync(db, app.Logger, cts.Token);
             await NavlungoPostgresSchemaBootstrapper.EnsureTablesExistAsync(db, app.Logger, cts.Token);
+            await AiUsagePostgresSchemaBootstrapper.EnsureColumnsExistAsync(db, app.Logger, cts.Token);
 
             var migrator = scope.ServiceProvider.GetRequiredService<PostgreSqlDataMigrator>();
             var migrationRes = await migrator.MigrateAndSeedAsync();

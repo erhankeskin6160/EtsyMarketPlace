@@ -2,6 +2,7 @@
   "aiModels": {
     "title": "⚡ AI Optimization & Model Hub",
     "subtitle": "Primary LLM engine, API keys, visual design integrations, and uninterrupted operation policies.",
+    "userIsolationBadge": "Encrypted AI keys dedicated to {{username}} (PostgreSQL)",
     "closeTitle": "Close",
     "llmCard": {
       "title": "🧠 Primary Text / Reasoning Engine (LLM)",
@@ -21,7 +22,15 @@
       "dbInfoSuffix": "restart; you do not need to re-enter it.",
       "deepseekHintPrefix": "DeepSeek keys start with",
       "deepseekHintMiddle": ". You can manage your key and balance at",
-      "deepseekHintSuffix": "."
+      "deepseekHintSuffix": ".",
+      "evrenHintPrefix": "Republic of Türkiye SSB EVREN National AI keys start with",
+      "evrenHintMiddle": ". Paste the key you obtained from",
+      "evrenHintSuffix": "; all requests are routed CORS-safely via the VDS server to deepseek-v4.1-flash and other EVREN models.",
+      "maskedKeyActive": "Saved on server: {{maskedKey}}",
+      "replaceKeyPlaceholder": "Enter a new API key to replace the saved one...",
+      "clearKeyBtn": "Clear Key",
+      "clearKeyTitle": "Remove saved API key from server",
+      "keyMarkedForClear": "Marked for removal on Save"
     },
     "visionCard": {
       "title": "📸 Image Generation & Background AI Engines (Vision Studio)",
@@ -31,7 +40,8 @@
       "bflLabel": "Black Forest Labs (FLUX 1.1 Pro):",
       "bflPlaceholder": "bfl_... FLUX API key",
       "ideogramLabel": "Ideogram v4 (Typography & Logo):",
-      "ideogramPlaceholder": "ideogram_... API key"
+      "ideogramPlaceholder": "ideogram_... API key",
+      "serverSavedBadge": "Saved: {{maskedKey}}"
     },
     "fallbackCard": {
       "title": "🛡️ Offline / Quota-Exhausted Fallback Behavior",
@@ -66,7 +76,9 @@
       "activeRuleStrict": "[ACTIVE RULE] Strict Live AI: Never fall back to offline rule engine is enabled.",
       "activeRuleSilent": "[ACTIVE RULE] Silent fallback to offline rule engine is enabled.",
       "keyVerified": "🔑 Active API Key verified and stored in database.",
-      "saveError": "❌ [ERROR] {{message}}"
+      "saveError": "❌ [ERROR] {{message}}",
+      "keyCleared": "🗑️ API key marked for removal for {{provider}} (will be deleted on Save).",
+      "legacyMigrated": "🔐 Legacy browser API keys were securely migrated to the server."
     },
     "errors": {
       "saveFailed": "An error occurred while saving."

@@ -755,7 +755,7 @@
           <!-- Inline Gallery Notice (Action-adjacent feedback) -->
           <div *ngIf="galleryNoticeMessage" class="gallery-inline-notice" role="status" aria-live="polite">
             <span>{{ galleryNoticeMessage }}</span>
-            <button type="button" class="gallery-notice-close" (click)="clearGalleryNotice()" aria-label="Kapat">✕</button>
+            <button type="button" class="gallery-notice-close" (click)="clearGalleryNotice()" [attr.aria-label]="t('common.close')">✕</button>
           </div>
 
           <!-- Gallery Cards Grid / Drag-and-Drop Shelf -->

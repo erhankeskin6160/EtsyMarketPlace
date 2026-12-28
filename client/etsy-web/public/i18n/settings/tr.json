@@ -2,6 +2,7 @@
   "aiModels": {
     "title": "⚡ Yapay Zeka Optimizasyon & Model Merkezi",
     "subtitle": "Birincil LLM motoru, API anahtarları, görsel tasarım entegrasyonları ve kesintisiz çalışma politikaları.",
+    "userIsolationBadge": "{{username}} hesabına özel şifreli AI anahtarları (PostgreSQL)",
     "closeTitle": "Kapat",
     "llmCard": {
       "title": "🧠 Birincil Metin / Akıl Yürütme Motoru (LLM)",
@@ -21,7 +22,15 @@
       "dbInfoSuffix": "yaptığınızda silinmez; tekrar girmenize gerek yoktur.",
       "deepseekHintPrefix": "DeepSeek anahtarları",
       "deepseekHintMiddle": "ile başlar. Anahtarınızı ve bakiye durumunu",
-      "deepseekHintSuffix": "üzerinden yönetebilirsiniz."
+      "deepseekHintSuffix": "üzerinden yönetebilirsiniz.",
+      "evrenHintPrefix": "T.C. SSB EVREN Milli Yapay Zeka anahtarları",
+      "evrenHintMiddle": "ile başlar. Anahtarınızı",
+      "evrenHintSuffix": "üzerinden alıp yapıştırın; tüm istekler VDS sunucusu üzerinden CORS-güvenli olarak deepseek-v4.1-flash ve diğer EVREN modellerine yönlendirilir.",
+      "maskedKeyActive": "Sunucuda kayıtlı: {{maskedKey}}",
+      "replaceKeyPlaceholder": "Kayıtlı anahtarı değiştirmek için yeni API anahtarı girin...",
+      "clearKeyBtn": "Anahtarı Sil",
+      "clearKeyTitle": "Kayıtlı API anahtarını sunucudan sil",
+      "keyMarkedForClear": "Kaydettiğinizde silinecek"
     },
     "visionCard": {
       "title": "📸 Görsel Üretim & Arka Plan AI Motorları (Vision Studio)",
@@ -31,7 +40,8 @@
       "bflLabel": "Black Forest Labs (FLUX 1.1 Pro):",
       "bflPlaceholder": "bfl_... FLUX API anahtarı",
       "ideogramLabel": "Ideogram v4 (Tipografi & Logo):",
-      "ideogramPlaceholder": "ideogram_... API anahtarı"
+      "ideogramPlaceholder": "ideogram_... API anahtarı",
+      "serverSavedBadge": "Kayıtlı: {{maskedKey}}"
     },
     "fallbackCard": {
       "title": "🛡️ Çevrimdışı (Offline) / Kotasız Hata Davranışı",
@@ -66,7 +76,9 @@
       "activeRuleStrict": "[AKTİF KURAL] Canlı AI Zorunlu: Asla offline kural motoruna düşme devrede.",
       "activeRuleSilent": "[AKTİF KURAL] Sessizce offline kural motoruna geçiş devrede.",
       "keyVerified": "🔑 Aktif API Anahtarı doğrulandı ve veritabanında saklandı.",
-      "saveError": "❌ [HATA] {{message}}"
+      "saveError": "❌ [HATA] {{message}}",
+      "keyCleared": "🗑️ {{provider}} API anahtarı silinmek üzere işaretlendi (Kaydet ile silinecek).",
+      "legacyMigrated": "🔐 Tarayıcıdaki eski API anahtarları güvenle sunucuya aktarıldı."
     },
     "errors": {
       "saveFailed": "Kayıt sırasında hata oluştu."

@@ -302,7 +302,9 @@
       "deepSeekBalanceError": "Bakiye Hatası (402): DeepSeek hesabınızda yeterli bakiye bulunmuyor. platform.deepseek.com adresinden bakiye yükleyiniz.",
       "deepSeekApiError": "DeepSeek API Hatası: {{message}}",
       "deepSeekUnreachable": "DeepSeek sunucularına erişilemedi.",
-      "genericTestSuccess": "Başarılı! {{provider}} ({{model}}) modeline {{latency}}ms içinde ping atıldı. API kotası ve yetkilendirme doğrulandı."
+      "genericTestSuccess": "Başarılı! {{provider}} ({{model}}) modeline {{latency}}ms içinde ping atıldı. API kotası ve yetkilendirme doğrulandı.",
+      "serverStoredKeyReady": "Sunucuda şifreli kayıtlı ({{maskedKey}})",
+      "testGatewayError": "AI Gateway bağlantı testi başarısız: {{message}}"
     },
     "etsyApi": {
       "oauthConnected": "Etsy v3 OAuth Bağlı ({{shopId}})",

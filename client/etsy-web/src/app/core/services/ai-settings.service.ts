@@ -9,21 +9,21 @@ import { AuthService } from './auth.service';
 
 export interface AiOptimizationSettings {
   provider: 'Gemini' | 'OpenAI' | 'Claude' | 'DeepSeek' | 'Evren' | 'Grok' | 'Offline';
-  
+
   // Gemini
   geminiApiKey: string;
   geminiModel: string;
   geminiImageModel: string;
-  
+
   // OpenAI
   openAiApiKey: string;
   openAiModel: string;
   openAiImageModel: string;
-  
+
   // Claude
   claudeApiKey: string;
   claudeModel: string;
-  
+
   // DeepSeek
   deepSeekApiKey: string;
   deepSeekModel: string;
@@ -31,22 +31,59 @@ export interface AiOptimizationSettings {
   // EVREN (T.C. SSB Milli AI Platformu)
   evrenApiKey: string;
   evrenModel: string;
-  
+
   // xAI Grok
   grokApiKey: string;
   grokModel: string;
-  
+
   // Vision Studio & Dekupe
   photoRoomApiKey: string;
   bflApiKey: string;
   ideogramApiKey: string;
-  
+
   // System Security & Fallback
   allowSilentOfflineFallback: boolean;
   strictNeverOffline: boolean;
-  
+
   // Custom Override
   customModel: string;
+}
+
+export interface AiKeyStatusDto {
+  hasKey: boolean;
+  maskedKey: string;
+}
+
+export interface AiSettingsSummaryDto {
+  exists: boolean;
+  provider: string;
+  geminiModel: string;
+  geminiImageModel: string;
+  openAiModel: string;
+  openAiImageModel: string;
+  claudeModel: string;
+  deepSeekModel: string;
+  evrenModel: string;
+  grokModel: string;
+  customModel: string;
+  allowSilentOfflineFallback: boolean;
+  strictNeverOffline: boolean;
+  keyStatus: Record<string, AiKeyStatusDto>;
+}
+
+export interface MigrateUserAiKeysResultDto {
+  migrated: boolean;
+  migratedProviders: string[];
+  summary: AiSettingsSummaryDto;
+}
+
+interface AiProviderTestResponseDto {
+  success: boolean;
+  latencyMs: number;
+  message: string;
+  provider?: string;
+  resolvedModel?: string;
+  availableModels?: string[];
 }
 
 export interface ClonedVariationRow {
@@ -82,6 +119,23 @@ export interface ClonedMarketListing {
 }
 
 const STORAGE_KEY = 'etsy_ai_optimization_settings';
+const LEGACY_COPILOT_KEY = 'etsy_gemini_config';
+
+export const AI_SECRET_KEY_FIELDS = [
+  'geminiApiKey',
+  'openAiApiKey',
+  'claudeApiKey',
+  'deepSeekApiKey',
+  'evrenApiKey',
+  'grokApiKey',
+  'photoRoomApiKey',
+  'bflApiKey',
+  'ideogramApiKey',
+  'openAiAdminApiKey',
+  'platformToken'
+] as const;
+
+const SECRET_KEY_FIELD_SET = new Set<string>(AI_SECRET_KEY_FIELDS.map(k => k.toLowerCase()));
 
 const DEFAULT_SETTINGS: AiOptimizationSettings = {
   provider: 'Gemini',
@@ -116,8 +170,11 @@ export class AiSettingsService {
   private transloco = inject(TRANSLOCO_LOADER, { optional: true }) ? inject(TranslocoService) : null;
   private readonly activeLang = signal<string>(this.transloco?.getActiveLang() || 'tr');
   private activeUserId: string | null = null;
+  private readonly migratedPayloads = new Set<string>();
 
   readonly settings = signal<AiOptimizationSettings>({ ...DEFAULT_SETTINGS });
+  readonly keyStatus = signal<Record<string, AiKeyStatusDto>>({});
+  readonly migratedLegacyKeys = signal<boolean>(false);
   readonly isAiModalOpen = signal<boolean>(false);
   readonly isDbSynced = signal<boolean>(false);
   readonly clonedListing = signal<ClonedMarketListing | null>(null);
@@ -202,8 +259,8 @@ export class AiSettingsService {
           if (!nextUserId) {
             this.activeUserId = null;
             this.settings.set({ ...DEFAULT_SETTINGS });
+            this.keyStatus.set({});
             this.isDbSynced.set(false);
-            this.clearLegacySharedStorage();
             return;
           }
 
@@ -214,7 +271,7 @@ export class AiSettingsService {
           this.activeUserId = nextUserId;
           this.isDbSynced.set(false);
           this.settings.set(this.loadSettings(nextUserId));
-          this.hydrateFromBackend(nextUserId);
+          void this.runSequentialMigrationAndHydration(nextUserId);
         });
       });
     } else {
@@ -228,19 +285,174 @@ export class AiSettingsService {
   }
 
   private getUserCopilotKey(userId: string | null): string {
-    return userId ? `etsy_gemini_config:${userId}` : 'etsy_gemini_config';
+    return userId ? `${LEGACY_COPILOT_KEY}:${userId}` : LEGACY_COPILOT_KEY;
   }
 
-  private clearLegacySharedStorage(): void {
+  private isSecretFieldName(key: string): boolean {
+    const lower = key.toLowerCase();
+    return SECRET_KEY_FIELD_SET.has(lower) || lower.endsWith('apikey');
+  }
+
+  private isRealNonEmptyKey(val: unknown): val is string {
+    if (typeof val !== 'string') return false;
+    const trimmed = val.trim();
+    if (!trimmed) return false;
+    if (trimmed.includes('...')) return false;
+    if (/^\*+$/.test(trimmed)) return false;
+    if (trimmed.toLowerCase() === 'tanımlanmadı') return false;
+    return true;
+  }
+
+  private stripSecretsFromRecord(raw: Record<string, unknown>): Record<string, unknown> {
+    const cleaned: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(raw)) {
+      if (!this.isSecretFieldName(key)) {
+        cleaned[key] = value;
+      }
+    }
+    return cleaned;
+  }
+
+  private collectLegacyPayload(userId: string): { payload: Record<string, unknown>; hasSecretKeys: boolean } {
+    const sharedPayload: Record<string, unknown> = {};
+    const userPayload: Record<string, unknown> = {};
+
+    const mergeSettingsFromStorageKey = (storageKey: string, target: Record<string, unknown>): void => {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+
+        for (const [key, value] of Object.entries(parsed)) {
+          if (this.isSecretFieldName(key)) {
+            if (this.isRealNonEmptyKey(value)) {
+              target[key] = value.trim();
+            }
+          } else if (value !== undefined && value !== null && String(value).trim().length > 0) {
+            target[key] = value;
+          }
+        }
+      } catch {
+        // Ignore malformed localStorage entries
+      }
+    };
+
+    const mergeCopilotFromStorageKey = (copilotKey: string, target: Record<string, unknown>): void => {
+      try {
+        const raw = localStorage.getItem(copilotKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+
+        if (this.isRealNonEmptyKey(parsed['apiKey']) && !target['geminiApiKey']) {
+          target['geminiApiKey'] = parsed['apiKey'].trim();
+        }
+        if (typeof parsed['model'] === 'string' && parsed['model'].trim().length > 0 && !target['geminiModel']) {
+          target['geminiModel'] = parsed['model'].trim();
+        }
+      } catch {
+        // Ignore malformed localStorage entries
+      }
+    };
+
+    // Scan shared keys first, then user-scoped keys (user-scoped always takes precedence)
+    mergeSettingsFromStorageKey(STORAGE_KEY, sharedPayload);
+    mergeCopilotFromStorageKey(LEGACY_COPILOT_KEY, sharedPayload);
+    mergeSettingsFromStorageKey(this.getUserStorageKey(userId), userPayload);
+    mergeCopilotFromStorageKey(this.getUserCopilotKey(userId), userPayload);
+
+    const payload: Record<string, unknown> = { ...sharedPayload, ...userPayload };
+    const hasSecretKeys = Object.entries(payload).some(
+      ([key, value]) => this.isSecretFieldName(key) && this.isRealNonEmptyKey(value)
+    );
+
+    return { payload, hasSecretKeys };
+  }
+
+  private scrubLegacySecretsFromStorage(userId: string): void {
     try {
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem('etsy_gemini_config');
+      localStorage.removeItem(LEGACY_COPILOT_KEY);
+      localStorage.removeItem(this.getUserCopilotKey(userId));
     } catch {
       // Ignore storage errors
     }
+
+    for (const storageKey of [STORAGE_KEY, this.getUserStorageKey(userId)]) {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          localStorage.removeItem(storageKey);
+          continue;
+        }
+        const stripped = this.stripSecretsFromRecord(parsed);
+        if (storageKey === STORAGE_KEY) {
+          // Shared un-namespaced storage should be removed after migration so accounts stay isolated
+          localStorage.removeItem(storageKey);
+        } else {
+          localStorage.setItem(storageKey, JSON.stringify(stripped));
+        }
+      } catch {
+        try {
+          localStorage.removeItem(storageKey);
+        } catch {
+          // Ignore
+        }
+      }
+    }
   }
 
-  private hydrateFromBackend(expectedUserId: string | null): void {
+  private async runSequentialMigrationAndHydration(expectedUserId: string): Promise<void> {
+    const { payload, hasSecretKeys } = this.collectLegacyPayload(expectedUserId);
+    let preserveLegacyOnEmpty = false;
+
+    if (hasSecretKeys) {
+      const legacySettingsJson = JSON.stringify(payload);
+      const signature = `${expectedUserId}:${legacySettingsJson}`;
+
+      if (!this.migratedPayloads.has(signature)) {
+        const shopId = environment.defaultShopId || '53236321';
+        try {
+          const res = await firstValueFrom(
+            this.http.post<MigrateUserAiKeysResultDto>(
+              `${environment.apiBaseUrl}/api/settings/ai/migrate-keys`,
+              {
+                shopId,
+                legacySettingsJson
+              }
+            )
+          );
+
+          if (this.activeUserId !== expectedUserId) {
+            return;
+          }
+
+          // Only after HTTP 200 success: scrub legacy API keys from localStorage
+          this.scrubLegacySecretsFromStorage(expectedUserId);
+          this.migratedPayloads.add(signature);
+          this.migratedLegacyKeys.set(true);
+
+          if (res?.summary?.keyStatus) {
+            this.keyStatus.set(res.summary.keyStatus);
+          }
+        } catch (err: unknown) {
+          // Keep keys in localStorage for retry if migration fails
+          preserveLegacyOnEmpty = true;
+          appLogger.warn('Legacy AI key migration failed; preserving localStorage keys for retry:', err);
+        }
+      }
+    }
+
+    if (this.activeUserId !== expectedUserId) {
+      return;
+    }
+
+    this.hydrateFromBackend(expectedUserId, preserveLegacyOnEmpty);
+  }
+
+  private hydrateFromBackend(expectedUserId: string | null, preserveLegacyOnEmpty = false): void {
     const shopId = environment.defaultShopId || '53236321';
     this.http.get<{ exists: boolean; settingsJson: string }>(`${environment.apiBaseUrl}/api/settings/ai?shopId=${shopId}`).subscribe({
       next: (res) => {
@@ -259,7 +471,9 @@ export class AiSettingsService {
 
             this.settings.set(merged);
             this.isDbSynced.set(true);
-            this.persistToUserStorage(expectedUserId, merged);
+            if (!preserveLegacyOnEmpty) {
+              this.persistToUserStorage(expectedUserId, merged);
+            }
           } catch {
             // ignore
           }
@@ -267,16 +481,39 @@ export class AiSettingsService {
           // PostgreSQL tek doğruluk kaynağıdır: bu kullanıcının kaydı yoksa temiz varsayılan ayarlar kullanılır
           this.settings.set({ ...DEFAULT_SETTINGS });
           this.isDbSynced.set(true);
-          try {
-            localStorage.removeItem(this.getUserStorageKey(expectedUserId));
-            localStorage.removeItem(this.getUserCopilotKey(expectedUserId));
-          } catch {
-            // ignore
+          if (!preserveLegacyOnEmpty) {
+            try {
+              localStorage.removeItem(this.getUserStorageKey(expectedUserId));
+              localStorage.removeItem(this.getUserCopilotKey(expectedUserId));
+            } catch {
+              // ignore
+            }
           }
         }
       },
       error: () => {
-        // Backend offline or unreachable, user-scoped local storage remains active
+        // Backend offline or unreachable, user-scoped non-secret preferences remain active
+      }
+    });
+
+    if (expectedUserId) {
+      this.refreshSummary(expectedUserId);
+    }
+  }
+
+  public refreshSummary(expectedUserId: string | null = this.activeUserId): void {
+    const shopId = environment.defaultShopId || '53236321';
+    this.http.get<AiSettingsSummaryDto>(`${environment.apiBaseUrl}/api/settings/ai/summary?shopId=${shopId}`).subscribe({
+      next: (summary) => {
+        if (this.activeUserId !== expectedUserId) {
+          return;
+        }
+        if (summary?.keyStatus) {
+          this.keyStatus.set(summary.keyStatus);
+        }
+      },
+      error: () => {
+        // Non-blocking summary fetch
       }
     });
   }
@@ -284,19 +521,8 @@ export class AiSettingsService {
   private loadSettings(userId: string | null): AiOptimizationSettings {
     try {
       const stored = localStorage.getItem(this.getUserStorageKey(userId));
-      let s = stored ? JSON.parse(stored) : { ...DEFAULT_SETTINGS };
-
-      // Synchronize with user-scoped copilot gemini config if settings has no key
-      if (!s.geminiApiKey || s.geminiApiKey.trim().length === 0) {
-        const copilotCfg = localStorage.getItem(this.getUserCopilotKey(userId));
-        if (copilotCfg) {
-          try {
-            const parsedCopilot = JSON.parse(copilotCfg);
-            if (parsedCopilot.apiKey) s.geminiApiKey = parsedCopilot.apiKey;
-            if (parsedCopilot.model) s.geminiModel = parsedCopilot.model;
-          } catch {}
-        }
-      }
+      const parsed = stored ? (JSON.parse(stored) as Record<string, unknown>) : {};
+      const s = this.stripSecretsFromRecord(parsed) as Partial<AiOptimizationSettings>;
 
       if (s.geminiModel === 'gemini-2.5-pro' || !s.geminiModel) {
         s.geminiModel = 'gemini-2.5-flash';
@@ -312,24 +538,45 @@ export class AiSettingsService {
 
   private persistToUserStorage(userId: string | null, settings: AiOptimizationSettings): void {
     try {
-      localStorage.setItem(this.getUserStorageKey(userId), JSON.stringify(settings));
-      if (settings.geminiApiKey) {
-        localStorage.setItem(this.getUserCopilotKey(userId), JSON.stringify({
-          apiKey: settings.geminiApiKey,
-          model: settings.geminiModel || 'gemini-2.5-flash'
-        }));
-      } else {
-        localStorage.removeItem(this.getUserCopilotKey(userId));
-      }
+      const safePreferences = this.stripSecretsFromRecord(settings as unknown as Record<string, unknown>);
+      localStorage.setItem(this.getUserStorageKey(userId), JSON.stringify(safePreferences));
     } catch (e) {
       appLogger.warn('LocalStorage save error:', e);
     }
   }
 
-  async saveSettings(newSettings: AiOptimizationSettings): Promise<{ success: boolean; message?: string }> {
+  async saveSettings(
+    newSettings: AiOptimizationSettings,
+    clearKeys?: string[]
+  ): Promise<{ success: boolean; message?: string }> {
     const currentUserId = this.authService?.currentUser()?.id?.trim() || this.activeUserId;
-    this.settings.set({ ...newSettings });
-    this.persistToUserStorage(currentUserId, newSettings);
+    const clearSet = new Set((clearKeys || []).map(k => k.toLowerCase()));
+    const prev = this.settings();
+
+    // Keep in-memory keys compatible with untouched Phase B services unless explicitly cleared or replaced
+    const mergedInMemory: AiOptimizationSettings = { ...newSettings };
+    for (const field of AI_SECRET_KEY_FIELDS) {
+      if (field in mergedInMemory) {
+        const keyName = field as keyof AiOptimizationSettings;
+        if (clearSet.has(field.toLowerCase())) {
+          (mergedInMemory as unknown as Record<string, unknown>)[keyName] = '';
+        } else {
+          const incomingVal = (newSettings as unknown as Record<string, unknown>)[keyName];
+          if (!this.isRealNonEmptyKey(incomingVal)) {
+            (mergedInMemory as unknown as Record<string, unknown>)[keyName] =
+              (prev as unknown as Record<string, unknown>)[keyName] ?? '';
+          }
+        }
+      }
+    }
+
+    this.settings.set(mergedInMemory);
+    this.persistToUserStorage(currentUserId, mergedInMemory);
+
+    const backendPayload: Record<string, unknown> = { ...newSettings };
+    if (clearKeys && clearKeys.length > 0) {
+      backendPayload['clearKeys'] = clearKeys;
+    }
 
     // Persist to central VDS backend database (PostgreSQL user_ai_settings)
     const shopId = environment.defaultShopId || '53236321';
@@ -339,11 +586,25 @@ export class AiSettingsService {
           `${environment.apiBaseUrl}/api/settings/ai`,
           {
             shopId,
-            settingsJson: JSON.stringify(newSettings)
+            settingsJson: JSON.stringify(backendPayload)
           }
         )
       );
       this.isDbSynced.set(true);
+
+      if (currentUserId) {
+        try {
+          const summary = await firstValueFrom(
+            this.http.get<AiSettingsSummaryDto>(`${environment.apiBaseUrl}/api/settings/ai/summary?shopId=${shopId}`)
+          );
+          if (summary?.keyStatus) {
+            this.keyStatus.set(summary.keyStatus);
+          }
+        } catch {
+          // Summary refresh is best-effort
+        }
+      }
+
       return {
         success: true,
         message: res?.message || this.t('core.aiSettings.saveSuccess', 'AI ayarları ve API anahtarları veritabanına başarıyla kaydedildi!')
@@ -353,7 +614,7 @@ export class AiSettingsService {
       this.isDbSynced.set(false);
       return {
         success: false,
-        message: extractHttpErrorText(err) || extractHttpErrorText(err) || this.t('core.aiSettings.saveError', 'Merkezi veritabanına kayıt başarısız oldu.')
+        message: extractHttpErrorText(err) || this.t('core.aiSettings.saveError', 'Merkezi veritabanına kayıt başarısız oldu.')
       };
     }
   }
@@ -406,174 +667,39 @@ export class AiSettingsService {
       };
     }
 
-    if (!key || key.trim().length < 8) {
+    const shopId = environment.defaultShopId || '53236321';
+    const trimmedKey = (key || '').trim();
+    const trimmedModel = (model || '').trim();
+
+    try {
+      const res = await firstValueFrom(
+        this.http.post<AiProviderTestResponseDto>(
+          `${environment.apiBaseUrl}/api/ai/test-connection`,
+          {
+            provider,
+            apiKey: trimmedKey || null,
+            model: trimmedModel || null,
+            shopId
+          }
+        )
+      );
+
       return {
-        success: false,
-        latencyMs: 5,
-        message: this.t(
-          'core.aiSettings.missingApiKey',
-          `Hata: ${provider} için geçerli bir API anahtarı girilmedi. Lütfen API anahtarınızı kontrol edin.`,
-          { provider }
+        success: !!res?.success,
+        latencyMs: res?.latencyMs ?? Math.round(performance.now() - start),
+        message: res?.message || this.t(
+          'core.aiSettings.genericTestSuccess',
+          `Başarılı! ${provider} (${trimmedModel}) modeline ping atıldı.`,
+          { provider, model: trimmedModel, latency: Math.round(performance.now() - start) }
         )
       };
+    } catch (err: unknown) {
+      const detail = extractHttpErrorText(err) || this.t('core.aiSettings.connectionError', 'Bağlantı Hatası', { message: '' });
+      return {
+        success: false,
+        latencyMs: Math.round(performance.now() - start),
+        message: this.t('core.aiSettings.testGatewayError', `AI Gateway bağlantı testi başarısız: ${detail}`, { message: detail })
+      };
     }
-
-    // Real ping test for Gemini
-    if (provider === 'Gemini') {
-      try {
-        let targetModel = (model || 'gemini-2.5-flash').trim();
-        if (targetModel === 'gemini-2.5-pro') targetModel = 'gemini-2.5-flash';
-        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}?key=${encodeURIComponent(key.trim())}`);
-        const latency = Math.round(performance.now() - start);
-        if (resp.ok) {
-          return {
-            success: true,
-            latencyMs: latency,
-            message: this.t(
-              'core.aiSettings.geminiTestSuccess',
-              `Başarılı! Google Gemini (${targetModel}) modeline ${latency}ms içinde ping atıldı. API kotası ve yetkilendirme doğrulandı.`,
-              { model: targetModel, latency }
-            )
-          };
-        } else {
-          const errData = await resp.json().catch(() => ({}));
-          const errMsg = errData?.error?.message || `HTTP ${resp.status} ${resp.statusText}`;
-          return {
-            success: false,
-            latencyMs: latency,
-            message: this.t('core.aiSettings.geminiApiError', `Gemini API Hatası: ${errMsg}`, { message: errMsg })
-          };
-        }
-      } catch (err: unknown) {
-        const fallbackErr = this.t('core.aiSettings.geminiUnreachable', 'Google Gemini sunucularına erişilemedi.');
-        const detail = extractHttpErrorText(err) || fallbackErr;
-        return {
-          success: false,
-          latencyMs: Math.round(performance.now() - start),
-          message: this.t('core.aiSettings.connectionError', `Bağlantı Hatası: ${detail}`, { message: detail })
-        };
-      }
-    }
-
-    // Real ping test for EVREN (T.C. SSB Milli AI Platformu) via CORS-safe VDS API Gateway
-    if (provider === 'Evren') {
-      const cleanKey = (key || '').trim();
-      if (!cleanKey || cleanKey.length < 8) {
-        return {
-          success: false,
-          latencyMs: 0,
-          message: 'Lütfen evren.ssyz.org.tr üzerinden aldığınız geçerli bir EVREN API anahtarı (evren_llm_...) giriniz.'
-        };
-      }
-      try {
-        const res = await firstValueFrom(
-          this.http.post<{ success: boolean; latencyMs: number; message: string; resolvedModel?: string; availableModels?: string[] }>(
-            `${environment.apiBaseUrl}/api/ai/evren/test-connection`,
-            {
-              apiKey: cleanKey,
-              model: (model || 'deepseek-v4.1-flash').trim()
-            }
-          )
-        );
-        return {
-          success: !!res?.success,
-          latencyMs: res?.latencyMs ?? Math.round(performance.now() - start),
-          message: res?.message || 'EVREN API bağlantısı doğrulandı.'
-        };
-      } catch (err: unknown) {
-        const detail = extractHttpErrorText(err) || 'VDS EVREN geçidine erişilemedi.';
-        return {
-          success: false,
-          latencyMs: Math.round(performance.now() - start),
-          message: `EVREN Bağlantı Hatası: ${detail}`
-        };
-      }
-    }
-
-    // Real ping test for DeepSeek
-    if (provider === 'DeepSeek') {
-      const cleanKey = (key || '').trim();
-      if (!cleanKey) {
-        return {
-          success: false,
-          latencyMs: 0,
-          message: this.t('core.aiSettings.deepSeekKeyRequired', 'Lütfen bir DeepSeek API anahtarı giriniz.')
-        };
-      }
-      if (!cleanKey.startsWith('sk-')) {
-        const prefix = cleanKey.slice(0, 4);
-        return {
-          success: false,
-          latencyMs: 0,
-          message: this.t(
-            'core.aiSettings.deepSeekKeyFormatWarning',
-            `⚠️ Format Uyarısı: DeepSeek API anahtarları 'sk-' ile başlamalıdır (Girdiğiniz anahtar: '${prefix}...'). Lütfen https://platform.deepseek.com/api_keys adresindeki anahtarı kopyalayınız.`,
-            { prefix }
-          )
-        };
-      }
-
-      try {
-        const resp = await fetch('https://api.deepseek.com/models', {
-          headers: {
-            'Authorization': `Bearer ${cleanKey}`
-          }
-        });
-        const latency = Math.round(performance.now() - start);
-        if (resp.ok) {
-          return {
-            success: true,
-            latencyMs: latency,
-            message: this.t(
-              'core.aiSettings.deepSeekTestSuccess',
-              `Başarılı! DeepSeek (${model}) API bağlantısı ${latency}ms içinde doğrulandı. API anahtarı ve yetkilendirme aktif.`,
-              { model, latency }
-            )
-          };
-        } else {
-          const errData = await resp.json().catch(() => ({}));
-          const errMsg = errData?.error?.message || `HTTP ${resp.status} ${resp.statusText}`;
-          let guidance = errMsg;
-          if (resp.status === 401 || errMsg.toLowerCase().includes('authentication') || errMsg.toLowerCase().includes('invalid')) {
-            const suffix = cleanKey.slice(-4);
-            guidance = this.t(
-              'core.aiSettings.deepSeekAuthError',
-              `Yetkilendirme Hatası (401): DeepSeek anahtarınızı '${suffix}' geçersiz buldu. Lütfen platform.deepseek.com/api_keys adresindeki anahtarınızı ve hesap bakiyenizi (Top-up) kontrol edin.`,
-              { suffix }
-            );
-          } else if (resp.status === 402 || errMsg.toLowerCase().includes('insufficient') || errMsg.toLowerCase().includes('balance')) {
-            guidance = this.t(
-              'core.aiSettings.deepSeekBalanceError',
-              'Bakiye Hatası (402): DeepSeek hesabınızda yeterli bakiye bulunmuyor. platform.deepseek.com adresinden bakiye yükleyiniz.'
-            );
-          }
-          return {
-            success: false,
-            latencyMs: latency,
-            message: this.t('core.aiSettings.deepSeekApiError', `DeepSeek API Hatası: ${guidance}`, { message: guidance })
-          };
-        }
-      } catch (err: unknown) {
-        const fallbackErr = this.t('core.aiSettings.deepSeekUnreachable', 'DeepSeek sunucularına erişilemedi.');
-        const detail = extractHttpErrorText(err) || fallbackErr;
-        return {
-          success: false,
-          latencyMs: Math.round(performance.now() - start),
-          message: this.t('core.aiSettings.connectionError', `Bağlantı Hatası: ${detail}`, { message: detail })
-        };
-      }
-    }
-
-    await new Promise(r => setTimeout(r, 600 + Math.random() * 400));
-    const latency = Math.round(performance.now() - start);
-    return {
-      success: true,
-      latencyMs: latency,
-      message: this.t(
-        'core.aiSettings.genericTestSuccess',
-        `Başarılı! ${provider} (${model}) modeline ${latency}ms içinde ping atıldı. API kotası ve yetkilendirme doğrulandı.`,
-        { provider, model, latency }
-      )
-    };
   }
 }

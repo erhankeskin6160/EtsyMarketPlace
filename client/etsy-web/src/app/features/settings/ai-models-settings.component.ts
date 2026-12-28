@@ -3,7 +3,7 @@ import { Component, EventEmitter, Input, OnInit, Output, effect, inject, ChangeD
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
-import { AiSettingsService, AiOptimizationSettings } from '../../core/services/ai-settings.service';
+import { AiSettingsService, AiOptimizationSettings, AiKeyStatusDto } from '../../core/services/ai-settings.service';
 import { AuthService } from '../../core/services/auth.service';
 import { AiLogoComponent } from '../../core/components/ai-logo.component';
 
@@ -33,7 +33,7 @@ interface TerminalLogEntry {
           </p>
           <div class="user-isolation-pill" *ngIf="currentUsername">
             <span>🔐</span>
-            <span>{{ currentUsername }} hesabına özel şifreli AI anahtarları (PostgreSQL)</span>
+            <span>{{ t('settings.aiModels.userIsolationBadge', { username: currentUsername }) }}</span>
           </div>
         </div>
         <button *ngIf="isModal" class="btn-close-modal" (click)="closeModal()" [title]="t('settings.aiModels.closeTitle')">✕</button>
@@ -158,9 +158,22 @@ interface TerminalLogEntry {
           <div class="form-row" *ngIf="formSettings.provider !== 'Offline'">
             <div class="key-header-row">
               <label class="row-label">{{ t('settings.aiModels.llmCard.apiKey') }}</label>
-              <span class="db-persisted-badge" *ngIf="hasActiveKeySaved">
-                {{ t('settings.aiModels.llmCard.dbPersistedBadge') }}
-              </span>
+              <div class="key-status-actions">
+                <span class="db-persisted-badge" *ngIf="activeServerKeyStatus?.hasKey && !isFieldMarkedForClear(activeSecretFieldName)">
+                  🔒 {{ activeServerKeyStatus?.maskedKey ? t('settings.aiModels.llmCard.maskedKeyActive', { maskedKey: activeServerKeyStatus?.maskedKey }) : t('settings.aiModels.llmCard.dbPersistedBadge') }}
+                </span>
+                <span class="db-clear-badge" *ngIf="isFieldMarkedForClear(activeSecretFieldName)">
+                  🗑️ {{ t('settings.aiModels.llmCard.keyMarkedForClear') }}
+                </span>
+                <button
+                  type="button"
+                  class="btn-clear-key"
+                  *ngIf="activeServerKeyStatus?.hasKey && !isFieldMarkedForClear(activeSecretFieldName)"
+                  (click)="markKeyForClear(activeSecretFieldName, formSettings.provider)"
+                  [title]="t('settings.aiModels.llmCard.clearKeyTitle')">
+                  🗑️ {{ t('settings.aiModels.llmCard.clearKeyBtn') }}
+                </button>
+              </div>
             </div>
             <div class="input-with-toggle">
               <input 
@@ -169,7 +182,7 @@ interface TerminalLogEntry {
                 autocomplete="new-password"
                 data-lpignore="true"
                 name="ai_model_api_key_input"
-                [placeholder]="t('settings.aiModels.llmCard.apiKeyPlaceholder')"
+                [placeholder]="activeServerKeyStatus?.hasKey ? t('settings.aiModels.llmCard.replaceKeyPlaceholder') : t('settings.aiModels.llmCard.apiKeyPlaceholder')"
                 class="hub-input key-input" />
               <button type="button" class="btn-eye" (click)="showKey = !showKey" [title]="showKey ? t('settings.aiModels.llmCard.hideKey') : t('settings.aiModels.llmCard.showKey')">
                 {{ showKey ? '🙈' : '👁️' }}
@@ -189,9 +202,9 @@ interface TerminalLogEntry {
             <div class="key-hint-box evren-hint" *ngIf="formSettings.provider === 'Evren'">
               <span class="hint-icon">🇹🇷</span>
               <span class="hint-text">
-                T.C. SSB EVREN Milli Yapay Zeka anahtarları <code>evren_llm_</code> ile başlar.
+                {{ t('settings.aiModels.llmCard.evrenHintPrefix') }} <code>evren_llm_</code> {{ t('settings.aiModels.llmCard.evrenHintMiddle') }}
                 <a href="https://evren.ssyz.org.tr" target="_blank" rel="noopener noreferrer">evren.ssyz.org.tr</a>
-                üzerinden aldığınız anahtarı yapıştırın; tüm istekler VDS sunucusu üzerinden CORS-güvenli olarak <code>deepseek-v4.1-flash</code> ve diğer EVREN modellerine yönlendirilir.
+                {{ t('settings.aiModels.llmCard.evrenHintSuffix') }}
               </span>
             </div>
           </div>
@@ -206,15 +219,25 @@ interface TerminalLogEntry {
 
           <div class="vision-grid">
             <div class="vision-field">
-              <label class="vision-label">{{ t('settings.aiModels.visionCard.photoRoomLabel') }}</label>
+              <div class="key-header-row">
+                <label class="vision-label">{{ t('settings.aiModels.visionCard.photoRoomLabel') }}</label>
+                <button
+                  type="button"
+                  class="btn-clear-key compact"
+                  *ngIf="getServerKeyStatus('photoRoom')?.hasKey && !isFieldMarkedForClear('photoRoomApiKey')"
+                  (click)="markKeyForClear('photoRoomApiKey', 'PhotoRoom')"
+                  [title]="t('settings.aiModels.llmCard.clearKeyTitle')">
+                  🗑️
+                </button>
+              </div>
               <div class="input-with-toggle">
                 <input 
                   [type]="showPhotoRoomKey ? 'text' : 'password'" 
-                  [(ngModel)]="formSettings.photoRoomApiKey" 
+                  [(ngModel)]="photoRoomDraftKey" 
                   autocomplete="new-password"
                   data-lpignore="true"
                   name="photoroom_api_key_input"
-                  [placeholder]="t('settings.aiModels.visionCard.photoRoomPlaceholder')"
+                  [placeholder]="getServerKeyStatus('photoRoom')?.hasKey ? t('settings.aiModels.visionCard.serverSavedBadge', { maskedKey: getServerKeyStatus('photoRoom')?.maskedKey || '***' }) : t('settings.aiModels.visionCard.photoRoomPlaceholder')"
                   class="hub-input" />
                 <button type="button" class="btn-eye" (click)="showPhotoRoomKey = !showPhotoRoomKey">
                   {{ showPhotoRoomKey ? '🙈' : '👁️' }}
@@ -223,15 +246,25 @@ interface TerminalLogEntry {
             </div>
 
             <div class="vision-field">
-              <label class="vision-label">{{ t('settings.aiModels.visionCard.bflLabel') }}</label>
+              <div class="key-header-row">
+                <label class="vision-label">{{ t('settings.aiModels.visionCard.bflLabel') }}</label>
+                <button
+                  type="button"
+                  class="btn-clear-key compact"
+                  *ngIf="getServerKeyStatus('bfl')?.hasKey && !isFieldMarkedForClear('bflApiKey')"
+                  (click)="markKeyForClear('bflApiKey', 'BFL')"
+                  [title]="t('settings.aiModels.llmCard.clearKeyTitle')">
+                  🗑️
+                </button>
+              </div>
               <div class="input-with-toggle">
                 <input 
                   [type]="showBflKey ? 'text' : 'password'" 
-                  [(ngModel)]="formSettings.bflApiKey" 
+                  [(ngModel)]="bflDraftKey" 
                   autocomplete="new-password"
                   data-lpignore="true"
                   name="bfl_api_key_input"
-                  [placeholder]="t('settings.aiModels.visionCard.bflPlaceholder')"
+                  [placeholder]="getServerKeyStatus('bfl')?.hasKey ? t('settings.aiModels.visionCard.serverSavedBadge', { maskedKey: getServerKeyStatus('bfl')?.maskedKey || '***' }) : t('settings.aiModels.visionCard.bflPlaceholder')"
                   class="hub-input" />
                 <button type="button" class="btn-eye" (click)="showBflKey = !showBflKey">
                   {{ showBflKey ? '🙈' : '👁️' }}
@@ -240,15 +273,25 @@ interface TerminalLogEntry {
             </div>
 
             <div class="vision-field">
-              <label class="vision-label">{{ t('settings.aiModels.visionCard.ideogramLabel') }}</label>
+              <div class="key-header-row">
+                <label class="vision-label">{{ t('settings.aiModels.visionCard.ideogramLabel') }}</label>
+                <button
+                  type="button"
+                  class="btn-clear-key compact"
+                  *ngIf="getServerKeyStatus('ideogram')?.hasKey && !isFieldMarkedForClear('ideogramApiKey')"
+                  (click)="markKeyForClear('ideogramApiKey', 'Ideogram')"
+                  [title]="t('settings.aiModels.llmCard.clearKeyTitle')">
+                  🗑️
+                </button>
+              </div>
               <div class="input-with-toggle">
                 <input 
                   [type]="showIdeogramKey ? 'text' : 'password'" 
-                  [(ngModel)]="formSettings.ideogramApiKey" 
+                  [(ngModel)]="ideogramDraftKey" 
                   autocomplete="new-password"
                   data-lpignore="true"
                   name="ideogram_api_key_input"
-                  [placeholder]="t('settings.aiModels.visionCard.ideogramPlaceholder')"
+                  [placeholder]="getServerKeyStatus('ideogram')?.hasKey ? t('settings.aiModels.visionCard.serverSavedBadge', { maskedKey: getServerKeyStatus('ideogram')?.maskedKey || '***' }) : t('settings.aiModels.visionCard.ideogramPlaceholder')"
                   class="hub-input" />
                 <button type="button" class="btn-eye" (click)="showIdeogramKey = !showIdeogramKey">
                   {{ showIdeogramKey ? '🙈' : '👁️' }}
@@ -522,6 +565,13 @@ interface TerminalLogEntry {
       justify-content: space-between;
       align-items: center;
       margin-bottom: 2px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .key-status-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
     .db-persisted-badge {
       font-size: 0.72rem;
@@ -534,6 +584,37 @@ interface TerminalLogEntry {
       display: inline-flex;
       align-items: center;
       gap: 4px;
+    }
+    .db-clear-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: 6px;
+      padding: 2px 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-clear-key {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      color: #fca5a5;
+      font-size: 0.7rem;
+      font-weight: 600;
+      border-radius: 6px;
+      padding: 2px 8px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-clear-key:hover {
+      background: rgba(239, 68, 68, 0.25);
+      color: #fff;
+    }
+    .btn-clear-key.compact {
+      padding: 1px 6px;
+      font-size: 0.68rem;
     }
     .db-info-subtext {
       font-size: 0.75rem;
@@ -785,7 +866,9 @@ export class AiModelsSettingsComponent implements OnInit {
   private authService = inject(AuthService);
   private transloco = inject(TranslocoService);
 
-  formSettings: AiOptimizationSettings = { ...this.aiService.settings() };
+  formSettings: AiOptimizationSettings = this.createBlankKeySettings(this.aiService.settings());
+  private draftKeys: Record<string, string> = {};
+  private pendingClearKeys = new Set<string>();
 
   get currentUsername(): string {
     return this.authService.currentUser()?.username || '';
@@ -795,9 +878,24 @@ export class AiModelsSettingsComponent implements OnInit {
     effect(() => {
       const latest = this.aiService.settings();
       if (!this.isSaving) {
-        this.formSettings = { ...latest };
+        this.formSettings = this.createBlankKeySettings(latest);
       }
     });
+  }
+
+  private createBlankKeySettings(source: AiOptimizationSettings): AiOptimizationSettings {
+    return {
+      ...source,
+      geminiApiKey: '',
+      openAiApiKey: '',
+      claudeApiKey: '',
+      deepSeekApiKey: '',
+      evrenApiKey: '',
+      grokApiKey: '',
+      photoRoomApiKey: '',
+      bflApiKey: '',
+      ideogramApiKey: ''
+    };
   }
 
   showKey = false;
@@ -827,18 +925,80 @@ export class AiModelsSettingsComponent implements OnInit {
   readonly openAiImageModels = ['gpt-image-2.5-flare', 'dall-e-3', 'dall-e-2'];
   readonly generalImageModels = ['flux-pro-1.1', 'ideogram-v4'];
 
+  get activeSummaryKey(): string {
+    switch (this.formSettings.provider) {
+      case 'Gemini': return 'gemini';
+      case 'OpenAI': return 'openAi';
+      case 'Claude': return 'claude';
+      case 'DeepSeek': return 'deepSeek';
+      case 'Evren': return 'evren';
+      case 'Grok': return 'grok';
+      default: return '';
+    }
+  }
+
+  get activeSecretFieldName(): string {
+    switch (this.formSettings.provider) {
+      case 'Gemini': return 'geminiApiKey';
+      case 'OpenAI': return 'openAiApiKey';
+      case 'Claude': return 'claudeApiKey';
+      case 'DeepSeek': return 'deepSeekApiKey';
+      case 'Evren': return 'evrenApiKey';
+      case 'Grok': return 'grokApiKey';
+      default: return '';
+    }
+  }
+
+  get activeServerKeyStatus(): AiKeyStatusDto | null {
+    const key = this.activeSummaryKey;
+    if (!key) return null;
+    return this.getServerKeyStatus(key);
+  }
+
+  getServerKeyStatus(summaryKey: string): AiKeyStatusDto | null {
+    const statusMap = this.aiService.keyStatus();
+    return statusMap[summaryKey] ?? null;
+  }
+
+  isFieldMarkedForClear(fieldName: string): boolean {
+    return !!fieldName && this.pendingClearKeys.has(fieldName);
+  }
+
+  markKeyForClear(fieldName: string, providerLabel: string): void {
+    if (!fieldName) return;
+    this.pendingClearKeys.add(fieldName);
+    delete this.draftKeys[fieldName];
+    const now = this.getCurrentTime();
+    this.terminalLogs.push({
+      time: now,
+      key: 'settings.aiModels.logs.keyCleared',
+      params: { provider: providerLabel }
+    });
+  }
+
   get hasActiveKeySaved(): boolean {
-    const key = this.currentSelectedApiKey;
-    return !!key && key.trim().length > 6;
+    const draft = this.currentSelectedApiKey;
+    if (draft && draft.trim().length > 6) {
+      return true;
+    }
+    const serverStatus = this.activeServerKeyStatus;
+    if (serverStatus?.hasKey && !this.isFieldMarkedForClear(this.activeSecretFieldName)) {
+      return true;
+    }
+    const inMemoryKey = this.aiService.getActiveApiKey(this.formSettings.provider);
+    return !!inMemoryKey && inMemoryKey.trim().length > 6 && !this.isFieldMarkedForClear(this.activeSecretFieldName);
   }
 
   ngOnInit(): void {
-    this.formSettings = { ...this.aiService.settings() };
+    this.formSettings = this.createBlankKeySettings(this.aiService.settings());
     if (!this.formSettings.deepSeekModel || this.formSettings.deepSeekModel === 'deepseek-reasoner') {
       this.formSettings.deepSeekModel = 'DeepSeek-V4-Flash';
     }
     const now = this.getCurrentTime();
     this.terminalLogs.push({ time: now, key: 'settings.aiModels.logs.dbConnected' });
+    if (this.aiService.migratedLegacyKeys()) {
+      this.terminalLogs.push({ time: now, key: 'settings.aiModels.logs.legacyMigrated', level: 'success' });
+    }
     this.terminalLogs.push({
       time: now,
       key: 'settings.aiModels.logs.activeProvider',
@@ -904,25 +1064,49 @@ export class AiModelsSettingsComponent implements OnInit {
   }
 
   get currentSelectedApiKey(): string {
-    switch (this.formSettings.provider) {
-      case 'Gemini': return this.formSettings.geminiApiKey;
-      case 'OpenAI': return this.formSettings.openAiApiKey;
-      case 'Claude': return this.formSettings.claudeApiKey;
-      case 'DeepSeek': return this.formSettings.deepSeekApiKey;
-      case 'Evren': return this.formSettings.evrenApiKey || '';
-      case 'Grok': return this.formSettings.grokApiKey;
-      default: return '';
-    }
+    const field = this.activeSecretFieldName;
+    return field ? (this.draftKeys[field] || '') : '';
   }
 
   set currentSelectedApiKey(val: string) {
-    switch (this.formSettings.provider) {
-      case 'Gemini': this.formSettings.geminiApiKey = val; break;
-      case 'OpenAI': this.formSettings.openAiApiKey = val; break;
-      case 'Claude': this.formSettings.claudeApiKey = val; break;
-      case 'DeepSeek': this.formSettings.deepSeekApiKey = val; break;
-      case 'Evren': this.formSettings.evrenApiKey = val; break;
-      case 'Grok': this.formSettings.grokApiKey = val; break;
+    const field = this.activeSecretFieldName;
+    if (!field) return;
+    this.draftKeys[field] = val;
+    if (val && val.trim().length > 0) {
+      this.pendingClearKeys.delete(field);
+    }
+  }
+
+  get photoRoomDraftKey(): string {
+    return this.draftKeys['photoRoomApiKey'] || '';
+  }
+
+  set photoRoomDraftKey(val: string) {
+    this.draftKeys['photoRoomApiKey'] = val;
+    if (val && val.trim().length > 0) {
+      this.pendingClearKeys.delete('photoRoomApiKey');
+    }
+  }
+
+  get bflDraftKey(): string {
+    return this.draftKeys['bflApiKey'] || '';
+  }
+
+  set bflDraftKey(val: string) {
+    this.draftKeys['bflApiKey'] = val;
+    if (val && val.trim().length > 0) {
+      this.pendingClearKeys.delete('bflApiKey');
+    }
+  }
+
+  get ideogramDraftKey(): string {
+    return this.draftKeys['ideogramApiKey'] || '';
+  }
+
+  set ideogramDraftKey(val: string) {
+    this.draftKeys['ideogramApiKey'] = val;
+    if (val && val.trim().length > 0) {
+      this.pendingClearKeys.delete('ideogramApiKey');
     }
   }
 
@@ -1011,10 +1195,26 @@ export class AiModelsSettingsComponent implements OnInit {
       key: 'settings.aiModels.logs.savingToDb'
     });
 
-    const result = await this.aiService.saveSettings(this.formSettings);
+    const payloadToSave: AiOptimizationSettings = {
+      ...this.formSettings,
+      geminiApiKey: (this.draftKeys['geminiApiKey'] || '').trim(),
+      openAiApiKey: (this.draftKeys['openAiApiKey'] || '').trim(),
+      claudeApiKey: (this.draftKeys['claudeApiKey'] || '').trim(),
+      deepSeekApiKey: (this.draftKeys['deepSeekApiKey'] || '').trim(),
+      evrenApiKey: (this.draftKeys['evrenApiKey'] || '').trim(),
+      grokApiKey: (this.draftKeys['grokApiKey'] || '').trim(),
+      photoRoomApiKey: (this.draftKeys['photoRoomApiKey'] || '').trim(),
+      bflApiKey: (this.draftKeys['bflApiKey'] || '').trim(),
+      ideogramApiKey: (this.draftKeys['ideogramApiKey'] || '').trim()
+    };
+    const clearKeys = Array.from(this.pendingClearKeys);
+
+    const result = await this.aiService.saveSettings(payloadToSave, clearKeys);
     const endNow = this.getCurrentTime();
 
     if (result.success) {
+      this.draftKeys = {};
+      this.pendingClearKeys.clear();
       this.terminalLogs.push({
         time: endNow,
         key: 'settings.aiModels.logs.saveSuccess',
@@ -1062,6 +1262,7 @@ export class AiModelsSettingsComponent implements OnInit {
         params: { message: this.saveErrorMessage },
         level: 'error'
       });
+      this._onPushCdr.markForCheck();
     }
   }
 

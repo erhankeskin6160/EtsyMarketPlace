@@ -45,7 +45,10 @@ public sealed class EfPostgreSqlAiUsageRepository : IAiUsageRepository
             CostUsd = record.EstimatedCostUsd,
             CostTry = record.EstimatedCostTry,
             Status = record.Status ?? "Başarılı",
-            Note = record.Note
+            Note = record.Note,
+            PromptTemplateVersion = record.PromptTemplateVersion ?? string.Empty,
+            LatencyMs = Math.Max(0L, record.LatencyMs),
+            RepairIterations = Math.Max(0, record.RepairIterations)
         };
 
         _context.AiUsageHistory.Add(entity);
@@ -99,7 +102,10 @@ public sealed class EfPostgreSqlAiUsageRepository : IAiUsageRepository
             EstimatedCostUsd = e.CostUsd,
             EstimatedCostTry = e.CostTry,
             Status = e.Status,
-            Note = e.Note
+            Note = e.Note,
+            PromptTemplateVersion = e.PromptTemplateVersion,
+            LatencyMs = e.LatencyMs,
+            RepairIterations = e.RepairIterations
         }).ToList();
     }
 
