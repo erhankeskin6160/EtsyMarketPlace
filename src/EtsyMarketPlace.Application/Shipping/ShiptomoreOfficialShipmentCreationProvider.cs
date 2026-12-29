@@ -302,17 +302,29 @@ public sealed class ShiptomoreOfficialShipmentCreationProvider : IShipmentCreati
             ? "GR"
             : countryCode;
 
+        decimal? declaredUnitOverride = context.DeclaredValueUsd.HasValue && context.DeclaredValueUsd.Value > 0m
+            ? Math.Round(context.DeclaredValueUsd.Value, 2, MidpointRounding.AwayFromZero)
+            : null;
+        int? declaredQtyOverride = context.DeclaredQuantity.HasValue && context.DeclaredQuantity.Value > 0
+            ? context.DeclaredQuantity.Value
+            : null;
+
         if (order.Items != null)
         {
             for (int i = 0; i < order.Items.Count; i++)
             {
                 var item = order.Items[i];
                 var euPid = ShipEntegraEuPidResolver.Resolve(euCheckCountry, item.ListingId, order.ReceiptId, i);
+                int qty = i == 0 && declaredQtyOverride.HasValue && order.Items.Count == 1
+                    ? declaredQtyOverride.Value
+                    : (item.Quantity > 0 ? item.Quantity : 1);
+                decimal unitPrice = declaredUnitOverride
+                    ?? (item.Price > 0 ? item.Price : (order.TotalPrice > 0 ? order.TotalPrice : 10m));
                 request.ProductLines.Add(new ShiptomoreProductLine
                 {
                     Description = string.IsNullOrWhiteSpace(item.Title) ? "E-Ticaret Ürünü" : item.Title,
-                    Qty = item.Quantity > 0 ? item.Quantity : 1,
-                    UnitPrice = item.Price > 0 ? item.Price : (order.TotalPrice > 0 ? order.TotalPrice : 10m),
+                    Qty = qty,
+                    UnitPrice = unitPrice,
                     OriginCountryCode = "TR",
                     HsCode = string.IsNullOrWhiteSpace(context.HsCode) ? null : context.HsCode.Trim(),
                     Sku = TruncateCode(euPid.Sku, 70),
@@ -327,8 +339,8 @@ public sealed class ShiptomoreOfficialShipmentCreationProvider : IShipmentCreati
             request.ProductLines.Add(new ShiptomoreProductLine
             {
                 Description = "E-Ticaret Ürünü",
-                Qty = 1,
-                UnitPrice = order.TotalPrice > 0 ? order.TotalPrice : 10m,
+                Qty = declaredQtyOverride ?? 1,
+                UnitPrice = declaredUnitOverride ?? (order.TotalPrice > 0 ? order.TotalPrice : 10m),
                 OriginCountryCode = "TR",
                 HsCode = string.IsNullOrWhiteSpace(context.HsCode) ? null : context.HsCode.Trim(),
                 Sku = TruncateCode(euPid.Sku, 70),

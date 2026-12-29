@@ -161,19 +161,30 @@ public sealed class ArasGlobalShipmentCreationProvider : IShipmentCreationProvid
 
         string hsCode = await ResolveHsCodeAsync(desiredHs, token, cancellationToken);
 
+        decimal? declaredUnitOverride = context.DeclaredValueUsd.HasValue && context.DeclaredValueUsd.Value > 0m
+            ? Math.Round(context.DeclaredValueUsd.Value, 2, MidpointRounding.AwayFromZero)
+            : null;
+        int? declaredQtyOverride = context.DeclaredQuantity.HasValue && context.DeclaredQuantity.Value > 0
+            ? context.DeclaredQuantity.Value
+            : null;
+
         decimal itemsTotal = order.Items.Count > 0
             ? order.Items.Sum(i => i.Price * Math.Max(1, i.Quantity))
             : 0m;
-        decimal orderPrice = itemsTotal > 0 ? itemsTotal : (order.TotalPrice > 0 ? order.TotalPrice : 11.0m);
+        decimal fallbackOrderPrice = itemsTotal > 0 ? itemsTotal : (order.TotalPrice > 0 ? order.TotalPrice : 11.0m);
 
         string providerName = NormalizeProviderName(context.SelectedSubCarrier);
         string currency = string.IsNullOrWhiteSpace(order.Currency) ? "USD" : order.Currency;
 
         var contentItems = new List<ArasShipmentContentItem>();
-        foreach (var itm in order.Items)
+        for (int i = 0; i < order.Items.Count; i++)
         {
+            var itm = order.Items[i];
             string desc = !string.IsNullOrWhiteSpace(itm.Title) ? itm.Title : "E-Ticaret Ürünü";
-            int qty = itm.Quantity > 0 ? itm.Quantity : 1;
+            int qty = i == 0 && declaredQtyOverride.HasValue && order.Items.Count == 1
+                ? declaredQtyOverride.Value
+                : (itm.Quantity > 0 ? itm.Quantity : 1);
+            decimal unitPrice = declaredUnitOverride ?? (itm.Price > 0 ? itm.Price : fallbackOrderPrice);
             contentItems.Add(new ArasShipmentContentItem
             {
                 Description = desc,
@@ -182,7 +193,7 @@ public sealed class ArasGlobalShipmentCreationProvider : IShipmentCreationProvid
                 Disabled = false,
                 Quantity = qty,
                 Amount = qty,
-                UnitPrice = itm.Price > 0 ? itm.Price : orderPrice,
+                UnitPrice = unitPrice,
                 ManufacturerCountry = "TR",
                 MaxDigitalValue = 0
             });
@@ -190,19 +201,22 @@ public sealed class ArasGlobalShipmentCreationProvider : IShipmentCreationProvid
 
         if (contentItems.Count == 0)
         {
+            int qty = declaredQtyOverride ?? 1;
             contentItems.Add(new ArasShipmentContentItem
             {
                 Description = "3d print figür",
                 HsCode = hsCode,
                 ProductBarcode = Guid.NewGuid().ToString(),
                 Disabled = false,
-                Quantity = 1,
-                Amount = 1,
-                UnitPrice = orderPrice,
+                Quantity = qty,
+                Amount = qty,
+                UnitPrice = declaredUnitOverride ?? fallbackOrderPrice,
                 ManufacturerCountry = "TR",
                 MaxDigitalValue = 0
             });
         }
+
+        decimal orderPrice = contentItems.Sum(i => i.UnitPrice * Math.Max(1, i.Quantity));
 
         // 3. Gönderici adresi: panelde kayıtlı adres (GetAddresses). Alınamazsa güvenli varsayılan.
         var sender = await _apiClient.GetPrimarySenderAddressAsync(token, cancellationToken);

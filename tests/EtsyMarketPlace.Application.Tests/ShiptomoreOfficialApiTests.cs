@@ -321,4 +321,110 @@ public sealed class ShiptomoreOfficialApiTests
 
         Assert.Equal("FL", request.ReceiverStateCode);
     }
+
+    [Fact]
+    public void BuildRequest_UsesDeclaredValueAndQuantityOverride_WhenProvided()
+    {
+        var context = new ShipmentCreationContext
+        {
+            Order = new EtsyOrderFulfillmentItem
+            {
+                ReceiptId = 4284069974,
+                BuyerName = "Eric Auger",
+                StreetAddress = "123 Maple St",
+                City = "Montreal",
+                State = "QC",
+                PostalCode = "H2X 1Y4",
+                CountryCode = "CA",
+                TotalPrice = 109.25m,
+                Items = new List<EtsyOrderItem>
+                {
+                    new EtsyOrderItem
+                    {
+                        Title = "Captain Jack Sparrow Resin Statue",
+                        Quantity = 2,
+                        Price = 109.25m
+                    }
+                }
+            },
+            SelectedSubCarrier = "WIDECT",
+            SelectedServiceCode = "widect:widect_standard",
+            HsCode = "3926400000",
+            DeclaredValueUsd = 1.00m,
+            DeclaredQuantity = 1
+        };
+
+        var request = ShiptomoreOfficialShipmentCreationProvider.BuildRequest(context);
+
+        var line = Assert.Single(request.ProductLines);
+        Assert.Equal(1.00m, line.UnitPrice);
+        Assert.Equal(1, line.Qty);
+        Assert.Equal("widect", request.ProviderSlug);
+        Assert.Equal("widect_standard", request.ServiceSlug);
+    }
+
+    [Fact]
+    public void BuildRequest_FallsBackToOrderItemPrice_WhenDeclaredValueNotProvided()
+    {
+        var context = new ShipmentCreationContext
+        {
+            Order = new EtsyOrderFulfillmentItem
+            {
+                ReceiptId = 4284069974,
+                BuyerName = "Eric Auger",
+                StreetAddress = "123 Maple St",
+                City = "Montreal",
+                State = "QC",
+                PostalCode = "H2X 1Y4",
+                CountryCode = "CA",
+                TotalPrice = 54.50m,
+                Items = new List<EtsyOrderItem>
+                {
+                    new EtsyOrderItem
+                    {
+                        Title = "Resin Statue",
+                        Quantity = 2,
+                        Price = 27.25m
+                    }
+                }
+            },
+            SelectedSubCarrier = "WIDECT",
+            SelectedServiceCode = "widect:widect_standard"
+        };
+
+        var request = ShiptomoreOfficialShipmentCreationProvider.BuildRequest(context);
+
+        var line = Assert.Single(request.ProductLines);
+        Assert.Equal(27.25m, line.UnitPrice);
+        Assert.Equal(2, line.Qty);
+    }
+
+    [Fact]
+    public void BuildRequest_UsesDeclaredValueOverride_WhenOrderItemsEmpty()
+    {
+        var context = new ShipmentCreationContext
+        {
+            Order = new EtsyOrderFulfillmentItem
+            {
+                ReceiptId = 4284069974,
+                BuyerName = "Eric Auger",
+                StreetAddress = "123 Maple St",
+                City = "Montreal",
+                State = "QC",
+                PostalCode = "H2X 1Y4",
+                CountryCode = "CA",
+                TotalPrice = 93.09m
+            },
+            SelectedSubCarrier = "WIDECT",
+            SelectedServiceCode = "widect:widect_standard",
+            DeclaredValueUsd = 1.00m,
+            DeclaredQuantity = 1
+        };
+
+        var request = ShiptomoreOfficialShipmentCreationProvider.BuildRequest(context);
+
+        var line = Assert.Single(request.ProductLines);
+        Assert.Equal(1.00m, line.UnitPrice);
+        Assert.Equal(1, line.Qty);
+    }
 }

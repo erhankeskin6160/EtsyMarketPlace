@@ -116,12 +116,16 @@ public sealed class NavlungoPortalShipmentCreationProvider : IShipmentCreationPr
         string stateCode)
     {
         var order = context.Order;
-        int qty = order.Items != null && order.Items.Count > 0
-            ? Math.Max(1, order.Items.Sum(i => Math.Max(1, i.Quantity)))
-            : 1;
-        decimal unitPrice = order.TotalPrice > 0m
-            ? Math.Round(order.TotalPrice / qty, 2, MidpointRounding.AwayFromZero)
-            : 10.00m;
+        int qty = context.DeclaredQuantity.HasValue && context.DeclaredQuantity.Value > 0
+            ? context.DeclaredQuantity.Value
+            : (order.Items != null && order.Items.Count > 0
+                ? Math.Max(1, order.Items.Sum(i => Math.Max(1, i.Quantity)))
+                : 1);
+        decimal unitPrice = context.DeclaredValueUsd.HasValue && context.DeclaredValueUsd.Value > 0m
+            ? Math.Round(context.DeclaredValueUsd.Value, 2, MidpointRounding.AwayFromZero)
+            : (order.TotalPrice > 0m
+                ? Math.Round(order.TotalPrice / qty, 2, MidpointRounding.AwayFromZero)
+                : 10.00m);
 
         string hsDigits = new string((context.HsCode ?? string.Empty).Where(char.IsDigit).ToArray());
         if (string.IsNullOrWhiteSpace(hsDigits))
