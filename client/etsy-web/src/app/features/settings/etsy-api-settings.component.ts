@@ -701,7 +701,11 @@ export class EtsyApiSettingsComponent implements OnInit {
             this.sharedSecret = res.secretMasked;
           }
           if (res.redirectUri) {
-            this.redirectUri = res.redirectUri;
+            const saved = res.redirectUri.trim();
+            const isSavedLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(saved);
+            if (!isSavedLocal || this.isLocalOrigin()) {
+              this.redirectUri = saved;
+            }
           }
         }
       },
@@ -737,7 +741,9 @@ export class EtsyApiSettingsComponent implements OnInit {
 
   connectWithEtsy(): void {
     this.isConnecting = true;
-    this.etsyApi.getEtsyConnectUrl(this.currentShopId).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
+    const callbackRedirectUri = this.resolveCallbackRedirectUri();
+    this.redirectUri = callbackRedirectUri;
+    this.etsyApi.getEtsyConnectUrl(this.currentShopId, callbackRedirectUri).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isConnecting = false;
         this.showToast(this.transloco.translate('settings.etsyApi.toasts.redirectingToEtsy'), 'success');
@@ -778,7 +784,8 @@ export class EtsyApiSettingsComponent implements OnInit {
     this.etsyApi.exchangeEtsyCode({
       shopId: this.currentShopId,
       code,
-      state: state || undefined
+      state: state || undefined,
+      redirectUri: this.resolveCallbackRedirectUri()
     }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: (res) => {
         this.isExchangingCode = false;
@@ -793,6 +800,24 @@ export class EtsyApiSettingsComponent implements OnInit {
         this.showToast('⚠️ ' + msg, 'error');
       }
     });
+  }
+
+  private isLocalOrigin(): boolean {
+    if (typeof window === 'undefined' || !window.location?.hostname) return true;
+    const host = window.location.hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1';
+  }
+
+  private resolveCallbackRedirectUri(): string {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      const originCallback = `${window.location.origin}/settings/etsy-api`;
+      if (!this.isLocalOrigin()) {
+        return originCallback;
+      }
+      const trimmed = this.redirectUri.trim();
+      return trimmed || originCallback;
+    }
+    return this.redirectUri.trim();
   }
 
   saveShopId(): void {
