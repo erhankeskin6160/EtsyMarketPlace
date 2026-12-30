@@ -20,7 +20,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     <div class="auth-container" *transloco="let t">
       <div class="auth-card">
         <div class="auth-top-bar">
-          <app-taglero-logo [size]="30" [showWordmark]="true"></app-taglero-logo>
+          <a routerLink="/" style="text-decoration: none;" aria-label="Taglero Ana Sayfa">
+            <app-taglero-logo [size]="30" [showWordmark]="true"></app-taglero-logo>
+          </a>
           <app-language-switcher></app-language-switcher>
         </div>
         <div class="auth-header">

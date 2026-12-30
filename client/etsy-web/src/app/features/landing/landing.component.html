@@ -1,0 +1,436 @@
+<div class="landing-page">
+  <!-- STICKY NAVIGATION -->
+  <header class="landing-nav">
+    <div class="nav-inner">
+      <a routerLink="/" class="nav-brand" aria-label="Taglero Ana Sayfa">
+        <app-taglero-logo [size]="32" [showWordmark]="true"></app-taglero-logo>
+      </a>
+
+      <nav class="nav-links" aria-label="Ana Menü">
+        <a href="#features">Özellikler</a>
+        <a href="#compare">Neden Taglero?</a>
+        <a href="#how-it-works">Nasıl Çalışır</a>
+        <a href="#pricing">Fiyatlandırma</a>
+        <a href="#faq">SSS</a>
+      </nav>
+
+      <div class="nav-actions">
+        <ng-container *ngIf="isLoggedIn(); else guestActions">
+          <a routerLink="/dashboard" class="btn-cta-primary">
+            Kokpite Git <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+        </ng-container>
+        <ng-template #guestActions>
+          <a routerLink="/auth/login" class="btn-cta-ghost">Giriş Yap</a>
+          <a routerLink="/auth/register" class="btn-cta-primary">
+            Ücretsiz Başla <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+        </ng-template>
+      </div>
+
+      <button
+        type="button"
+        class="mobile-menu-btn"
+        (click)="toggleMobileMenu()"
+        [attr.aria-expanded]="isMobileMenuOpen()"
+        aria-label="Menüyü Aç/Kapat">
+        <i [class]="isMobileMenuOpen() ? 'fa-solid fa-xmark' : 'fa-solid fa-bars'" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="mobile-menu" *ngIf="isMobileMenuOpen()">
+      <a href="#features" (click)="closeMobileMenu()">Özellikler</a>
+      <a href="#compare" (click)="closeMobileMenu()">Neden Taglero?</a>
+      <a href="#how-it-works" (click)="closeMobileMenu()">Nasıl Çalışır</a>
+      <a href="#pricing" (click)="closeMobileMenu()">Fiyatlandırma</a>
+      <a href="#faq" (click)="closeMobileMenu()">SSS</a>
+      <div class="mobile-menu-actions">
+        <ng-container *ngIf="isLoggedIn(); else guestMobileActions">
+          <a routerLink="/dashboard" class="btn-cta-primary w-full" (click)="closeMobileMenu()">Kokpite Git</a>
+        </ng-container>
+        <ng-template #guestMobileActions>
+          <a routerLink="/auth/login" class="btn-cta-ghost w-full" (click)="closeMobileMenu()">Giriş Yap</a>
+          <a routerLink="/auth/register" class="btn-cta-primary w-full" (click)="closeMobileMenu()">Ücretsiz Başla</a>
+        </ng-template>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- HERO SECTION -->
+    <section class="hero-section">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow-pill">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            Resmi Etsy API v3 (OAuth PKCE) • Web + Masaüstü + Chrome Eklentisi
+          </div>
+
+          <h1>
+            Etsy Mağazanızı Tahminle Değil,<br />
+            <span class="gradient-text">Gerçek Net Kâr</span> ve <span class="gradient-cyan">Yapay Zeka</span> ile Büyütün.
+          </h1>
+
+          <p class="hero-subtitle">
+            13 etiketli AI SEO optimizasyonu, canlı Etsy ödeme defterinden gerçek net kâr muhasebesi,
+            4 taşıyıcılı uluslararası kargo karşılaştırma ve anti-ban görsel koruma — hepsi tek komuta merkezinde.
+          </p>
+
+          <div class="hero-ctas">
+            <a [routerLink]="isLoggedIn() ? '/dashboard' : '/auth/register'" class="btn-hero-primary">
+              <span>{{ isLoggedIn() ? 'Kokpite Geç' : 'Ücretsiz Hesap Oluştur' }}</span>
+              <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </a>
+            <a href="#features" class="btn-hero-secondary">
+              <i class="fa-solid fa-compass" aria-hidden="true"></i>
+              <span>Modülleri İncele</span>
+            </a>
+          </div>
+
+          <ul class="hero-trust-list">
+            <li><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Resmi OAuth PKCE — şifre gerekmez</li>
+            <li><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Canlı defter verisi ($ / ₺)</li>
+            <li><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Çoklu mağaza desteği</li>
+          </ul>
+        </div>
+
+        <!-- HERO COCKPIT PREVIEW -->
+        <div class="hero-visual" aria-label="Taglero Örnek Kokpit Görünümü">
+          <div class="cockpit-window">
+            <div class="window-bar">
+              <div class="window-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <span class="window-title">taglero.com / dashboard</span>
+              <span class="preview-chip">Örnek Kokpit</span>
+            </div>
+
+            <div class="window-body">
+              <!-- Top KPI Strip -->
+              <div class="preview-kpi-row">
+                <div class="preview-kpi">
+                  <span class="kpi-label">Canlı Net Kâr Marjı</span>
+                  <strong class="kpi-val text-emerald">%34.8</strong>
+                  <span class="kpi-note">Kesinti + Kargo + Maliyet sonrası</span>
+                </div>
+                <div class="preview-kpi">
+                  <span class="kpi-label">AI Mağaza SEO Puanı</span>
+                  <strong class="kpi-val text-orange">96 / 100</strong>
+                  <span class="kpi-note">13/13 Etiket • 0 Telif Riski</span>
+                </div>
+              </div>
+
+              <!-- 13-Tag Optimizer Preview -->
+              <div class="preview-panel">
+                <div class="panel-head">
+                  <span><i class="fa-solid fa-wand-magic-sparkles text-cyan" aria-hidden="true"></i> AI SEO & 13 Etiket Denetimi</span>
+                  <span class="status-pill emerald">Canlı Onaylı</span>
+                </div>
+                <div class="tag-cloud">
+                  <span>3d printed lamp</span>
+                  <span>desk decor gift</span>
+                  <span>modern home art</span>
+                  <span>minimalist light</span>
+                  <span>handmade sculpture</span>
+                  <span>+8 etiket daha</span>
+                </div>
+              </div>
+
+              <!-- 4-Carrier Shipping Strip -->
+              <div class="preview-panel">
+                <div class="panel-head">
+                  <span><i class="fa-solid fa-truck-fast text-orange" aria-hidden="true"></i> 4 Taşıyıcı Navlun & GTİP</span>
+                  <span class="status-pill cyan">ZPL Hazır</span>
+                </div>
+                <div class="carrier-pills">
+                  <span class="carrier-badge best">Aras Global</span>
+                  <span class="carrier-badge">ShipEntegra</span>
+                  <span class="carrier-badge">Navlungo</span>
+                  <span class="carrier-badge">Shiptomore</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ECOSYSTEM CAPABILITY STRIP -->
+    <section class="capability-strip" aria-label="Platform Yetenekleri">
+      <div class="container strip-grid">
+        <div class="strip-item"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Resmi Etsy API v3</div>
+        <div class="strip-item"><i class="fa-solid fa-microchip" aria-hidden="true"></i> Gemini 2.5 Flash & Multi-LLM</div>
+        <div class="strip-item"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> Canlı Defter Paritesi</div>
+        <div class="strip-item"><i class="fa-solid fa-print" aria-hidden="true"></i> ZPL Termal Barkod</div>
+        <div class="strip-item"><i class="fa-solid fa-lock" aria-hidden="true"></i> AES-256 .etsyvault</div>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE FEATURE SHOWCASE (eRank / Toolsy Modular Pillars) -->
+    <section id="features" class="section-block">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">HEPSİ BİR ARADA EKOSİSTEM</span>
+          <h2>Satış, SEO, Finans ve Lojistik İçin 4 Güçlü Motor</h2>
+          <p>İlan oluşturmadan kargo barkodu basımına kadar tüm Etsy operasyonunuzu tek sekmede toplayın.</p>
+        </div>
+
+        <div class="pillar-tabs" role="tablist" aria-label="Özellik Kategorileri">
+          <button
+            *ngFor="let p of pillars"
+            type="button"
+            role="tab"
+            [attr.aria-selected]="activePillarId() === p.id"
+            class="pillar-tab"
+            [class.active]="activePillarId() === p.id"
+            (click)="selectPillar(p.id)">
+            <i [class]="'fa-solid ' + p.icon" aria-hidden="true"></i>
+            <span>{{ p.label }}</span>
+          </button>
+        </div>
+
+        <div class="pillar-stage" role="tabpanel">
+          <div class="pillar-content">
+            <span class="pillar-eyebrow">{{ activePillar.eyebrow }}</span>
+            <h3>{{ activePillar.title }}</h3>
+            <p>{{ activePillar.description }}</p>
+            <ul class="pillar-list">
+              <li *ngFor="let item of activePillar.highlights">
+                <i class="fa-solid fa-check" aria-hidden="true"></i>
+                <span>{{ item }}</span>
+              </li>
+            </ul>
+          </div>
+          <div class="pillar-highlight-card">
+            <div class="highlight-icon">
+              <i [class]="'fa-solid ' + activePillar.icon" aria-hidden="true"></i>
+            </div>
+            <span class="highlight-label">{{ activePillar.metricLabel }}</span>
+            <strong class="highlight-value">{{ activePillar.metricValue }}</strong>
+            <p class="highlight-sub">{{ activePillar.metricSub }}</p>
+            <a [routerLink]="isLoggedIn() ? '/dashboard' : '/auth/register'" class="btn-cta-primary">
+              Hemen Deneyin <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </a>
+          </div>
+        </div>
+
+        <!-- 6-CARD BENTO GRID -->
+        <div class="bento-grid">
+          <article class="bento-card" *ngFor="let f of bentoFeatures">
+            <div class="bento-icon" [ngClass]="'accent-' + f.accent">
+              <i [class]="'fa-solid ' + f.icon" aria-hidden="true"></i>
+            </div>
+            <h3>{{ f.title }}</h3>
+            <p>{{ f.desc }}</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMPARISON SECTION -->
+    <section id="compare" class="section-block section-alt">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">NEDEN TAGLERO?</span>
+          <h2>Sadece Anahtar Kelime Aracı Değil, Tam Operasyon Kokpiti</h2>
+          <p>Klasik Etsy SEO araçlarının bıraktığı finans, ihracat kargosu ve mağaza güvenliği boşluğunu kapatır.</p>
+        </div>
+
+        <div class="compare-table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>Yetenek</th>
+                <th class="col-taglero">Taglero</th>
+                <th>Klasik SEO Araçları</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let row of comparisonRows">
+                <td class="col-feature">{{ row.feature }}</td>
+                <td class="col-taglero">
+                  <i class="fa-solid fa-circle-check text-emerald" aria-hidden="true"></i>
+                  <span>{{ row.taglero }}</span>
+                </td>
+                <td class="col-classic">{{ row.classicTools }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOW IT WORKS (3 STEPS) -->
+    <section id="how-it-works" class="section-block">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">3 ADIMDA BAŞLAYIN</span>
+          <h2>Dakikalar İçinde Canlı Veriyle Çalışmaya Başlayın</h2>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <span class="step-num">01</span>
+            <h3>Etsy Mağazanızı Bağlayın</h3>
+            <p>Resmi OAuth 2.0 PKCE akışıyla tek tıkla yetkilendirin. Token'larınız otomatik yenilenir, şifreniz paylaşılmaz.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">02</span>
+            <h3>AI & Finans Motoru Analiz Etsin</h3>
+            <p>Canlı ödeme defterinizden gerçek net kârınız hesaplanır, ilanlarınız 13 etiket ve SEO kriterlerine göre puanlanır.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">03</span>
+            <h3>Optimize Edin ve Kargolayın</h3>
+            <p>Onayladığınız AI iyileştirmelerini tek tıkla Etsy'ye gönderin, en uygun ihracat kargosunu seçip barkodunuzu basın.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIVE PRICING SECTION (Powered by /api/subscriptions/plans) -->
+    <section id="pricing" class="section-block section-alt">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">ŞEFFAF FİYATLANDIRMA</span>
+          <h2>Mağazanızın Ölçeğine Uygun Planı Seçin</h2>
+          <p>İstediğiniz zaman yükseltin veya iptal edin. Tüm planlar resmi Etsy API v3 güvenliği ile gelir.</p>
+
+          <div class="pricing-controls">
+            <div class="segmented-control" role="group" aria-label="Faturalandırma Dönemi">
+              <button
+                type="button"
+                [class.active]="billingCycle() === 'Monthly'"
+                (click)="setBillingCycle('Monthly')">Aylık</button>
+              <button
+                type="button"
+                [class.active]="billingCycle() === 'Yearly'"
+                (click)="setBillingCycle('Yearly')">Yıllık <span class="save-badge">Avantajlı</span></button>
+            </div>
+
+            <div class="segmented-control" role="group" aria-label="Para Birimi">
+              <button type="button" [class.active]="currency() === 'TRY'" (click)="setCurrency('TRY')">TRY (₺)</button>
+              <button type="button" [class.active]="currency() === 'USD'" (click)="setCurrency('USD')">USD ($)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="pricing-loading" *ngIf="subscriptionService.loadingPlans()">
+          Planlar yükleniyor...
+        </div>
+
+        <div class="pricing-grid" *ngIf="!subscriptionService.loadingPlans() && subscriptionService.plans().length > 0">
+          <article
+            class="plan-card"
+            *ngFor="let plan of subscriptionService.plans()"
+            [class.popular]="plan.isPopular">
+            <div class="plan-badge" *ngIf="plan.isPopular || plan.badgeText">
+              {{ plan.isPopular ? 'En Popüler' : plan.badgeText }}
+            </div>
+
+            <h3 class="plan-name">{{ plan.name }}</h3>
+            <p class="plan-tagline">{{ plan.tagline }}</p>
+
+            <div class="plan-price">
+              <span class="price-currency">{{ currency() === 'USD' ? '$' : '₺' }}</span>
+              <strong class="price-amount">{{ getPlanPrice(plan) | number:'1.0-0' }}</strong>
+              <span class="price-period">/ {{ billingCycle() === 'Yearly' ? 'yıl' : 'ay' }}</span>
+            </div>
+
+            <div class="plan-quotas">
+              <span><i class="fa-solid fa-store" aria-hidden="true"></i> {{ plan.maxShops }} Mağaza</span>
+              <span><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> {{ plan.maxMonthlyAiListings }} AI İlan/ay</span>
+            </div>
+
+            <ul class="plan-features">
+              <li *ngFor="let feat of getVisibleFeatures(plan)">
+                <i class="fa-solid fa-check" aria-hidden="true"></i>
+                <span>{{ getFeatureLabel(feat) }}</span>
+              </li>
+            </ul>
+
+            <a
+              [routerLink]="isLoggedIn() ? '/settings/subscription' : '/auth/register'"
+              [queryParams]="{ plan: plan.id }"
+              class="plan-cta"
+              [class.primary]="plan.isPopular">
+              {{ isLoggedIn() ? 'Planı İncele' : 'Hemen Başla' }}
+            </a>
+          </article>
+        </div>
+
+        <div class="pricing-fallback" *ngIf="!subscriptionService.loadingPlans() && subscriptionService.plans().length === 0">
+          <p>Ücretsiz hesap oluşturarak tüm planları ve kota detaylarını panel içinden anında görüntüleyebilirsiniz.</p>
+          <a [routerLink]="isLoggedIn() ? '/settings/subscription' : '/auth/register'" class="btn-cta-primary">
+            Planları Görüntüle <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ SECTION (Native Accessible Accordion) -->
+    <section id="faq" class="section-block">
+      <div class="container faq-container">
+        <div class="section-header">
+          <span class="section-eyebrow">SIKÇA SORULAN SORULAR</span>
+          <h2>Aklınızdaki Soruların Net Cevapları</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" name="taglero-faq" *ngFor="let item of faqs; let i = index" [attr.open]="i === 0 ? '' : null">
+            <summary class="faq-question">
+              <span>{{ item.question }}</span>
+              <i class="fa-solid fa-chevron-down faq-chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="faq-answer">
+              <p>{{ item.answer }}</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- FINAL CTA BANNER -->
+    <section class="cta-banner-section">
+      <div class="container">
+        <div class="cta-banner">
+          <div class="cta-banner-copy">
+            <h2>Etsy Mağazanızın Kontrolünü Bugün Elinize Alın</h2>
+            <p>Gerçek net kârınızı görün, 13 etiketli AI SEO ile görünürlüğünüzü artırın ve kargo süreçlerinizi hızlandırın.</p>
+          </div>
+          <div class="cta-banner-actions">
+            <a [routerLink]="isLoggedIn() ? '/dashboard' : '/auth/register'" class="btn-hero-primary">
+              <span>{{ isLoggedIn() ? 'Kokpite Git' : 'Ücretsiz Başla' }}</span>
+              <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="landing-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <app-taglero-logo [size]="28" [showWordmark]="true"></app-taglero-logo>
+        <p>Etsy satıcıları için AI SEO, canlı net kâr finans motoru, çoklu kargo ve anti-ban komuta merkezi.</p>
+      </div>
+      <div class="footer-links">
+        <a href="#features">Özellikler</a>
+        <a href="#compare">Neden Taglero?</a>
+        <a href="#pricing">Fiyatlandırma</a>
+        <a href="#faq">SSS</a>
+        <a routerLink="/auth/login">Giriş Yap</a>
+        <a routerLink="/auth/register">Kayıt Ol</a>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span>© 2026 Taglero (taglero.com). Tüm hakları saklıdır.</span>
+      <span class="trademark-note">
+        "Etsy" terimi Etsy, Inc.'in tescilli markasıdır. Taglero, Etsy API'sini kullanır ancak Etsy, Inc. tarafından onaylanmış veya sertifikalandırılmış değildir.
+      </span>
+    </div>
+  </footer>
+</div>

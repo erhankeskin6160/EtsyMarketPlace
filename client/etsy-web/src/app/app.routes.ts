@@ -5,6 +5,13 @@ import { featureFlagGuard } from './core/guards/feature-flag.guard';
 import { subscriptionFeatureGuard } from './core/guards/subscription.guard';
 
 export const routes: Routes = [
+  // Public Marketing Landing Page (Lazy-loaded)
+  {
+    path: '',
+    pathMatch: 'full',
+    loadComponent: () => import('./features/landing/landing.component').then(m => m.LandingComponent)
+  },
+
   // Public Auth Routes (Lazy-loaded)
   {
     path: 'auth/login',
@@ -78,7 +85,6 @@ export const routes: Routes = [
     component: ShellComponent,
     canActivate: [authGuard],
     children: [
-      { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
       {
         path: 'dashboard',
         loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent)
