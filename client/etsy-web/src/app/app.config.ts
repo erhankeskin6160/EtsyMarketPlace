@@ -1,5 +1,5 @@
-import { APP_INITIALIZER, ApplicationConfig, isDevMode, provideZoneChangeDetection } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { APP_INITIALIZER, ApplicationConfig, ErrorHandler, isDevMode, provideZoneChangeDetection } from '@angular/core';
+import { provideRouter, withNavigationErrorHandler } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideAnimations } from '@angular/platform-browser/animations';
 import { provideToastr } from 'ngx-toastr';
@@ -11,6 +11,7 @@ import { validationErrorInterceptor } from './core/interceptors/validation-error
 import { DEFAULT_LANGUAGE, FALLBACK_LANGUAGE, SUPPORTED_LANGUAGE_CODES } from './core/i18n/i18n.config';
 import { TranslocoHttpLoader } from './core/i18n/transloco-loader';
 import { LanguageService } from './core/i18n/language.service';
+import { GlobalChunkErrorHandler, handleRouterChunkError } from './core/errors/chunk-load-recovery';
 
 function initializeLanguage(languageService: LanguageService): () => Promise<void> {
   return () => languageService.init();
@@ -19,7 +20,11 @@ function initializeLanguage(languageService: LanguageService): () => Promise<voi
 export const appConfig: ApplicationConfig = {
   providers: [
     provideZoneChangeDetection({ eventCoalescing: true }),
-    provideRouter(routes),
+    provideRouter(routes, withNavigationErrorHandler(handleRouterChunkError)),
+    {
+      provide: ErrorHandler,
+      useClass: GlobalChunkErrorHandler
+    },
     provideAnimations(),
     provideToastr({
       positionClass: 'toast-top-right',

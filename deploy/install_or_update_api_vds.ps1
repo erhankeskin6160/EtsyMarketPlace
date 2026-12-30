@@ -165,8 +165,13 @@ if (-not $copySuccess) {
 $sourceWwwroot = Join-Path $PackagePath "wwwroot"
 $targetWwwroot = Join-Path $InstallPath "wwwroot"
 $generatedAssetPattern = '^(main|polyfills|styles|chunk|runtime)-[A-Z0-9]+\.js$|^styles-[A-Z0-9]+\.css$'
+$staleAssetCutoffUtc = (Get-Date).ToUniversalTime().AddHours(-24)
 if ((Test-Path (Join-Path $sourceWwwroot "index.html")) -and (Test-Path $targetWwwroot)) {
-	$staleAssets = @(Get-ChildItem -LiteralPath $targetWwwroot -File | Where-Object { $_.Name -match $generatedAssetPattern -and -not (Test-Path -LiteralPath (Join-Path $sourceWwwroot $_.Name)) })
+	$staleAssets = @(Get-ChildItem -LiteralPath $targetWwwroot -File | Where-Object {
+		$_.Name -match $generatedAssetPattern -and
+		-not (Test-Path -LiteralPath (Join-Path $sourceWwwroot $_.Name)) -and
+		$_.LastWriteTimeUtc -lt $staleAssetCutoffUtc
+	})
 	foreach ($staleAsset in $staleAssets) {
 		Remove-Item -LiteralPath $staleAsset.FullName -Force -ErrorAction Stop
 	}

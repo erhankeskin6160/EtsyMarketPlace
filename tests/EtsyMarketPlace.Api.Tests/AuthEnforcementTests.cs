@@ -112,4 +112,42 @@ public class AuthEnforcementTests : IClassFixture<ApiTestFactory>
         Assert.NotEqual(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
     }
+
+    [Fact]
+    public async Task MissingJsChunk_WithoutToken_ReturnsNotFoundWithNoStore()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.GetAsync("/chunk-XO2B3KK2.js");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+    }
+
+    [Fact]
+    public async Task MissingCssAsset_WithoutToken_ReturnsNotFound()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.GetAsync("/styles-OLDHASH99.css");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task MissingApiEndpointWithJsExtension_WithoutToken_StillReturnsUnauthorized()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.GetAsync("/api/nonexistent.js");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SpaRoute_WithoutToken_IsNotBlockedByAuthFallback()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.GetAsync("/auth/login");
+
+        Assert.NotEqual(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
+    }
 }
