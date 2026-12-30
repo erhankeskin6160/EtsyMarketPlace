@@ -1,5 +1,6 @@
 import { ErrorHandler, Injectable } from '@angular/core';
 import { NavigationError } from '@angular/router';
+import { appLogger } from '../utils/app-logger.util';
 
 const CHUNK_RELOAD_STORAGE_KEY = 'etsy_chunk_reload_at';
 const CHUNK_RELOAD_COOLDOWN_MS = 15_000;
@@ -93,6 +94,6 @@ export class GlobalChunkErrorHandler implements ErrorHandler {
         return;
       }
     }
-    console.error(error);
+    appLogger.error('Unhandled Angular error:', error);
   }
 }
