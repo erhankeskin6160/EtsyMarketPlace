@@ -601,5 +601,200 @@
     "diffRemoved": "To Remove",
     "confirmSafeNote": "✓ Title, 13 tags, materials, description, and images will not be modified.",
     "confirmSubmitBtn": "Confirm & Submit to Etsy"
+  },
+  "landing": {
+    "nav": {
+      "features": "Features",
+      "compare": "Why Taglero?",
+      "howItWorks": "How It Works",
+      "pricing": "Pricing",
+      "faq": "FAQ",
+      "login": "Sign In",
+      "startFree": "Start Free",
+      "goToCockpit": "Open Cockpit",
+      "toggleMenu": "Toggle Navigation Menu"
+    },
+    "hero": {
+      "eyebrow": "Official Etsy API v3 (OAuth PKCE) • Web + Desktop + Chrome Extension",
+      "titlePrefix": "Grow Your Etsy Shop With",
+      "titleAccent": "True Net Profit",
+      "titleSuffix": "and AI — Not Guesswork.",
+      "subtitle": "13-tag AI SEO optimization, live Etsy payment-ledger profit accounting, 4-carrier international shipping comparison, and anti-ban image protection — unified in one seller command center.",
+      "ctaRegister": "Create Free Account",
+      "ctaCockpit": "Go to Cockpit",
+      "ctaExplore": "Explore Modules",
+      "trust1": "Official OAuth PKCE — no password needed",
+      "trust2": "Live ledger data ($ / ₺)",
+      "trust3": "Multi-shop ready"
+    },
+    "sandbox": {
+      "windowTitle": "taglero.com / live-seo-checker",
+      "badge": "Live Rule Engine",
+      "titleLabel": "Etsy Listing Title (Max 140 chars)",
+      "titlePlaceholder": "Type or paste your Etsy listing title...",
+      "tagsLabel": "Search Tags (Comma-separated • Target: 13 tags, ≤20 chars each)",
+      "tagsPlaceholder": "3d printed lamp, desk decor gift, modern home art...",
+      "scoreLabel": "Instant Etsy SEO Score",
+      "mobileOk": "First 55 chars fit mobile search preview",
+      "mobileShort": "Title is short (recommended: 90–140 chars)",
+      "titleOver": "140-character limit exceeded!",
+      "tagsCount": "Tags",
+      "overLimitTags": "Tags over 20 chars",
+      "duplicateTags": "Duplicate tags",
+      "resetExample": "Load Sample Listing",
+      "cta": "Start Free for Full AI Audit & Live Etsy Sync"
+    },
+    "strip": {
+      "api": "Official Etsy API v3",
+      "ai": "Gemini 2.5 Flash & Multi-LLM",
+      "ledger": "Live Ledger Parity",
+      "printer": "ZPL Thermal Labels",
+      "vault": "AES-256 .etsyvault"
+    },
+    "features": {
+      "eyebrow": "ALL-IN-ONE SELLER ECOSYSTEM",
+      "title": "4 Core Engines for SEO, Profit, Intelligence & Shipping",
+      "subtitle": "Unify every workflow from AI listing creation to thermal shipping labels in a single command center.",
+      "tryNow": "Try It Now",
+      "pillars": {
+        "seo": {
+          "label": "AI SEO & Listing Studio",
+          "eyebrow": "13-Tag & 140-Character Engine",
+          "title": "Generate and Audit High-Ranking Etsy Listings in Seconds",
+          "description": "Taglero enforces every Etsy search rule (140-character title architecture, exactly 13 tags ≤20 chars, and trademark risk checks) in one engine. Score existing listings 0–100 and push approved fixes live.",
+          "h1": "Fast Listing Creator: Full SEO title, 13 tags, and structured description from a single idea or photo",
+          "h2": "AI Audit Studio: Live-scan your entire shop to fix missing tags and trademark risks with Before/After diff",
+          "h3": "Batch Queue & AI Photo Studio: Bulk listing generation, background removal, and photorealistic mockups",
+          "metricLabel": "Etsy SEO Compliance",
+          "metricValue": "13 / 13 Tags",
+          "metricSub": "≤20-char rule & trademark/DMCA risk screening"
+        },
+        "finance": {
+          "label": "Live Finance & Net Profit",
+          "eyebrow": "Live Etsy Payment Ledger Engine",
+          "title": "Track True Net Profit, Not Misleading Gross Revenue",
+          "description": "Every Etsy 6.5% transaction fee, 3% + $0.25 processing fee, $0.20 listing fee, 2.5% currency fee, and 12–15% Offsite Ads deduction is read live from your payment ledger alongside product and shipping costs.",
+          "h1": "Direct Etsy Payment Ledger sync — real accounting numbers, never rough estimates",
+          "h2": "Dual currency ($ / ₺) live exchange rates with per-order gross-to-net margin bars",
+          "h3": "Financial AI CFO Analysis to spot margin leaks and underperforming ad spend",
+          "metricLabel": "Fee Transparency",
+          "metricValue": "100% Live Ledger",
+          "metricSub": "Fees + Offsite Ads + Refunds + COGS & Shipping"
+        },
+        "research": {
+          "label": "Competitor & Market Spy",
+          "eyebrow": "eRank & Toolsy Speed Intelligence",
+          "title": "Spot Winning Niches, Competitor Tags, and Viral 3D Trends Early",
+          "description": "Cut market research from hours to minutes with keyword opportunity scoring, competitor shop deep-dives, viral 3D model scouting, and an in-browser Chrome extension.",
+          "h1": "Keyword Opportunity Analysis: Competition, demand signals, and long-tail tag clusters",
+          "h2": "Competitor Shop Spy & A/B Test Dashboard: Monitor top-performing products and pricing",
+          "h3": "Chrome Extension & Multi-Shop Switcher: Manage multiple Etsy stores from one cockpit",
+          "metricLabel": "Multi-Channel Intelligence",
+          "metricValue": "Web + Extension",
+          "metricSub": "Real-time competitor, trend, 3D model & keyword radar"
+        },
+        "logistics": {
+          "label": "4-Carrier Shipping & Anti-Ban",
+          "eyebrow": "Global Logistics + Shop Security",
+          "title": "Compare Freight, Print Thermal Labels, and Shield Your Shop",
+          "description": "Compare live rates across Aras Global, ShipEntegra, Navlungo, and Shiptomore with automatic HS/GTIP customs codes. Use the desktop app for SkiaSharp EXIF/pHash cleaning and AES-256 .etsyvault backups.",
+          "h1": "4-Carrier Live Rate Comparison with automated HS/GTIP customs tariff matching",
+          "h2": "Windows Desktop Client: Direct USB/Network ZPL & PDF thermal label printing",
+          "h3": "SkiaSharp EXIF & pHash stripping plus AES-256 encrypted .etsyvault full shop backup",
+          "metricLabel": "Shop Protection Shield",
+          "metricValue": "EXIF + pHash + Vault",
+          "metricSub": "4 integrated carriers & hardware-level desktop speed"
+        }
+      },
+      "bento": {
+        "b1Title": "Fast Creator & Batch Queue",
+        "b1Desc": "Generate 140-char SEO titles, 13 tags, and descriptions from a single prompt or bulk queue and push drafts to Etsy.",
+        "b2Title": "AI Audit Studio (0–100 Score)",
+        "b2Desc": "Scan active listings, catch missing tags and trademark risks, and publish approved improvements live.",
+        "b3Title": "True Net Profit & Accounting",
+        "b3Desc": "Read the live Etsy payment ledger to view true net profit in USD and TRY after every fee, refund, and cost.",
+        "b4Title": "4-Carrier Shipping & HS Codes",
+        "b4Desc": "Compare Aras Global, ShipEntegra, Navlungo, and Shiptomore rates and print thermal labels in one click.",
+        "b5Title": "Anti-Ban & .etsyvault Backup",
+        "b5Desc": "Strip EXIF/pHash fingerprints with SkiaSharp and back up your entire shop in one AES-256 encrypted archive.",
+        "b6Title": "Hybrid Web + Desktop + Extension",
+        "b6Desc": "Manage from anywhere in your browser and tap Windows desktop power for thermal printers and bulk image processing."
+      }
+    },
+    "compare": {
+      "eyebrow": "WHY TAGLERO?",
+      "title": "Not Just a Keyword Tool — a Complete Seller Command Center",
+      "subtitle": "Closes the live accounting, export shipping, and shop-security gaps left by traditional SEO-only tools.",
+      "colCapability": "Capability",
+      "colClassic": "Traditional SEO Tools",
+      "r1Feature": "13-Tag & 140-Char Etsy SEO + Live AI Audit",
+      "r1Taglero": "Fully Automated + Live Update",
+      "r1Classic": "Manual suggestions / copy-paste only",
+      "r2Feature": "Live Etsy Payment Ledger True Net Profit ($ / ₺)",
+      "r2Taglero": "Built-in Live Financial Engine",
+      "r2Classic": "None or estimated gross revenue",
+      "r3Feature": "4-Carrier Export Shipping, HS Codes & ZPL Labels",
+      "r3Taglero": "Aras · ShipEntegra · Navlungo · Shiptomore",
+      "r3Classic": "Not supported",
+      "r4Feature": "EXIF / pHash Anti-Ban & AES-256 .etsyvault Backup",
+      "r4Taglero": "SkiaSharp + Encrypted Vault",
+      "r4Classic": "Not supported",
+      "r5Feature": "Multi-Shop + Web + Desktop + Chrome Extension",
+      "r5Taglero": "Unified Single Ecosystem",
+      "r5Classic": "Web-only or Extension-only"
+    },
+    "steps": {
+      "eyebrow": "START IN 3 STEPS",
+      "title": "Go Live With Real Shop Data in Minutes",
+      "s1Title": "Connect Your Etsy Shop",
+      "s1Desc": "Authorize in one click with official OAuth 2.0 PKCE. Tokens refresh automatically and your password is never shared.",
+      "s2Title": "Let AI & Finance Analyze",
+      "s2Desc": "True net profit is calculated from your live payment ledger while listings are scored against Etsy's 13-tag SEO rules.",
+      "s3Title": "Optimize and Ship Faster",
+      "s3Desc": "Push approved AI listing updates live to Etsy, pick the best shipping rate, and print thermal barcodes."
+    },
+    "pricing": {
+      "eyebrow": "TRANSPARENT PRICING",
+      "title": "Choose the Plan That Fits Your Shop Scale",
+      "subtitle": "Upgrade or cancel anytime. Every plan includes official Etsy API v3 OAuth PKCE security.",
+      "monthly": "Monthly",
+      "yearly": "Yearly",
+      "saveBadge": "Save",
+      "popular": "Most Popular",
+      "perYear": "yr",
+      "perMonth": "mo",
+      "shops": "Shops",
+      "aiListings": "AI Listings/mo",
+      "viewPlan": "View Plan",
+      "getStarted": "Get Started",
+      "errorTitle": "Subscription plans could not be loaded right now.",
+      "retryBtn": "Try Again",
+      "emptyText": "Create a free account to inspect all active plans and quota details inside the cockpit.",
+      "emptyBtn": "View Plans"
+    },
+    "faq": {
+      "eyebrow": "FREQUENTLY ASKED QUESTIONS",
+      "title": "Clear Answers Before You Start",
+      "q1": "Is Taglero safe for my Etsy shop? Does it risk a ban?",
+      "a1": "Taglero connects exclusively through the official Etsy API v3 and OAuth 2.0 PKCE. We never ask for or store your Etsy password. Analytics and finance are read-only, and listing edits are only sent after your explicit confirmation.",
+      "q2": "How is Taglero different from eRank or Toolsy?",
+      "a2": "Traditional SEO tools focus mainly on keywords and estimated sales. Taglero combines AI SEO and competitor research with live Etsy payment-ledger net profit accounting, 4-carrier export shipping, AI photo studio, and anti-ban/vault protection.",
+      "q3": "How is true net profit calculated?",
+      "a3": "Our server financial engine reads your Etsy payment account ledger live and deducts transaction fees, payment processing, listing fees, Offsite Ads, refunds, FX fees, COGS, and shipping to report true net profit in USD and TRY.",
+      "q4": "Can I manage multiple Etsy shops from one dashboard?",
+      "a4": "Yes. Depending on your plan capacity, you can connect multiple shops to a single Taglero account and switch between them instantaneously from the top navigation bar.",
+      "q5": "Which shipping carriers are supported?",
+      "a5": "Aras Global, ShipEntegra, Navlungo, and Shiptomore are built in. Compare live rates by weight and dimensions, assign freight cost directly to orders, and print thermal labels from the desktop app."
+    },
+    "ctaBanner": {
+      "title": "Take Full Control of Your Etsy Business Today",
+      "subtitle": "See your real net profit, boost search rankings with 13-tag AI SEO, and streamline international shipping."
+    },
+    "footer": {
+      "tagline": "All-in-one AI SEO, live net-profit accounting, multi-carrier shipping, and anti-ban command center for Etsy sellers.",
+      "register": "Sign Up",
+      "copyright": "© 2026 Taglero (taglero.com). All rights reserved.",
+      "trademark": "The term \"Etsy\" is a trademark of Etsy, Inc. Taglero uses the Etsy API but is not endorsed or certified by Etsy, Inc."
+    }
   }
 }

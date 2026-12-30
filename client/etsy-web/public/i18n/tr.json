@@ -601,5 +601,200 @@
     "diffRemoved": "Silinecek",
     "confirmSafeNote": "✓ Başlık, 13 etiket, malzeme, açıklama ve görsellere dokunulmaz.",
     "confirmSubmitBtn": "Onayla ve Etsy'ye Gönder"
+  },
+  "landing": {
+    "nav": {
+      "features": "Özellikler",
+      "compare": "Neden Taglero?",
+      "howItWorks": "Nasıl Çalışır",
+      "pricing": "Fiyatlandırma",
+      "faq": "SSS",
+      "login": "Giriş Yap",
+      "startFree": "Ücretsiz Başla",
+      "goToCockpit": "Kokpite Git",
+      "toggleMenu": "Menüyü Aç/Kapat"
+    },
+    "hero": {
+      "eyebrow": "Resmi Etsy API v3 (OAuth PKCE) • Web + Masaüstü + Chrome Eklentisi",
+      "titlePrefix": "Etsy Mağazanızı Tahminle Değil,",
+      "titleAccent": "Gerçek Net Kâr",
+      "titleSuffix": "ve Yapay Zeka ile Büyütün.",
+      "subtitle": "13 etiketli AI SEO optimizasyonu, canlı Etsy ödeme defterinden gerçek net kâr muhasebesi, 4 taşıyıcılı uluslararası kargo karşılaştırma ve anti-ban görsel koruma — hepsi tek komuta merkezinde.",
+      "ctaRegister": "Ücretsiz Hesap Oluştur",
+      "ctaCockpit": "Kokpite Geç",
+      "ctaExplore": "Modülleri İncele",
+      "trust1": "Resmi OAuth PKCE — şifre gerekmez",
+      "trust2": "Canlı defter verisi ($ / ₺)",
+      "trust3": "Çoklu mağaza desteği"
+    },
+    "sandbox": {
+      "windowTitle": "taglero.com / canlı-seo-denetleyici",
+      "badge": "Canlı Kural Motoru",
+      "titleLabel": "Etsy İlan Başlığı (Maks. 140 karakter)",
+      "titlePlaceholder": "Başlığınızı yazın veya yapıştırın...",
+      "tagsLabel": "Arama Etiketleri (Virgülle ayırın • Hedef: 13 adet, her biri ≤20 karakter)",
+      "tagsPlaceholder": "3d printed lamp, desk decor gift, modern home art...",
+      "scoreLabel": "Anlık Etsy SEO Puanı",
+      "mobileOk": "İlk 55 karakter mobil vitrin uyumlu",
+      "mobileShort": "Başlık çok kısa (önerilen: 90–140 karakter)",
+      "titleOver": "140 karakter sınırı aşıldı!",
+      "tagsCount": "Etiket",
+      "overLimitTags": "20 karakteri aşan etiket",
+      "duplicateTags": "Yinelenen etiket",
+      "resetExample": "Örnek İlan Yükle",
+      "cta": "Tam AI Audit & Canlı Etsy Güncellemesi İçin Başla"
+    },
+    "strip": {
+      "api": "Resmi Etsy API v3",
+      "ai": "Gemini 2.5 Flash & Multi-LLM",
+      "ledger": "Canlı Defter Paritesi",
+      "printer": "ZPL Termal Barkod",
+      "vault": "AES-256 .etsyvault"
+    },
+    "features": {
+      "eyebrow": "HEPSİ BİR ARADA EKOSİSTEM",
+      "title": "Satış, SEO, Finans ve Lojistik İçin 4 Güçlü Motor",
+      "subtitle": "İlan oluşturmadan kargo barkodu basımına kadar tüm Etsy operasyonunuzu tek sekmede toplayın.",
+      "tryNow": "Hemen Deneyin",
+      "pillars": {
+        "seo": {
+          "label": "AI SEO & İlan Stüdyosu",
+          "eyebrow": "13 Etiket & 140 Karakter Motoru",
+          "title": "Aramalarda Üst Sıraya Çıkan İlanları Saniyeler İçinde Üretin ve Denetleyin",
+          "description": "Taglero, Etsy arama algoritmasının tüm kurallarını (140 karakter başlık mimarisi, tam 13 adet ≤20 karakter etiket ve marka/telif filtresi) tek motorda birleştirir. Mevcut ilanlarınızı 0–100 arası puanlayıp tek tıkla canlı güncelleyin.",
+          "h1": "Fast Listing Creator: Tek ürün fikri veya fotoğraftan tam SEO başlık, 13 etiket ve açıklama",
+          "h2": "AI Audit Studio: Tüm mağazanızı canlı tarayıp eksik etiket ve telif risklerini anında onarın",
+          "h3": "Batch Queue & AI Fotoğraf Stüdyosu: Toplu ilan kuyruğu, arka plan dekupe ve fotogerçekçi mockup",
+          "metricLabel": "Etsy SEO Uyumu",
+          "metricValue": "13 / 13 Etiket",
+          "metricSub": "≤20 karakter kuralı & telif/trademark koruması"
+        },
+        "finance": {
+          "label": "Canlı Finans & Net Kâr",
+          "eyebrow": "Etsy Ödeme Defteri Canlı Motoru",
+          "title": "Brüt Ciroya Değil, Gerçek Net Kârınıza Odaklanın",
+          "description": "Etsy'nin %6.5 işlem komisyonu, %3 + $0.25 ödeme işleme bedeli, $0.20 listeleme ücreti, %2.5 kur farkı ve %12–15 Offsite Ads kesintileri canlı ödeme defterinden okunur; üretim ve kargo maliyetleriniz düşülerek gerçek net kârınız hesaplanır.",
+          "h1": "Doğrudan Etsy Payment Ledger entegrasyonu — tahmini değil, gerçek defter verisi",
+          "h2": "Çift para birimi ($ / ₺) anlık döviz kuru motoru ve sipariş bazlı kâr çubuğu",
+          "h3": "Finansal AI CFO Analizi ile kârlılığı düşüren ürünleri ve reklam kaçaklarını tespit edin",
+          "metricLabel": "Kesinti Şeffaflığı",
+          "metricValue": "%100 Canlı Defter",
+          "metricSub": "Komisyon + Reklam + İade + Ürün & Kargo Maliyeti"
+        },
+        "research": {
+          "label": "Rakip & Pazar Casusu",
+          "eyebrow": "eRank & Toolsy Hızında İstihbarat",
+          "title": "Kazanan Nişleri, Rakip Etiketlerini ve Viral 3D Trendleri Önceden Yakalayın",
+          "description": "Anahtar kelime fırsat puanları, rakip mağaza analizleri, viral 3D model keşfi ve tarayıcı içi Chrome eklentisiyle pazar araştırmasını saatlerden dakikalara indirin.",
+          "h1": "Anahtar Kelime Fırsat Analizi: Rekabet, talep sinyali ve long-tail etiket dağılımı",
+          "h2": "Rakip Mağaza Casusu & A/B Test Paneli: En çok satan ürünleri ve fiyat stratejilerini izleyin",
+          "h3": "Chrome Eklentisi & Çoklu Mağaza Seçici: Tek kokpitten birden fazla Etsy mağazasını yönetin",
+          "metricLabel": "Çoklu Kanal Zekâsı",
+          "metricValue": "Web + Eklenti",
+          "metricSub": "Anlık rakip, trend, 3D model ve anahtar kelime radarı"
+        },
+        "logistics": {
+          "label": "4 Taşıyıcılı Kargo & Anti-Ban",
+          "eyebrow": "Uluslararası Lojistik + Mağaza Güvenliği",
+          "title": "Navlun Kıyaslayın, Termal Barkod Basın ve Mağazanızı Ban Riskinden Koruyun",
+          "description": "Aras Global, ShipEntegra, Navlungo ve Shiptomore arasında saniyeler içinde navlun kıyaslayın, GTİP kodlarını otomatik eşleştirin. Masaüstü uygulamasıyla EXIF/pHash temizliği ve AES-256 şifreli .etsyvault yedeği alın.",
+          "h1": "4 Taşıyıcı Canlı Navlun Karşılaştırma + otomatik GTİP (HS Code) gümrük eşleştirme",
+          "h2": "Masaüstü WinForms İstemcisi: USB/Ağ termal yazıcılara doğrudan ZPL / PDF barkod basımı",
+          "h3": "SkiaSharp EXIF & pHash Kırma + AES-256 şifreli .etsyvault tam mağaza yedekleme",
+          "metricLabel": "Mağaza Koruma Kalkanı",
+          "metricValue": "EXIF + pHash + Vault",
+          "metricSub": "4 taşıyıcı entegrasyonu & donanım düzeyinde hız"
+        }
+      },
+      "bento": {
+        "b1Title": "Fast Creator & Batch Queue",
+        "b1Desc": "Tek fikirden veya toplu kuyruktan 140 karakter SEO başlık, 13 etiket ve açıklama üretip taslak olarak Etsy'ye gönderin.",
+        "b2Title": "AI Audit Studio (0–100 Puan)",
+        "b2Desc": "Tüm aktif ilanlarınızı tarar, eksik etiket ve marka ihlali risklerini bulur, Before/After görünümüyle canlı günceller.",
+        "b3Title": "Gerçek Net Kâr & Muhasebe",
+        "b3Desc": "Etsy ödeme defterini canlı okuyarak tüm kesintiler, iadeler ve maliyetler sonrası gerçek net kârınızı $ ve ₺ gösterir.",
+        "b4Title": "4 Taşıyıcılı Kargo & GTİP",
+        "b4Desc": "Aras Global, ShipEntegra, Navlungo ve Shiptomore navlunlarını karşılaştırın, termal barkodunuzu tek tıkla basın.",
+        "b5Title": "Anti-Ban & .etsyvault Arşivi",
+        "b5Desc": "SkiaSharp ile EXIF ve pHash parmak izlerini temizleyin; tüm mağazanızı AES-256 şifreli tek dosyada yedekleyin.",
+        "b6Title": "Hibrit Web + Masaüstü + Eklenti",
+        "b6Desc": "Tarayıcıdan her yerden yönetin; atölyede termal yazıcı ve toplu görsel işleme için Windows masaüstü gücünü kullanın."
+      }
+    },
+    "compare": {
+      "eyebrow": "NEDEN TAGLERO?",
+      "title": "Sadece Anahtar Kelime Aracı Değil, Tam Operasyon Kokpiti",
+      "subtitle": "Klasik Etsy SEO araçlarının bıraktığı finans, ihracat kargosu ve mağaza güvenliği boşluğunu kapatır.",
+      "colCapability": "Yetenek",
+      "colClassic": "Klasik SEO Araçları",
+      "r1Feature": "Etsy 13 Etiket & 140 Karakter SEO + AI Audit",
+      "r1Taglero": "Tam Otomatik + Canlı Güncelleme",
+      "r1Classic": "Yalnızca öneri / manuel kopyala-yapıştır",
+      "r2Feature": "Canlı Etsy Defterinden Gerçek Net Kâr ($ / ₺)",
+      "r2Taglero": "Dahili Canlı Finans Motoru",
+      "r2Classic": "Yok veya tahmini ciro hesabı",
+      "r3Feature": "4 Taşıyıcılı İhracat Kargo & GTİP & ZPL Barkod",
+      "r3Taglero": "Aras · ShipEntegra · Navlungo · Shiptomore",
+      "r3Classic": "Desteklenmiyor",
+      "r4Feature": "EXIF / pHash Anti-Ban & AES-256 .etsyvault Yedek",
+      "r4Taglero": "SkiaSharp + Şifreli Kasa",
+      "r4Classic": "Desteklenmiyor",
+      "r5Feature": "Çoklu Mağaza + Web + Masaüstü + Chrome Eklentisi",
+      "r5Taglero": "Tek Ekosistemde Birleşik",
+      "r5Classic": "Sadece Web veya Sadece Eklenti"
+    },
+    "steps": {
+      "eyebrow": "3 ADIMDA BAŞLAYIN",
+      "title": "Dakikalar İçinde Canlı Veriyle Çalışmaya Başlayın",
+      "s1Title": "Etsy Mağazanızı Bağlayın",
+      "s1Desc": "Resmi OAuth 2.0 PKCE akışıyla tek tıkla yetkilendirin. Token'larınız otomatik yenilenir, şifreniz paylaşılmaz.",
+      "s2Title": "AI & Finans Motoru Analiz Etsin",
+      "s2Desc": "Canlı ödeme defterinizden gerçek net kârınız hesaplanır, ilanlarınız 13 etiket ve SEO kriterlerine göre puanlanır.",
+      "s3Title": "Optimize Edin ve Kargolayın",
+      "s3Desc": "Onayladığınız AI iyileştirmelerini tek tıkla Etsy'ye gönderin, en uygun ihracat kargosunu seçip barkodunuzu basın."
+    },
+    "pricing": {
+      "eyebrow": "ŞEFFAF FİYATLANDIRMA",
+      "title": "Mağazanızın Ölçeğine Uygun Planı Seçin",
+      "subtitle": "İstediğiniz zaman yükseltin veya iptal edin. Tüm planlar resmi Etsy API v3 güvenliği ile gelir.",
+      "monthly": "Aylık",
+      "yearly": "Yıllık",
+      "saveBadge": "Avantajlı",
+      "popular": "En Popüler",
+      "perYear": "yıl",
+      "perMonth": "ay",
+      "shops": "Mağaza",
+      "aiListings": "AI İlan/ay",
+      "viewPlan": "Planı İncele",
+      "getStarted": "Hemen Başla",
+      "errorTitle": "Abonelik planları şu an alınamadı.",
+      "retryBtn": "Tekrar Dene",
+      "emptyText": "Ücretsiz hesap oluşturarak tüm planları ve kota detaylarını panel içinden anında görüntüleyebilirsiniz.",
+      "emptyBtn": "Planları Görüntüle"
+    },
+    "faq": {
+      "eyebrow": "SIKÇA SORULAN SORULAR",
+      "title": "Aklınızdaki Soruların Net Cevapları",
+      "q1": "Taglero Etsy hesabım için güvenli mi? Ban riski oluşturur mu?",
+      "a1": "Taglero, resmi Etsy API v3 ve OAuth 2.0 PKCE protokolü ile çalışır; Etsy şifrenizi asla istemez ve saklamaz. Finans ve analiz modülleri salt-okunur çalışır; ilan güncellemeleri ise yalnızca sizin açık onayınızla gönderilir.",
+      "q2": "eRank veya Toolsy gibi araçlardan temel farkı nedir?",
+      "a2": "Klasik SEO araçları çoğunlukla anahtar kelime ve tahmini satış verisi sunar. Taglero, SEO ve rakip analizinin yanına canlı Etsy ödeme defterinden gerçek net kâr muhasebesini, 4 taşıyıcılı ihracat kargosunu, AI fotoğraf stüdyosunu ve anti-ban/vault güvenliğini tek çatı altında ekler.",
+      "q3": "Gerçek net kâr hesabı nasıl yapılıyor?",
+      "a3": "Sunucu finans motorumuz Etsy ödeme hesabınızın defter kayıtlarını canlı okur; işlem komisyonu, ödeme işleme bedeli, listeleme ücreti, Offsite Ads, iadeler, kur farkı, ürün maliyeti ve kargo navlununu düşerek hem Dolar hem Türk Lirası bazında net kârınızı çıkarır.",
+      "q4": "Birden fazla Etsy mağazasını tek panelden yönetebilir miyim?",
+      "a4": "Evet. Paket kapasitenize göre birden fazla mağazayı tek Taglero hesabına bağlayabilir, üst bardaki mağaza seçici ile saniyeler içinde mağazalar arasında geçiş yapabilirsiniz.",
+      "q5": "Hangi kargo firmaları destekleniyor?",
+      "a5": "Aras Global, ShipEntegra, Navlungo ve Shiptomore entegrasyonları yerleşiktir. Ağırlık ve ebat girerek canlı navlun karşılaştırabilir, siparişlere maliyet olarak işleyebilir ve masaüstü uygulamasından termal barkod basabilirsiniz."
+    },
+    "ctaBanner": {
+      "title": "Etsy Mağazanızın Kontrolünü Bugün Elinize Alın",
+      "subtitle": "Gerçek net kârınızı görün, 13 etiketli AI SEO ile görünürlüğünüzü artırın ve kargo süreçlerinizi hızlandırın."
+    },
+    "footer": {
+      "tagline": "Etsy satıcıları için AI SEO, canlı net kâr finans motoru, çoklu kargo ve anti-ban komuta merkezi.",
+      "register": "Kayıt Ol",
+      "copyright": "© 2026 Taglero (taglero.com). Tüm hakları saklıdır.",
+      "trademark": "\"Etsy\" terimi Etsy, Inc.'in tescilli markasıdır. Taglero, Etsy API'sini kullanır ancak Etsy, Inc. tarafından onaylanmış veya sertifikalandırılmış değildir."
+    }
   }
 }

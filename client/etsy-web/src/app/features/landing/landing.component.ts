@@ -1,42 +1,56 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { TranslocoDirective } from '@jsverse/transloco';
 import { TagleroLogoComponent } from '../../core/components/taglero-logo.component';
+import { LanguageSwitcherComponent } from '../../core/components/language-switcher.component';
+import { LandingSeoSandboxComponent } from './components/landing-seo-sandbox.component';
 import { AuthService } from '../../core/services/auth.service';
 import { FEATURE_DISPLAY_NAMES, SubscriptionService } from '../../core/services/subscription.service';
 import { BillingCycle, SubscriptionPlan } from '../../core/models/subscription.models';
 import { markForCheckOnEmit } from '../../core/utils/onpush-rx.util';
 
-interface FeaturePillar {
-  id: 'seo' | 'finance' | 'research' | 'logistics';
-  label: string;
+type PillarId = 'seo' | 'finance' | 'research' | 'logistics';
+type PlansLoadState = 'loading' | 'ready' | 'error' | 'empty';
+
+interface PillarDescriptor {
+  id: PillarId;
   icon: string;
-  eyebrow: string;
-  title: string;
-  description: string;
-  highlights: string[];
-  metricLabel: string;
-  metricValue: string;
-  metricSub: string;
 }
 
-interface ComparisonRow {
-  feature: string;
-  taglero: string;
-  classicTools: string;
+interface BentoDescriptor {
+  id: string;
+  icon: string;
+  titleKey: string;
+  descKey: string;
 }
 
-interface FaqItem {
-  question: string;
-  answer: string;
+interface ComparisonDescriptor {
+  id: string;
+  featureKey: string;
+  tagleroKey: string;
+  classicKey: string;
+}
+
+interface FaqDescriptor {
+  id: string;
+  qKey: string;
+  aKey: string;
 }
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-landing',
   standalone: true,
-  imports: [CommonModule, RouterModule, TagleroLogoComponent],
+  imports: [
+    CommonModule,
+    RouterModule,
+    TranslocoDirective,
+    TagleroLogoComponent,
+    LanguageSwitcherComponent,
+    LandingSeoSandboxComponent
+  ],
   templateUrl: './landing.component.html',
   styleUrls: ['./landing.component.css']
 })
@@ -47,182 +61,52 @@ export class LandingComponent implements OnInit {
   readonly subscriptionService = inject(SubscriptionService);
 
   readonly isMobileMenuOpen = signal(false);
-  readonly activePillarId = signal<FeaturePillar['id']>('seo');
+  readonly activePillarId = signal<PillarId>('seo');
   readonly billingCycle = signal<BillingCycle>('Monthly');
   readonly currency = signal<'TRY' | 'USD'>('TRY');
   readonly isLoggedIn = signal(false);
+  readonly plansState = signal<PlansLoadState>('loading');
 
-  readonly pillars: FeaturePillar[] = [
-    {
-      id: 'seo',
-      label: 'AI SEO & İlan Stüdyosu',
-      icon: 'fa-wand-magic-sparkles',
-      eyebrow: '13 Etiket & 140 Karakter Motoru',
-      title: 'Aramalarda Üst Sıraya Çıkan İlanları Saniyeler İçinde Üretin ve Denetleyin',
-      description:
-        'Taglero, Etsy arama algoritmasının tüm kurallarını (140 karakter başlık mimarisi, tam 13 adet ≤20 karakter etiket ve marka/telif filtresi) tek motorda birleştirir. Mevcut ilanlarınızı 0–100 arası puanlayıp tek tıkla canlı güncelleyin.',
-      highlights: [
-        'Fast Listing Creator: Tek ürün fikri veya fotoğraftan tam SEO başlık, 13 etiket ve açıklama',
-        'AI Audit Studio: Tüm mağazanızı canlı tarayıp eksik etiket ve telif risklerini anında onarın',
-        'Batch Queue & AI Fotoğraf Stüdyosu: Toplu ilan kuyruğu, arka plan dekupe ve fotogerçekçi mockup'
-      ],
-      metricLabel: 'Etsy SEO Uyumu',
-      metricValue: '13 / 13 Etiket',
-      metricSub: '≤20 karakter kuralı & telif/trademark koruması'
-    },
-    {
-      id: 'finance',
-      label: 'Canlı Finans & Net Kâr',
-      icon: 'fa-chart-line',
-      eyebrow: 'Etsy Ödeme Defteri Canlı Motoru',
-      title: 'Brüt Ciroya Değil, Gerçek Net Kârınıza Odaklanın',
-      description:
-        'Etsy\'nin %6.5 işlem komisyonu, %3 + $0.25 ödeme işleme bedeli, $0.20 listeleme ücreti, %2.5 kur farkı ve %12–15 Offsite Ads kesintileri canlı ödeme defterinden okunur; üretim ve kargo maliyetleriniz düşülerek gerçek net kârınız hesaplanır.',
-      highlights: [
-        'Doğrudan Etsy Payment Ledger entegrasyonu — tahmini değil, gerçek defter verisi',
-        'Çift para birimi ($ / ₺) anlık döviz kuru motoru ve sipariş bazlı kâr çubuğu',
-        'Finansal AI CFO Analizi ile kârlılığı düşüren ürünleri ve reklam kaçaklarını tespit edin'
-      ],
-      metricLabel: 'Kesinti Şeffaflığı',
-      metricValue: '%100 Canlı Defter',
-      metricSub: 'Komisyon + Reklam + İade + Ürün & Kargo Maliyeti'
-    },
-    {
-      id: 'research',
-      label: 'Rakip & Pazar Casusu',
-      icon: 'fa-magnifying-glass-chart',
-      eyebrow: 'eRank & Toolsy Hızında İstihbarat',
-      title: 'Kazanan Nişleri, Rakip Etiketlerini ve Viral 3D Trendleri Önceden Yakalayın',
-      description:
-        'Anahtar kelime fırsat puanları, rakip mağaza analizleri, viral 3D model keşfi ve tarayıcı içi Chrome eklentisiyle pazar araştırmasını saatlerden dakikalara indirin.',
-      highlights: [
-        'Anahtar Kelime Fırsat Analizi: Rekabet, talep sinyali ve long-tail etiket dağılımı',
-        'Rakip Mağaza Casusu & A/B Test Paneli: En çok satan ürünleri ve fiyat stratejilerini izleyin',
-        'Chrome Eklentisi & Çoklu Mağaza Seçici: Tek kokpitten birden fazla Etsy mağazasını yönetin'
-      ],
-      metricLabel: 'Çoklu Kanal Zekâsı',
-      metricValue: 'Web + Eklenti',
-      metricSub: 'Anlık rakip, trend, 3D model ve anahtar kelime radarı'
-    },
-    {
-      id: 'logistics',
-      label: '4 Taşıyıcılı Kargo & Anti-Ban',
-      icon: 'fa-shield-halved',
-      eyebrow: 'Uluslararası Lojistik + Mağaza Güvenliği',
-      title: 'Navlun Kıyaslayın, Termal Barkod Basın ve Mağazanızı Ban Riskinden Koruyun',
-      description:
-        'Aras Global, ShipEntegra, Navlungo ve Shiptomore arasında saniyeler içinde navlun kıyaslayın, GTİP kodlarını otomatik eşleştirin. Masaüstü uygulamasıyla EXIF/pHash temizliği ve AES-256 şifreli .etsyvault yedeği alın.',
-      highlights: [
-        '4 Taşıyıcı Canlı Navlun Karşılaştırma + otomatik GTİP (HS Code) gümrük eşleştirme',
-        'Masaüstü WinForms İstemcisi: USB/Ağ termal yazıcılara doğrudan ZPL / PDF barkod basımı',
-        'SkiaSharp EXIF & pHash Kırma + AES-256 şifreli .etsyvault tam mağaza yedekleme'
-      ],
-      metricLabel: 'Mağaza Koruma Kalkanı',
-      metricValue: 'EXIF + pHash + Vault',
-      metricSub: '4 taşıyıcı entegrasyonu & donanım düzeyinde hız'
-    }
+  readonly skeletonSlots = [1, 2, 3, 4];
+
+  readonly pillars: PillarDescriptor[] = [
+    { id: 'seo', icon: 'fa-wand-magic-sparkles' },
+    { id: 'finance', icon: 'fa-chart-line' },
+    { id: 'research', icon: 'fa-magnifying-glass-chart' },
+    { id: 'logistics', icon: 'fa-shield-halved' }
   ];
 
-  readonly bentoFeatures = [
-    {
-      icon: 'fa-bolt',
-      accent: 'orange',
-      title: 'Fast Creator & Batch Queue',
-      desc: 'Tek fikirden veya toplu kuyruktan 140 karakter SEO başlık, 13 etiket ve açıklama üretip taslak olarak Etsy\'ye gönderin.'
-    },
-    {
-      icon: 'fa-robot',
-      accent: 'cyan',
-      title: 'AI Audit Studio (0–100 Puan)',
-      desc: 'Tüm aktif ilanlarınızı tarar, eksik etiket ve marka ihlali risklerini bulur, Before/After görünümüyle canlı günceller.'
-    },
-    {
-      icon: 'fa-coins',
-      accent: 'emerald',
-      title: 'Gerçek Net Kâr & Muhasebe',
-      desc: 'Etsy ödeme defterini canlı okuyarak tüm kesintiler, iadeler ve maliyetler sonrası gerçek net kârınızı $ ve ₺ gösterir.'
-    },
-    {
-      icon: 'fa-truck-fast',
-      accent: 'blue',
-      title: '4 Taşıyıcılı Kargo & GTİP',
-      desc: 'Aras Global, ShipEntegra, Navlungo ve Shiptomore navlunlarını karşılaştırın, termal barkodunuzu tek tıkla basın.'
-    },
-    {
-      icon: 'fa-vault',
-      accent: 'purple',
-      title: 'Anti-Ban & .etsyvault Arşivi',
-      desc: 'SkiaSharp ile EXIF ve pHash parmak izlerini temizleyin; tüm mağazanızı AES-256 şifreli tek dosyada yedekleyin.'
-    },
-    {
-      icon: 'fa-layer-group',
-      accent: 'amber',
-      title: 'Hibrit Web + Masaüstü + Eklenti',
-      desc: 'Tarayıcıdan her yerden yönetin; atölyede termal yazıcı ve toplu görsel işleme için Windows masaüstü gücünü kullanın.'
-    }
+  readonly activePillar = computed<PillarDescriptor>(
+    () => this.pillars.find(p => p.id === this.activePillarId()) ?? this.pillars[0]
+  );
+
+  readonly bentoFeatures: BentoDescriptor[] = [
+    { id: 'b1', icon: 'fa-bolt', titleKey: 'features.bento.b1Title', descKey: 'features.bento.b1Desc' },
+    { id: 'b2', icon: 'fa-robot', titleKey: 'features.bento.b2Title', descKey: 'features.bento.b2Desc' },
+    { id: 'b3', icon: 'fa-coins', titleKey: 'features.bento.b3Title', descKey: 'features.bento.b3Desc' },
+    { id: 'b4', icon: 'fa-truck-fast', titleKey: 'features.bento.b4Title', descKey: 'features.bento.b4Desc' },
+    { id: 'b5', icon: 'fa-vault', titleKey: 'features.bento.b5Title', descKey: 'features.bento.b5Desc' },
+    { id: 'b6', icon: 'fa-layer-group', titleKey: 'features.bento.b6Title', descKey: 'features.bento.b6Desc' }
   ];
 
-  readonly comparisonRows: ComparisonRow[] = [
-    {
-      feature: 'Etsy 13 Etiket & 140 Karakter SEO + AI Audit',
-      taglero: 'Tam Otomatik + Canlı Güncelleme',
-      classicTools: 'Yalnızca öneri / manuel kopyala-yapıştır'
-    },
-    {
-      feature: 'Canlı Etsy Defterinden Gerçek Net Kâr ($ / ₺)',
-      taglero: 'Dahili Canlı Finans Motoru',
-      classicTools: 'Yok veya tahmini ciro hesabı'
-    },
-    {
-      feature: '4 Taşıyıcılı İhracat Kargo & GTİP & ZPL Barkod',
-      taglero: 'Aras · ShipEntegra · Navlungo · Shiptomore',
-      classicTools: 'Desteklenmiyor'
-    },
-    {
-      feature: 'EXIF / pHash Anti-Ban & AES-256 .etsyvault Yedek',
-      taglero: 'SkiaSharp + Şifreli Kasa',
-      classicTools: 'Desteklenmiyor'
-    },
-    {
-      feature: 'Çoklu Mağaza + Web + Masaüstü + Chrome Eklentisi',
-      taglero: 'Tek Ekosistemde Birleşik',
-      classicTools: 'Sadece Web veya Sadece Eklenti'
-    }
+  readonly comparisonRows: ComparisonDescriptor[] = [
+    { id: 'r1', featureKey: 'compare.r1Feature', tagleroKey: 'compare.r1Taglero', classicKey: 'compare.r1Classic' },
+    { id: 'r2', featureKey: 'compare.r2Feature', tagleroKey: 'compare.r2Taglero', classicKey: 'compare.r2Classic' },
+    { id: 'r3', featureKey: 'compare.r3Feature', tagleroKey: 'compare.r3Taglero', classicKey: 'compare.r3Classic' },
+    { id: 'r4', featureKey: 'compare.r4Feature', tagleroKey: 'compare.r4Taglero', classicKey: 'compare.r4Classic' },
+    { id: 'r5', featureKey: 'compare.r5Feature', tagleroKey: 'compare.r5Taglero', classicKey: 'compare.r5Classic' }
   ];
 
-  readonly faqs: FaqItem[] = [
-    {
-      question: 'Taglero Etsy hesabım için güvenli mi? Ban riski oluşturur mu?',
-      answer:
-        'Taglero, resmi Etsy API v3 ve OAuth 2.0 PKCE protokolü ile çalışır; Etsy şifrenizi asla istemez ve saklamaz. Finans ve analiz modülleri salt-okunur çalışır; ilan güncellemeleri ise yalnızca sizin açık onayınızla gönderilir.'
-    },
-    {
-      question: 'eRank veya Toolsy gibi araçlardan temel farkı nedir?',
-      answer:
-        'Klasik SEO araçları çoğunlukla anahtar kelime ve tahmini satış verisi sunar. Taglero, SEO ve rakip analizinin yanına canlı Etsy ödeme defterinden gerçek net kâr muhasebesini, 4 taşıyıcılı ihracat kargosunu, AI fotoğraf stüdyosunu ve anti-ban/vault güvenliğini tek çatı altında ekler.'
-    },
-    {
-      question: 'Gerçek net kâr hesabı nasıl yapılıyor?',
-      answer:
-        'Sunucu finans motorumuz Etsy ödeme hesabınızın defter kayıtlarını canlı okur; işlem komisyonu, ödeme işleme bedeli, listeleme ücreti, Offsite Ads, iadeler, kur farkı, ürün maliyeti ve kargo navlununu düşerek hem Dolar hem Türk Lirası bazında net kârınızı çıkarır.'
-    },
-    {
-      question: 'Birden fazla Etsy mağazasını tek panelden yönetebilir miyim?',
-      answer:
-        'Evet. Paket kapasitenize göre birden fazla mağazayı tek Taglero hesabına bağlayabilir, üst bardaki mağaza seçici ile saniyeler içinde mağazalar arasında geçiş yapabilirsiniz.'
-    },
-    {
-      question: 'Hangi kargo firmaları destekleniyor?',
-      answer:
-        'Aras Global, ShipEntegra, Navlungo ve Shiptomore entegrasyonları yerleşiktir. Ağırlık ve ebat girerek canlı navlun karşılaştırabilir, siparişlere maliyet olarak işleyebilir ve masaüstü uygulamasından termal barkod basabilirsiniz.'
-    }
+  readonly faqs: FaqDescriptor[] = [
+    { id: 'q1', qKey: 'faq.q1', aKey: 'faq.a1' },
+    { id: 'q2', qKey: 'faq.q2', aKey: 'faq.a2' },
+    { id: 'q3', qKey: 'faq.q3', aKey: 'faq.a3' },
+    { id: 'q4', qKey: 'faq.q4', aKey: 'faq.a4' },
+    { id: 'q5', qKey: 'faq.q5', aKey: 'faq.a5' }
   ];
 
   ngOnInit(): void {
-    this.subscriptionService
-      .loadPlans()
-      .pipe(takeUntilDestroyed(this.destroyRef), markForCheckOnEmit(this.cdr))
-      .subscribe();
+    this.fetchPlans();
 
     this.authService
       .fetchCurrentUser()
@@ -232,11 +116,23 @@ export class LandingComponent implements OnInit {
       });
   }
 
-  get activePillar(): FeaturePillar {
-    return this.pillars.find(p => p.id === this.activePillarId()) ?? this.pillars[0];
+  fetchPlans(): void {
+    this.plansState.set('loading');
+    this.subscriptionService
+      .loadPlans()
+      .pipe(takeUntilDestroyed(this.destroyRef), markForCheckOnEmit(this.cdr))
+      .subscribe({
+        next: plans => {
+          const active = (plans ?? []).filter(p => p.isActive);
+          this.plansState.set(active.length > 0 ? 'ready' : 'empty');
+        },
+        error: () => {
+          this.plansState.set('error');
+        }
+      });
   }
 
-  selectPillar(id: FeaturePillar['id']): void {
+  selectPillar(id: PillarId): void {
     this.activePillarId.set(id);
   }
 
