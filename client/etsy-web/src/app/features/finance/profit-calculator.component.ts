@@ -263,9 +263,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   styles: [`
     .calc-view {
       padding: 24px;
-      background: #0b0f19;
-      color: #e2e8f0;
-      min-height: calc(100vh - 70px);
+      background: var(--bg-canvas);
+      color: var(--text-secondary);
+      min-height: calc(100dvh - 70px);
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
@@ -290,17 +290,17 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #34d399;
+      color: var(--status-success);
     }
     .page-title {
       font-size: 1.35rem;
       font-weight: 700;
       margin: 0;
-      color: #f8fafc;
+      color: var(--text-primary);
     }
     .page-subtitle {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 2px 0 0 0;
     }
     .header-rate-pill {
@@ -308,11 +308,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       align-items: center;
       gap: 8px;
       padding: 8px 16px;
-      background: rgba(30, 41, 59, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
       border-radius: 20px;
       font-size: 0.85rem;
-      color: #f1f5f9;
+      color: var(--text-primary);
       font-weight: 600;
     }
     .live-dot {
@@ -331,13 +331,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     }
     .kpi-card {
       padding: 18px;
-      background: rgba(30, 41, 59, 0.4);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       display: flex;
       flex-direction: column;
       gap: 4px;
-      backdrop-filter: blur(10px);
     }
     .profit-card {
       border-color: rgba(16, 185, 129, 0.4);
@@ -348,15 +347,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       background: rgba(239, 68, 68, 0.08) !important;
     }
     .kpi-val.text-danger {
-      color: #ef4444 !important;
+      color: var(--status-danger) !important;
     }
     .kpi-sub.danger strong {
-      color: #ef4444 !important;
+      color: var(--status-danger) !important;
     }
     .kpi-label {
       font-size: 0.75rem;
       font-weight: 700;
-      color: #94a3b8;
+      color: var(--text-muted);
       letter-spacing: 0.04em;
     }
     .kpi-value-row {
@@ -368,25 +367,25 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .kpi-val {
       font-size: 1.45rem;
       font-weight: 700;
-      color: #34d399;
+      color: var(--status-success);
     }
     .kpi-try {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
     .roi-val { color: #818cf8; }
-    .expense-val { color: #f87171; }
-    .fee-val { color: #f59e0b; }
+    .expense-val { color: var(--status-danger); }
+    .fee-val { color: var(--status-warning); }
     .kpi-sub {
       font-size: 0.75rem;
-      color: #64748b;
+      color: var(--text-muted);
     }
-    .kpi-sub.success { color: #34d399; }
+    .kpi-sub.success { color: var(--status-success); }
 
     /* SPLIT BAR */
     .split-bar-card {
-      background: rgba(30, 41, 59, 0.4);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 16px 20px;
     }
@@ -398,19 +397,19 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .card-label {
       font-size: 0.82rem;
       font-weight: 700;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
     .total-revenue-label {
       font-size: 0.85rem;
       font-weight: 700;
-      color: #f8fafc;
+      color: var(--text-primary);
     }
     .split-bar-wrapper {
       width: 100%;
       height: 28px;
-      background: rgba(15, 23, 42, 0.8);
+      background: var(--bg-surface);
       border-radius: 8px;
       overflow: hidden;
       display: flex;
@@ -422,7 +421,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       justify-content: center;
       font-size: 0.72rem;
       font-weight: 700;
-      color: #fff;
+      color: var(--text-primary);
       transition: width 0.3s ease;
       white-space: nowrap;
       overflow: hidden;
@@ -445,7 +444,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       align-items: center;
       gap: 6px;
       font-size: 0.78rem;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
     .dot {
       width: 8px;
@@ -465,8 +464,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       gap: 16px;
     }
     .glass-card {
-      background: rgba(30, 41, 59, 0.4);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 18px;
       display: flex;
@@ -476,7 +475,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .form-group label {
       display: block;
       font-size: 0.75rem;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       margin-bottom: 4px;
       font-weight: 600;
     }
@@ -488,10 +487,10 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .form-input, .form-select {
       width: 100%;
       padding: 8px 12px;
-      background: rgba(15, 23, 42, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 6px;
-      color: #fff;
+      color: var(--text-primary);
       font-size: 0.85rem;
       outline: none;
       box-sizing: border-box;
@@ -499,15 +498,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .form-input.highlight {
       border-color: rgba(16, 185, 129, 0.4);
       background: rgba(16, 185, 129, 0.08);
-      color: #34d399;
+      color: var(--status-success);
       font-weight: 700;
     }
     .form-input.highlight-cost {
       border-color: rgba(59, 130, 246, 0.4);
     }
     .form-input.readonly {
-      background: rgba(255, 255, 255, 0.03);
-      color: #94a3b8;
+      background: var(--bg-surface-subtle);
+      color: var(--text-muted);
     }
 
     .carrier-pills {
@@ -518,14 +517,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     }
     .carrier-pill-hint {
       font-size: 0.72rem;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
     .c-pill {
       padding: 6px 10px;
-      background: rgba(15, 23, 42, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 6px;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       font-size: 0.75rem;
       cursor: pointer;
       text-align: left;
@@ -534,7 +533,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .c-pill:hover {
       background: rgba(99, 102, 241, 0.2);
       border-color: #818cf8;
-      color: #fff;
+      color: var(--text-primary);
     }
 
     .fee-detail-list {
@@ -542,21 +541,21 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       flex-direction: column;
       gap: 8px;
       padding: 10px;
-      background: rgba(15, 23, 42, 0.5);
+      background: var(--bg-surface);
       border-radius: 8px;
     }
     .fee-row {
       display: flex;
       justify-content: space-between;
       font-size: 0.78rem;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
     .custom-chk {
       display: flex;
       align-items: center;
       gap: 8px;
       font-size: 0.78rem;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       cursor: pointer;
     }
 
@@ -586,7 +585,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       padding: 8px;
       background: rgba(16, 185, 129, 0.15);
       border: 1px solid rgba(16, 185, 129, 0.35);
-      color: #34d399;
+      color: var(--status-success);
       border-radius: 6px;
       font-size: 0.75rem;
       font-weight: 600;

@@ -325,8 +325,8 @@ import {
     }
 
     .video-tile {
-      background: #1e293b;
-      border: 1px solid #334155;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
       border-radius: 8px;
       overflow: hidden;
       display: flex;
@@ -365,14 +365,13 @@ import {
     .video-badge {
       position: absolute;
       top: 5px;
-      background: rgba(15, 23, 42, 0.88);
-      color: #cbd5e1;
+      background: var(--bg-surface);
+      color: var(--text-secondary);
       font-size: 0.65rem;
       font-weight: 700;
       padding: 2px 6px;
       border-radius: 4px;
       z-index: 2;
-      backdrop-filter: blur(4px);
       pointer-events: none;
     }
 
@@ -396,8 +395,8 @@ import {
 
     .video-badge.duration-pill {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      color: #f8fafc;
-      border: 1px solid rgba(148, 163, 184, 0.35);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
     }
 
     .video-badge.duration-pill.trimmed {
@@ -408,7 +407,7 @@ import {
     .video-thumb-frame {
       width: 100%;
       aspect-ratio: 1 / 1;
-      background: #0f172a;
+      background: var(--bg-surface);
       overflow: hidden;
       display: flex;
       flex-direction: column;
@@ -450,13 +449,13 @@ import {
     .empty-tile-title {
       font-size: 0.76rem;
       font-weight: 700;
-      color: #f1f5f9;
+      color: var(--text-primary);
       line-height: 1.2;
     }
 
     .empty-tile-sub {
       font-size: 0.66rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       line-height: 1.25;
     }
 
@@ -476,9 +475,9 @@ import {
       width: 34px;
       height: 34px;
       border-radius: 9999px;
-      background: rgba(15, 23, 42, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      color: #ffffff;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
       font-size: 0.8rem;
       display: flex;
       align-items: center;
@@ -497,7 +496,7 @@ import {
       position: absolute;
       bottom: 5px;
       right: 5px;
-      background: rgba(15, 23, 42, 0.8);
+      background: var(--bg-surface);
       border-radius: 4px;
       padding: 1px 4px;
       font-size: 0.66rem;
@@ -510,14 +509,14 @@ import {
       grid-template-columns: repeat(4, 1fr);
       gap: 2px;
       padding: 4px;
-      background: #0f172a;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border-subtle);
     }
 
     .btn-v-action {
-      background: #1e293b;
-      border: 1px solid #334155;
-      color: #cbd5e1;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       font-size: 0.72rem;
       padding: 4px 0;
       border-radius: 4px;
@@ -529,8 +528,8 @@ import {
     }
 
     .btn-v-action:hover:not(:disabled) {
-      background: #334155;
-      color: #ffffff;
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
     }
 
     .btn-v-action.trim.needs-attention {
@@ -553,7 +552,7 @@ import {
     .video-footer-strip {
       padding: 4px 6px;
       background: #0b1220;
-      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      border-top: 1px solid var(--border-subtle);
       font-size: 0.66rem;
       min-height: 26px;
       display: flex;
@@ -562,13 +561,13 @@ import {
     }
 
     .video-footer-strip.muted-spec {
-      color: #94a3b8;
+      color: var(--text-muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       text-align: center;
     }
 
     .footer-meta-text {
-      color: #94a3b8;
+      color: var(--text-muted);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -576,14 +575,14 @@ import {
     }
 
     .footer-meta-text.low-res {
-      color: #fbbf24;
+      color: var(--status-warning);
     }
 
     .footer-warn-btn {
       width: 100%;
       background: rgba(245, 158, 11, 0.14);
       border: 1px solid rgba(245, 158, 11, 0.45);
-      color: #fbbf24;
+      color: var(--status-warning);
       border-radius: 4px;
       font-size: 0.65rem;
       font-weight: 700;
@@ -603,8 +602,7 @@ import {
       position: fixed;
       inset: 0;
       z-index: 1200;
-      background: rgba(2, 6, 23, 0.78);
-      backdrop-filter: blur(6px);
+      background: var(--bg-canvas);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -615,18 +613,18 @@ import {
       width: min(740px, 95vw);
       max-height: 92vh;
       overflow-y: auto;
-      background: #0f172a;
-      border: 1px solid #334155;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
-      color: #f8fafc;
+      box-shadow: var(--shadow-md);
+      color: var(--text-primary);
       display: flex;
       flex-direction: column;
     }
 
     .video-modal-head {
       padding: 14px 18px;
-      border-bottom: 1px solid #1e293b;
+      border-bottom: 1px solid var(--border-subtle);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -653,7 +651,7 @@ import {
     .modal-sub {
       margin: 2px 0 0;
       font-size: 0.74rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -661,9 +659,9 @@ import {
     }
 
     .btn-modal-close {
-      background: #1e293b;
-      border: 1px solid #334155;
-      color: #cbd5e1;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       width: 30px;
       height: 30px;
       border-radius: 8px;
@@ -672,8 +670,8 @@ import {
     }
 
     .btn-modal-close:hover:not(:disabled) {
-      background: #334155;
-      color: #ffffff;
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
     }
 
     .video-modal-body {
@@ -684,8 +682,8 @@ import {
     }
 
     .modal-player-wrap {
-      background: #020617;
-      border: 1px solid #1e293b;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
       overflow: hidden;
       display: flex;
@@ -709,9 +707,9 @@ import {
       font-size: 0.74rem;
       padding: 4px 10px;
       border-radius: 9999px;
-      background: #1e293b;
-      border: 1px solid #334155;
-      color: #cbd5e1;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
     }
 
     .comp-chip.ok {
@@ -727,7 +725,7 @@ import {
     }
 
     .comp-chip.muted-rule {
-      color: #94a3b8;
+      color: var(--text-muted);
     }
 
     .trimmer-card {
@@ -741,7 +739,7 @@ import {
     }
 
     .trimmer-card.focus-highlight {
-      border-color: #6366f1;
+      border-color: var(--accent-brand);
       box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.35);
     }
 
@@ -756,12 +754,12 @@ import {
     .trimmer-title {
       font-size: 0.85rem;
       font-weight: 700;
-      color: #f1f5f9;
+      color: var(--text-primary);
     }
 
     .trimmer-desc {
       font-size: 0.72rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin-top: 2px;
     }
 
@@ -771,8 +769,8 @@ import {
       font-weight: 700;
       padding: 4px 9px;
       border-radius: 6px;
-      background: #0f172a;
-      border: 1px solid #334155;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       color: #fcd34d;
     }
 
@@ -797,7 +795,7 @@ import {
     .slider-label-row {
       display: flex;
       justify-content: space-between;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
 
     .slider-field input[type='range'] {
@@ -808,7 +806,7 @@ import {
     .timeline-track {
       position: relative;
       height: 7px;
-      background: #1e293b;
+      background: var(--bg-surface-subtle);
       border-radius: 9999px;
       overflow: hidden;
     }
@@ -817,7 +815,7 @@ import {
       position: absolute;
       top: 0;
       bottom: 0;
-      background: linear-gradient(90deg, #6366f1, #38bdf8);
+      background: var(--accent-brand);
       border-radius: 9999px;
     }
 
@@ -826,7 +824,7 @@ import {
       flex-direction: column;
       gap: 6px;
       font-size: 0.75rem;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
 
     .trim-progress-top {
@@ -837,8 +835,8 @@ import {
 
     .btn-cancel-trim {
       background: transparent;
-      border: 1px solid #475569;
-      color: #f87171;
+      border: 1px solid var(--border-strong);
+      color: var(--status-danger);
       border-radius: 5px;
       padding: 2px 8px;
       font-size: 0.72rem;
@@ -847,14 +845,14 @@ import {
 
     .trim-progress-track {
       height: 7px;
-      background: #0f172a;
+      background: var(--bg-surface);
       border-radius: 9999px;
       overflow: hidden;
     }
 
     .trim-progress-bar {
       height: 100%;
-      background: linear-gradient(90deg, #6366f1, #10b981);
+      background: var(--accent-brand);
       transition: width 0.15s ease;
     }
 
@@ -876,9 +874,9 @@ import {
     }
 
     .btn-trim-secondary {
-      background: #1e293b;
-      border: 1px solid #475569;
-      color: #e2e8f0;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
       padding: 7px 12px;
       border-radius: 8px;
       font-size: 0.78rem;
@@ -887,7 +885,7 @@ import {
     }
 
     .btn-trim-primary {
-      background: linear-gradient(135deg, #6366f1, #4f46e5);
+      background: var(--accent-brand);
       border: none;
       color: #ffffff;
       padding: 7px 14px;
@@ -905,15 +903,15 @@ import {
 
     .video-modal-footer {
       padding: 12px 18px;
-      border-top: 1px solid #1e293b;
+      border-top: 1px solid var(--border-subtle);
       display: flex;
       justify-content: flex-end;
     }
 
     .btn-modal-done {
-      background: #1e293b;
-      border: 1px solid #334155;
-      color: #f8fafc;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
       padding: 7px 16px;
       border-radius: 8px;
       font-size: 0.8rem;

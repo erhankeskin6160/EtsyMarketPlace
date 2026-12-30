@@ -5,6 +5,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { AuthService } from '../../core/services/auth.service';
 import { EnterpriseService } from '../../core/services/enterprise.service';
 import { LanguageSwitcherComponent } from '../../core/components/language-switcher.component';
+import { UiThemeToggleComponent } from '../../shared/ui/ui-theme-toggle.component';
 
 interface AdminNavItem {
   id: string;
@@ -23,7 +24,7 @@ interface AdminNavCategory {
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-admin-shell',
   standalone: true,
-  imports: [CommonModule, RouterModule, TranslocoDirective, LanguageSwitcherComponent],
+  imports: [CommonModule, RouterModule, TranslocoDirective, LanguageSwitcherComponent, UiThemeToggleComponent],
   templateUrl: './admin-shell.component.html',
   styleUrls: ['./admin-shell.component.css']
 })

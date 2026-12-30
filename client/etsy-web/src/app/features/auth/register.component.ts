@@ -8,6 +8,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { LanguageService } from '../../core/i18n/language.service';
 import { LanguageSwitcherComponent } from '../../core/components/language-switcher.component';
 import { TagleroLogoComponent } from '../../core/components/taglero-logo.component';
+import { UiThemeToggleComponent } from '../../shared/ui/ui-theme-toggle.component';
 import { extractHttpErrorText } from '../../core/utils/http-error.util';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
@@ -15,48 +16,98 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-register',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, TranslocoDirective, LanguageSwitcherComponent, TagleroLogoComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterModule,
+    TranslocoDirective,
+    LanguageSwitcherComponent,
+    TagleroLogoComponent,
+    UiThemeToggleComponent
+  ],
   template: `
     <div class="auth-container" *transloco="let t">
       <div class="auth-card">
         <div class="auth-top-bar">
-          <a routerLink="/" style="text-decoration: none;" aria-label="Taglero Ana Sayfa">
+          <a routerLink="/" class="auth-brand-link" aria-label="Taglero">
             <app-taglero-logo [size]="30" [showWordmark]="true"></app-taglero-logo>
           </a>
-          <app-language-switcher></app-language-switcher>
+          <div class="auth-controls">
+            <app-ui-theme-toggle [compact]="true"></app-ui-theme-toggle>
+            <app-language-switcher></app-language-switcher>
+          </div>
         </div>
+
         <div class="auth-header">
           <h2>{{ t('auth.register.title') }}</h2>
           <p class="auth-subtitle">{{ t('auth.register.subtitle') }}</p>
         </div>
 
-        <div class="alert-error" *ngIf="errorMessage">
-          ⚠️ {{ errorMessage }}
-        </div>
+        @if (errorMessage) {
+          <div class="alert-error" role="alert">
+            <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+            <span>{{ errorMessage }}</span>
+          </div>
+        }
 
         <form (ngSubmit)="onRegister()" class="auth-form">
           <div class="form-group">
-            <label>{{ t('auth.register.usernameLabel') }}</label>
-            <input type="text" [(ngModel)]="username" name="username" class="form-input" [placeholder]="t('auth.register.usernamePlaceholder')" required minlength="3" />
+            <label for="reg-username">{{ t('auth.register.usernameLabel') }}</label>
+            <input
+              id="reg-username"
+              type="text"
+              [(ngModel)]="username"
+              name="username"
+              autocomplete="username"
+              class="form-input"
+              [placeholder]="t('auth.register.usernamePlaceholder')"
+              required
+              minlength="3" />
           </div>
 
           <div class="form-group">
-            <label>{{ t('auth.register.emailLabel') }}</label>
-            <input type="email" [(ngModel)]="email" name="email" class="form-input" [placeholder]="t('auth.register.emailPlaceholder')" required />
+            <label for="reg-email">{{ t('auth.register.emailLabel') }}</label>
+            <input
+              id="reg-email"
+              type="email"
+              [(ngModel)]="email"
+              name="email"
+              autocomplete="email"
+              class="form-input"
+              [placeholder]="t('auth.register.emailPlaceholder')"
+              required />
           </div>
 
           <div class="form-group">
-            <label>{{ t('auth.register.shopIdLabel') }}</label>
-            <input type="text" [(ngModel)]="shopId" name="shopId" class="form-input" [placeholder]="t('auth.register.shopIdPlaceholder')" />
+            <label for="reg-shop">{{ t('auth.register.shopIdLabel') }}</label>
+            <input
+              id="reg-shop"
+              type="text"
+              [(ngModel)]="shopId"
+              name="shopId"
+              class="form-input"
+              [placeholder]="t('auth.register.shopIdPlaceholder')" />
           </div>
 
           <div class="form-group">
-            <label>{{ t('auth.register.passwordLabel') }}</label>
-            <input type="password" [(ngModel)]="password" name="password" class="form-input" [placeholder]="t('auth.register.passwordPlaceholder')" required minlength="6" />
+            <label for="reg-password">{{ t('auth.register.passwordLabel') }}</label>
+            <input
+              id="reg-password"
+              type="password"
+              [(ngModel)]="password"
+              name="password"
+              autocomplete="new-password"
+              class="form-input"
+              [placeholder]="t('auth.register.passwordPlaceholder')"
+              required
+              minlength="6" />
           </div>
 
-          <button type="submit" class="btn btn-orange w-full" [disabled]="loading">
-            {{ loading ? t('auth.register.submittingBtn') : t('auth.register.submitBtn') }}
+          <button type="submit" class="btn btn-orange w-full auth-submit" [disabled]="loading">
+            @if (loading) {
+              <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+            }
+            <span>{{ loading ? t('auth.register.submittingBtn') : t('auth.register.submitBtn') }}</span>
           </button>
         </form>
 
@@ -69,49 +120,46 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   `,
   styles: [`
     .auth-container {
-      min-height: 100vh;
       min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: radial-gradient(circle at center, #151e2e 0%, #0b0f19 100%);
-      padding: clamp(12px, 3vw, 20px);
+      background-color: var(--bg-canvas);
+      padding: clamp(16px, 3vw, 24px);
     }
     .auth-card {
       width: 100%;
-      max-width: 440px;
-      background: rgba(21, 30, 46, 0.9);
-      backdrop-filter: blur(16px);
-      border: 1px solid var(--border-color);
+      max-width: 420px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: var(--radius-lg);
-      padding: clamp(22px, 4vw, 36px) clamp(18px, 4vw, 32px);
-      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+      padding: clamp(22px, 4vw, 32px);
+      box-shadow: var(--shadow-md);
     }
     .auth-top-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border-subtle);
     }
-    .brand-badge {
-      display: inline-block;
-      font-size: 0.72rem;
-      font-weight: 700;
-      color: var(--accent-color);
-      background: rgba(6, 182, 212, 0.12);
-      border: 1px solid rgba(6, 182, 212, 0.3);
-      padding: 3px 10px;
-      border-radius: 9999px;
-      letter-spacing: 0.06em;
+    .auth-brand-link {
+      text-decoration: none;
+    }
+    .auth-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
     .auth-header h2 {
-      font-size: 1.6rem;
-      font-weight: 800;
-      color: #fff;
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--text-primary);
     }
     .auth-subtitle {
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       color: var(--text-muted);
       margin-top: 4px;
     }
@@ -127,35 +175,41 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       gap: 6px;
     }
     .form-group label {
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
       color: var(--text-secondary);
     }
-    .w-full {
+    .auth-submit {
       width: 100%;
-      padding: 12px;
-      font-size: 0.95rem;
+      padding: 11px 16px;
+      font-size: 0.9rem;
+      margin-top: 4px;
     }
     .alert-error {
-      background: rgba(239, 68, 68, 0.15);
-      border: 1px solid rgba(239, 68, 68, 0.3);
-      color: #fca5a5;
-      padding: 10px 14px;
-      border-radius: 8px;
-      font-size: 0.85rem;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      background: var(--status-danger-soft);
+      border: 1px solid var(--status-danger-border);
+      color: var(--status-danger-text);
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
       margin-top: 14px;
     }
     .auth-footer {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      margin-top: 20px;
+      gap: 6px;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-subtle);
       font-size: 0.82rem;
       color: var(--text-muted);
     }
     .link-orange {
-      color: var(--etsy-orange);
+      color: var(--accent-brand);
       font-weight: 600;
       text-decoration: none;
     }

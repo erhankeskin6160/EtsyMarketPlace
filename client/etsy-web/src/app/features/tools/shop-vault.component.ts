@@ -135,9 +135,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   styles: [`
     .vault-view {
       padding: 24px;
-      background: #0b0f19;
-      color: #e2e8f0;
-      min-height: calc(100vh - 70px);
+      background: var(--bg-canvas);
+      color: var(--text-secondary);
+      min-height: calc(100dvh - 70px);
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
@@ -162,24 +162,24 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #34d399;
+      color: var(--status-success);
     }
     .page-title {
       font-size: 1.35rem;
       font-weight: 700;
       margin: 0;
-      color: #f8fafc;
+      color: var(--text-primary);
     }
     .page-subtitle {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 2px 0 0 0;
     }
     .header-badge {
       padding: 8px 16px;
       background: rgba(16, 185, 129, 0.15);
       border: 1px solid rgba(16, 185, 129, 0.35);
-      color: #34d399;
+      color: var(--status-success);
       border-radius: 20px;
       font-weight: 700;
       font-size: 0.82rem;
@@ -191,14 +191,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       gap: 24px;
     }
     .glass-card {
-      background: rgba(30, 41, 59, 0.4);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 22px;
       display: flex;
       flex-direction: column;
       gap: 16px;
-      backdrop-filter: blur(10px);
     }
     .card-head {
       display: flex;
@@ -208,7 +207,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .card-label {
       font-size: 0.88rem;
       font-weight: 700;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
@@ -216,12 +215,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       font-size: 0.72rem;
       padding: 3px 8px;
       border-radius: 4px;
-      background: rgba(255, 255, 255, 0.08);
-      color: #cbd5e1;
+      background: var(--bg-surface-subtle);
+      color: var(--text-secondary);
     }
     .card-desc {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       line-height: 1.5;
       margin: 0;
     }
@@ -236,7 +235,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       align-items: center;
       gap: 8px;
       font-size: 0.8rem;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       cursor: pointer;
     }
 
@@ -245,9 +244,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       grid-template-columns: repeat(3, 1fr);
       gap: 12px;
       padding: 14px;
-      background: rgba(15, 23, 42, 0.7);
+      background: var(--bg-surface);
       border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-subtle);
     }
     .v-stat {
       display: flex;
@@ -257,11 +256,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .v-num {
       font-size: 1.25rem;
       font-weight: 800;
-      color: #34d399;
+      color: var(--status-success);
     }
     .v-lbl {
       font-size: 0.72rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin-top: 2px;
     }
 
@@ -293,30 +292,30 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       justify-content: center;
       gap: 8px;
       padding: 24px;
-      background: rgba(15, 23, 42, 0.6);
-      border: 2px dashed rgba(255, 255, 255, 0.15);
+      background: var(--bg-surface);
+      border: 2px dashed var(--border-subtle);
       border-radius: 10px;
       cursor: pointer;
       color: #818cf8;
       transition: all 0.2s;
     }
     .drop-zone:hover {
-      background: rgba(15, 23, 42, 0.9);
+      background: var(--bg-surface);
       border-color: #818cf8;
     }
     .drop-title {
       font-size: 0.85rem;
       font-weight: 600;
-      color: #f1f5f9;
+      color: var(--text-primary);
     }
     .drop-sub {
       font-size: 0.72rem;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
 
     .btn-restore {
       padding: 13px;
-      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      background: var(--accent-brand);
       border: none;
       border-radius: 8px;
       color: #fff;
@@ -338,7 +337,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       padding: 12px;
       background: rgba(16, 185, 129, 0.2);
       border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
+      color: var(--status-success);
       border-radius: 8px;
       font-size: 0.85rem;
       font-weight: 600;

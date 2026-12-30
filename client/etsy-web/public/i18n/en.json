@@ -29,10 +29,11 @@
     "openMenuAria": "Open admin menu"
   },
   "common": {
-    "appTitle": "Etsy Enterprise Web Studio - Command Center",
+    "appTitle": "Taglero — Seller Command Center",
     "languageSwitcherAria": "Select application language",
     "save": "Save",
     "cancel": "Cancel",
+    "confirm": "Confirm",
     "close": "Close",
     "refresh": "Refresh",
     "logout": "Log out",
@@ -40,6 +41,13 @@
     "user": "User",
     "noData": "No data",
     "loading": "Loading..."
+  },
+  "theme": {
+    "dark": "Dark",
+    "light": "Light",
+    "system": "System",
+    "switchToLight": "Switch to light mode",
+    "switchToDark": "Switch to dark mode"
   },
   "errors": {
     "validationTitle": "Validation Warning",

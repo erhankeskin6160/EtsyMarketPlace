@@ -188,7 +188,7 @@ interface TrackedEntity {
       flex-direction: column;
       gap: 24px;
       padding: 24px;
-      color: #e2e8f0;
+      color: var(--text-secondary);
     }
     .page-header {
       display: flex;
@@ -214,16 +214,16 @@ interface TrackedEntity {
     .page-title {
       font-size: 1.45rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
       margin: 0;
     }
     .page-subtitle {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 4px 0 0 0;
     }
     .btn-add-track {
-      background: linear-gradient(135deg, #6366f1, #4f46e5);
+      background: var(--accent-brand);
       color: #fff;
       border: none;
       padding: 10px 20px;
@@ -241,34 +241,34 @@ interface TrackedEntity {
       gap: 16px;
     }
     .kpi-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 18px 20px;
       display: flex;
       flex-direction: column;
     }
-    .kpi-label { font-size: 0.72rem; color: #94a3b8; font-weight: 600; }
+    .kpi-label { font-size: 0.72rem; color: var(--text-muted); font-weight: 600; }
     .kpi-val { font-size: 1.6rem; font-weight: 800; margin: 4px 0; }
-    .kpi-sub { font-size: 0.72rem; color: #64748b; }
+    .kpi-sub { font-size: 0.72rem; color: var(--text-muted); }
     .text-indigo { color: #818cf8; }
-    .text-orange { color: #f97316; }
-    .text-green { color: #34d399; }
-    .text-emerald { color: #10b981; }
+    .text-orange { color: var(--accent-brand); }
+    .text-green { color: var(--status-success); }
+    .text-emerald { color: var(--status-success); }
 
     .toast-box {
       padding: 12px 18px;
       background: rgba(16, 185, 129, 0.15);
       border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
+      color: var(--status-success);
       border-radius: 8px;
       font-size: 0.85rem;
       font-weight: 600;
     }
 
     .tracking-table-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 20px;
     }
@@ -278,11 +278,11 @@ interface TrackedEntity {
       align-items: center;
       margin-bottom: 16px;
     }
-    .table-title { font-size: 1.1rem; font-weight: 700; color: #fff; margin: 0; }
+    .table-title { font-size: 1.1rem; font-weight: 700; color: var(--text-primary); margin: 0; }
     .search-input {
-      background: #0f172a;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: #cbd5e1;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       padding: 6px 14px;
       border-radius: 6px;
       font-size: 0.82rem;
@@ -298,14 +298,14 @@ interface TrackedEntity {
     }
     .data-table th {
       padding: 10px 14px;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-weight: 600;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid var(--border-subtle);
     }
     .data-table td {
       padding: 12px 14px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-      color: #cbd5e1;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       vertical-align: middle;
     }
     .type-pill {
@@ -317,12 +317,12 @@ interface TrackedEntity {
       background: rgba(99, 102, 241, 0.15);
       color: #a5b4fc;
     }
-    .name-text { font-weight: 600; color: #f1f5f9; }
-    .cell-key code { color: #f97316; font-size: 0.75rem; }
-    .cell-price b { color: #34d399; font-size: 0.9rem; }
+    .name-text { font-weight: 600; color: var(--text-primary); }
+    .cell-key code { color: var(--accent-brand); font-size: 0.75rem; }
+    .cell-price b { color: var(--status-success); font-size: 0.9rem; }
     .score-tag {
       background: rgba(16, 185, 129, 0.15);
-      color: #34d399;
+      color: var(--status-success);
       font-weight: 700;
       padding: 2px 8px;
       border-radius: 4px;
@@ -334,9 +334,9 @@ interface TrackedEntity {
       padding: 2px 6px;
       border-radius: 4px;
     }
-    .trend-tag.down { background: rgba(16, 185, 129, 0.15); color: #34d399; }
-    .trend-tag.up { background: rgba(239, 68, 68, 0.15); color: #f87171; }
-    .trend-tag.stable { color: #94a3b8; }
+    .trend-tag.down { background: rgba(16, 185, 129, 0.15); color: var(--status-success); }
+    .trend-tag.up { background: rgba(239, 68, 68, 0.15); color: var(--status-danger); }
+    .trend-tag.stable { color: var(--text-muted); }
     .action-btn-row { display: flex; gap: 8px; }
     .btn-snapshot {
       background: rgba(99, 102, 241, 0.15);
@@ -349,8 +349,8 @@ interface TrackedEntity {
     }
     .btn-delete {
       background: transparent;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      color: #94a3b8;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
       padding: 4px 8px;
       border-radius: 6px;
       font-size: 0.75rem;
@@ -363,15 +363,14 @@ interface TrackedEntity {
       position: fixed;
       inset: 0;
       background: rgba(0, 0, 0, 0.75);
-      backdrop-filter: blur(6px);
       display: flex;
       align-items: center;
       justify-content: center;
       z-index: 1000;
     }
     .modal-content {
-      background: #0f172a;
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 16px;
       width: min(520px, calc(100vw - 24px));
       max-width: 90vw;
@@ -383,18 +382,18 @@ interface TrackedEntity {
       align-items: center;
       margin-bottom: 20px;
     }
-    .modal-header h3 { font-size: 1.15rem; font-weight: 800; color: #fff; margin: 0; }
-    .modal-close { background: none; border: none; color: #94a3b8; font-size: 1.2rem; cursor: pointer; }
+    .modal-header h3 { font-size: 1.15rem; font-weight: 800; color: var(--text-primary); margin: 0; }
+    .modal-close { background: none; border: none; color: var(--text-muted); font-size: 1.2rem; cursor: pointer; }
     .modal-body { display: flex; flex-direction: column; gap: 14px; }
     .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .form-group { display: flex; flex-direction: column; gap: 6px; }
-    .form-group label { font-size: 0.78rem; font-weight: 600; color: #cbd5e1; }
+    .form-group label { font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); }
     .form-input {
-      background: rgba(17, 24, 39, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 8px;
       padding: 9px 12px;
-      color: #fff;
+      color: var(--text-primary);
       font-size: 0.85rem;
     }
     .modal-footer {
@@ -405,14 +404,14 @@ interface TrackedEntity {
     }
     .btn-cancel {
       background: transparent;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #94a3b8;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
       padding: 9px 16px;
       border-radius: 8px;
       cursor: pointer;
     }
     .btn-save {
-      background: #4f46e5;
+      background: var(--accent-brand);
       border: none;
       color: #fff;
       padding: 9px 20px;

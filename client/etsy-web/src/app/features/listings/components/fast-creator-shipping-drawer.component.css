@@ -1,13 +1,13 @@
 .currency-hint {
   font-size: 0.7rem;
-  color: #10b981;
+  color: var(--status-success);
   font-weight: 600;
 }
 
 .btn-close-dlg {
   background: none;
   border: none;
-  color: #94a3b8;
+  color: var(--text-muted);
   font-size: 1.1rem;
   cursor: pointer;
   padding: 2px 6px;
@@ -15,8 +15,8 @@
 }
 
 .btn-close-dlg:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
 }
 
 .shipping-edge-trigger {
@@ -30,18 +30,18 @@
   align-items: center;
   gap: 6px;
   padding: 12px 9px;
-  background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+  background: var(--bg-surface);
   border: 1px solid rgba(249, 115, 22, 0.55);
   border-right: none;
   border-radius: 12px 0 0 12px;
-  color: #f8fafc;
+  color: var(--text-primary);
   cursor: pointer;
-  box-shadow: -4px 6px 20px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-sm);
   transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
 }
 
 .shipping-edge-trigger:hover {
-  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  background: var(--bg-surface);
   border-color: #fb923c;
   transform: translateY(-50%) translateX(-2px);
 }
@@ -69,7 +69,7 @@
   font-size: 0.66rem;
   font-weight: 700;
   background: rgba(16, 185, 129, 0.2);
-  color: #34d399;
+  color: var(--status-success);
   border: 1px solid rgba(16, 185, 129, 0.45);
   padding: 2px 5px;
   border-radius: 6px;
@@ -78,8 +78,7 @@
 .shipping-drawer-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(2, 6, 23, 0.65);
-  backdrop-filter: blur(3px);
+  background: var(--bg-canvas);
   z-index: 1050;
 }
 
@@ -87,11 +86,11 @@
   position: fixed;
   top: 0;
   right: 0;
-  height: 100vh;
+  height: 100dvh;
   width: min(440px, 94vw);
-  background: #0b1120;
+  background: var(--bg-canvas);
   border-left: 1px solid rgba(56, 189, 248, 0.28);
-  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.65);
+  box-shadow: var(--shadow-md);
   z-index: 1060;
   display: flex;
   flex-direction: column;
@@ -111,8 +110,8 @@
   justify-content: space-between;
   gap: 10px;
   padding: 14px 16px;
-  background: #111827;
-  border-bottom: 1px solid #1e293b;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .drawer-head-title-wrap {
@@ -129,13 +128,13 @@
   margin: 0;
   font-size: 0.96rem;
   font-weight: 700;
-  color: #f8fafc;
+  color: var(--text-primary);
 }
 
 .drawer-head-sub {
   margin: 2px 0 0;
   font-size: 0.71rem;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .shipping-drawer-body {
@@ -148,8 +147,8 @@
 }
 
 .drawer-section {
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid #1e293b;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 12px;
   display: flex;
@@ -167,7 +166,7 @@
 .drawer-sec-title {
   font-size: 0.78rem;
   font-weight: 700;
-  color: #cbd5e1;
+  color: var(--text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -188,14 +187,14 @@
 
 .btn-drawer-quotes:hover:not(:disabled) {
   background: rgba(56, 189, 248, 0.28);
-  color: #fff;
+  color: var(--text-primary);
 }
 
 .drawer-empty-quotes {
   font-size: 0.75rem;
-  color: #94a3b8;
+  color: var(--text-muted);
   padding: 10px;
-  border: 1px dashed #334155;
+  border: 1px dashed var(--border-subtle);
   border-radius: 8px;
   text-align: center;
 }
@@ -213,15 +212,15 @@
   gap: 10px;
   padding: 9px 11px;
   border-radius: 8px;
-  background: #111827;
-  border: 1px solid #334155;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   cursor: pointer;
   transition: all 0.15s;
 }
 
 .drawer-carrier-card:hover {
   border-color: #38bdf8;
-  background: rgba(30, 41, 59, 0.9);
+  background: var(--bg-surface-hover);
 }
 
 .drawer-carrier-card.selected {
@@ -258,20 +257,20 @@
   align-items: center;
   gap: 6px;
   font-size: 0.8rem;
-  color: #f8fafc;
+  color: var(--text-primary);
 }
 
 .carrier-service-tag {
   font-size: 0.65rem;
-  color: #94a3b8;
-  background: rgba(148, 163, 184, 0.15);
+  color: var(--text-muted);
+  background: var(--bg-surface-subtle);
   padding: 1px 6px;
   border-radius: 4px;
 }
 
 .carrier-days {
   font-size: 0.7rem;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .carrier-card-right {
@@ -285,14 +284,14 @@
 .carrier-usd {
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.9rem;
-  color: #34d399;
+  color: var(--status-success);
 }
 
 .carrier-apply-pill {
   font-size: 0.66rem;
   font-weight: 700;
-  color: #cbd5e1;
-  background: rgba(51, 65, 85, 0.8);
+  color: var(--text-secondary);
+  background: var(--bg-surface-subtle);
   padding: 2px 7px;
   border-radius: 999px;
 }
@@ -358,7 +357,7 @@
   grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
   gap: 8px;
   padding: 8px;
-  background: #111622;
+  background: var(--bg-surface);
   border: 1px solid #1e2636;
   border-radius: 6px;
 }
@@ -372,13 +371,13 @@
 .agent-param-field label {
   font-size: 0.67rem;
   font-weight: 600;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .agent-param-input {
-  background: #0a0e17;
-  border: 1px solid #263042;
-  color: #f8fafc;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
   padding: 5px 7px;
   border-radius: 5px;
   font-size: 0.76rem;
@@ -388,14 +387,14 @@
 .agent-error-alert {
   font-size: 0.74rem;
   color: #fca5a5;
-  background: #231215;
+  background: var(--status-danger-soft);
   border: 1px solid #991b1b;
   border-radius: 6px;
   padding: 6px 9px;
 }
 
 .agent-result-panel {
-  background: #111622;
+  background: var(--bg-surface);
   border: 1px solid #222b3d;
   border-radius: 6px;
   padding: 9px 10px;
@@ -415,9 +414,9 @@
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 4px;
-  background: #141923;
-  border: 1px solid #263042;
-  color: #cbd5e1;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
 }
 
 .agent-metric-chip.accent {
@@ -427,8 +426,8 @@
 
 .agent-metric-chip.profit {
   border-color: #166534;
-  background: #0d1f18;
-  color: #34d399;
+  background: var(--status-success-soft);
+  color: var(--status-success);
 }
 
 .agent-steps-list {
@@ -442,7 +441,7 @@
 
 .agent-steps-list li {
   font-size: 0.71rem;
-  color: #94a3b8;
+  color: var(--text-muted);
   line-height: 1.35;
   display: flex;
   align-items: flex-start;
@@ -450,14 +449,14 @@
 }
 
 .agent-steps-list i {
-  color: #10b981;
+  color: var(--status-success);
   font-size: 0.68rem;
   margin-top: 2px;
 }
 
 .agent-strategy-summary {
   font-size: 0.72rem;
-  color: #cbd5e1;
+  color: var(--text-secondary);
   line-height: 1.4;
   border-top: 1px solid #1e2636;
   padding-top: 6px;
@@ -478,11 +477,11 @@
   align-items: center;
   gap: 6px;
   font-size: 0.68rem;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .agent-market-detail-head code {
-  color: #e2e8f0;
+  color: var(--text-secondary);
   background: #182032;
   padding: 1px 5px;
   border-radius: 3px;
@@ -495,7 +494,7 @@
   flex-wrap: wrap;
   gap: 6px;
   font-size: 0.67rem;
-  color: #cbd5e1;
+  color: var(--text-secondary);
   font-family: 'JetBrains Mono', monospace;
 }
 
@@ -522,7 +521,7 @@
   align-items: center;
   gap: 8px;
   font-size: 0.68rem;
-  color: #94a3b8;
+  color: var(--text-muted);
   background: #0d121c;
   border: 1px solid #1c2536;
   border-radius: 4px;
@@ -567,7 +566,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #cbd5e1;
+  color: var(--text-secondary);
 }
 
 .agent-competitor-list .comp-price {

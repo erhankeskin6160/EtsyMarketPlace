@@ -230,46 +230,47 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       position: fixed;
       bottom: 66px;
       right: 18px;
-      z-index: 9999;
+      z-index: var(--z-copilot);
     }
     .copilot-fab {
       display: flex;
       align-items: center;
       gap: 8px;
       padding: 9px 15px;
-      background: linear-gradient(135deg, #4f46e5, #0ea5e9);
-      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--accent-brand-border);
       border-radius: 999px;
-      color: #fff;
-      font-weight: 700;
-      font-size: 0.82rem;
+      color: var(--text-primary);
+      font-weight: 600;
+      font-size: 0.8rem;
       cursor: pointer;
-      box-shadow: 0 6px 18px rgba(79, 70, 229, 0.38);
-      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: var(--shadow-md);
+      transition: transform 150ms ease-out, border-color 150ms ease-out, background-color 150ms ease-out;
     }
     .copilot-fab:hover {
-      transform: translateY(-2px) scale(1.03);
-      box-shadow: 0 12px 30px rgba(14, 165, 233, 0.55);
+      transform: translateY(-2px);
+      border-color: var(--accent-brand);
+      background: var(--bg-surface-hover);
     }
 
     .copilot-window {
       position: fixed;
       bottom: 24px;
-      right: 28px;
-      width: 480px;
-      height: 660px;
-      background: #0b1120;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 20px;
+      right: 24px;
+      width: 460px;
+      height: min(640px, calc(100dvh - 48px));
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
       display: flex;
       flex-direction: column;
-      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.75);
-      z-index: 10000;
+      box-shadow: var(--shadow-lg);
+      z-index: var(--z-copilot);
       overflow: hidden;
-      animation: slide-up 0.25s ease-out;
+      animation: slide-up 180ms ease-out;
     }
     @keyframes slide-up {
-      from { transform: translateY(20px); opacity: 0; }
+      from { transform: translateY(12px); opacity: 0; }
       to { transform: translateY(0); opacity: 1; }
     }
 
@@ -277,51 +278,52 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .drag-drop-overlay {
       position: absolute;
       inset: 0;
-      background: rgba(15, 23, 42, 0.92);
-      backdrop-filter: blur(4px);
+      background: var(--bg-backdrop);
       z-index: 50;
       display: flex;
       align-items: center;
       justify-content: center;
       pointer-events: none;
-      border: 2px dashed #38bdf8;
-      border-radius: 20px;
+      border: 2px dashed var(--accent-brand);
+      border-radius: var(--radius-lg);
     }
     .drop-card {
       text-align: center;
-      color: #f8fafc;
+      color: var(--text-primary);
+      background: var(--bg-surface-elevated);
+      padding: 20px 28px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
     }
     .drop-icon {
-      font-size: 3rem;
+      font-size: 2rem;
       display: block;
       margin-bottom: 8px;
-      animation: pulse 1.5s infinite;
     }
     .drop-card h4 {
       margin: 0 0 4px 0;
-      font-size: 1.1rem;
+      font-size: 1rem;
       font-weight: 700;
-      color: #38bdf8;
+      color: var(--accent-brand);
     }
     .drop-card p {
       margin: 0;
       font-size: 0.8rem;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
 
     .window-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 14px 18px;
-      background: rgba(15, 23, 42, 0.95);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(8px);
+      padding: 12px 14px;
+      background: var(--bg-surface-subtle);
+      border-bottom: 1px solid var(--border-subtle);
     }
     .header-info {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       overflow: hidden;
       max-width: 58%;
     }
@@ -330,143 +332,138 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     }
     .copilot-title {
       margin: 0;
-      font-size: 0.92rem;
+      font-size: 0.88rem;
       font-weight: 700;
-      color: #f8fafc;
-      letter-spacing: -0.2px;
+      color: var(--text-primary);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .copilot-sub {
       display: block;
-      font-size: 0.72rem;
-      color: #94a3b8;
+      font-size: 0.7rem;
+      color: var(--text-muted);
       margin-top: 1px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
     }
     .header-actions {
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
     }
     .btn-new-chat {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.25), rgba(56, 189, 248, 0.25));
-      border: 1px solid rgba(99, 102, 241, 0.4);
-      color: #38bdf8;
-      border-radius: 8px;
+      background: var(--accent-brand-soft);
+      border: 1px solid var(--accent-brand-border);
+      color: var(--accent-brand);
+      border-radius: var(--radius-sm);
       padding: 4px 8px;
       font-size: 0.72rem;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.2s;
+      transition: background-color 150ms ease-out, color 150ms ease-out;
     }
     .btn-new-chat:hover {
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.45), rgba(56, 189, 248, 0.45));
-      border-color: #38bdf8;
-      color: #fff;
-      transform: scale(1.03);
+      background: var(--accent-brand);
+      color: var(--accent-brand-foreground);
     }
     .btn-icon, .btn-close {
       background: transparent;
       border: none;
-      color: #94a3b8;
-      font-size: 1.05rem;
+      color: var(--text-muted);
+      font-size: 0.95rem;
       cursor: pointer;
       padding: 4px 6px;
-      border-radius: 6px;
-      transition: all 0.2s;
+      border-radius: var(--radius-sm);
+      transition: background-color 150ms ease-out, color 150ms ease-out;
     }
     .btn-icon:hover, .btn-close:hover {
-      color: #f8fafc;
-      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-primary);
+      background: var(--bg-surface-hover);
     }
     .btn-icon.active {
-      background: rgba(56, 189, 248, 0.2);
-      color: #38bdf8;
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      background: var(--accent-brand-soft);
+      color: var(--accent-brand);
+      border: 1px solid var(--accent-brand-border);
     }
 
     /* History Drawer */
     .history-drawer {
       position: absolute;
-      top: 61px;
+      top: 57px;
       left: 0;
       right: 0;
       bottom: 0;
-      background: rgba(11, 17, 32, 0.98);
-      backdrop-filter: blur(12px);
+      background: var(--bg-surface);
       z-index: 100;
       display: flex;
       flex-direction: column;
-      animation: fadeIn 0.2s ease-out;
-      border-bottom-left-radius: 16px;
-      border-bottom-right-radius: 16px;
+      border-bottom-left-radius: var(--radius-lg);
+      border-bottom-right-radius: var(--radius-lg);
     }
     .history-drawer-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 12px 16px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      background: rgba(15, 23, 42, 0.7);
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-surface-subtle);
     }
     .history-drawer-title {
-      font-size: 0.85rem;
+      font-size: 0.82rem;
       font-weight: 700;
-      color: #f8fafc;
+      color: var(--text-primary);
     }
     .btn-close-drawer {
       background: transparent;
       border: none;
-      color: #94a3b8;
-      font-size: 0.9rem;
+      color: var(--text-muted);
+      font-size: 0.88rem;
       cursor: pointer;
       padding: 2px 6px;
       border-radius: 4px;
     }
     .btn-close-drawer:hover {
-      color: #fff;
-      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-primary);
+      background: var(--bg-surface-hover);
     }
     .history-list {
       flex: 1;
       overflow-y: auto;
-      padding: 12px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 6px;
     }
     .history-empty {
-      padding: 30px 16px;
+      padding: 28px 16px;
       text-align: center;
-      color: #64748b;
-      font-size: 0.82rem;
+      color: var(--text-muted);
+      font-size: 0.8rem;
     }
     .history-card {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      background: #151f32;
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      border-radius: 10px;
-      padding: 10px 12px;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
       cursor: pointer;
-      transition: all 0.2s;
+      transition: background-color 150ms ease-out, border-color 150ms ease-out;
     }
     .history-card:hover {
-      background: #1e293b;
-      border-color: rgba(56, 189, 248, 0.3);
-      transform: translateX(2px);
+      background: var(--bg-surface-hover);
+      border-color: var(--border-strong);
     }
     .history-card.active {
-      border-color: #6366f1;
-      background: rgba(99, 102, 241, 0.15);
+      border-color: var(--accent-brand-border);
+      background: var(--accent-brand-soft);
     }
     .history-card-body {
       flex: 1;
@@ -474,9 +471,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       margin-right: 8px;
     }
     .history-card-title {
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       font-weight: 600;
-      color: #f1f5f9;
+      color: var(--text-primary);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -484,7 +481,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     }
     .history-card-preview {
       font-size: 0.72rem;
-      color: #93c5fd;
+      color: var(--text-secondary);
       margin-top: 2px;
       margin-bottom: 3px;
       white-space: nowrap;
@@ -496,8 +493,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       margin-left: 3px;
       font-size: 0.65rem;
       font-weight: 700;
-      color: #38bdf8;
-      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent-brand);
+      background: var(--accent-brand-soft);
       border-radius: 10px;
       padding: 0 4px;
     }
@@ -506,7 +503,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       align-items: center;
       gap: 6px;
       font-size: 0.68rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin-top: 3px;
       flex-wrap: wrap;
     }
@@ -514,10 +511,10 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      color: #38bdf8;
+      color: var(--accent-brand);
       font-weight: 600;
       font-size: 0.68rem;
-      background: rgba(14, 165, 233, 0.15);
+      background: var(--accent-brand-soft);
       padding: 1px 6px;
       border-radius: 4px;
     }
@@ -525,70 +522,64 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       width: 5px;
       height: 5px;
       border-radius: 50%;
-      background-color: #38bdf8;
-      animation: pulse-dot 1.2s infinite ease-in-out;
-    }
-    @keyframes pulse-dot {
-      0%, 100% { opacity: 0.3; transform: scale(0.8); }
-      50% { opacity: 1; transform: scale(1.2); }
+      background-color: var(--accent-brand);
     }
     .btn-del-session {
       background: transparent;
       border: none;
-      color: #64748b;
-      font-size: 0.85rem;
+      color: var(--text-muted);
+      font-size: 0.82rem;
       cursor: pointer;
       padding: 4px 6px;
       border-radius: 4px;
-      transition: all 0.2s;
     }
     .btn-del-session:hover {
-      color: #ef4444;
-      background: rgba(239, 68, 68, 0.15);
+      color: var(--status-danger);
+      background: var(--status-danger-soft);
     }
 
     .messages-container {
       flex: 1;
       overflow-y: auto;
-      padding: 16px;
+      padding: 14px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
-      background: #070d19;
+      gap: 12px;
+      background: var(--bg-canvas);
     }
     .msg-bubble {
       max-width: 88%;
-      padding: 12px 16px;
-      border-radius: 14px;
-      font-size: 0.84rem;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      font-size: 0.83rem;
       line-height: 1.5;
       word-break: break-word;
     }
     .msg-bubble.user {
       align-self: flex-end;
-      background: linear-gradient(135deg, #4f46e5, #6366f1);
-      color: #ffffff;
-      border-bottom-right-radius: 4px;
+      background: var(--accent-brand);
+      color: var(--accent-brand-foreground);
+      border-bottom-right-radius: 3px;
     }
     .msg-bubble.assistant {
       align-self: flex-start;
-      background: #151f32;
-      color: #f1f5f9;
-      border-bottom-left-radius: 4px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border-bottom-left-radius: 3px;
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-xs);
     }
     .msg-author {
-      font-size: 0.7rem;
+      font-size: 0.68rem;
       font-weight: 700;
-      color: rgba(255, 255, 255, 0.65);
+      opacity: 0.72;
       margin-bottom: 4px;
     }
     .msg-time {
       display: block;
-      font-size: 0.65rem;
-      color: rgba(255, 255, 255, 0.4);
-      margin-top: 6px;
+      font-size: 0.64rem;
+      opacity: 0.6;
+      margin-top: 5px;
       text-align: right;
     }
 
@@ -596,92 +587,89 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .copilot-table-wrap {
       width: 100%;
       overflow-x: auto;
-      margin: 10px 0;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(15, 23, 42, 0.75);
+      margin: 8px 0;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-subtle);
     }
     .copilot-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.76rem;
-      color: #e2e8f0;
+      font-size: 0.75rem;
+      color: var(--text-primary);
       white-space: nowrap;
     }
     .copilot-table th {
-      background: rgba(56, 189, 248, 0.15);
-      color: #38bdf8;
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
       font-weight: 700;
-      padding: 8px 12px;
+      padding: 7px 10px;
       text-align: left;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      border-bottom: 1px solid var(--border-subtle);
     }
     .copilot-table td {
-      padding: 7px 12px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border-subtle);
     }
     .copilot-table tr:last-child td {
       border-bottom: none;
     }
-    .copilot-table tr:hover td {
-      background: rgba(255, 255, 255, 0.04);
-    }
     .copilot-h2 {
-      font-size: 1.05rem;
-      font-weight: 800;
-      color: #38bdf8;
-      margin: 12px 0 6px 0;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin: 10px 0 5px 0;
     }
     .copilot-h3 {
-      font-size: 0.95rem;
+      font-size: 0.9rem;
       font-weight: 700;
-      color: #f8fafc;
-      margin: 10px 0 4px 0;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+      margin: 9px 0 4px 0;
+      border-bottom: 1px solid var(--border-subtle);
       padding-bottom: 3px;
     }
     .copilot-h4 {
-      font-size: 0.88rem;
+      font-size: 0.84rem;
       font-weight: 700;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       margin: 8px 0 3px 0;
     }
     .copilot-quote {
-      border-left: 3px solid #6366f1;
-      background: rgba(99, 102, 241, 0.1);
+      border-left: 3px solid var(--accent-brand);
+      background: var(--accent-brand-soft);
       margin: 8px 0;
-      padding: 6px 12px;
+      padding: 6px 10px;
       border-radius: 0 6px 6px 0;
       font-style: italic;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
     .copilot-list {
       margin: 4px 0;
-      padding-left: 20px;
+      padding-left: 18px;
     }
     .copilot-list li {
       margin-bottom: 3px;
-      color: #e2e8f0;
+      color: var(--text-primary);
     }
     .copilot-hr {
       border: none;
-      border-top: 1px solid rgba(255, 255, 255, 0.1);
-      margin: 12px 0;
+      border-top: 1px solid var(--border-subtle);
+      margin: 10px 0;
     }
     .copilot-inline-code {
-      background: rgba(255, 255, 255, 0.1);
-      color: #38bdf8;
-      padding: 2px 6px;
+      background: var(--bg-surface-subtle);
+      color: var(--accent-brand);
+      padding: 1px 5px;
       border-radius: 4px;
-      font-size: 0.75rem;
-      font-family: monospace;
+      font-size: 0.74rem;
+      font-family: 'JetBrains Mono', monospace;
     }
 
     /* Message Attachments */
     .msg-attachments-wrap {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
       margin-bottom: 8px;
     }
     .att-card {
@@ -690,25 +678,21 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .att-img-card {
       display: flex;
       flex-direction: column;
-      width: 190px;
-      background: #090e1a;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      border-radius: 10px;
+      width: 180px;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
       overflow: hidden;
       cursor: pointer;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     }
     .att-img-card:hover {
-      transform: translateY(-2px);
-      border-color: #38bdf8;
-      box-shadow: 0 6px 18px rgba(56, 189, 248, 0.25);
+      border-color: var(--accent-brand);
     }
     .att-img-viewport {
       width: 100%;
-      height: 120px;
+      height: 112px;
       position: relative;
-      background: #050811;
+      background: var(--bg-canvas);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -720,7 +704,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       max-height: 100%;
       width: auto;
       height: auto;
-      object-fit: contain; /* NEVER CROPS OR DISTORTS - KESİNLİKLE KIRPMAZ VEYA BOZMAZ */
+      object-fit: contain;
       display: block;
       border-radius: 4px;
     }
@@ -728,16 +712,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       position: absolute;
       bottom: 6px;
       right: 6px;
-      background: rgba(0, 0, 0, 0.75);
-      backdrop-filter: blur(4px);
-      color: #38bdf8;
+      background: var(--bg-surface-elevated);
+      color: var(--text-primary);
       font-size: 0.65rem;
       font-weight: 600;
       padding: 2px 6px;
       border-radius: 4px;
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      border: 1px solid var(--border-subtle);
       opacity: 0;
-      transition: opacity 0.2s;
+      transition: opacity 150ms ease-out;
     }
     .att-img-card:hover .att-zoom-badge {
       opacity: 1;
@@ -746,30 +729,30 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 6px 8px;
-      background: #0f172a;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 5px 8px;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border-subtle);
       font-size: 0.68rem;
     }
     .att-name-label {
-      max-width: 120px;
+      max-width: 115px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      color: #e2e8f0;
+      color: var(--text-primary);
       font-weight: 500;
     }
     .att-size-label {
-      color: #94a3b8;
+      color: var(--text-muted);
     }
     .msg-att-doc {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: rgba(0, 0, 0, 0.25);
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
       padding: 4px 8px;
-      border-radius: 8px;
+      border-radius: var(--radius-sm);
       font-size: 0.72rem;
     }
     .doc-name {
@@ -779,7 +762,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       white-space: nowrap;
     }
     .doc-size {
-      color: rgba(255, 255, 255, 0.5);
+      opacity: 0.7;
     }
 
     .thinking {
@@ -791,7 +774,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       display: inline-block;
       width: 6px;
       height: 6px;
-      background: #38bdf8;
+      background: var(--accent-brand);
       border-radius: 50%;
       margin-right: 3px;
       animation: bounce 1.4s infinite both;
@@ -804,7 +787,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     }
     .thinking-text {
       font-size: 0.78rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-style: italic;
     }
     .streaming-badge {
@@ -814,42 +797,42 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       border-radius: 999px;
       font-size: 0.65rem;
       font-weight: 600;
-      color: #38bdf8;
-      background: rgba(56, 189, 248, 0.14);
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--accent-brand);
+      background: var(--accent-brand-soft);
+      border: 1px solid var(--accent-brand-border);
     }
     .streaming-status-pill {
       font-size: 0.72rem;
-      color: #93c5fd;
+      color: var(--text-muted);
       margin-bottom: 6px;
     }
 
     .quick-prompts {
       display: flex;
       gap: 6px;
-      padding: 8px 14px;
-      background: #0b1120;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 8px 12px;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border-subtle);
       overflow-x: auto;
       scrollbar-width: none;
     }
     .quick-prompts::-webkit-scrollbar { display: none; }
     .q-chip {
       white-space: nowrap;
-      padding: 6px 12px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 16px;
-      color: #cbd5e1;
+      padding: 5px 10px;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      color: var(--text-secondary);
       font-size: 0.72rem;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.2s;
+      transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
     }
     .q-chip:hover {
-      background: rgba(79, 70, 229, 0.25);
-      border-color: #6366f1;
-      color: #fff;
+      background: var(--accent-brand-soft);
+      border-color: var(--accent-brand-border);
+      color: var(--accent-brand);
     }
 
     /* ATTACHMENT STAGING BAR */
@@ -858,8 +841,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       align-items: center;
       justify-content: space-between;
       padding: 8px 12px;
-      background: #0f172a;
-      border-top: 1px solid rgba(56, 189, 248, 0.2);
+      background: var(--bg-surface-subtle);
+      border-top: 1px solid var(--border-subtle);
       gap: 8px;
       overflow-x: auto;
     }
@@ -875,9 +858,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       display: flex;
       align-items: center;
       gap: 6px;
-      background: #1e293b;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 8px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
       padding: 4px 8px;
       font-size: 0.72rem;
       white-space: nowrap;
@@ -900,29 +883,26 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       max-width: 110px;
       overflow: hidden;
       text-overflow: ellipsis;
-      color: #f1f5f9;
+      color: var(--text-primary);
       font-weight: 600;
     }
     .staging-size {
-      color: #94a3b8;
+      color: var(--text-muted);
       font-size: 0.65rem;
     }
     .btn-remove-att {
       background: transparent;
       border: none;
-      color: #ef4444;
+      color: var(--status-danger);
       font-size: 0.75rem;
       cursor: pointer;
       padding: 2px 4px;
       border-radius: 4px;
     }
-    .btn-remove-att:hover {
-      background: rgba(239, 68, 68, 0.2);
-    }
     .btn-clear-all-att {
       background: transparent;
       border: none;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-size: 0.7rem;
       cursor: pointer;
       white-space: nowrap;
@@ -930,73 +910,68 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       border-radius: 6px;
     }
     .btn-clear-all-att:hover {
-      color: #ef4444;
-      background: rgba(239, 68, 68, 0.15);
+      color: var(--status-danger);
+      background: var(--status-danger-soft);
     }
 
     .input-bar {
       display: flex;
       align-items: center;
-      padding: 10px 14px;
-      background: #111a2e;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 10px 12px;
+      background: var(--bg-surface-subtle);
+      border-top: 1px solid var(--border-subtle);
       gap: 8px;
     }
     .btn-attach {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 10px;
-      width: 38px;
-      height: 38px;
-      color: #38bdf8;
-      font-size: 1.2rem;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      width: 36px;
+      height: 36px;
+      color: var(--text-secondary);
+      font-size: 1rem;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: all 0.2s;
       flex-shrink: 0;
     }
     .btn-attach:hover {
-      background: rgba(56, 189, 248, 0.2);
-      border-color: #38bdf8;
-      transform: scale(1.05);
+      border-color: var(--accent-brand);
+      color: var(--accent-brand);
     }
     .chat-input {
       flex: 1;
-      background: #070d19;
-      border: 1px solid #1e293b;
-      border-radius: 12px;
-      padding: 10px 14px;
-      color: #fff;
-      font-size: 0.85rem;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      color: var(--text-primary);
+      font-size: 0.84rem;
       outline: none;
-      transition: border-color 0.2s;
     }
     .chat-input:focus {
-      border-color: #6366f1;
+      border-color: var(--border-focus);
     }
     .btn-send {
-      width: 38px;
-      height: 38px;
-      background: linear-gradient(135deg, #4f46e5, #0ea5e9);
+      width: 36px;
+      height: 36px;
+      background: var(--accent-brand);
       border: none;
-      border-radius: 10px;
-      color: white;
-      font-size: 1.1rem;
+      border-radius: var(--radius-sm);
+      color: var(--accent-brand-foreground);
+      font-size: 1rem;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: all 0.2s;
       flex-shrink: 0;
     }
     .btn-send:hover:not(:disabled) {
-      transform: scale(1.05);
-      background: linear-gradient(135deg, #4338ca, #0284c7);
+      background: var(--accent-brand-hover);
     }
     .btn-send:disabled {
-      opacity: 0.4;
+      opacity: 0.45;
       cursor: not-allowed;
     }
 
@@ -1004,9 +979,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .image-modal-overlay {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.85);
-      backdrop-filter: blur(6px);
-      z-index: 20000;
+      background: var(--bg-backdrop);
+      z-index: var(--z-ai-hub-modal);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1015,26 +989,26 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .image-modal-content {
       position: relative;
       max-width: 90vw;
-      max-height: 90vh;
+      max-height: 90dvh;
     }
     .modal-large-img {
       max-width: 100%;
-      max-height: 85vh;
-      border-radius: 12px;
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.2);
+      max-height: 85dvh;
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-lg);
+      border: 1px solid var(--border-strong);
     }
     .btn-close-modal {
       position: absolute;
-      top: -16px;
-      right: -16px;
-      width: 36px;
-      height: 36px;
+      top: -14px;
+      right: -14px;
+      width: 34px;
+      height: 34px;
       border-radius: 50%;
-      background: #ef4444;
-      border: 2px solid #fff;
-      color: white;
-      font-size: 1.1rem;
+      background: var(--status-danger);
+      border: 2px solid var(--bg-surface);
+      color: #ffffff;
+      font-size: 1rem;
       font-weight: 700;
       cursor: pointer;
       display: flex;

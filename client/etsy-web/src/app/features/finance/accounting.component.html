@@ -54,38 +54,45 @@
         </div>
 
         <!-- Action Buttons -->
-        <button class="bar-btn refresh" (click)="refreshFromEtsy()" [disabled]="isRefreshing">
-          <span class="btn-icon">🔄</span> {{ isRefreshing ? t('finance.accounting.refreshingBtn') : t('finance.accounting.refreshBtn') }}
+        <button type="button" class="bar-btn refresh" (click)="refreshFromEtsy()" [disabled]="isRefreshing">
+          <i class="fa-solid fa-arrows-rotate" [class.fa-spin]="isRefreshing" aria-hidden="true"></i>
+          <span>{{ isRefreshing ? t('finance.accounting.refreshingBtn') : t('finance.accounting.refreshBtn') }}</span>
         </button>
 
-        <button class="bar-btn secondary" (click)="openCostManager()">
-          <span class="btn-icon">🏷️</span> {{ t('finance.accounting.productCostsBtn') }}
+        <button type="button" class="bar-btn secondary" (click)="openCostManager()">
+          <i class="fa-solid fa-tags" aria-hidden="true"></i>
+          <span>{{ t('finance.accounting.productCostsBtn') }}</span>
         </button>
 
-        <button class="bar-btn accent" (click)="openApiSettings()">
-          <span class="btn-icon">⚙️</span> {{ t('finance.accounting.apiSettingsBtn') }}
+        <button type="button" class="bar-btn secondary" (click)="openApiSettings()">
+          <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+          <span>{{ t('finance.accounting.apiSettingsBtn') }}</span>
         </button>
 
         <!-- Auto Rate Checkbox -->
         <div class="rate-toggle-group">
           <label class="checkbox-label">
             <input type="checkbox" [(ngModel)]="autoRateEnabled" (change)="onAutoRateToggle()" />
-            <span class="flag-icon">🇹🇷</span> {{ t('finance.accounting.autoRateLabel') }}
+            <i class="fa-solid fa-arrow-right-arrow-left text-muted" aria-hidden="true"></i>
+            <span>{{ t('finance.accounting.autoRateLabel') }}</span>
           </label>
-          <span class="live-rate-badge">{{ liveRate.toFixed(2) }} ₺</span>
+          <span class="live-rate-badge tabular-nums">{{ liveRate.toFixed(2) }} ₺</span>
         </div>
 
         <!-- Excel, Telegram, VDS Buttons -->
-        <button class="bar-btn excel" (click)="exportExcel()">
-          <span class="btn-icon">📊</span> {{ t('finance.accounting.excelBtn') }}
+        <button type="button" class="bar-btn secondary" (click)="exportExcel()">
+          <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
+          <span>{{ t('finance.accounting.excelBtn') }}</span>
         </button>
 
-        <button class="bar-btn telegram" (click)="sendTelegramReport()">
-          <span class="btn-icon">✈️</span> {{ t('finance.accounting.telegramBtn') }}
+        <button type="button" class="bar-btn secondary" (click)="sendTelegramReport()">
+          <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+          <span>{{ t('finance.accounting.telegramBtn') }}</span>
         </button>
 
-        <button class="bar-btn vds" (click)="syncVds()" [disabled]="isSyncingVds">
-          <span class="btn-icon">☁️</span> {{ isSyncingVds ? t('finance.accounting.syncingVdsBtn') : t('finance.accounting.syncVdsBtn') }}
+        <button type="button" class="bar-btn secondary" (click)="syncVds()" [disabled]="isSyncingVds">
+          <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
+          <span>{{ isSyncingVds ? t('finance.accounting.syncingVdsBtn') : t('finance.accounting.syncVdsBtn') }}</span>
         </button>
       </div>
 
@@ -106,7 +113,7 @@
           <!-- Kullanılabilir Bakiye -->
           <div class="reserve-metric-box">
             <span class="metric-lbl">{{ t('finance.accounting.reserveAvailable') }}</span>
-            <span class="metric-val" [ngClass]="reserveSnapshot.currentBalanceTry >= 0 ? 'text-emerald' : 'text-danger'">
+            <span class="metric-val tabular-nums" [ngClass]="reserveSnapshot.currentBalanceTry >= 0 ? 'text-emerald' : 'text-danger'">
               {{ formatSignedTry(reserveSnapshot.currentBalanceTry) }}
             </span>
           </div>
@@ -114,7 +121,7 @@
           <!-- Rezervedeki Para -->
           <div class="reserve-metric-box">
             <span class="metric-lbl">{{ t('finance.accounting.reserveHeld', { pct: reserveSnapshot.reservePercent }) }}</span>
-            <span class="metric-val text-warning">
+            <span class="metric-val text-warning tabular-nums">
               ₺{{ formatNumber(reserveSnapshot.pendingBalanceTry) }}
             </span>
           </div>
@@ -122,39 +129,62 @@
           <!-- Toplam Etsy Fonu -->
           <div class="reserve-metric-box">
             <span class="metric-lbl">{{ t('finance.accounting.reserveTotal') }}</span>
-            <span class="metric-val" [ngClass]="reserveSnapshot.totalFundsTry >= 0 ? 'text-emerald' : 'text-danger'">
+            <span class="metric-val tabular-nums" [ngClass]="reserveSnapshot.totalFundsTry >= 0 ? 'text-emerald' : 'text-danger'">
               {{ formatSignedTry(reserveSnapshot.totalFundsTry) }}
             </span>
           </div>
 
           <!-- Denetim ve Senkron Butonu -->
           <div class="reserve-action-box">
-            <button class="btn-sync-reserve" (click)="openSyncModal()" [title]="t('finance.accounting.reserveSyncTooltip')">
-              <span class="sync-icon">⚡</span> {{ t('finance.accounting.reserveSyncBtn') }}
+            <button type="button" class="btn-sync-reserve" (click)="openSyncModal()" [title]="t('finance.accounting.reserveSyncTooltip')">
+              <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+              <span>{{ t('finance.accounting.reserveSyncBtn') }}</span>
             </button>
           </div>
         </div>
       </div>
 
-      <!-- 2. NINE FINANCIAL KPI CARDS (Matching FinancialReportForm.cs Image 2) -->
-      <div class="kpi-grid-9">
+      <!-- 2. PRECISION FINANCIAL KPI HIERARCHY (3 Hero KPIs + 6 Breakdown Cards) -->
+      <div class="kpi-hero-3">
         <!-- 1. Brüt Satış -->
-        <div class="kpi-card gross interactive-kpi" (click)="openSalesAnalysisModal()" [title]="t('finance.accounting.kpiGrossTooltip')">
+        <div class="kpi-card kpi-card-hero gross interactive-kpi" (click)="openSalesAnalysisModal()" [title]="t('finance.accounting.kpiGrossTooltip')">
           <div class="kpi-header">
             <span class="kpi-title">{{ t('finance.accounting.kpiGrossTitle') }}</span>
             <span class="kpi-zoom-hint">{{ t('finance.accounting.detailHint') }}</span>
           </div>
-          <div class="kpi-value text-emerald">{{ formatKpi(grossSalesTry, grossSalesUsd) }}</div>
+          <div class="kpi-value kpi-value-hero text-emerald tabular-nums">{{ formatKpi(grossSalesTry, grossSalesUsd) }}</div>
           <div class="kpi-indicator emerald"></div>
         </div>
 
+        <!-- 8. Gerçek Net Kâr / Zarar (Primary Parity Focus) -->
+        <div class="kpi-card kpi-card-hero real-profit highlight interactive-kpi" [class.danger]="realNetProfitTry < 0" (click)="openBalanceAnalysisModal()" [title]="t('finance.accounting.kpiRealProfitTooltip')">
+          <div class="kpi-header">
+            <span class="kpi-title" [class.text-danger]="realNetProfitTry < 0">{{ realNetProfitTry >= 0 ? t('finance.accounting.kpiRealProfitTitle') : t('finance.accounting.kpiRealLossTitle') }}</span>
+            <span class="kpi-zoom-hint">{{ t('finance.accounting.detailHint') }}</span>
+          </div>
+          <div class="kpi-value kpi-value-hero tabular-nums" [ngClass]="realNetProfitTry >= 0 ? 'text-emerald' : 'text-danger'">{{ formatKpi(realNetProfitTry, realNetProfitUsd) }}</div>
+          <div class="kpi-indicator" [ngClass]="realNetProfitTry >= 0 ? 'emerald' : 'crimson'"></div>
+        </div>
+
+        <!-- 9. Banka Yatırımı -->
+        <div class="kpi-card kpi-card-hero payouts interactive-kpi" (click)="openBankPayoutModal()" [title]="t('finance.accounting.kpiPayoutsTooltip')">
+          <div class="kpi-header">
+            <span class="kpi-title">{{ t('finance.accounting.kpiPayoutsTitle') }}</span>
+            <span class="kpi-zoom-hint">{{ t('finance.accounting.detailHint') }}</span>
+          </div>
+          <div class="kpi-value kpi-value-hero text-emerald tabular-nums">{{ formatKpi(bankPayoutsTry, bankPayoutsUsd) }}</div>
+          <div class="kpi-indicator emerald"></div>
+        </div>
+      </div>
+
+      <div class="kpi-grid-6">
         <!-- 2. Etsy Kesintisi -->
         <div class="kpi-card fee interactive-kpi" (click)="openFeesAnalysisModal()" [title]="t('finance.accounting.kpiFeesTooltip')">
           <div class="kpi-header">
             <span class="kpi-title">{{ t('finance.accounting.kpiFeesTitle') }}</span>
             <span class="kpi-zoom-hint">{{ t('finance.accounting.detailHint') }}</span>
           </div>
-          <div class="kpi-value text-danger">-{{ formatKpi(etsyFeesTry, etsyFeesUsd) }}</div>
+          <div class="kpi-value text-danger tabular-nums">-{{ formatKpi(etsyFeesTry, etsyFeesUsd) }}</div>
           <div class="kpi-indicator red"></div>
         </div>
 
@@ -164,7 +194,7 @@
             <span class="kpi-title">{{ t('finance.accounting.kpiInnerAdsTitle') }}</span>
             <span class="kpi-zoom-hint">{{ t('finance.accounting.detailHint') }}</span>
           </div>
-          <div class="kpi-value text-danger">-{{ formatKpi(innerAdsTry, innerAdsUsd) }}</div>
+          <div class="kpi-value text-danger tabular-nums">-{{ formatKpi(innerAdsTry, innerAdsUsd) }}</div>
           <div class="kpi-indicator red"></div>
         </div>
 
@@ -174,7 +204,7 @@
             <span class="kpi-title">{{ t('finance.accounting.kpiOffsiteAdsTitle') }}</span>
             <span class="kpi-zoom-hint">{{ t('finance.accounting.detailHint') }}</span>
           </div>
-          <div class="kpi-value text-danger">-{{ formatKpi(offsiteAdsTry, offsiteAdsUsd) }}</div>
+          <div class="kpi-value text-danger tabular-nums">-{{ formatKpi(offsiteAdsTry, offsiteAdsUsd) }}</div>
           <div class="kpi-indicator red"></div>
         </div>
 
@@ -184,7 +214,7 @@
             <span class="kpi-title">{{ t('finance.accounting.kpiRefundsTitle') }}</span>
             <span class="kpi-zoom-hint">{{ t('finance.accounting.detailHint') }}</span>
           </div>
-          <div class="kpi-value text-danger">-{{ formatKpi(refundsTry, refundsUsd) }}</div>
+          <div class="kpi-value text-danger tabular-nums">-{{ formatKpi(refundsTry, refundsUsd) }}</div>
           <div class="kpi-indicator red"></div>
         </div>
 
@@ -194,7 +224,7 @@
             <span class="kpi-title">{{ netIncomeTry >= 0 ? t('finance.accounting.kpiNetIncomeTitle') : t('finance.accounting.kpiNetIncomeDebtTitle') }}</span>
             <span class="kpi-zoom-hint">{{ t('finance.accounting.detailHint') }}</span>
           </div>
-          <div class="kpi-value" [ngClass]="netIncomeTry >= 0 ? 'text-emerald' : 'text-danger'">{{ formatKpi(netIncomeTry, netIncomeUsd) }}</div>
+          <div class="kpi-value tabular-nums" [ngClass]="netIncomeTry >= 0 ? 'text-emerald' : 'text-danger'">{{ formatKpi(netIncomeTry, netIncomeUsd) }}</div>
           <div class="kpi-indicator" [ngClass]="netIncomeTry >= 0 ? 'indigo' : 'crimson'"></div>
         </div>
 
@@ -204,28 +234,8 @@
             <span class="kpi-title">{{ t('finance.accounting.kpiCostsTitle') }}</span>
             <span class="kpi-zoom-hint">{{ t('finance.accounting.detailHint') }}</span>
           </div>
-          <div class="kpi-value text-danger">-{{ formatKpi(productCostsTry, productCostsUsd) }}</div>
+          <div class="kpi-value text-danger tabular-nums">-{{ formatKpi(productCostsTry, productCostsUsd) }}</div>
           <div class="kpi-indicator red"></div>
-        </div>
-
-        <!-- 8. Gerçek Net Kâr -->
-        <div class="kpi-card real-profit highlight interactive-kpi" [class.danger]="realNetProfitTry < 0" (click)="openBalanceAnalysisModal()" [title]="t('finance.accounting.kpiRealProfitTooltip')">
-          <div class="kpi-header">
-            <span class="kpi-title" [class.text-danger]="realNetProfitTry < 0">{{ realNetProfitTry >= 0 ? t('finance.accounting.kpiRealProfitTitle') : t('finance.accounting.kpiRealLossTitle') }}</span>
-            <span class="kpi-zoom-hint">{{ t('finance.accounting.detailHint') }}</span>
-          </div>
-          <div class="kpi-value" [ngClass]="realNetProfitTry >= 0 ? 'text-emerald' : 'text-danger'">{{ formatKpi(realNetProfitTry, realNetProfitUsd) }}</div>
-          <div class="kpi-indicator" [ngClass]="realNetProfitTry >= 0 ? 'emerald' : 'crimson'"></div>
-        </div>
-
-        <!-- 9. Banka Yatırımı -->
-        <div class="kpi-card payouts interactive-kpi" (click)="openBankPayoutModal()" [title]="t('finance.accounting.kpiPayoutsTooltip')">
-          <div class="kpi-header">
-            <span class="kpi-title">{{ t('finance.accounting.kpiPayoutsTitle') }}</span>
-            <span class="kpi-zoom-hint">{{ t('finance.accounting.detailHint') }}</span>
-          </div>
-          <div class="kpi-value text-emerald">{{ formatKpi(bankPayoutsTry, bankPayoutsUsd) }}</div>
-          <div class="kpi-indicator emerald"></div>
         </div>
       </div>
 

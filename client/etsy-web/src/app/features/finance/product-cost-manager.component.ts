@@ -239,13 +239,13 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
       margin: 0;
       font-size: 1.35rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
     }
 
     .page-subtitle {
       margin: 3px 0 0 0;
       font-size: 0.82rem;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
 
     .header-actions {
@@ -255,9 +255,9 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
     }
 
     .btn-back {
-      background: #1e293b;
-      border: 1px solid #334155;
-      color: #cbd5e1;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       padding: 9px 16px;
       font-weight: 600;
       font-size: 0.82rem;
@@ -267,8 +267,8 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
     }
 
     .btn-back:hover {
-      background: #334155;
-      color: #fff;
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
     }
 
     .btn-sync {
@@ -285,7 +285,7 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
 
     .btn-sync:hover:not(:disabled) {
       background: rgba(99, 102, 241, 0.35);
-      color: #fff;
+      color: var(--text-primary);
     }
 
     .btn-sync:disabled {
@@ -312,11 +312,10 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
     }
 
     .glass-card {
-      background: rgba(17, 24, 39, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 14px;
-      backdrop-filter: blur(8px);
     }
 
     .kpi-grid {
@@ -334,22 +333,22 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
     .kpi-lbl {
       font-size: 0.7rem;
       font-weight: 700;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
 
     .kpi-val {
       font-size: 1.3rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
     }
 
     .kpi-sub {
       font-size: 0.72rem;
-      color: #64748b;
+      color: var(--text-muted);
     }
 
-    .text-emerald { color: #10b981 !important; }
-    .text-amber { color: #f59e0b !important; }
+    .text-emerald { color: var(--status-success) !important; }
+    .text-amber { color: var(--status-warning) !important; }
     .text-rose { color: #f43f5e !important; }
 
     .toolbar-card {
@@ -371,15 +370,15 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
       left: 10px;
       top: 50%;
       transform: translateY(-50%);
-      color: #64748b;
+      color: var(--text-muted);
     }
 
     .std-input {
       width: 100%;
       box-sizing: border-box;
-      background: #0f172a;
-      border: 1px solid #334155;
-      color: #fff;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
       border-radius: 6px;
       padding: 8px 10px 8px 32px;
       font-size: 0.82rem;
@@ -396,9 +395,9 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
     }
 
     .filter-pill {
-      background: #1e293b;
-      border: 1px solid #334155;
-      color: #94a3b8;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
       padding: 6px 12px;
       border-radius: 20px;
       font-size: 0.76rem;
@@ -410,7 +409,7 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
     .filter-pill.active {
       background: rgba(16, 185, 129, 0.2);
       border-color: #10b981;
-      color: #34d399;
+      color: var(--status-success);
     }
 
     .table-card {
@@ -430,23 +429,23 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
     }
 
     .cost-table th {
-      background: rgba(15, 23, 42, 0.9);
-      color: #94a3b8;
+      background: var(--bg-surface);
+      color: var(--text-muted);
       font-weight: 700;
       padding: 12px 14px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid var(--border-subtle);
       white-space: nowrap;
     }
 
     .cost-table td {
       padding: 10px 14px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-      color: #e2e8f0;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       vertical-align: middle;
     }
 
     .cost-table tr:hover {
-      background: rgba(255, 255, 255, 0.02);
+      background: var(--bg-surface-hover);
     }
 
     .cost-table tr.row-missing {
@@ -461,7 +460,7 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
 
     .prod-title {
       font-weight: 600;
-      color: #f1f5f9;
+      color: var(--text-primary);
       display: -webkit-box;
       -webkit-line-clamp: 1;
       -webkit-box-orient: vertical;
@@ -470,20 +469,20 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
 
     .sku-tag {
       font-size: 0.7rem;
-      color: #64748b;
+      color: var(--text-muted);
       font-family: monospace;
     }
 
     .price-val {
       font-weight: 700;
-      color: #fff;
+      color: var(--text-primary);
     }
 
     .input-cell-wrap {
       display: inline-flex;
       align-items: center;
-      background: #0f172a;
-      border: 1px solid #334155;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 6px;
       padding: 2px 6px;
       width: 90px;
@@ -495,7 +494,7 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
 
     .cell-curr {
       font-size: 0.74rem;
-      color: #64748b;
+      color: var(--text-muted);
       margin-right: 2px;
     }
 
@@ -503,7 +502,7 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
       width: 100%;
       background: transparent;
       border: none;
-      color: #fff;
+      color: var(--text-primary);
       font-size: 0.8rem;
       font-weight: 600;
       outline: none;
@@ -522,7 +521,7 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
 
     .p-pct {
       font-size: 0.68rem;
-      color: #64748b;
+      color: var(--text-muted);
     }
 
     .status-badge {
@@ -534,13 +533,13 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
 
     .badge-ok {
       background: rgba(16, 185, 129, 0.15);
-      color: #34d399;
+      color: var(--status-success);
       border: 1px solid rgba(16, 185, 129, 0.3);
     }
 
     .badge-warn {
       background: rgba(244, 63, 94, 0.15);
-      color: #fb7185;
+      color: var(--status-danger);
       border: 1px solid rgba(244, 63, 94, 0.3);
     }
 
@@ -555,7 +554,7 @@ const STORAGE_KEY = 'etsy_product_costs_v1';
       border-radius: 8px;
       font-size: 0.85rem;
       font-weight: 600;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+      box-shadow: var(--shadow-md);
       z-index: 1000;
       animation: fadeIn 0.2s ease;
     }

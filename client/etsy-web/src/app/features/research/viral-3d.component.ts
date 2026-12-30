@@ -131,9 +131,9 @@ interface ViralModel {
   styles: [`
     .viral-view {
       padding: 24px;
-      background: #0b0f19;
-      color: #e2e8f0;
-      min-height: calc(100vh - 70px);
+      background: var(--bg-canvas);
+      color: var(--text-secondary);
+      min-height: calc(100dvh - 70px);
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
@@ -158,24 +158,24 @@ interface ViralModel {
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #f59e0b;
+      color: var(--status-warning);
     }
     .page-title {
       font-size: 1.35rem;
       font-weight: 700;
       margin: 0;
-      color: #f8fafc;
+      color: var(--text-primary);
     }
     .page-subtitle {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 2px 0 0 0;
     }
     .arbitrage-badge {
       padding: 8px 16px;
       background: rgba(245, 158, 11, 0.15);
       border: 1px solid rgba(245, 158, 11, 0.35);
-      color: #fbbf24;
+      color: var(--status-warning);
       border-radius: 20px;
       font-weight: 700;
       font-size: 0.85rem;
@@ -185,10 +185,10 @@ interface ViralModel {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background: rgba(30, 41, 59, 0.4);
+      background: var(--bg-surface-subtle);
       padding: 8px 14px;
       border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-subtle);
     }
     .platform-tabs {
       display: flex;
@@ -198,24 +198,24 @@ interface ViralModel {
       padding: 6px 14px;
       background: transparent;
       border: none;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-size: 0.82rem;
       border-radius: 6px;
       cursor: pointer;
       transition: all 0.2s;
     }
     .p-tab.active {
-      background: #6366f1;
+      background: var(--accent-brand);
       color: #fff;
       font-weight: 600;
     }
     .search-input {
       width: 280px;
       padding: 7px 12px;
-      background: rgba(15, 23, 42, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 6px;
-      color: #fff;
+      color: var(--text-primary);
       font-size: 0.82rem;
       outline: none;
     }
@@ -226,8 +226,8 @@ interface ViralModel {
       gap: 20px;
     }
     .model-card {
-      background: rgba(30, 41, 59, 0.4);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       overflow: hidden;
       display: flex;
@@ -236,7 +236,7 @@ interface ViralModel {
     }
     .model-card:hover {
       transform: translateY(-2px);
-      border-color: rgba(255, 255, 255, 0.2);
+      border-color: var(--border-strong);
     }
     .model-card.hot-card {
       border-color: rgba(245, 158, 11, 0.5);
@@ -245,7 +245,7 @@ interface ViralModel {
     .model-thumb-wrap {
       position: relative;
       height: 200px;
-      background: #0f172a;
+      background: var(--bg-surface);
     }
     .model-img {
       width: 100%;
@@ -260,9 +260,9 @@ interface ViralModel {
       border-radius: 4px;
       font-size: 0.72rem;
       font-weight: 700;
-      background: rgba(15, 23, 42, 0.85);
-      color: #f1f5f9;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
     }
     .hot-badge {
       position: absolute;
@@ -287,18 +287,18 @@ interface ViralModel {
       font-size: 0.95rem;
       font-weight: 700;
       margin: 0;
-      color: #f8fafc;
+      color: var(--text-primary);
       line-height: 1.35;
     }
     .model-creator {
       font-size: 0.75rem;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
     .model-stats {
       display: flex;
       justify-content: space-between;
       font-size: 0.75rem;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
 
     .arbitrage-matrix {
@@ -306,17 +306,17 @@ interface ViralModel {
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
       padding: 10px;
-      background: rgba(15, 23, 42, 0.6);
+      background: var(--bg-surface);
       border-radius: 8px;
     }
     .matrix-item {
       display: flex;
       flex-direction: column;
     }
-    .m-label { font-size: 0.68rem; color: #94a3b8; }
-    .m-val { font-size: 0.85rem; font-weight: 700; color: #f1f5f9; margin-top: 2px; }
-    .m-val.cost { color: #f87171; }
-    .m-val.price { color: #34d399; }
+    .m-label { font-size: 0.68rem; color: var(--text-muted); }
+    .m-val { font-size: 0.85rem; font-weight: 700; color: var(--text-primary); margin-top: 2px; }
+    .m-val.cost { color: var(--status-danger); }
+    .m-val.price { color: var(--status-success); }
 
     .net-arbitrage-banner {
       display: flex;
@@ -327,9 +327,9 @@ interface ViralModel {
       border: 1px solid rgba(16, 185, 129, 0.3);
       border-radius: 8px;
     }
-    .arb-label { font-size: 0.72rem; color: #94a3b8; display: block; }
-    .arb-val { font-size: 1rem; font-weight: 700; color: #34d399; }
-    .arb-try { font-size: 0.75rem; color: #94a3b8; margin-left: 4px; }
+    .arb-label { font-size: 0.72rem; color: var(--text-muted); display: block; }
+    .arb-val { font-size: 1rem; font-weight: 700; color: var(--status-success); }
+    .arb-try { font-size: 0.75rem; color: var(--text-muted); margin-left: 4px; }
     .margin-pill {
       background: #10b981;
       color: #000;
@@ -341,7 +341,7 @@ interface ViralModel {
 
     .btn-create-listing {
       padding: 10px;
-      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      background: var(--accent-brand);
       border: none;
       border-radius: 8px;
       color: #fff;
@@ -359,9 +359,9 @@ interface ViralModel {
       grid-column: 1 / -1;
       padding: 18px;
       font-size: 0.85rem;
-      color: #94a3b8;
-      background: rgba(30, 41, 59, 0.4);
-      border: 1px dashed rgba(255, 255, 255, 0.15);
+      color: var(--text-muted);
+      background: var(--bg-surface-subtle);
+      border: 1px dashed var(--border-subtle);
       border-radius: 12px;
       line-height: 1.6;
     }

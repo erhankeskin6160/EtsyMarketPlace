@@ -19,6 +19,7 @@ import { AiModelsSettingsComponent } from '../../features/settings/ai-models-set
 import { AiLogoComponent } from '../../core/components/ai-logo.component';
 import { TagleroLogoComponent } from '../../core/components/taglero-logo.component';
 import { LanguageSwitcherComponent } from '../../core/components/language-switcher.component';
+import { UiThemeToggleComponent } from '../../shared/ui/ui-theme-toggle.component';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,7 +34,8 @@ import { LanguageSwitcherComponent } from '../../core/components/language-switch
     AiModelsSettingsComponent,
     AiLogoComponent,
     TagleroLogoComponent,
-    LanguageSwitcherComponent
+    LanguageSwitcherComponent,
+    UiThemeToggleComponent
   ],
   templateUrl: './shell.component.html',
   styleUrls: ['./shell.component.css']

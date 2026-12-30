@@ -1,0 +1,404 @@
+<div class="dashboard-root" *transloco="let t">
+  <!-- RATE LIMIT STATUS BANNER -->
+  @if (rateLimitStatus && (rateLimitStatus.isDailyLimitExceeded || rateLimitStatus.dailyLimit)) {
+    <div
+      class="rate-limit-strip"
+      [class.rate-limit-exceeded]="rateLimitStatus.isDailyLimitExceeded"
+      role="status">
+      <div class="rate-limit-content">
+        <i
+          [class]="rateLimitStatus.isDailyLimitExceeded ? 'fa-solid fa-triangle-exclamation' : 'fa-solid fa-gauge-high'"
+          aria-hidden="true"></i>
+        <span class="tabular-nums">
+          @if (rateLimitStatus.isDailyLimitExceeded) {
+            {{ t('dashboard.rateLimit.exceeded', { remaining: rateLimitStatus.remainingToday ?? 0, limit: rateLimitStatus.dailyLimit ?? 5000, retry: formatRetryAfter(rateLimitStatus.retryAfterSeconds) }) }}
+          } @else {
+            {{ t('dashboard.rateLimit.available', { remaining: rateLimitStatus.remainingToday ?? '—', limit: rateLimitStatus.dailyLimit ?? '—', perSecond: rateLimitStatus.perSecondLimit ?? '—' }) }}
+          }
+        </span>
+      </div>
+    </div>
+  }
+
+  <!-- HERO KPI STRIP (VDS LIVE FINANCIAL ENGINE PARITY) -->
+  @if (loadingKpis && !financialPerformance) {
+    <app-ui-skeleton variant="kpi" [count]="4"></app-ui-skeleton>
+  } @else {
+    <section class="kpi-grid" [class.has-popover-open]="isExpensesPopoverOpen">
+      <!-- 1. Gross Revenue -->
+      <div class="ps-card kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-label">{{ t('dashboard.kpi.grossRevenueLabel') }}</span>
+          <span class="kpi-tag tag-success">{{ financialPerformance ? 'API' : t('common.noData') }}</span>
+        </div>
+        <div class="kpi-value text-emerald tabular-nums">
+          @if (financialPerformance) {
+            &#36;{{ grossSalesUsd | number:'1.2-2' }}
+            <span class="kpi-sub-try">(₺{{ grossSalesUsd * apiService.exchangeRate() | number:'1.0-0' }})</span>
+          } @else {
+            —
+          }
+        </div>
+        <div class="kpi-sub">{{ financialPerformance?.ledgerWarning ? financialPerformance?.ledgerWarning : t('dashboard.kpi.grossRevenueSub') }}</div>
+      </div>
+
+      <!-- 2. Real Net Profit / Loss -->
+      <div class="ps-card kpi-card" [class.kpi-card-danger]="financialPerformance && netProfitUsd < 0">
+        <div class="kpi-header">
+          <span class="kpi-label" [class.text-danger]="netProfitUsd < 0">
+            {{ netProfitUsd >= 0 ? t('dashboard.kpi.netProfitLabel') : t('dashboard.kpi.netLossLabel') }}
+          </span>
+          <span class="kpi-tag tabular-nums" [ngClass]="netProfitUsd >= 0 ? 'tag-info' : 'tag-danger'">
+            {{ financialPerformance ? (financialPerformance.netProfitMargin / 100 | percent:'1.0-1') : t('common.noData') }}
+          </span>
+        </div>
+        <div class="kpi-value tabular-nums" [ngClass]="netProfitUsd >= 0 ? 'text-main' : 'text-danger'">
+          @if (financialPerformance) {
+            {{ netProfitUsd < 0 ? '-' : '' }}&#36;{{ (netProfitUsd < 0 ? -netProfitUsd : netProfitUsd) | number:'1.2-2' }}
+            <span class="kpi-sub-try">({{ netProfitUsd < 0 ? '-₺' : '₺' }}{{ (netProfitUsd < 0 ? -netProfitUsd : netProfitUsd) * apiService.exchangeRate() | number:'1.0-0' }})</span>
+          } @else {
+            —
+          }
+        </div>
+        <div class="kpi-sub">{{ t('dashboard.kpi.netProfitSub') }}</div>
+      </div>
+
+      <!-- 3. Orders -->
+      <div class="ps-card kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-label">{{ t('dashboard.kpi.ordersLabel') }}</span>
+          <span class="kpi-tag tag-neutral">{{ financialPerformance ? t('dashboard.kpi.liveApiTag') : t('common.noData') }}</span>
+        </div>
+        <div class="kpi-value text-main tabular-nums">
+          @if (financialPerformance) {
+            {{ t('dashboard.kpi.ordersUnit', { count: financialPerformance.receiptCount ?? liveOrders.length }) }}
+          } @else {
+            —
+          }
+        </div>
+        <div class="kpi-sub">
+          {{ dailyBrief ? t('dashboard.kpi.openOrdersPending', { count: dailyBrief.unfulfilledCostAlertCount }) : t('dashboard.kpi.thisMonthOrders') }}
+        </div>
+      </div>
+
+      <!-- 4. Active Listings -->
+      <div class="ps-card kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-label">{{ t('dashboard.kpi.activeListingsLabel') }}</span>
+          <span class="kpi-tag tag-brand">{{ t('dashboard.kpi.portfolioTag') }}</span>
+        </div>
+        <div class="kpi-value text-orange tabular-nums">{{ activeListingsText }}</div>
+        <div class="kpi-sub">{{ activeListingsNote }}</div>
+      </div>
+
+      <!-- 5. Etsy Deductions + Breakdown Popover -->
+      <div
+        class="ps-card kpi-card kpi-card-expenses"
+        [class.hover-active]="isHoveringExpenses"
+        [class.popover-open]="isExpensesPopoverOpen"
+        (mouseenter)="onExpensesMouseEnter()"
+        (mouseleave)="onExpensesMouseLeave()"
+        (click)="toggleExpensesPopover()"
+        [title]="t('dashboard.kpi.deductionsTooltip')">
+        <div class="kpi-header">
+          <span class="kpi-label">{{ t('dashboard.kpi.deductionsLabel') }}</span>
+          <div class="kpi-header-right">
+            @if (isHoveringExpenses && !isExpensesPopoverOpen) {
+              <span class="hover-timer-badge">
+                <span class="pulse-dot"></span>
+                <span>{{ t('dashboard.kpi.detailsLoading') }}</span>
+              </span>
+            } @else {
+              <span class="kpi-tag tag-danger">{{ t('dashboard.kpi.expensesTag') }}</span>
+            }
+          </div>
+        </div>
+        <div class="kpi-value text-danger tabular-nums">
+          @if (financialPerformance) {
+            -&#36;{{ etsyDeductionsUsd | number:'1.2-2' }}
+            <span class="kpi-sub-try">(₺{{ etsyDeductionsUsd * apiService.exchangeRate() | number:'1.0-0' }})</span>
+          } @else {
+            —
+          }
+        </div>
+        <div class="kpi-sub tabular-nums">
+          {{ t('dashboard.kpi.adsAndFeesSub', { ads: (adsTotalUsd | number:'1.2-2'), fees: (etsyFeesUsd | number:'1.2-2') }) }}
+          <span class="kpi-hint-text">{{ t('dashboard.kpi.hoverHint') }}</span>
+        </div>
+
+        <!-- DETAILED EXPENSES POPOVER -->
+        @if (isExpensesPopoverOpen) {
+          <div
+            class="expenses-popover-box"
+            (click)="$event.stopPropagation()"
+            (mouseenter)="onPopoverMouseEnter()"
+            (mouseleave)="onPopoverMouseLeave()">
+
+            <div class="popover-header">
+              <div class="popover-title-row">
+                <span class="popover-icon" aria-hidden="true">
+                  <i class="fa-solid fa-receipt"></i>
+                </span>
+                <div>
+                  <h4 class="popover-title">{{ t('dashboard.popover.title') }}</h4>
+                  <span class="popover-subtitle tabular-nums">
+                    {{ t('dashboard.popover.subtitle', { tryAmount: ((etsyDeductionsUsd * apiService.exchangeRate()) | number:'1.2-2'), usdAmount: (etsyDeductionsUsd | number:'1.2-2') }) }}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="btn-close-popover"
+                (click)="closeExpensesPopover()"
+                [title]="t('common.close')"
+                [attr.aria-label]="t('common.close')">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+              </button>
+            </div>
+
+            <div class="popover-kpi-row">
+              <div class="mini-kpi-card tone-danger">
+                <span class="mini-kpi-label">{{ t('dashboard.popover.internalAds') }}</span>
+                <span class="mini-kpi-try tabular-nums">&#36;{{ internalAdsUsd | number:'1.2-2' }}</span>
+                <span class="mini-kpi-usd tabular-nums">₺{{ internalAdsUsd * apiService.exchangeRate() | number:'1.2-2' }}</span>
+              </div>
+              <div class="mini-kpi-card tone-brand">
+                <span class="mini-kpi-label">{{ t('dashboard.popover.externalAds') }}</span>
+                <span class="mini-kpi-try tabular-nums">&#36;{{ externalAdsUsd | number:'1.2-2' }}</span>
+                <span class="mini-kpi-usd tabular-nums">₺{{ externalAdsUsd * apiService.exchangeRate() | number:'1.2-2' }}</span>
+              </div>
+              <div class="mini-kpi-card tone-neutral">
+                <span class="mini-kpi-label">{{ t('dashboard.popover.platformFees') }}</span>
+                <span class="mini-kpi-try tabular-nums">&#36;{{ etsyFeesUsd | number:'1.2-2' }}</span>
+                <span class="mini-kpi-usd">{{ t('dashboard.popover.platformFeesSub') }}</span>
+              </div>
+            </div>
+
+            <div class="popover-table-wrap">
+              <table class="popover-breakdown-table">
+                <thead>
+                  <tr>
+                    <th>{{ t('dashboard.popover.colType') }}</th>
+                    <th>{{ t('dashboard.popover.colName') }}</th>
+                    <th class="text-right">{{ t('dashboard.popover.colRate') }}</th>
+                    <th class="text-right">{{ t('dashboard.popover.colAmount') }}</th>
+                    <th>{{ t('dashboard.popover.colDesc') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (item of expensesBreakdown; track item.name) {
+                    <tr [class.total-row]="item.isTotal">
+                      <td><span class="type-pill" [ngClass]="item.typeClass">{{ item.type }}</span></td>
+                      <td class="name-cell">{{ item.name }}</td>
+                      <td class="rate-cell text-right tabular-nums">{{ item.rate }}</td>
+                      <td class="amount-cell text-right tabular-nums">{{ item.amountText }}</td>
+                      <td class="desc-cell">{{ item.desc }}</td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="5" class="text-muted">{{ t('dashboard.popover.emptyTable') }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div class="popover-footer">
+              <span class="footer-note">{{ t('dashboard.popover.footerNote') }}</span>
+              <a routerLink="/finance/accounting" class="btn btn-primary btn-sm" (click)="closeExpensesPopover()">
+                {{ t('dashboard.popover.gotoAccounting') }}
+              </a>
+            </div>
+          </div>
+        }
+      </div>
+    </section>
+  }
+
+  <!-- QUICK ACTION HUB -->
+  <section class="action-hub-grid">
+    <a routerLink="/finance/accounting" class="ps-card ps-card-interactive action-card">
+      <div class="action-top">
+        <span class="action-badge tag-brand">{{ t('dashboard.actions.financeBadge') }}</span>
+        <i class="fa-solid fa-arrow-up-right-from-square action-arrow" aria-hidden="true"></i>
+      </div>
+      <h4 class="action-title">{{ t('dashboard.actions.financeTitle') }}</h4>
+      <p class="action-desc">{{ t('dashboard.actions.financeDesc') }}</p>
+    </a>
+
+    <a routerLink="/listings/fast-creator" class="ps-card ps-card-interactive action-card">
+      <div class="action-top">
+        <span class="action-badge tag-info">{{ t('dashboard.actions.creatorBadge') }}</span>
+        <i class="fa-solid fa-arrow-up-right-from-square action-arrow" aria-hidden="true"></i>
+      </div>
+      <h4 class="action-title">{{ t('dashboard.actions.creatorTitle') }}</h4>
+      <p class="action-desc">{{ t('dashboard.actions.creatorDesc') }}</p>
+    </a>
+
+    <a routerLink="/ai-studio" class="ps-card ps-card-interactive action-card">
+      <div class="action-top">
+        <span class="action-badge tag-neutral">{{ t('dashboard.actions.studioBadge') }}</span>
+        <i class="fa-solid fa-arrow-up-right-from-square action-arrow" aria-hidden="true"></i>
+      </div>
+      <h4 class="action-title">{{ t('dashboard.actions.studioTitle') }}</h4>
+      <p class="action-desc">{{ t('dashboard.actions.studioDesc') }}</p>
+    </a>
+
+    <a routerLink="/analytics/ai-audit" class="ps-card ps-card-interactive action-card">
+      <div class="action-top">
+        <span class="action-badge tag-success">{{ t('dashboard.actions.auditBadge') }}</span>
+        <i class="fa-solid fa-arrow-up-right-from-square action-arrow" aria-hidden="true"></i>
+      </div>
+      <h4 class="action-title">{{ t('dashboard.actions.auditTitle') }}</h4>
+      <p class="action-desc">{{ t('dashboard.actions.auditDesc') }}</p>
+    </a>
+  </section>
+
+  <!-- MIDDLE: RECENT ORDERS & STORE COPILOT INSIGHTS -->
+  <section class="middle-grid">
+    <div class="ps-card orders-card">
+      <div class="card-header-flex">
+        <div>
+          <h3 class="section-title">{{ t('dashboard.recentOrders.title') }}</h3>
+          <span class="section-sub">
+            {{ t('dashboard.recentOrders.openSummary', { count: dailyBrief?.unfulfilledCostAlertCount ?? '—' }) }}
+          </span>
+        </div>
+        <a routerLink="/orders" class="link-view-all">
+          <span>{{ t('dashboard.recentOrders.viewAll') }}</span>
+          <i class="fa-solid fa-arrow-right text-[11px]" aria-hidden="true"></i>
+        </a>
+      </div>
+
+      @if (recentOrdersError) {
+        <app-ui-error-state
+          [message]="t('dashboard.recentOrders.loadError')"
+          [retryLabel]="t('common.refresh')"
+          (retry)="loadRecentOrders()">
+        </app-ui-error-state>
+      } @else if (loadingOrders && liveOrders.length === 0) {
+        <app-ui-skeleton variant="table" [count]="5"></app-ui-skeleton>
+      } @else if (liveOrders.length === 0) {
+        <app-ui-empty-state
+          icon="fa-box-open"
+          [title]="recentOrdersWarning || t('dashboard.recentOrders.empty')">
+        </app-ui-empty-state>
+      } @else {
+        <div class="table-container">
+          <table class="desktop-orders-table">
+            <thead>
+              <tr>
+                <th>{{ t('dashboard.recentOrders.colDate') }}</th>
+                <th>{{ t('dashboard.recentOrders.colOrderNo') }}</th>
+                <th>{{ t('dashboard.recentOrders.colProduct') }}</th>
+                <th class="text-right">{{ t('dashboard.recentOrders.colQty') }}</th>
+                <th class="text-right">{{ t('dashboard.recentOrders.colAmount') }}</th>
+                <th class="text-right">{{ t('dashboard.recentOrders.colNetProfit') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (o of liveOrders; track o.receiptId) {
+                <tr>
+                  <td class="text-muted tabular-nums whitespace-nowrap">{{ o.date }}</td>
+                  <td class="font-mono text-xs text-ink-secondary tabular-nums whitespace-nowrap">#{{ o.receiptId }}</td>
+                  <td class="order-title-cell">{{ o.title }}</td>
+                  <td class="text-right tabular-nums">{{ o.quantity }}</td>
+                  <td class="text-right text-emerald font-semibold tabular-nums whitespace-nowrap">
+                    &#36;{{ o.totalUsd | number:'1.2-2' }}
+                  </td>
+                  <td class="text-right font-semibold tabular-nums whitespace-nowrap" [ngClass]="o.netProfitUsd >= 0 ? 'text-emerald' : 'text-danger'">
+                    {{ o.netProfitUsd >= 0 ? '+' : '-' }}&#36;{{ (o.netProfitUsd < 0 ? -o.netProfitUsd : o.netProfitUsd) | number:'1.2-2' }}
+                    <span class="sub-try-inline">
+                      ({{ o.netProfitUsd < 0 ? '-₺' : '₺' }}{{ (o.netProfitUsd < 0 ? -o.netProfitUsd : o.netProfitUsd) * apiService.exchangeRate() | number:'1.0-0' }})
+                    </span>
+                    @if (!o.hasCost) {
+                      <i
+                        class="fa-solid fa-triangle-exclamation text-warning ml-1 text-[11px]"
+                        [title]="t('dashboard.recentOrders.missingCostTooltip')"
+                        aria-hidden="true"></i>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+
+    <!-- STORE COPILOT INSIGHTS -->
+    <div class="ps-card copilot-card">
+      <div class="copilot-header">
+        <div class="spark-icon" aria-hidden="true">
+          <i class="fa-solid fa-sparkles"></i>
+        </div>
+        <div>
+          <h3 class="section-title">{{ t('dashboard.copilot.title') }}</h3>
+          <span class="section-sub">{{ t('dashboard.copilot.subtitle') }}</span>
+        </div>
+      </div>
+
+      <div class="copilot-insights">
+        <div class="insight-item">
+          <span class="insight-label text-emerald">{{ t('dashboard.copilot.topProductLabel') }}</span>
+          <p class="insight-body">{{ topProductText }}</p>
+        </div>
+
+        <div class="insight-item">
+          <span class="insight-label text-cyan">{{ t('dashboard.copilot.adsFeesLabel') }}</span>
+          <p class="insight-body">
+            @if (financialPerformance) {
+              {{ t('dashboard.copilot.adsFeesSummary', { margin: (financialPerformance.netProfitMargin / 100 | percent:'1.0-1'), fees: (financialPerformance.platformFees | number:'1.2-2') }) }}
+            } @else {
+              {{ t('dashboard.kpi.noFinanceInsight') }}
+            }
+          </p>
+        </div>
+
+        <div class="insight-item">
+          <span class="insight-label text-orange">{{ t('dashboard.copilot.growthLabel') }}</span>
+          <p class="insight-body">{{ t('dashboard.copilot.growthTip') }}</p>
+          <a routerLink="/research/market" class="btn-micro-action">
+            <span>{{ t('dashboard.copilot.marketResearchBtn') }}</span>
+            <i class="fa-solid fa-arrow-right text-[10px]" aria-hidden="true"></i>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BOTTOM: TREND CHART -->
+  <section class="ps-card chart-section">
+    <div class="card-header-flex">
+      <div>
+        <h3 class="section-title">{{ t('dashboard.chart.title') }}</h3>
+        <span class="section-sub">{{ t('dashboard.chart.subtitle') }}</span>
+      </div>
+      <div class="chart-badges">
+        <span class="legend-badge legend-revenue">
+          <span class="legend-dot dot-revenue"></span>
+          {{ t('dashboard.chart.legendRevenue') }}
+        </span>
+        <span class="legend-badge legend-profit">
+          <span class="legend-dot dot-profit"></span>
+          {{ t('dashboard.chart.legendProfit') }}
+        </span>
+      </div>
+    </div>
+    <div class="chart-wrapper">
+      @if (trendError) {
+        <app-ui-error-state
+          [message]="t('dashboard.chart.loadError')"
+          [retryLabel]="t('common.refresh')"
+          (retry)="loadDailySeries()">
+        </app-ui-error-state>
+      } @else if (loadingSeries && !hasTrendSeries) {
+        <app-ui-skeleton variant="card" [count]="1"></app-ui-skeleton>
+      } @else if (!hasTrendSeries) {
+        <div class="chart-empty">{{ t('dashboard.chart.loading') }}</div>
+      } @else {
+        <canvas #trendChart></canvas>
+      }
+    </div>
+  </section>
+</div>

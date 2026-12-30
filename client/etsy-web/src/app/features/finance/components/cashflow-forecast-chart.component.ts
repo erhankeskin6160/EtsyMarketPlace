@@ -7,6 +7,7 @@ import {
   ViewChild,
   computed,
   effect,
+  inject,
   input,
   output,
   signal
@@ -16,6 +17,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { Chart, registerables } from 'chart.js';
 import { AiForecastHorizonItemDto, AiForecastScenarioItemDto } from '../../../core/models/accounting.models';
+import { ThemeService } from '../../../core/services/theme.service';
 
 Chart.register(...registerables);
 
@@ -193,11 +195,11 @@ Chart.register(...registerables);
     }
     .scenario-card {
       text-align: left;
-      background: rgba(17, 24, 39, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 16px;
-      color: #e2e8f0;
+      color: var(--text-secondary);
       cursor: pointer;
       display: flex;
       flex-direction: column;
@@ -216,7 +218,7 @@ Chart.register(...registerables);
       align-items: flex-start;
       gap: 6px;
     }
-    .sc-title { font-size: 0.88rem; font-weight: 700; color: #fff; text-wrap: balance; line-height: 1.3; }
+    .sc-title { font-size: 0.88rem; font-weight: 700; color: var(--text-primary); text-wrap: balance; line-height: 1.3; }
     .sc-badge {
       font-size: 0.75rem;
       font-weight: 600;
@@ -226,17 +228,17 @@ Chart.register(...registerables);
       color: #c4b5fd;
       line-height: 1.3;
     }
-    .scenario-card.conservative .sc-badge { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
-    .scenario-card.optimistic .sc-badge { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+    .scenario-card.conservative .sc-badge { background: rgba(245, 158, 11, 0.16); color: var(--status-warning); }
+    .scenario-card.optimistic .sc-badge { background: rgba(16, 185, 129, 0.16); color: var(--status-success); }
     .sc-profit {
       font-size: 1.4rem;
       font-weight: 800;
-      color: #34d399;
+      color: var(--status-success);
       font-variant-numeric: tabular-nums;
       line-height: 1.1;
     }
-    .sc-sub { font-size: 0.76rem; color: #94a3b8; font-variant-numeric: tabular-nums; }
-    .sc-driver { font-size: 0.78rem; color: #cbd5e1; margin: 0; line-height: 1.45; text-wrap: pretty; }
+    .sc-sub { font-size: 0.76rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .sc-driver { font-size: 0.78rem; color: var(--text-secondary); margin: 0; line-height: 1.45; text-wrap: pretty; }
 
     .chart-whatif-grid {
       display: grid;
@@ -244,15 +246,15 @@ Chart.register(...registerables);
       gap: 16px;
     }
     .panel-card {
-      background: rgba(17, 24, 39, 0.76);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 16px;
       padding: 18px 20px;
       min-width: 0;
     }
     .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
-    .panel-title { font-size: 1rem; font-weight: 700; color: #fff; margin: 0; }
-    .panel-sub { font-size: 0.76rem; color: #94a3b8; margin: 3px 0 0 0; }
+    .panel-title { font-size: 1rem; font-weight: 700; color: var(--text-primary); margin: 0; }
+    .panel-sub { font-size: 0.76rem; color: var(--text-muted); margin: 3px 0 0 0; }
     .scenario-pill {
       font-size: 0.72rem;
       font-weight: 700;
@@ -266,9 +268,9 @@ Chart.register(...registerables);
 
     .whatif-panel { display: flex; flex-direction: column; gap: 12px; }
     .btn-reset {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      color: #cbd5e1;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       border-radius: 6px;
       padding: 4px 10px;
       font-size: 0.72rem;
@@ -276,12 +278,12 @@ Chart.register(...registerables);
       cursor: pointer;
     }
     .slider-group { display: flex; flex-direction: column; gap: 5px; }
-    .slider-row { display: flex; justify-content: space-between; font-size: 0.78rem; color: #cbd5e1; }
+    .slider-row { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--text-secondary); }
     .slider-group input[type="range"] { width: 100%; accent-color: #8b5cf6; cursor: pointer; }
 
     .sim-output {
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 12px 14px;
       display: flex;
@@ -289,11 +291,11 @@ Chart.register(...registerables);
       gap: 7px;
       margin-top: 2px;
     }
-    .sim-kv { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; color: #94a3b8; }
-    .sim-kv strong { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.9rem; color: #fff; }
+    .sim-kv { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; color: var(--text-muted); }
+    .sim-kv strong { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.9rem; color: var(--text-primary); }
     .guardrail-warn {
       font-size: 0.74rem;
-      color: #fbbf24;
+      color: var(--status-warning);
       background: rgba(245, 158, 11, 0.12);
       border: 1px solid rgba(245, 158, 11, 0.32);
       border-radius: 8px;
@@ -305,32 +307,32 @@ Chart.register(...registerables);
     .data-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; text-align: left; }
     .data-table th {
       padding: 10px 12px;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-weight: 600;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid var(--border-subtle);
       white-space: nowrap;
     }
     .data-table td {
       padding: 11px 12px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-      color: #cbd5e1;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       white-space: nowrap;
     }
     .mono { font-variant-numeric: tabular-nums; }
-    .text-green { color: #34d399 !important; }
+    .text-green { color: var(--status-success) !important; }
     .text-blue { color: #38bdf8 !important; }
-    .text-orange { color: #f97316 !important; }
+    .text-orange { color: var(--accent-brand) !important; }
     .text-purple { color: #c084fc !important; }
-    .text-red { color: #f87171 !important; }
+    .text-red { color: var(--status-danger) !important; }
     .conf-pill.high {
       font-size: 0.72rem;
       padding: 3px 8px;
       border-radius: 6px;
       font-weight: 700;
       background: rgba(16, 185, 129, 0.15);
-      color: #34d399;
+      color: var(--status-success);
     }
-    .empty-cell { text-align: center; color: #94a3b8; padding: 22px !important; white-space: normal !important; }
+    .empty-cell { text-align: center; color: var(--text-muted); padding: 22px !important; white-space: normal !important; }
 
     @media (max-width: 1024px) {
       .scenarios-grid, .chart-whatif-grid { grid-template-columns: 1fr; }
@@ -425,14 +427,17 @@ export class CashflowForecastChartComponent implements AfterViewInit, OnDestroy 
     return { netProfitUsd: simProfit, deltaUsd: delta, marginPct: margin };
   });
 
+  private readonly themeService = inject(ThemeService);
+
   constructor() {
     effect(() => {
       const ready = this.viewReady();
       const rows = this.adjustedHorizons();
       const isTry = this.isTry();
       const rate = this.exchangeRate();
+      const palette = this.themeService.chartPalette();
       if (ready) {
-        this.renderChart(rows, isTry, rate);
+        this.renderChart(rows, isTry, rate, palette);
       }
     });
   }
@@ -459,7 +464,12 @@ export class CashflowForecastChartComponent implements AfterViewInit, OnDestroy 
     return '$' + usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  private renderChart(rows: AiForecastHorizonItemDto[], isTry: boolean, rate: number): void {
+  private renderChart(
+    rows: AiForecastHorizonItemDto[],
+    isTry: boolean,
+    rate: number,
+    palette: ReturnType<ThemeService['chartPalette']>
+  ): void {
     const canvas = this.canvasRef?.nativeElement;
     if (!canvas) return;
 
@@ -475,25 +485,25 @@ export class CashflowForecastChartComponent implements AfterViewInit, OnDestroy 
           {
             label: `Brüt Ciro (${sym})`,
             data: rows.map(r => Number((r.expectedGrossUsd * mult).toFixed(2))),
-            backgroundColor: 'rgba(56, 189, 248, 0.78)',
-            borderColor: '#38bdf8',
-            borderWidth: 1,
+            backgroundColor: palette.profitFill,
+            borderColor: palette.profit,
+            borderWidth: 1.5,
             borderRadius: 6
           },
           {
             label: `Net Kâr (${sym})`,
             data: rows.map(r => Number((r.expectedNetProfitUsd * mult).toFixed(2))),
-            backgroundColor: 'rgba(52, 211, 153, 0.85)',
-            borderColor: '#34d399',
-            borderWidth: 1,
+            backgroundColor: palette.revenueFill,
+            borderColor: palette.revenue,
+            borderWidth: 1.5,
             borderRadius: 6
           },
           {
             label: `Kesinti & Maliyet (${sym})`,
             data: rows.map(r => Number(((r.expectedFeesAndAdsUsd + r.expectedCostsUsd) * mult).toFixed(2))),
-            backgroundColor: 'rgba(249, 115, 22, 0.55)',
-            borderColor: '#f97316',
-            borderWidth: 1,
+            backgroundColor: 'rgba(249, 115, 22, 0.25)',
+            borderColor: palette.brand,
+            borderWidth: 1.5,
             borderRadius: 6
           }
         ]
@@ -503,21 +513,28 @@ export class CashflowForecastChartComponent implements AfterViewInit, OnDestroy 
         maintainAspectRatio: false,
         plugins: {
           legend: {
-            labels: { color: '#cbd5e1', font: { size: 11 } }
+            labels: { color: palette.tickColor, font: { size: 11 } }
+          },
+          tooltip: {
+            backgroundColor: palette.tooltipBg,
+            borderColor: palette.tooltipBorder,
+            borderWidth: 1,
+            titleColor: palette.tooltipTitle,
+            bodyColor: palette.tooltipBody
           }
         },
         scales: {
           x: {
-            ticks: { color: '#94a3b8', font: { size: 11 } },
-            grid: { color: 'rgba(255,255,255,0.04)' }
+            ticks: { color: palette.tickColor, font: { size: 11 } },
+            grid: { color: palette.gridColor }
           },
           y: {
             ticks: {
-              color: '#94a3b8',
+              color: palette.tickColor,
               font: { size: 11 },
               callback: (v) => `${sym}${Number(v).toLocaleString(isTry ? 'tr-TR' : 'en-US')}`
             },
-            grid: { color: 'rgba(255,255,255,0.06)' }
+            grid: { color: palette.gridColor }
           }
         }
       }

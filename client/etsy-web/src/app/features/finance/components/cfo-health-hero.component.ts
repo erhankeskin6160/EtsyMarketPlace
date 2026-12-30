@@ -103,8 +103,8 @@ import { TranslocoDirective } from '@jsverse/transloco';
       gap: 16px;
     }
     .hero-card {
-      background: rgba(17, 24, 39, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 16px 18px;
       display: flex;
@@ -149,7 +149,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
     .score-num {
       font-size: 1.45rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
       line-height: 1;
       font-variant-numeric: tabular-nums;
     }
@@ -167,18 +167,18 @@ import { TranslocoDirective } from '@jsverse/transloco';
       font-size: 0.75rem;
       font-weight: 700;
       text-transform: uppercase;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
     .grade-chip {
       font-size: 0.75rem;
       font-weight: 700;
       padding: 1px 7px;
       border-radius: 6px;
-      background: rgba(255, 255, 255, 0.06);
+      background: var(--bg-surface-subtle);
       white-space: nowrap;
     }
-    .score-headline { font-size: 0.96rem; font-weight: 700; color: #f8fafc; margin: 0; text-wrap: balance; }
-    .score-desc { font-size: 0.8rem; color: #94a3b8; margin: 0; line-height: 1.45; text-wrap: pretty; }
+    .score-headline { font-size: 0.96rem; font-weight: 700; color: var(--text-primary); margin: 0; text-wrap: balance; }
+    .score-desc { font-size: 0.8rem; color: var(--text-muted); margin: 0; line-height: 1.45; text-wrap: pretty; }
 
     .card-top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .status-pill {
@@ -188,37 +188,37 @@ import { TranslocoDirective } from '@jsverse/transloco';
       border-radius: 6px;
       white-space: nowrap;
     }
-    .status-pill.reached { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
-    .status-pill.pending { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .status-pill.reached { background: rgba(16, 185, 129, 0.16); color: var(--status-success); border: 1px solid rgba(16, 185, 129, 0.35); }
+    .status-pill.pending { background: rgba(245, 158, 11, 0.16); color: var(--status-warning); border: 1px solid rgba(245, 158, 11, 0.35); }
 
     .be-metrics { display: flex; flex-direction: column; gap: 8px; }
     .be-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .be-orders { font-size: 0.95rem; color: #f8fafc; font-variant-numeric: tabular-nums; }
-    .be-rev { font-size: 0.78rem; color: #94a3b8; font-variant-numeric: tabular-nums; }
+    .be-orders { font-size: 0.95rem; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+    .be-rev { font-size: 0.78rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
     .progress-track {
       height: 8px;
       border-radius: 999px;
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       overflow: hidden;
     }
     .progress-fill { height: 100%; border-radius: 999px; }
     .progress-fill.fill-success { background: #10b981; }
     .progress-fill.fill-warn { background: #f59e0b; }
-    .hero-footnote { font-size: 0.78rem; color: #94a3b8; margin: 0; line-height: 1.45; text-wrap: pretty; }
+    .hero-footnote { font-size: 0.78rem; color: var(--text-muted); margin: 0; line-height: 1.45; text-wrap: pretty; }
 
     .ops-boxes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .ops-box {
-      background: rgba(15, 23, 42, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
       padding: 10px 12px;
       display: flex;
       flex-direction: column;
       gap: 3px;
     }
-    .ops-lbl { font-size: 0.75rem; color: #94a3b8; }
-    .ops-val { font-size: 0.96rem; color: #f8fafc; font-variant-numeric: tabular-nums; }
+    .ops-lbl { font-size: 0.75rem; color: var(--text-muted); }
+    .ops-val { font-size: 0.96rem; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 
     .missing-cost-btn {
       display: flex;
@@ -227,7 +227,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
       gap: 8px;
       background: rgba(245, 158, 11, 0.14);
       border: 1px solid rgba(245, 158, 11, 0.35);
-      color: #fbbf24;
+      color: var(--status-warning);
       border-radius: 8px;
       padding: 8px 10px;
       font-size: 0.76rem;
@@ -241,7 +241,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
     .all-costs-ok {
       font-size: 0.76rem;
       font-weight: 600;
-      color: #34d399;
+      color: var(--status-success);
       background: rgba(16, 185, 129, 0.1);
       border: 1px solid rgba(16, 185, 129, 0.25);
       border-radius: 8px;

@@ -168,7 +168,7 @@ interface BatchItem {
       flex-direction: column;
       gap: 24px;
       padding: 24px;
-      color: #e2e8f0;
+      color: var(--text-secondary);
     }
     .page-header {
       display: flex;
@@ -194,12 +194,12 @@ interface BatchItem {
     .page-title {
       font-size: 1.45rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
       margin: 0;
     }
     .page-subtitle {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 4px 0 0 0;
     }
     .header-actions {
@@ -207,9 +207,9 @@ interface BatchItem {
       gap: 12px;
     }
     .btn-clear {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #cbd5e1;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       padding: 10px 16px;
       border-radius: 8px;
       font-size: 0.82rem;
@@ -218,7 +218,7 @@ interface BatchItem {
     }
     .btn-clear:hover { background: rgba(255, 255, 255, 0.15); }
     .btn-run-all {
-      background: linear-gradient(135deg, #f97316, #ea580c);
+      background: var(--accent-brand);
       color: #fff;
       border: none;
       padding: 10px 22px;
@@ -238,34 +238,34 @@ interface BatchItem {
       gap: 16px;
     }
     .kpi-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 18px 20px;
       display: flex;
       flex-direction: column;
     }
-    .kpi-label { font-size: 0.72rem; color: #94a3b8; font-weight: 600; }
+    .kpi-label { font-size: 0.72rem; color: var(--text-muted); font-weight: 600; }
     .kpi-val { font-size: 1.6rem; font-weight: 800; margin: 4px 0; }
-    .kpi-sub { font-size: 0.72rem; color: #64748b; }
+    .kpi-sub { font-size: 0.72rem; color: var(--text-muted); }
     .text-blue { color: #38bdf8; }
-    .text-green { color: #34d399; }
+    .text-green { color: var(--status-success); }
     .text-purple { color: #c084fc; }
-    .text-emerald { color: #10b981; }
+    .text-emerald { color: var(--status-success); }
 
     .toast-box {
       padding: 12px 18px;
       background: rgba(16, 185, 129, 0.15);
       border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
+      color: var(--status-success);
       border-radius: 8px;
       font-size: 0.85rem;
       font-weight: 600;
     }
 
     .queue-section {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 20px;
     }
@@ -275,18 +275,18 @@ interface BatchItem {
       align-items: center;
       margin-bottom: 16px;
     }
-    .table-title { font-size: 1.1rem; font-weight: 700; color: #fff; margin: 0; }
+    .table-title { font-size: 1.1rem; font-weight: 700; color: var(--text-primary); margin: 0; }
     .filter-pills {
       display: flex;
       gap: 6px;
-      background: rgba(15, 23, 42, 0.6);
+      background: var(--bg-surface);
       padding: 4px;
       border-radius: 8px;
     }
     .filter-pills button {
       background: transparent;
       border: none;
-      color: #94a3b8;
+      color: var(--text-muted);
       padding: 4px 12px;
       border-radius: 6px;
       font-size: 0.78rem;
@@ -307,17 +307,17 @@ interface BatchItem {
     }
     .data-table th {
       padding: 10px 14px;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-weight: 600;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid var(--border-subtle);
     }
     .data-table td {
       padding: 12px 14px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-      color: #cbd5e1;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       vertical-align: middle;
     }
-    .cell-id code { color: #f97316; font-weight: 700; }
+    .cell-id code { color: var(--accent-brand); font-weight: 700; }
     .orig-wrap { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
     .keyword-pill {
       background: rgba(56, 189, 248, 0.12);
@@ -334,8 +334,8 @@ interface BatchItem {
       font-weight: 700;
       font-size: 0.75rem;
     }
-    .score-badge.high { background: rgba(16, 185, 129, 0.2); color: #34d399; }
-    .score-badge.mid { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .score-badge.high { background: rgba(16, 185, 129, 0.2); color: var(--status-success); }
+    .score-badge.mid { background: rgba(245, 158, 11, 0.2); color: var(--status-warning); }
     .status-pill {
       padding: 2px 8px;
       border-radius: 4px;
@@ -343,17 +343,17 @@ interface BatchItem {
       font-weight: 700;
       text-transform: uppercase;
     }
-    .status-pill.pending { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+    .status-pill.pending { background: rgba(245, 158, 11, 0.15); color: var(--status-warning); }
     .status-pill.completed { background: rgba(99, 102, 241, 0.15); color: #818cf8; }
-    .status-pill.syncedtoetsy { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+    .status-pill.syncedtoetsy { background: rgba(16, 185, 129, 0.15); color: var(--status-success); }
     .cell-opt-title { max-width: 280px; }
-    .opt-text { color: #34d399; font-weight: 600; font-size: 0.8rem; }
-    .pending-text { color: #64748b; font-style: italic; font-size: 0.75rem; }
+    .opt-text { color: var(--status-success); font-weight: 600; font-size: 0.8rem; }
+    .pending-text { color: var(--text-muted); font-style: italic; font-size: 0.75rem; }
     .action-btn-row { display: flex; gap: 8px; }
     .btn-single-opt {
       background: rgba(249, 115, 22, 0.15);
       border: 1px solid rgba(249, 115, 22, 0.35);
-      color: #fb923c;
+      color: var(--accent-brand);
       padding: 4px 10px;
       border-radius: 6px;
       font-size: 0.75rem;
@@ -370,7 +370,7 @@ interface BatchItem {
       font-weight: 700;
       cursor: pointer;
     }
-    .synced-check { color: #34d399; font-weight: 700; font-size: 0.78rem; }
+    .synced-check { color: var(--status-success); font-weight: 700; font-size: 0.78rem; }
 
     @media (max-width: 767.98px) {
       .batch-header,

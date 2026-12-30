@@ -135,7 +135,7 @@ interface ArbitrageItem {
       flex-direction: column;
       gap: 24px;
       padding: 24px;
-      color: #e2e8f0;
+      color: var(--text-secondary);
     }
     .page-header {
       display: flex;
@@ -161,12 +161,12 @@ interface ArbitrageItem {
     .page-title {
       font-size: 1.45rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
       margin: 0;
     }
     .page-subtitle {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 4px 0 0 0;
     }
     .btn-scan {
@@ -188,26 +188,26 @@ interface ArbitrageItem {
       gap: 16px;
     }
     .kpi-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 18px 20px;
       display: flex;
       flex-direction: column;
     }
-    .kpi-label { font-size: 0.72rem; color: #94a3b8; font-weight: 600; }
+    .kpi-label { font-size: 0.72rem; color: var(--text-muted); font-weight: 600; }
     .kpi-val { font-size: 1.6rem; font-weight: 800; margin: 4px 0; }
-    .kpi-sub { font-size: 0.72rem; color: #64748b; }
+    .kpi-sub { font-size: 0.72rem; color: var(--text-muted); }
     .text-blue { color: #38bdf8; }
-    .text-green { color: #34d399; }
+    .text-green { color: var(--status-success); }
     .text-purple { color: #c084fc; }
-    .text-orange { color: #f97316; }
+    .text-orange { color: var(--accent-brand); }
 
     .toast-box {
       padding: 12px 18px;
       background: rgba(16, 185, 129, 0.15);
       border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
+      color: var(--status-success);
       border-radius: 8px;
       font-size: 0.85rem;
       font-weight: 600;
@@ -218,25 +218,25 @@ interface ArbitrageItem {
       grid-column: 1 / -1;
       padding: 18px;
       font-size: 0.85rem;
-      color: #94a3b8;
-      background: rgba(15, 23, 42, 0.5);
-      border: 1px dashed rgba(255, 255, 255, 0.15);
+      color: var(--text-muted);
+      background: var(--bg-surface);
+      border: 1px dashed var(--border-subtle);
       border-radius: 12px;
       line-height: 1.6;
     }
     .section-top { display: flex; justify-content: space-between; align-items: center; }
-    .section-title { font-size: 1.15rem; font-weight: 700; color: #fff; margin: 0; }
+    .section-title { font-size: 1.15rem; font-weight: 700; color: var(--text-primary); margin: 0; }
     .filter-pills {
       display: flex;
       gap: 6px;
-      background: rgba(15, 23, 42, 0.6);
+      background: var(--bg-surface);
       padding: 4px;
       border-radius: 8px;
     }
     .filter-pills button {
       background: transparent;
       border: none;
-      color: #94a3b8;
+      color: var(--text-muted);
       padding: 4px 12px;
       border-radius: 6px;
       font-size: 0.78rem;
@@ -254,8 +254,8 @@ interface ArbitrageItem {
       gap: 20px;
     }
     .item-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       overflow: hidden;
       display: flex;
@@ -265,7 +265,7 @@ interface ArbitrageItem {
       position: relative;
       height: 180px;
       width: 100%;
-      background: #0f172a;
+      background: var(--bg-surface);
     }
     .item-img {
       width: 100%;
@@ -294,32 +294,32 @@ interface ArbitrageItem {
     }
     .cat-pill {
       font-size: 0.72rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       text-transform: uppercase;
       font-weight: 600;
     }
-    .item-title { font-size: 0.95rem; font-weight: 700; color: #fff; margin: 0; line-height: 1.4; }
+    .item-title { font-size: 0.95rem; font-weight: 700; color: var(--text-primary); margin: 0; line-height: 1.4; }
 
     .price-matrix {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background: rgba(15, 23, 42, 0.7);
+      background: var(--bg-surface);
       padding: 12px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-subtle);
     }
     .price-col { display: flex; flex-direction: column; gap: 2px; }
-    .price-label { font-size: 0.7rem; color: #94a3b8; }
+    .price-label { font-size: 0.7rem; color: var(--text-muted); }
     .price-val { font-size: 1.1rem; font-weight: 800; }
-    .price-sub { font-size: 0.7rem; color: #64748b; }
-    .arrow-col { font-size: 1.1rem; color: #64748b; }
+    .price-sub { font-size: 0.7rem; color: var(--text-muted); }
+    .arrow-col { font-size: 1.1rem; color: var(--text-muted); }
 
     .margin-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      border-top: 1px solid var(--border-subtle);
       padding-top: 12px;
       font-size: 0.85rem;
     }

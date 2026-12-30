@@ -128,9 +128,9 @@ export interface LogEntry {
   styles: [`
     .logs-view {
       padding: 24px;
-      background: #0b0f19;
-      color: #e2e8f0;
-      min-height: calc(100vh - 70px);
+      background: var(--bg-canvas);
+      color: var(--text-secondary);
+      min-height: calc(100dvh - 70px);
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
@@ -160,12 +160,12 @@ export interface LogEntry {
     .page-title {
       font-size: 1.45rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
       margin: 0;
     }
     .page-subtitle {
       font-size: 0.8rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 2px 0 0 0;
     }
     .header-right {
@@ -202,9 +202,9 @@ export interface LogEntry {
       cursor: pointer;
     }
     .btn-clear {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #fff;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
       padding: 10px 16px;
       border-radius: 8px;
       font-weight: 600;
@@ -218,8 +218,8 @@ export interface LogEntry {
       gap: 16px;
     }
     .stat-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 18px;
       display: flex;
@@ -229,7 +229,7 @@ export interface LogEntry {
     .stat-label {
       font-size: 0.72rem;
       font-weight: 700;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
     .stat-val {
       font-size: 1.25rem;
@@ -237,16 +237,16 @@ export interface LogEntry {
     }
     .stat-sub {
       font-size: 0.72rem;
-      color: #64748b;
+      color: var(--text-muted);
     }
     .text-cyan { color: #06b6d4; }
-    .text-emerald { color: #10b981; }
+    .text-emerald { color: var(--status-success); }
     .text-purple { color: #a855f7; }
-    .text-orange { color: #f97316; }
+    .text-orange { color: var(--accent-brand); }
 
     .terminal-card {
-      background: #050811;
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       overflow: hidden;
       display: flex;
@@ -255,7 +255,7 @@ export interface LogEntry {
     }
     .terminal-bar {
       background: #090d18;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid var(--border-subtle);
       padding: 12px 18px;
       display: flex;
       justify-content: space-between;
@@ -276,7 +276,7 @@ export interface LogEntry {
     .green { background: #10b981; }
     .terminal-name {
       font-size: 0.8rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin-left: 6px;
       font-family: monospace;
     }
@@ -289,7 +289,7 @@ export interface LogEntry {
       align-items: center;
       gap: 6px;
       font-size: 0.75rem;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       cursor: pointer;
     }
 
@@ -309,7 +309,7 @@ export interface LogEntry {
       align-items: baseline;
     }
     .log-time {
-      color: #64748b;
+      color: var(--text-muted);
       min-width: 80px;
     }
     .log-badge {
@@ -321,15 +321,15 @@ export interface LogEntry {
       text-align: center;
     }
     .INFO { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
-    .WARN { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
-    .ERROR { background: rgba(239, 68, 68, 0.2); color: #f87171; }
-    .SUCCESS { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    .WARN { background: rgba(245, 158, 11, 0.2); color: var(--status-warning); }
+    .ERROR { background: rgba(239, 68, 68, 0.2); color: var(--status-danger); }
+    .SUCCESS { background: rgba(16, 185, 129, 0.2); color: var(--status-success); }
     .log-mod {
       color: #a855f7;
       min-width: 140px;
     }
     .log-msg {
-      color: #f1f5f9;
+      color: var(--text-primary);
       word-break: break-all;
     }
 

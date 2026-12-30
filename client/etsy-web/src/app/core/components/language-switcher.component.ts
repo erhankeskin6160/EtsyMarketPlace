@@ -51,12 +51,11 @@ import { AppLanguage } from '../i18n/i18n.config';
     .lang-switcher {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 3px 4px;
-      border-radius: 8px;
-      background: rgba(15, 23, 42, 0.72);
-      border: 1px solid rgba(148, 163, 184, 0.22);
-      backdrop-filter: blur(8px);
+      gap: 3px;
+      padding: 2px 3px;
+      border-radius: var(--radius-sm, 6px);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
     }
     .lang-btn {
       display: inline-flex;
@@ -65,28 +64,26 @@ import { AppLanguage } from '../i18n/i18n.config';
       border: 1px solid transparent;
       background: transparent;
       padding: 3px 5px;
-      border-radius: 6px;
+      border-radius: 4px;
       cursor: pointer;
-      transition: all 0.18s ease;
+      transition: background-color 150ms ease-out, opacity 150ms ease-out, border-color 150ms ease-out;
       opacity: 0.55;
       line-height: 0;
     }
     .lang-btn:hover {
       opacity: 0.92;
-      background: rgba(148, 163, 184, 0.14);
+      background: var(--bg-surface-hover);
     }
     .lang-btn.active {
       opacity: 1;
-      background: rgba(249, 115, 22, 0.22);
-      border-color: rgba(249, 115, 22, 0.8);
-      box-shadow: 0 0 10px rgba(249, 115, 22, 0.35);
+      background: var(--accent-brand-soft);
+      border-color: var(--accent-brand-border);
     }
     .flag-svg {
-      width: 22px;
-      height: 15px;
+      width: 20px;
+      height: 14px;
       border-radius: 2px;
       display: block;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
     }
   `]
 })

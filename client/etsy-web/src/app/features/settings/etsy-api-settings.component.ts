@@ -164,9 +164,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   styles: [`
     .settings-view {
       padding: 24px;
-      background: #0b0f19;
-      color: #e2e8f0;
-      min-height: calc(100vh - 70px);
+      background: var(--bg-canvas);
+      color: var(--text-secondary);
+      min-height: calc(100dvh - 70px);
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
@@ -197,17 +197,17 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       font-size: 1.35rem;
       font-weight: 700;
       margin: 0;
-      color: #f8fafc;
+      color: var(--text-primary);
     }
     .page-subtitle {
       font-size: 0.82rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 2px 0 0;
     }
     .header-badge span {
       background: rgba(16, 185, 129, 0.1);
       border: 1px solid rgba(16, 185, 129, 0.3);
-      color: #34d399;
+      color: var(--status-success);
       padding: 6px 14px;
       border-radius: 20px;
       font-size: 0.8rem;
@@ -222,9 +222,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       grid-column: 1 / -1;
     }
     .glass-card {
-      background: rgba(15, 23, 42, 0.7);
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 16px;
       padding: 24px;
       display: flex;
@@ -239,7 +238,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .card-label {
       font-size: 0.95rem;
       font-weight: 700;
-      color: #f1f5f9;
+      color: var(--text-primary);
       letter-spacing: 0.01em;
     }
     .status-pill {
@@ -252,17 +251,17 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     }
     .status-pill.connected {
       background: rgba(16, 185, 129, 0.15);
-      color: #34d399;
+      color: var(--status-success);
       border: 1px solid rgba(16, 185, 129, 0.4);
     }
     .status-pill.expired {
       background: rgba(245, 158, 11, 0.15);
-      color: #fbbf24;
+      color: var(--status-warning);
       border: 1px solid rgba(245, 158, 11, 0.4);
     }
     .status-pill.missing, .status-pill.error {
       background: rgba(239, 68, 68, 0.15);
-      color: #f87171;
+      color: var(--status-danger);
       border: 1px solid rgba(239, 68, 68, 0.4);
     }
     .status-pill.live {
@@ -277,7 +276,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     }
     .card-desc {
       font-size: 0.84rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       line-height: 1.5;
       margin: 0;
     }
@@ -289,7 +288,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .form-group label {
       font-size: 0.8rem;
       font-weight: 600;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
     .font-mono {
       font-family: monospace;
@@ -301,17 +300,17 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     }
     .form-input {
       flex: 1;
-      background: rgba(2, 6, 23, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
       border-radius: 8px;
       padding: 9px 14px;
-      color: #f8fafc;
+      color: var(--text-primary);
       font-size: 0.88rem;
       outline: none;
       transition: all 0.2s;
     }
     .form-input:focus {
-      border-color: #6366f1;
+      border-color: var(--accent-brand);
       box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
     }
     .secret-wrapper {
@@ -328,18 +327,18 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       transform: translateY(-50%);
       background: none;
       border: none;
-      color: #94a3b8;
+      color: var(--text-muted);
       cursor: pointer;
       font-size: 1rem;
       padding: 4px;
     }
     .hint-text {
       font-size: 0.74rem;
-      color: #64748b;
+      color: var(--text-muted);
       margin-top: 2px;
     }
     .btn-primary {
-      background: linear-gradient(135deg, #4f46e5, #6366f1);
+      background: var(--accent-brand);
       color: white;
       border: none;
       padding: 9px 18px;
@@ -359,8 +358,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       cursor: not-allowed;
     }
     .token-health-box {
-      background: rgba(2, 6, 23, 0.4);
-      border: 1px solid rgba(255, 255, 255, 0.05);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
       padding: 14px 16px;
       display: flex;
@@ -373,18 +372,18 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       font-size: 0.82rem;
     }
     .h-label {
-      color: #94a3b8;
+      color: var(--text-muted);
     }
     .h-val.green {
-      color: #34d399;
+      color: var(--status-success);
       font-weight: 600;
     }
     .h-val.amber {
-      color: #fbbf24;
+      color: var(--status-warning);
       font-weight: 600;
     }
     .text-muted {
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
 
     /* DIRECT CONNECT BANNER */
@@ -401,15 +400,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .connect-title {
       font-size: 0.92rem;
       font-weight: 700;
-      color: #fb923c;
+      color: var(--accent-brand);
     }
     .connect-sub {
       font-size: 0.77rem;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       margin-top: 3px;
     }
     .btn-direct-connect {
-      background: linear-gradient(135deg, #f97316, #ea580c);
+      background: var(--accent-brand);
       color: white;
       border: none;
       padding: 10px 20px;
@@ -433,9 +432,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       gap: 8px;
     }
     .btn-sync-token {
-      background: rgba(30, 41, 59, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      color: #e2e8f0;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       padding: 8px 14px;
       border-radius: 8px;
       font-size: 0.82rem;
@@ -444,10 +443,10 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       transition: all 0.2s;
     }
     .btn-sync-token:hover:not(:disabled) {
-      background: rgba(51, 65, 85, 0.8);
+      background: var(--bg-surface-hover);
     }
     .btn-refresh-token {
-      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      background: var(--accent-brand);
       border: none;
       color: white;
       padding: 8px 14px;
@@ -473,7 +472,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .btn-connect-etsy {
       background: rgba(245, 158, 11, 0.1);
       border: 1px solid rgba(245, 158, 11, 0.3);
-      color: #fbbf24;
+      color: var(--status-warning);
       padding: 8px 14px;
       border-radius: 8px;
       font-size: 0.82rem;
@@ -484,7 +483,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       transition: all 0.2s;
     }
     .manual-code-box {
-      background: rgba(15, 23, 42, 0.9);
+      background: var(--bg-surface);
       border: 1px solid rgba(147, 51, 234, 0.4);
       border-radius: 10px;
       padding: 14px;
@@ -504,7 +503,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .btn-close-sm {
       background: none;
       border: none;
-      color: #94a3b8;
+      color: var(--text-muted);
       cursor: pointer;
       font-size: 0.9rem;
     }
@@ -523,17 +522,17 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .rate-large {
       font-size: 1.5rem;
       font-weight: 800;
-      color: #34d399;
+      color: var(--status-success);
       letter-spacing: -0.01em;
     }
     .rate-source {
       font-size: 0.72rem;
-      color: #64748b;
+      color: var(--text-muted);
     }
     .btn-fetch-live {
-      background: rgba(30, 41, 59, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      color: #cbd5e1;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       padding: 10px;
       border-radius: 8px;
       font-size: 0.82rem;
@@ -555,7 +554,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       margin-top: 6px;
     }
     .btn-primary-lg {
-      background: linear-gradient(135deg, #6366f1, #4f46e5);
+      background: var(--accent-brand);
       color: white;
       border: none;
       padding: 11px 24px;
@@ -589,7 +588,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       border-radius: 8px;
       font-size: 0.85rem;
       font-weight: 600;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      box-shadow: var(--shadow-sm);
       animation: fadeIn 0.3s ease;
       z-index: 9999;
       max-width: 480px;
@@ -597,7 +596,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .toast-card.success {
       background: rgba(6, 78, 59, 0.95);
       border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
+      color: var(--status-success);
     }
     .toast-card.warning {
       background: rgba(120, 53, 15, 0.95);

@@ -151,11 +151,11 @@ import {
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      background: #1e293b;
-      border: 1px solid #334155;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
       border-radius: 6px;
       padding: 5px 10px;
-      color: #ffffff;
+      color: var(--text-primary);
       font-size: 0.8rem;
       font-weight: 700;
       cursor: pointer;
@@ -164,7 +164,7 @@ import {
       transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
     }
     .country-trigger:hover:not(:disabled) {
-      border-color: #475569;
+      border-color: var(--border-strong);
       background: #243247;
     }
     .country-select-root.is-open .country-trigger,
@@ -195,8 +195,8 @@ import {
       object-fit: cover;
       border-radius: 2px;
       flex-shrink: 0;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: var(--shadow-sm);
+      border: 1px solid var(--border-subtle);
     }
     .flag-fallback {
       display: inline-flex;
@@ -206,7 +206,7 @@ import {
       height: 15px;
       border-radius: 2px;
       background: #334155;
-      color: #e2e8f0;
+      color: var(--text-secondary);
       font-size: 0.62rem;
       font-weight: 700;
       font-family: 'JetBrains Mono', monospace;
@@ -220,13 +220,13 @@ import {
       overflow: hidden;
     }
     .country-primary {
-      color: #f8fafc;
+      color: var(--text-primary);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .country-secondary {
-      color: #94a3b8;
+      color: var(--text-muted);
       font-size: 0.72rem;
       font-weight: 500;
       white-space: nowrap;
@@ -234,7 +234,7 @@ import {
       text-overflow: ellipsis;
     }
     .country-placeholder {
-      color: #64748b;
+      color: var(--text-muted);
       font-weight: 500;
     }
     .iso-pill {
@@ -243,9 +243,9 @@ import {
       justify-content: center;
       padding: 1px 5px;
       border-radius: 4px;
-      background: rgba(148, 163, 184, 0.14);
-      border: 1px solid rgba(148, 163, 184, 0.22);
-      color: #cbd5e1;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       font-family: 'JetBrains Mono', monospace;
       font-size: 0.68rem;
       font-weight: 700;
@@ -254,7 +254,7 @@ import {
     .chevron-icon {
       width: 15px;
       height: 15px;
-      color: #94a3b8;
+      color: var(--text-muted);
       transition: transform 0.16s ease;
     }
     .chevron-icon.rotated {
@@ -264,10 +264,10 @@ import {
     .country-dropdown-panel {
       position: fixed;
       z-index: 10050;
-      background: #0f172a;
-      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
       border-radius: 10px;
-      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(59, 130, 246, 0.15);
+      box-shadow: var(--shadow-md);
       overflow: hidden;
       display: flex;
       flex-direction: column;
@@ -279,12 +279,12 @@ import {
       gap: 7px;
       padding: 8px 10px;
       background: #162033;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      border-bottom: 1px solid var(--border-subtle);
     }
     .search-icon {
       width: 15px;
       height: 15px;
-      color: #94a3b8;
+      color: var(--text-muted);
       flex-shrink: 0;
     }
     .country-search-input {
@@ -293,17 +293,17 @@ import {
       background: transparent;
       border: none;
       outline: none;
-      color: #f8fafc;
+      color: var(--text-primary);
       font-size: 0.8rem;
       font-weight: 500;
     }
     .country-search-input::placeholder {
-      color: #64748b;
+      color: var(--text-muted);
     }
     .search-clear-btn {
       background: rgba(148, 163, 184, 0.18);
       border: none;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       width: 18px;
       height: 18px;
       border-radius: 50%;
@@ -317,7 +317,7 @@ import {
     }
     .search-clear-btn:hover {
       background: rgba(239, 68, 68, 0.35);
-      color: #ffffff;
+      color: var(--text-primary);
     }
     .country-options-list {
       max-height: 240px;
@@ -343,7 +343,7 @@ import {
       border: none;
       border-radius: 6px;
       background: transparent;
-      color: #e2e8f0;
+      color: var(--text-secondary);
       font-size: 0.8rem;
       cursor: pointer;
       text-align: left;
@@ -351,11 +351,11 @@ import {
     }
     .country-option.is-highlighted {
       background: rgba(59, 130, 246, 0.18);
-      color: #ffffff;
+      color: var(--text-primary);
     }
     .country-option.is-selected {
       background: rgba(37, 99, 235, 0.28);
-      color: #ffffff;
+      color: var(--text-primary);
     }
     .option-left {
       display: flex;
@@ -377,7 +377,7 @@ import {
     }
     .option-secondary {
       font-size: 0.7rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -396,7 +396,7 @@ import {
     .country-empty-state {
       padding: 18px 12px;
       text-align: center;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-size: 0.78rem;
     }
   `]

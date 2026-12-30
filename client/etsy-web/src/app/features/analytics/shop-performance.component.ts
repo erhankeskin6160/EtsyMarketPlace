@@ -197,7 +197,7 @@ interface ProductTraffic {
       flex-direction: column;
       gap: 24px;
       padding: 24px;
-      color: #e2e8f0;
+      color: var(--text-secondary);
     }
     .page-header {
       display: flex;
@@ -223,12 +223,12 @@ interface ProductTraffic {
     .page-title {
       font-size: 1.45rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
       margin: 0;
     }
     .page-subtitle {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 4px 0 0 0;
     }
     .btn-sync {
@@ -255,7 +255,7 @@ interface ProductTraffic {
     }
     .alert-icon { font-size: 1.6rem; }
     .alert-body { flex: 1; }
-    .alert-title { font-weight: 800; color: #f87171; font-size: 0.95rem; }
+    .alert-title { font-weight: 800; color: var(--status-danger); font-size: 0.95rem; }
     .alert-desc { margin: 4px 0 0; font-size: 0.82rem; color: #fecaca; line-height: 1.4; }
     .btn-alert-action {
       background: #ef4444;
@@ -273,7 +273,7 @@ interface ProductTraffic {
     .toast-box {
       background: rgba(16, 185, 129, 0.2);
       border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
+      color: var(--status-success);
       padding: 12px 18px;
       border-radius: 8px;
       font-weight: 600;
@@ -285,24 +285,24 @@ interface ProductTraffic {
       gap: 16px;
     }
     .kpi-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 18px 20px;
       display: flex;
       flex-direction: column;
     }
-    .kpi-label { font-size: 0.72rem; color: #94a3b8; font-weight: 600; }
+    .kpi-label { font-size: 0.72rem; color: var(--text-muted); font-weight: 600; }
     .kpi-val { font-size: 1.6rem; font-weight: 800; margin: 4px 0; }
-    .kpi-sub { font-size: 0.72rem; color: #64748b; }
-    .text-green { color: #34d399; }
+    .kpi-sub { font-size: 0.72rem; color: var(--text-muted); }
+    .text-green { color: var(--status-success); }
     .text-blue { color: #38bdf8; }
     .text-purple { color: #c084fc; }
-    .text-orange { color: #f97316; }
+    .text-orange { color: var(--accent-brand); }
 
     .glass-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 20px;
     }
@@ -312,12 +312,12 @@ interface ProductTraffic {
       align-items: center;
       margin-bottom: 20px;
     }
-    .section-title { font-size: 1.1rem; font-weight: 700; color: #fff; margin: 0; }
-    .currency-tag { font-size: 0.75rem; color: #64748b; font-weight: 600; }
+    .section-title { font-size: 1.1rem; font-weight: 700; color: var(--text-primary); margin: 0; }
+    .currency-tag { font-size: 0.75rem; color: var(--text-muted); font-weight: 600; }
     .badge-active {
       font-size: 0.75rem;
       background: rgba(16, 185, 129, 0.15);
-      color: #34d399;
+      color: var(--status-success);
       padding: 4px 10px;
       border-radius: 6px;
       font-weight: 700;
@@ -341,7 +341,7 @@ interface ProductTraffic {
     .bar-track {
       width: 38px;
       height: 120px;
-      background: rgba(255, 255, 255, 0.04);
+      background: var(--bg-surface-subtle);
       border-radius: 6px;
       display: flex;
       align-items: flex-end;
@@ -353,8 +353,8 @@ interface ProductTraffic {
       border-radius: 6px 6px 0 0;
       transition: height 0.6s ease;
     }
-    .bar-amount { font-size: 0.72rem; font-weight: 700; color: #f1f5f9; }
-    .bar-label { font-size: 0.75rem; color: #94a3b8; }
+    .bar-amount { font-size: 0.72rem; font-weight: 700; color: var(--text-primary); }
+    .bar-label { font-size: 0.75rem; color: var(--text-muted); }
 
     .empty-state-box {
       display: flex;
@@ -365,8 +365,8 @@ interface ProductTraffic {
       gap: 10px;
     }
     .empty-icon { font-size: 2.4rem; }
-    .empty-title { font-weight: 700; font-size: 1.05rem; color: #f1f5f9; }
-    .empty-desc { max-width: 500px; font-size: 0.82rem; color: #94a3b8; line-height: 1.5; margin: 0; }
+    .empty-title { font-weight: 700; font-size: 1.05rem; color: var(--text-primary); }
+    .empty-desc { max-width: 500px; font-size: 0.82rem; color: var(--text-muted); line-height: 1.5; margin: 0; }
     .btn-goto-api {
       margin-top: 8px;
       background: rgba(14, 165, 233, 0.15);
@@ -391,16 +391,16 @@ interface ProductTraffic {
     }
     .data-table th {
       padding: 10px 14px;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-weight: 600;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid var(--border-subtle);
     }
     .data-table td {
       padding: 12px 14px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-      color: #cbd5e1;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
     }
-    .cell-title { max-width: 280px; color: #f1f5f9; }
+    .cell-title { max-width: 280px; color: var(--text-primary); }
     .cr-pill {
       display: inline-block;
       padding: 2px 8px;
@@ -408,7 +408,7 @@ interface ProductTraffic {
       font-weight: 700;
       font-size: 0.75rem;
     }
-    .cr-pill.high { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    .cr-pill.high { background: rgba(16, 185, 129, 0.2); color: var(--status-success); }
     .cr-pill.normal { background: rgba(56, 189, 248, 0.15); color: #38bdf8; }
 
     @media (max-width: 767.98px) {

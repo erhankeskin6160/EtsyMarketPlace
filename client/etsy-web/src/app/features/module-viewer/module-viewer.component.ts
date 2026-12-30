@@ -121,7 +121,7 @@ interface ModuleDetail {
     .module-title {
       font-size: 1.5rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
     }
     .module-summary {
       font-size: 0.88rem;
@@ -130,7 +130,7 @@ interface ModuleDetail {
     }
 
     .module-kpi-card {
-      background: #090d16;
+      background: var(--bg-canvas);
       border: 1px solid var(--border-color);
       border-radius: 10px;
       padding: 14px 20px;
@@ -141,7 +141,7 @@ interface ModuleDetail {
     }
     .kpi-label { font-size: 0.7rem; color: var(--text-muted); }
     .kpi-num { font-size: 1.4rem; font-weight: 800; margin: 2px 0; }
-    .kpi-sub { font-size: 0.68rem; color: #10b981; }
+    .kpi-sub { font-size: 0.68rem; color: var(--status-success); }
 
     .features-grid {
       display: grid;
@@ -163,7 +163,7 @@ interface ModuleDetail {
     .feat-title {
       font-size: 1rem;
       font-weight: 700;
-      color: #fff;
+      color: var(--text-primary);
     }
     .feat-desc {
       font-size: 0.8rem;
@@ -196,7 +196,7 @@ interface ModuleDetail {
     .status-title {
       font-size: 0.9rem;
       font-weight: 700;
-      color: #fff;
+      color: var(--text-primary);
     }
     .status-sub {
       font-size: 0.75rem;

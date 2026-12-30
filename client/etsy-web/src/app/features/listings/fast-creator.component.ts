@@ -177,7 +177,7 @@ export interface VariationRow {
   ],
   providers: [provideTranslocoScope('listings')],
   templateUrl: './fast-creator.component.html',
-  styleUrls: ['./fast-creator.component.css']
+  styleUrls: ['./fast-creator.component.css', './fast-creator-variations.component.css']
 })
 export class FastCreatorComponent implements OnInit, OnDestroy {
   private destroyRef = inject(DestroyRef);

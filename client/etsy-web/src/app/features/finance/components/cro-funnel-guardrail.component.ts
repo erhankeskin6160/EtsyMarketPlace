@@ -150,15 +150,15 @@ import { AiCroElasticitySummaryDto, AiTrafficFunnelSnapshotDto } from '../../../
     .cro-stack { display: flex; flex-direction: column; gap: 18px; }
     .cro-top-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .panel-card {
-      background: rgba(17, 24, 39, 0.76);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 16px;
       padding: 18px 20px;
       min-width: 0;
     }
     .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
-    .panel-title { font-size: 1rem; font-weight: 700; color: #fff; margin: 0; }
-    .panel-sub { font-size: 0.76rem; color: #94a3b8; margin: 3px 0 0 0; }
+    .panel-title { font-size: 1rem; font-weight: 700; color: var(--text-primary); margin: 0; }
+    .panel-sub { font-size: 0.76rem; color: var(--text-muted); margin: 3px 0 0 0; }
 
     .bottleneck-badge, .risk-pill {
       font-size: 0.7rem;
@@ -167,24 +167,24 @@ import { AiCroElasticitySummaryDto, AiTrafficFunnelSnapshotDto } from '../../../
       border-radius: 999px;
       white-space: nowrap;
     }
-    .bottleneck-badge { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
-    .risk-pill.safe { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
-    .risk-pill.warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .bottleneck-badge { background: rgba(245, 158, 11, 0.16); color: var(--status-warning); border: 1px solid rgba(245, 158, 11, 0.35); }
+    .risk-pill.safe { background: rgba(16, 185, 129, 0.16); color: var(--status-success); border: 1px solid rgba(16, 185, 129, 0.35); }
+    .risk-pill.warn { background: rgba(245, 158, 11, 0.16); color: var(--status-warning); border: 1px solid rgba(245, 158, 11, 0.35); }
 
     .funnel-bars { display: flex; flex-direction: column; gap: 11px; }
-    .funnel-labels { display: flex; justify-content: space-between; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 4px; }
-    .rate-muted { color: #94a3b8; font-weight: 500; }
-    .bar-track { height: 10px; border-radius: 6px; background: rgba(15, 23, 42, 0.9); overflow: hidden; }
+    .funnel-labels { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 4px; }
+    .rate-muted { color: var(--text-muted); font-weight: 500; }
+    .bar-track { height: 10px; border-radius: 6px; background: var(--bg-surface); overflow: hidden; }
     .bar-fill { height: 100%; border-radius: 6px; transition: width 0.5s ease; }
 
     .ai-diagnosis-box {
       margin-top: 14px;
-      background: rgba(15, 23, 42, 0.8);
+      background: var(--bg-surface);
       border: 1px solid rgba(139, 92, 246, 0.25);
       border-radius: 10px;
       padding: 10px 12px;
       font-size: 0.78rem;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       line-height: 1.45;
       display: flex;
       flex-direction: column;
@@ -193,8 +193,8 @@ import { AiCroElasticitySummaryDto, AiTrafficFunnelSnapshotDto } from '../../../
 
     .guardrail-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
     .g-tile {
-      background: rgba(15, 23, 42, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
       padding: 10px 12px;
       display: flex;
@@ -202,11 +202,11 @@ import { AiCroElasticitySummaryDto, AiTrafficFunnelSnapshotDto } from '../../../
       gap: 4px;
     }
     .g-tile.warn-tile { border-color: rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.08); }
-    .g-lbl { font-size: 0.7rem; color: #94a3b8; }
+    .g-lbl { font-size: 0.7rem; color: var(--text-muted); }
     .g-val { font-size: 1.2rem; font-weight: 800; font-family: ui-monospace, SFMono-Regular, monospace; }
-    .guardrail-note { font-size: 0.77rem; color: #94a3b8; line-height: 1.45; margin: 0 0 12px 0; }
+    .guardrail-note { font-size: 0.77rem; color: var(--text-muted); line-height: 1.45; margin: 0 0 12px 0; }
 
-    .sub-heading { font-size: 0.8rem; font-weight: 700; color: #f8fafc; margin: 0 0 8px 0; }
+    .sub-heading { font-size: 0.8rem; font-weight: 700; color: var(--text-primary); margin: 0 0 8px 0; }
     .ladder-list { display: flex; flex-direction: column; gap: 8px; }
     .ladder-row {
       display: flex;
@@ -215,11 +215,11 @@ import { AiCroElasticitySummaryDto, AiTrafficFunnelSnapshotDto } from '../../../
       gap: 10px;
       padding: 8px 10px;
       border-radius: 9px;
-      background: rgba(15, 23, 42, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       font-size: 0.76rem;
     }
-    .ladder-meta { display: block; font-size: 0.7rem; color: #94a3b8; margin-top: 2px; }
+    .ladder-meta { display: block; font-size: 0.7rem; color: var(--text-muted); margin-top: 2px; }
     .ladder-right { display: flex; align-items: center; gap: 6px; shrink: 0; }
     .coupon-code {
       font-family: ui-monospace, SFMono-Regular, monospace;
@@ -230,20 +230,20 @@ import { AiCroElasticitySummaryDto, AiTrafficFunnelSnapshotDto } from '../../../
       color: #c4b5fd;
       font-weight: 700;
     }
-    .discount-tag { font-weight: 700; color: #34d399; white-space: nowrap; }
+    .discount-tag { font-weight: 700; color: var(--status-success); white-space: nowrap; }
 
     .table-responsive { overflow-x: auto; margin-top: 12px; }
     .data-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; text-align: left; }
     .data-table th {
       padding: 10px 12px;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-weight: 600;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid var(--border-subtle);
     }
     .data-table td {
       padding: 10px 12px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-      color: #cbd5e1;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       vertical-align: top;
     }
     .recommended-row { background: rgba(16, 185, 129, 0.06); }
@@ -253,15 +253,15 @@ import { AiCroElasticitySummaryDto, AiTrafficFunnelSnapshotDto } from '../../../
       padding: 2px 7px;
       border-radius: 999px;
       background: rgba(16, 185, 129, 0.2);
-      color: #34d399;
+      color: var(--status-success);
       font-weight: 700;
     }
-    .note-sub { font-size: 0.72rem; color: #94a3b8; margin-top: 3px; }
+    .note-sub { font-size: 0.72rem; color: var(--text-muted); margin-top: 3px; }
     .mono { font-variant-numeric: tabular-nums; }
-    .text-green { color: #34d399; }
+    .text-green { color: var(--status-success); }
     .text-blue { color: #38bdf8; }
-    .text-orange { color: #f97316; }
-    .empty-msg { font-size: 0.8rem; color: #94a3b8; padding: 14px 0; }
+    .text-orange { color: var(--accent-brand); }
+    .empty-msg { font-size: 0.8rem; color: var(--text-muted); padding: 14px 0; }
 
     @media (max-width: 1024px) {
       .cro-top-grid { grid-template-columns: 1fr; }

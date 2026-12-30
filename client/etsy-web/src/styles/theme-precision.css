@@ -1,0 +1,188 @@
+/* ============================================================================
+ * Taglero / EtsyMarketPlace — Precision Studio Dual-Mode Design Tokens
+ * Single Brand Accent (Etsy Terracotta / Orange), Calm Neutral Surfaces,
+ * Semantic Financial Profit/Loss Colors, Zero Neon/Gradient Slop.
+ * ============================================================================ */
+
+:root,
+:root.light {
+  color-scheme: light;
+
+  /* Core Surfaces */
+  --bg-canvas: #f6f7f9;
+  --bg-sidebar: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-surface-subtle: #f1f4f8;
+  --bg-surface-hover: #e9eef5;
+  --bg-surface-elevated: #ffffff;
+  --bg-input: #ffffff;
+  --bg-backdrop: rgba(15, 23, 42, 0.45);
+
+  /* Hairline Borders */
+  --border-subtle: #e2e7ef;
+  --border-strong: #cbd3e1;
+  --border-focus: #ea580c;
+
+  /* Text Hierarchy (WCAG AA >= 4.5:1 over canvas & surface) */
+  --text-primary: #111827;
+  --text-secondary: #374151;
+  --text-muted: #64748b;
+
+  /* Single Primary Brand Accent */
+  --accent-brand: #ea580c;
+  --accent-brand-hover: #c2410c;
+  --accent-brand-foreground: #ffffff;
+  --accent-brand-soft: rgba(234, 88, 12, 0.1);
+  --accent-brand-border: rgba(234, 88, 12, 0.28);
+
+  /* Semantic Status & Financial Tokens */
+  --status-success: #059669;
+  --status-success-text: #047857;
+  --status-success-soft: rgba(5, 150, 105, 0.1);
+  --status-success-border: rgba(5, 150, 105, 0.28);
+
+  --status-danger: #dc2626;
+  --status-danger-text: #b91c1c;
+  --status-danger-soft: rgba(220, 38, 38, 0.09);
+  --status-danger-border: rgba(220, 38, 38, 0.28);
+
+  --status-warning: #d97706;
+  --status-warning-text: #b45309;
+  --status-warning-soft: rgba(217, 119, 6, 0.1);
+  --status-warning-border: rgba(217, 119, 6, 0.28);
+
+  --status-info: #2563eb;
+  --status-info-text: #1d4ed8;
+  --status-info-soft: rgba(37, 99, 235, 0.1);
+  --status-info-border: rgba(37, 99, 235, 0.28);
+
+  --status-purple: #7c3aed;
+  --status-purple-soft: rgba(124, 58, 237, 0.1);
+  --status-purple-border: rgba(124, 58, 237, 0.26);
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08), 0 2px 4px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 14px 32px rgba(15, 23, 42, 0.12), 0 4px 10px rgba(15, 23, 42, 0.06);
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+
+  /* Scrollbar */
+  --scrollbar-track: #f1f4f8;
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-thumb-hover: #94a3b8;
+
+  /* Focus Ring */
+  --ring-focus: 0 0 0 2px var(--bg-surface), 0 0 0 4px rgba(234, 88, 12, 0.45);
+
+  /* Chart.js Series Tokens */
+  --chart-grid: rgba(15, 23, 42, 0.08);
+  --chart-tick: #64748b;
+  --chart-tooltip-bg: #111827;
+  --chart-tooltip-text: #f8fafc;
+  --chart-revenue: #059669;
+  --chart-profit: #2563eb;
+  --chart-expense: #dc2626;
+  --chart-brand: #ea580c;
+
+  /* Legacy Aliases (ensures seamless migration across all 30+ views) */
+  --bg-main: var(--bg-canvas);
+  --bg-card: var(--bg-surface);
+  --bg-card-hover: var(--bg-surface-hover);
+  --border-color: var(--border-subtle);
+  --text-main: var(--text-primary);
+  --etsy-orange: var(--accent-brand);
+  --etsy-orange-hover: var(--accent-brand-hover);
+  --primary-color: var(--accent-brand);
+  --primary-hover: var(--accent-brand-hover);
+  --accent-color: var(--status-info);
+  --success-color: var(--status-success);
+  --warning-color: var(--status-warning);
+  --danger-color: var(--status-danger);
+  --purple-color: var(--status-purple);
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  /* Core Surfaces (Calm Obsidian Slate — zero saturated blue cast) */
+  --bg-canvas: #0c1017;
+  --bg-sidebar: #111620;
+  --bg-surface: #151b26;
+  --bg-surface-subtle: #1c2433;
+  --bg-surface-hover: #222c3e;
+  --bg-surface-elevated: #1a2230;
+  --bg-input: #0e131c;
+  --bg-backdrop: rgba(4, 7, 13, 0.72);
+
+  /* Hairline Borders */
+  --border-subtle: #252f42;
+  --border-strong: #35435c;
+  --border-focus: #f97316;
+
+  /* Text Hierarchy (WCAG AA >= 4.5:1) */
+  --text-primary: #f3f6fb;
+  --text-secondary: #b8c4d6;
+  --text-muted: #8493ab;
+
+  /* Single Primary Brand Accent */
+  --accent-brand: #f97316;
+  --accent-brand-hover: #fb923c;
+  --accent-brand-foreground: #ffffff;
+  --accent-brand-soft: rgba(249, 115, 22, 0.14);
+  --accent-brand-border: rgba(249, 115, 22, 0.34);
+
+  /* Semantic Status & Financial Tokens */
+  --status-success: #10b981;
+  --status-success-text: #34d399;
+  --status-success-soft: rgba(16, 185, 129, 0.13);
+  --status-success-border: rgba(16, 185, 129, 0.3);
+
+  --status-danger: #f43f5e;
+  --status-danger-text: #fb7185;
+  --status-danger-soft: rgba(244, 63, 94, 0.14);
+  --status-danger-border: rgba(244, 63, 94, 0.34);
+
+  --status-warning: #f59e0b;
+  --status-warning-text: #fbbf24;
+  --status-warning-soft: rgba(245, 158, 11, 0.14);
+  --status-warning-border: rgba(245, 158, 11, 0.34);
+
+  --status-info: #38bdf8;
+  --status-info-text: #7dd3fc;
+  --status-info-soft: rgba(56, 189, 248, 0.13);
+  --status-info-border: rgba(56, 189, 248, 0.3);
+
+  --status-purple: #a78bfa;
+  --status-purple-soft: rgba(167, 139, 250, 0.14);
+  --status-purple-border: rgba(167, 139, 250, 0.32);
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 20px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.58);
+
+  /* Scrollbar */
+  --scrollbar-track: #0c1017;
+  --scrollbar-thumb: #2b374d;
+  --scrollbar-thumb-hover: #3d4d6b;
+
+  /* Focus Ring */
+  --ring-focus: 0 0 0 2px var(--bg-surface), 0 0 0 4px rgba(249, 115, 22, 0.5);
+
+  /* Chart.js Series Tokens */
+  --chart-grid: rgba(148, 163, 184, 0.12);
+  --chart-tick: #8493ab;
+  --chart-tooltip-bg: #1c2433;
+  --chart-tooltip-text: #f3f6fb;
+  --chart-revenue: #10b981;
+  --chart-profit: #38bdf8;
+  --chart-expense: #f43f5e;
+  --chart-brand: #f97316;
+}

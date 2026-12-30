@@ -1,12 +1,13 @@
 <ng-container *transloco="let t">
 <div class="layout-wrapper">
   <!-- MOBILE DRAWER BACKDROP -->
-  <div
-    class="drawer-backdrop"
-    *ngIf="breakpointService.isCompactLayout() && breakpointService.isDrawerOpen()"
-    (click)="breakpointService.closeDrawer()"
-    aria-hidden="true">
-  </div>
+  @if (breakpointService.isCompactLayout() && breakpointService.isDrawerOpen()) {
+    <div
+      class="drawer-backdrop"
+      (click)="breakpointService.closeDrawer()"
+      aria-hidden="true">
+    </div>
+  }
 
   <!-- SIDEBAR NAVIGATION -->
   <aside
@@ -16,119 +17,140 @@
     <div class="sidebar-header">
       <div class="brand">
         <app-taglero-logo
-          [size]="32"
+          [size]="30"
           [showWordmark]="!apiService.isSidebarCollapsed() || breakpointService.isCompactLayout()"
           [subtitle]="t('shell.brandSub')">
         </app-taglero-logo>
       </div>
-      <button
-        *ngIf="!breakpointService.isCompactLayout()"
-        type="button"
-        class="btn-toggle"
-        (click)="apiService.toggleSidebar()"
-        [title]="t('shell.toggleSidebar')"
-        [attr.aria-label]="t('shell.toggleSidebar')">
-        <i [class]="apiService.isSidebarCollapsed() ? 'fa-solid fa-chevron-right text-xs' : 'fa-solid fa-chevron-left text-xs'" aria-hidden="true"></i>
-      </button>
-      <button
-        *ngIf="breakpointService.isCompactLayout()"
-        type="button"
-        class="btn-drawer-close"
-        (click)="breakpointService.closeDrawer()"
-        [attr.aria-label]="t('shell.mobile.closeMenu')">
-        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-      </button>
+      @if (!breakpointService.isCompactLayout()) {
+        <button
+          type="button"
+          class="btn-toggle"
+          (click)="apiService.toggleSidebar()"
+          [title]="t('shell.toggleSidebar')"
+          [attr.aria-label]="t('shell.toggleSidebar')">
+          <i [class]="apiService.isSidebarCollapsed() ? 'fa-solid fa-chevron-right text-xs' : 'fa-solid fa-chevron-left text-xs'" aria-hidden="true"></i>
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="btn-drawer-close"
+          (click)="breakpointService.closeDrawer()"
+          [attr.aria-label]="t('shell.mobile.closeMenu')">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      }
     </div>
 
     <!-- Mobile Quick Controls Strip (visible inside Drawer on small screens) -->
-    <div class="mobile-drawer-controls" *ngIf="breakpointService.isMobile()">
-      <div class="mobile-controls-title">{{ t('shell.mobile.quickControls') }}</div>
-      <div class="mobile-controls-grid">
-        <app-language-switcher></app-language-switcher>
-        <button type="button" class="header-control-btn" (click)="router.navigate(['/settings/subscription'])">
-          <span class="plan-dot"></span>
-          <span>{{ subscriptionService.activePlanBadgeLabel() }}</span>
-        </button>
-        <button type="button" class="header-control-btn" (click)="aiService.openAiSettingsModal()">
-          <app-ai-logo [provider]="aiService.activeProvider()" [size]="14"></app-ai-logo>
-          <span>{{ aiService.activeBadgeTextClean() }}</span>
-        </button>
-        <button type="button" class="header-control-btn" (click)="openRateModal()">
-          <span>1$ = {{ apiService.exchangeRate() | number:'1.2-2' }}₺</span>
-        </button>
-        <button type="button" class="header-control-btn" (click)="apiService.toggleCurrency()">
-          <span>{{ apiService.isTryCurrency() ? 'TRY (₺)' : 'USD ($)' }}</span>
-        </button>
-        <button type="button" class="header-control-btn" (click)="router.navigate([router.url])">
-          <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
-          <span>{{ t('common.refresh') }}</span>
-        </button>
+    @if (breakpointService.isMobile()) {
+      <div class="mobile-drawer-controls">
+        <div class="mobile-controls-title">{{ t('shell.mobile.quickControls') }}</div>
+        <div class="mobile-controls-grid">
+          <app-ui-theme-toggle [compact]="false"></app-ui-theme-toggle>
+          <app-language-switcher></app-language-switcher>
+          <button type="button" class="header-control-btn" (click)="router.navigate(['/settings/subscription'])">
+            <span class="plan-dot"></span>
+            <span>{{ subscriptionService.activePlanBadgeLabel() }}</span>
+          </button>
+          <button type="button" class="header-control-btn" (click)="aiService.openAiSettingsModal()">
+            <app-ai-logo [provider]="aiService.activeProvider()" [size]="14"></app-ai-logo>
+            <span>{{ aiService.activeBadgeTextClean() }}</span>
+          </button>
+          <button type="button" class="header-control-btn tabular-nums" (click)="openRateModal()">
+            <span>1$ = {{ apiService.exchangeRate() | number:'1.2-2' }}₺</span>
+          </button>
+          <button type="button" class="header-control-btn" (click)="apiService.toggleCurrency()">
+            <span>{{ apiService.isTryCurrency() ? 'TRY (₺)' : 'USD ($)' }}</span>
+          </button>
+          <button type="button" class="header-control-btn" (click)="router.navigate([router.url])">
+            <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+            <span>{{ t('common.refresh') }}</span>
+          </button>
+        </div>
       </div>
-    </div>
+    }
 
     <!-- Admin Link (Only for Admin role) -->
-    <div class="admin-quick-strip" *ngIf="authService.isAdmin() && (!apiService.isSidebarCollapsed() || breakpointService.isCompactLayout())">
-      <a routerLink="/admin/users" routerLinkActive="active-nav" class="admin-link">
-        <span class="nav-icon"><i class="fa-solid fa-crown text-amber-400"></i></span>
-        <span class="nav-text">{{ t('shell.adminPanel') }}</span>
-        <span class="badge badge-admin">{{ t('shell.adminBadge') }}</span>
-      </a>
-    </div>
+    @if (authService.isAdmin() && (!apiService.isSidebarCollapsed() || breakpointService.isCompactLayout())) {
+      <div class="admin-quick-strip">
+        <a routerLink="/admin/users" routerLinkActive="active-nav" class="admin-link">
+          <span class="nav-icon"><i class="fa-solid fa-crown" aria-hidden="true"></i></span>
+          <span class="nav-text">{{ t('shell.adminPanel') }}</span>
+          <span class="badge badge-admin">{{ t('shell.adminBadge') }}</span>
+        </a>
+      </div>
+    }
 
     <div class="sidebar-scroll">
-      <div class="nav-category" *ngFor="let cat of categories">
-        <div class="category-title" *ngIf="!apiService.isSidebarCollapsed()">
-          {{ t(cat.titleKey) }}
-        </div>
-        <div class="category-divider" *ngIf="apiService.isSidebarCollapsed()"></div>
+      @for (cat of categories; track cat.titleKey) {
+        <div class="nav-category">
+          @if (!apiService.isSidebarCollapsed() || breakpointService.isCompactLayout()) {
+            <div class="category-title">{{ t(cat.titleKey) }}</div>
+          } @else {
+            <div class="category-divider"></div>
+          }
 
-        <nav class="nav-list">
-          <ng-container *ngFor="let item of cat.items">
-          <a *ngIf="isNavItemVisible(item)"
-             [routerLink]="item.route"
-             routerLinkActive="active-nav"
-             (click)="onNavItemClick($event, item)"
-             class="nav-item"
-             [class.nav-locked]="!subscriptionService.isFeatureAllowed(item.id)"
-             [title]="t(item.titleKey)">
-            <span class="nav-icon"><i [class]="'fa-solid ' + item.icon"></i></span>
-            <span class="nav-text" *ngIf="!apiService.isSidebarCollapsed()">{{ t(item.titleKey) }}</span>
-            <span class="nav-pending-badge"
-                  *ngIf="item.id === 'orders_shipping' && ordersService.pendingOrdersCount() > 0"
-                  [class.compact]="apiService.isSidebarCollapsed()"
-                  [title]="t('shell.pendingOrdersTitle', { count: ordersService.pendingOrdersCount() })">
-              {{ ordersService.pendingOrdersCount() }}
-            </span>
-            <span class="nav-lock-tag"
-                  *ngIf="!subscriptionService.isFeatureAllowed(item.id) && !apiService.isSidebarCollapsed()"
-                  [title]="t('shell.lockedModuleTitle', { plan: subscriptionService.getRequiredPlanBadge(item.id) })">
-              <i class="fa-solid fa-lock"></i>
-              <span>{{ subscriptionService.getRequiredPlanBadge(item.id) }}</span>
-            </span>
-          </a>
-          </ng-container>
-        </nav>
-      </div>
+          <nav class="nav-list">
+            @for (item of cat.items; track item.id) {
+              @if (isNavItemVisible(item)) {
+                <a
+                  [routerLink]="item.route"
+                  routerLinkActive="active-nav"
+                  (click)="onNavItemClick($event, item)"
+                  class="nav-item"
+                  [class.nav-locked]="!subscriptionService.isFeatureAllowed(item.id)"
+                  [title]="t(item.titleKey)">
+                  <span class="nav-icon"><i [class]="'fa-solid ' + item.icon" aria-hidden="true"></i></span>
+                  @if (!apiService.isSidebarCollapsed() || breakpointService.isCompactLayout()) {
+                    <span class="nav-text">{{ t(item.titleKey) }}</span>
+                  }
+                  @if (item.id === 'orders_shipping' && ordersService.pendingOrdersCount() > 0) {
+                    <span
+                      class="nav-pending-badge"
+                      [class.compact]="apiService.isSidebarCollapsed() && !breakpointService.isCompactLayout()"
+                      [title]="t('shell.pendingOrdersTitle', { count: ordersService.pendingOrdersCount() })">
+                      {{ ordersService.pendingOrdersCount() }}
+                    </span>
+                  }
+                  @if (!subscriptionService.isFeatureAllowed(item.id) && (!apiService.isSidebarCollapsed() || breakpointService.isCompactLayout())) {
+                    <span
+                      class="nav-lock-tag"
+                      [title]="t('shell.lockedModuleTitle', { plan: subscriptionService.getRequiredPlanBadge(item.id) })">
+                      <i class="fa-solid fa-lock" aria-hidden="true"></i>
+                      <span>{{ subscriptionService.getRequiredPlanBadge(item.id) }}</span>
+                    </span>
+                  }
+                </a>
+              }
+            }
+          </nav>
+        </div>
+      }
     </div>
 
     <!-- User Profile Bar in Sidebar Bottom -->
-    <div class="sidebar-footer" [class.collapsed]="apiService.isSidebarCollapsed()">
-      <div class="user-info" *ngIf="!apiService.isSidebarCollapsed()">
-        <div class="user-avatar">{{ authService.currentUser()?.username?.charAt(0)?.toUpperCase() || 'U' }}</div>
-        <div class="user-details">
-          <div class="user-name">{{ authService.currentUser()?.username || t('common.user') }}</div>
-          <div class="user-role">{{ authService.currentUser()?.role || 'StoreOwner' }}</div>
+    <div class="sidebar-footer" [class.collapsed]="apiService.isSidebarCollapsed() && !breakpointService.isCompactLayout()">
+      @if (!apiService.isSidebarCollapsed() || breakpointService.isCompactLayout()) {
+        <div class="user-info">
+          <div class="user-avatar">{{ authService.currentUser()?.username?.charAt(0)?.toUpperCase() || 'U' }}</div>
+          <div class="user-details">
+            <div class="user-name">{{ authService.currentUser()?.username || t('common.user') }}</div>
+            <div class="user-role">{{ authService.currentUser()?.role || 'StoreOwner' }}</div>
+          </div>
         </div>
-      </div>
+      }
       <button
         type="button"
         class="btn-logout"
-        [class.compact]="apiService.isSidebarCollapsed()"
+        [class.compact]="apiService.isSidebarCollapsed() && !breakpointService.isCompactLayout()"
         (click)="authService.logout()"
         [title]="t('shell.logoutTooltip')"
         [attr.aria-label]="t('shell.logoutTooltip')">
-        <i class="fa-solid fa-right-from-bracket"></i>
-        <span *ngIf="!apiService.isSidebarCollapsed()">{{ t('common.logoutShort') }}</span>
+        <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+        @if (!apiService.isSidebarCollapsed() || breakpointService.isCompactLayout()) {
+          <span>{{ t('common.logoutShort') }}</span>
+        }
       </button>
     </div>
   </aside>
@@ -136,182 +158,238 @@
   <!-- MAIN VIEWPORT -->
   <div class="main-viewport">
     <!-- READ-ONLY IMPERSONATION STRIP (ADMIN SUPPORT VIEW) -->
-    <div *ngIf="enterpriseService.impersonatedUser() as imp"
-         style="background:rgba(139,92,246,0.22);border-bottom:1px solid rgba(167,139,250,0.5);color:#ede9fe;padding:8px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:0.82rem;">
-      <span>
-        <i class="fa-solid fa-eye" aria-hidden="true"></i>
-        <strong>{{ t('shell.impersonationBannerTitle') }}</strong> {{ imp.username }} ({{ imp.email }}) · {{ t('shell.impersonationRoleLabel') }} {{ imp.role }}
-      </span>
-      <button type="button" class="btn btn-secondary btn-sm" (click)="enterpriseService.stopImpersonation()">
-        {{ t('shell.returnToAdminView') }}
-      </button>
-    </div>
+    @if (enterpriseService.impersonatedUser(); as imp) {
+      <div class="system-strip system-strip-impersonation">
+        <span class="strip-message">
+          <i class="fa-solid fa-eye" aria-hidden="true"></i>
+          <strong>{{ t('shell.impersonationBannerTitle') }}</strong> {{ imp.username }} ({{ imp.email }}) · {{ t('shell.impersonationRoleLabel') }} {{ imp.role }}
+        </span>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="enterpriseService.stopImpersonation()">
+          {{ t('shell.returnToAdminView') }}
+        </button>
+      </div>
+    }
 
     <!-- GLOBAL ANNOUNCEMENT BANNER -->
-    <div *ngIf="enterpriseService.publicState()?.showAnnouncement && !enterpriseService.announcementDismissed()"
-         style="background:rgba(249,115,22,0.16);border-bottom:1px solid rgba(249,115,22,0.45);color:#ffedd5;padding:8px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:0.83rem;">
-      <span>
-        <i class="fa-solid fa-bullhorn" aria-hidden="true"></i>
-        {{ enterpriseService.publicState()?.announcementMessage }}
-      </span>
-      <button type="button" style="background:transparent;border:none;color:inherit;cursor:pointer;" (click)="enterpriseService.dismissAnnouncement()" [attr.aria-label]="t('shell.dismissAnnouncementAria')">✕</button>
-    </div>
+    @if (enterpriseService.publicState()?.showAnnouncement && !enterpriseService.announcementDismissed()) {
+      <div class="system-strip system-strip-announcement">
+        <span class="strip-message">
+          <i class="fa-solid fa-bullhorn" aria-hidden="true"></i>
+          {{ enterpriseService.publicState()?.announcementMessage }}
+        </span>
+        <button
+          type="button"
+          class="strip-dismiss-btn"
+          (click)="enterpriseService.dismissAnnouncement()"
+          [attr.aria-label]="t('shell.dismissAnnouncementAria')">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+    }
 
     <!-- MAINTENANCE MODE OVERLAY (NON-ADMIN USERS) -->
-    <div *ngIf="enterpriseService.publicState()?.maintenanceModeEnabled && !authService.isAdmin()"
-         style="flex:1;display:flex;align-items:center;justify-content:center;padding:32px;text-align:center;">
-      <div style="max-width:480px;background:rgba(15,23,42,0.92);border:1px solid rgba(245,158,11,0.45);border-radius:14px;padding:32px;">
-        <div style="font-size:2.2rem;margin-bottom:10px;">🛠️</div>
-        <h2 style="margin:0 0 8px;color:#f8fafc;">{{ t('shell.maintenanceTitle') }}</h2>
-        <p style="margin:0;color:#cbd5e1;font-size:0.9rem;">{{ enterpriseService.publicState()?.maintenanceMessage }}</p>
-      </div>
-    </div>
-
-    <!-- TOP HEADER BAR -->
-    <header class="top-header" *ngIf="!enterpriseService.publicState()?.maintenanceModeEnabled || authService.isAdmin()">
-      <div class="header-left">
-        <button
-          *ngIf="breakpointService.isCompactLayout()"
-          type="button"
-          class="btn-mobile-menu"
-          (click)="breakpointService.toggleDrawer()"
-          [attr.aria-label]="t('shell.mobile.openMenu')"
-          [attr.aria-expanded]="breakpointService.isDrawerOpen()">
-          <i class="fa-solid fa-bars" aria-hidden="true"></i>
-        </button>
-        <div class="header-titles">
-          <h1 class="page-title"><i class="fa-solid fa-layer-group text-orange-500 mr-2" aria-hidden="true"></i>{{ t('shell.headerTitle') }}</h1>
-          <span class="page-subtitle">{{ t('shell.headerSubtitle') }}</span>
+    @if (enterpriseService.publicState()?.maintenanceModeEnabled && !authService.isAdmin()) {
+      <div class="maintenance-overlay">
+        <div class="maintenance-card">
+          <div class="maintenance-icon" aria-hidden="true">
+            <i class="fa-solid fa-screwdriver-wrench"></i>
+          </div>
+          <h2 class="maintenance-title">{{ t('shell.maintenanceTitle') }}</h2>
+          <p class="maintenance-desc">{{ enterpriseService.publicState()?.maintenanceMessage }}</p>
         </div>
       </div>
+    }
 
-      <div class="header-right">
-        <!-- Quick Support / Bug Report Button (compact icon) -->
-        <button type="button" class="header-control-btn desktop-header-control header-icon-only" (click)="openSupportModal()" title="Destek / Hata Bildir" aria-label="Destek / Hata Bildir">
-          <i class="fa-solid fa-life-ring" aria-hidden="true"></i>
-        </button>
-
-        <!-- Language Switcher (EN | TR) -->
-        <app-language-switcher class="desktop-header-control"></app-language-switcher>
-
-        <!-- Active SaaS Subscription Tier Pill (compact on medium screens) -->
-        <button class="header-control-btn desktop-header-control hide-on-laptop"
-                (click)="router.navigate(['/settings/subscription'])"
-                [title]="t('shell.subscriptionTooltip')">
-          <span class="plan-dot"></span>
-          <span>{{ subscriptionService.activePlanBadgeLabel() }}</span>
-        </button>
-
-        <!-- Active AI Model Hub Badge -->
-        <button class="header-control-btn desktop-header-control ai-model-hub-badge" (click)="aiService.openAiSettingsModal()" [title]="t('shell.aiHubTooltip')">
-          <app-ai-logo [provider]="aiService.activeProvider()" [size]="15"></app-ai-logo>
-          <span class="ai-badge-label">{{ aiService.activeBadgeTextClean() }}</span>
-          <i class="fa-solid fa-chevron-down header-chevron"></i>
-        </button>
-
-        <!-- Dynamic Live Etsy API Status Badge -->
-        <button class="header-control-btn badge-status"
-                [ngClass]="apiService.tokenStatus()"
-                (click)="router.navigate(['/settings/etsy-api'])"
-                [title]="t('shell.apiStatusTooltip', { details: apiService.tokenDetails() })">
-          <span class="status-dot"></span>
-          <span class="status-text">
-            <ng-container [ngSwitch]="apiService.tokenStatus()">
-              <span *ngSwitchCase="'connected'">{{ t('shell.apiStatus.connected') }}</span>
-              <span *ngSwitchCase="'expired'">{{ t('shell.apiStatus.expired') }}</span>
-              <span *ngSwitchCase="'missing'">{{ t('shell.apiStatus.missing') }}</span>
-              <span *ngSwitchCase="'error'">{{ t('shell.apiStatus.error') }}</span>
-              <span *ngSwitchDefault><i class="fa-solid fa-spinner fa-spin text-xs"></i> {{ t('shell.apiStatus.checking') }}</span>
-            </ng-container>
-          </span>
-        </button>
-
-        <!-- Live Exchange Rate -->
-        <button class="header-control-btn desktop-header-control" (click)="openRateModal()" [title]="t('shell.exchangeRateTooltip')">
-          <span>1 USD = {{ apiService.exchangeRate() | number:'1.2-2' }} ₺</span>
-          <i class="fa-solid fa-pen header-chevron"></i>
-        </button>
-
-        <!-- Currency Toggle -->
-        <button class="header-control-btn desktop-header-control" (click)="apiService.toggleCurrency()" [title]="apiService.isTryCurrency() ? t('shell.currencySwitchToUsd') : t('shell.currencySwitchToTry')">
-          {{ apiService.isTryCurrency() ? 'TRY (₺)' : 'USD ($)' }}
-        </button>
-
-        <!-- Store Switcher Dropdown -->
-        <div class="store-dropdown-container">
-          <button class="store-badge-btn" (click)="toggleShopDropdown($event)" [class.active]="isShopDropdownOpen" [title]="t('shell.shopDropdown.tooltip')">
-            <span class="store-icon"><i class="fa-solid fa-store text-orange-400"></i></span>
-            <span class="store-id">{{ apiService.activeShopId() }}</span>
-            <i class="fa-solid fa-chevron-down text-xs dropdown-chevron" [class.rotated]="isShopDropdownOpen"></i>
-          </button>
-
-          <!-- Dropdown Menu -->
-          <div class="store-dropdown-menu" *ngIf="isShopDropdownOpen" (click)="$event.stopPropagation()">
-            <div class="dropdown-header">
-              <span class="hdr-title">{{ t('shell.shopDropdown.title') }}</span>
-              <span class="hdr-count">{{ t('shell.shopDropdown.count', { count: apiService.connectedShops().length }) }}</span>
-            </div>
-
-            <div class="shop-list">
-              <div
-                *ngFor="let shop of apiService.connectedShops()"
-                class="shop-item"
-                [class.selected]="shop.shopId === apiService.activeShopId()"
-                (click)="selectShop(shop.shopId, $event)">
-                <div class="shop-status-dot" [class.online]="!shop.isExpired" [class.expired]="shop.isExpired" [title]="shop.isExpired ? t('shell.shopDropdown.tokenExpired') : t('shell.shopDropdown.tokenActive')"></div>
-                <div class="shop-info">
-                  <div class="shop-name-row">
-                    <span class="shop-name">{{ shop.shopName || shop.shopId }}</span>
-                    <span *ngIf="shop.shopId === apiService.activeShopId()" class="active-tag">{{ t('shell.shopDropdown.selected') }}</span>
-                  </div>
-                  <span class="shop-id-sub">ID: {{ shop.shopId }}</span>
-                </div>
-                <i *ngIf="shop.shopId === apiService.activeShopId()" class="fa-solid fa-check check-icon text-emerald-400"></i>
-              </div>
-            </div>
-
-            <div class="dropdown-footer">
-              <button class="btn-add-shop" (click)="goToConnectNewShop($event)">
-                <i class="fa-solid fa-plus plus-icon mr-1"></i>
-                <span>{{ t('shell.shopDropdown.connectNew') }}</span>
-              </button>
-            </div>
+    <!-- TOP HEADER BAR (Streamlined Precision Studio 5-Group Layout) -->
+    @if (!enterpriseService.publicState()?.maintenanceModeEnabled || authService.isAdmin()) {
+      <header class="top-header">
+        <div class="header-left">
+          @if (breakpointService.isCompactLayout()) {
+            <button
+              type="button"
+              class="btn-mobile-menu"
+              (click)="breakpointService.toggleDrawer()"
+              [attr.aria-label]="t('shell.mobile.openMenu')"
+              [attr.aria-expanded]="breakpointService.isDrawerOpen()">
+              <i class="fa-solid fa-bars" aria-hidden="true"></i>
+            </button>
+          }
+          <div class="header-titles">
+            <h1 class="page-title">{{ t('shell.headerTitle') }}</h1>
+            <span class="page-subtitle">{{ t('shell.headerSubtitle') }}</span>
           </div>
         </div>
 
-        <!-- Refresh Button -->
-        <button class="btn-refresh desktop-header-control" (click)="router.navigate([router.url])" [title]="t('shell.refreshTooltip')">
-          <i class="fa-solid fa-arrows-rotate mr-1"></i> {{ t('common.refresh') }}
-        </button>
+        <div class="header-right">
+          <!-- Group 1: Unified Currency & Exchange Rate Capsule -->
+          <div class="header-capsule desktop-header-control">
+            <button
+              type="button"
+              class="capsule-btn tabular-nums"
+              (click)="openRateModal()"
+              [title]="t('shell.exchangeRateTooltip')">
+              <span>1$ = {{ apiService.exchangeRate() | number:'1.2-2' }}₺</span>
+            </button>
+            <span class="capsule-sep" aria-hidden="true"></span>
+            <button
+              type="button"
+              class="capsule-btn capsule-btn-strong"
+              (click)="apiService.toggleCurrency()"
+              [title]="apiService.isTryCurrency() ? t('shell.currencySwitchToUsd') : t('shell.currencySwitchToTry')">
+              {{ apiService.isTryCurrency() ? 'TRY (₺)' : 'USD ($)' }}
+            </button>
+          </div>
 
-        <!-- Logout Button -->
-        <button
-          type="button"
-          class="btn-header-logout desktop-header-control"
-          (click)="authService.logout()"
-          [title]="t('shell.logoutTooltip')"
-          [attr.aria-label]="t('shell.logoutTooltip')">
-          <i class="fa-solid fa-right-from-bracket"></i>
-          <span>{{ t('common.logout') }}</span>
-        </button>
-      </div>
-    </header>
+          <!-- Group 2: Live Etsy API Status + Shop Switcher -->
+          <button
+            type="button"
+            class="header-control-btn badge-status"
+            [ngClass]="apiService.tokenStatus()"
+            (click)="router.navigate(['/settings/etsy-api'])"
+            [title]="t('shell.apiStatusTooltip', { details: apiService.tokenDetails() })">
+            <span class="status-dot"></span>
+            <span class="status-text">
+              @switch (apiService.tokenStatus()) {
+                @case ('connected') { <span>{{ t('shell.apiStatus.connected') }}</span> }
+                @case ('expired') { <span>{{ t('shell.apiStatus.expired') }}</span> }
+                @case ('missing') { <span>{{ t('shell.apiStatus.missing') }}</span> }
+                @case ('error') { <span>{{ t('shell.apiStatus.error') }}</span> }
+                @default { <span><i class="fa-solid fa-spinner fa-spin text-xs" aria-hidden="true"></i> {{ t('shell.apiStatus.checking') }}</span> }
+              }
+            </span>
+          </button>
+
+          <div class="store-dropdown-container">
+            <button
+              type="button"
+              class="store-badge-btn"
+              (click)="toggleShopDropdown($event)"
+              [class.active]="isShopDropdownOpen"
+              [title]="t('shell.shopDropdown.tooltip')">
+              <span class="store-icon"><i class="fa-solid fa-store" aria-hidden="true"></i></span>
+              <span class="store-id tabular-nums">{{ apiService.activeShopId() }}</span>
+              <i class="fa-solid fa-chevron-down text-[10px] dropdown-chevron" [class.rotated]="isShopDropdownOpen" aria-hidden="true"></i>
+            </button>
+
+            @if (isShopDropdownOpen) {
+              <div class="store-dropdown-menu" (click)="$event.stopPropagation()">
+                <div class="dropdown-header">
+                  <span class="hdr-title">{{ t('shell.shopDropdown.title') }}</span>
+                  <span class="hdr-count tabular-nums">{{ t('shell.shopDropdown.count', { count: apiService.connectedShops().length }) }}</span>
+                </div>
+
+                <div class="shop-list">
+                  @for (shop of apiService.connectedShops(); track shop.shopId) {
+                    <div
+                      class="shop-item"
+                      [class.selected]="shop.shopId === apiService.activeShopId()"
+                      (click)="selectShop(shop.shopId, $event)">
+                      <div
+                        class="shop-status-dot"
+                        [class.online]="!shop.isExpired"
+                        [class.expired]="shop.isExpired"
+                        [title]="shop.isExpired ? t('shell.shopDropdown.tokenExpired') : t('shell.shopDropdown.tokenActive')"></div>
+                      <div class="shop-info">
+                        <div class="shop-name-row">
+                          <span class="shop-name">{{ shop.shopName || shop.shopId }}</span>
+                          @if (shop.shopId === apiService.activeShopId()) {
+                            <span class="active-tag">{{ t('shell.shopDropdown.selected') }}</span>
+                          }
+                        </div>
+                        <span class="shop-id-sub tabular-nums">ID: {{ shop.shopId }}</span>
+                      </div>
+                      @if (shop.shopId === apiService.activeShopId()) {
+                        <i class="fa-solid fa-check check-icon" aria-hidden="true"></i>
+                      }
+                    </div>
+                  }
+                </div>
+
+                <div class="dropdown-footer">
+                  <button type="button" class="btn-add-shop" (click)="goToConnectNewShop($event)">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                    <span>{{ t('shell.shopDropdown.connectNew') }}</span>
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Group 3: AI Model Hub & Plan Badge -->
+          <button
+            type="button"
+            class="header-control-btn desktop-header-control ai-model-hub-badge"
+            (click)="aiService.openAiSettingsModal()"
+            [title]="t('shell.aiHubTooltip')">
+            <app-ai-logo [provider]="aiService.activeProvider()" [size]="14"></app-ai-logo>
+            <span class="ai-badge-label">{{ aiService.activeBadgeTextClean() }}</span>
+            <i class="fa-solid fa-chevron-down header-chevron" aria-hidden="true"></i>
+          </button>
+
+          <button
+            type="button"
+            class="header-control-btn desktop-header-control hide-on-laptop"
+            (click)="router.navigate(['/settings/subscription'])"
+            [title]="t('shell.subscriptionTooltip')">
+            <span class="plan-dot"></span>
+            <span>{{ subscriptionService.activePlanBadgeLabel() }}</span>
+          </button>
+
+          <span class="header-divider desktop-header-control" aria-hidden="true"></span>
+
+          <!-- Group 4: Theme, Language & Utility Icons -->
+          <app-ui-theme-toggle class="desktop-header-control" [compact]="true"></app-ui-theme-toggle>
+          <app-language-switcher class="desktop-header-control"></app-language-switcher>
+
+          <button
+            type="button"
+            class="header-control-btn desktop-header-control header-icon-only"
+            (click)="openSupportModal()"
+            [title]="t('shell.supportModalTitle')"
+            [attr.aria-label]="t('shell.supportModalTitle')">
+            <i class="fa-solid fa-life-ring" aria-hidden="true"></i>
+          </button>
+
+          <button
+            type="button"
+            class="header-control-btn desktop-header-control header-icon-only"
+            (click)="router.navigate([router.url])"
+            [title]="t('shell.refreshTooltip')"
+            [attr.aria-label]="t('shell.refreshTooltip')">
+            <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+          </button>
+
+          <!-- Group 5: Logout -->
+          <button
+            type="button"
+            class="btn-header-logout desktop-header-control"
+            (click)="authService.logout()"
+            [title]="t('shell.logoutTooltip')"
+            [attr.aria-label]="t('shell.logoutTooltip')">
+            <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+          </button>
+        </div>
+      </header>
+    }
 
     <!-- Global Token / API Disconnected Warning Alert Bar -->
-    <div *ngIf="apiService.tokenStatus() === 'expired' || apiService.tokenStatus() === 'missing'" class="global-api-warning-bar">
-      <div class="warning-content">
-        <i class="fa-solid fa-triangle-exclamation warning-icon text-amber-400"></i>
-        <span class="warning-msg">
-          <strong>{{ t('shell.apiWarning.attention') }}</strong>
-          {{ apiService.tokenStatus() === 'expired'
-             ? t('shell.apiWarning.expiredMessage')
-             : t('shell.apiWarning.missingMessage') }}
-        </span>
+    @if (apiService.tokenStatus() === 'expired' || apiService.tokenStatus() === 'missing') {
+      <div class="global-api-warning-bar" role="alert">
+        <div class="warning-content">
+          <i class="fa-solid fa-triangle-exclamation warning-icon" aria-hidden="true"></i>
+          <span class="warning-msg">
+            <strong>{{ t('shell.apiWarning.attention') }}</strong>
+            {{ apiService.tokenStatus() === 'expired'
+               ? t('shell.apiWarning.expiredMessage')
+               : t('shell.apiWarning.missingMessage') }}
+          </span>
+        </div>
+        <button type="button" class="btn-warning-action" (click)="router.navigate(['/settings/etsy-api'])">
+          <i class="fa-solid fa-link" aria-hidden="true"></i>
+          <span>{{ t('shell.apiWarning.actionBtn') }}</span>
+        </button>
       </div>
-      <button class="btn-warning-action" (click)="router.navigate(['/settings/etsy-api'])">
-        <i class="fa-solid fa-link mr-1"></i> {{ t('shell.apiWarning.actionBtn') }}
-      </button>
-    </div>
+    }
 
     <!-- CONTENT BODY -->
     <main class="content-body">
@@ -319,98 +397,113 @@
     </main>
 
     <!-- MOBILE BOTTOM NAVIGATION BAR (< 768px) -->
-    <nav class="mobile-bottom-nav" *ngIf="breakpointService.isMobile()" aria-label="Mobile Primary Navigation">
-      <a routerLink="/dashboard" routerLinkActive="active-bottom-nav" class="bottom-nav-item">
-        <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
-        <span>{{ t('shell.mobile.navDashboard') }}</span>
-      </a>
-      <a routerLink="/orders" routerLinkActive="active-bottom-nav" class="bottom-nav-item">
-        <i class="fa-solid fa-truck-fast" aria-hidden="true"></i>
-        <span>{{ t('shell.mobile.navOrders') }}</span>
-      </a>
-      <a routerLink="/listings/fast-creator" routerLinkActive="active-bottom-nav" class="bottom-nav-item">
-        <i class="fa-solid fa-bolt" aria-hidden="true"></i>
-        <span>{{ t('shell.mobile.navCreator') }}</span>
-      </a>
-      <a
-        routerLink="/finance/accounting"
-        routerLinkActive="active-bottom-nav"
-        (click)="onNavItemClick($event, { id: 'financial', route: '/finance/accounting' })"
-        class="bottom-nav-item">
-        <i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i>
-        <span>{{ t('shell.mobile.navFinance') }}</span>
-      </a>
-      <button
-        type="button"
-        class="bottom-nav-item"
-        [class.active-bottom-nav]="breakpointService.isDrawerOpen()"
-        (click)="breakpointService.toggleDrawer()">
-        <i class="fa-solid fa-bars" aria-hidden="true"></i>
-        <span>{{ t('shell.mobile.navMenu') }}</span>
-      </button>
-    </nav>
+    @if (breakpointService.isMobile()) {
+      <nav class="mobile-bottom-nav" aria-label="Mobile Primary Navigation">
+        <a routerLink="/dashboard" routerLinkActive="active-bottom-nav" class="bottom-nav-item">
+          <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
+          <span>{{ t('shell.mobile.navDashboard') }}</span>
+        </a>
+        <a routerLink="/orders" routerLinkActive="active-bottom-nav" class="bottom-nav-item">
+          <i class="fa-solid fa-truck-fast" aria-hidden="true"></i>
+          <span>{{ t('shell.mobile.navOrders') }}</span>
+        </a>
+        <a routerLink="/listings/fast-creator" routerLinkActive="active-bottom-nav" class="bottom-nav-item">
+          <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+          <span>{{ t('shell.mobile.navCreator') }}</span>
+        </a>
+        <a
+          routerLink="/finance/accounting"
+          routerLinkActive="active-bottom-nav"
+          (click)="onNavItemClick($event, { id: 'financial', route: '/finance/accounting' })"
+          class="bottom-nav-item">
+          <i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i>
+          <span>{{ t('shell.mobile.navFinance') }}</span>
+        </a>
+        <button
+          type="button"
+          class="bottom-nav-item"
+          [class.active-bottom-nav]="breakpointService.isDrawerOpen()"
+          (click)="breakpointService.toggleDrawer()">
+          <i class="fa-solid fa-bars" aria-hidden="true"></i>
+          <span>{{ t('shell.mobile.navMenu') }}</span>
+        </button>
+      </nav>
+    }
   </div>
 </div>
 
 <!-- SUPPORT TICKET MODAL -->
-<div class="modal-backdrop" *ngIf="isSupportModalOpen" (click)="closeSupportModal()">
-  <div class="modal-dialog r-modal-sheet" (click)="$event.stopPropagation()">
-    <div class="modal-header">
-      <h3><i class="fa-solid fa-life-ring mr-2 text-orange-400"></i>{{ t('shell.supportModalTitle') }}</h3>
-      <button class="modal-close" (click)="closeSupportModal()" [attr.aria-label]="t('common.close')">&times;</button>
-    </div>
-    <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
-      <!-- i18n-allow-tr-start -->
-      <select class="form-input" [(ngModel)]="supportCategory">
-        <option value="Hata">{{ t('shell.supportCatBug') }}</option>
-        <option value="Öneri">{{ t('shell.supportCatFeature') }}</option>
-        <option value="Etsy/Kargo">{{ t('shell.supportCatShipping') }}</option>
-        <option value="Genel">{{ t('shell.supportCatGeneral') }}</option>
-      </select>
-      <!-- i18n-allow-tr-end -->
-      <input type="text" class="form-input" [(ngModel)]="supportSubject" maxlength="160" [placeholder]="t('shell.supportSubjectPlaceholder')" />
-      <textarea class="form-input" [(ngModel)]="supportMessage" rows="4" maxlength="2000" [placeholder]="t('shell.supportMessagePlaceholder')"></textarea>
-      <div *ngIf="supportFeedback" style="font-size:0.82rem;color:#6ee7b7;">{{ supportFeedback }}</div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" (click)="closeSupportModal()">{{ t('common.cancel') }}</button>
-      <button class="btn btn-orange" (click)="submitSupportTicket()" [disabled]="submittingSupport || !supportSubject.trim() || !supportMessage.trim()">
-        {{ submittingSupport ? '...' : t('shell.supportSendBtn') }}
-      </button>
-    </div>
-  </div>
-</div>
-
-<!-- EXCHANGE RATE MODAL -->
-<div class="modal-backdrop" *ngIf="isRateModalOpen" (click)="closeRateModal()">
-  <div class="modal-dialog r-modal-sheet" (click)="$event.stopPropagation()">
-    <div class="modal-header">
-      <h3><i class="fa-solid fa-coins mr-2 text-amber-400"></i>{{ t('shell.rateModal.title') }}</h3>
-      <button class="modal-close" (click)="closeRateModal()" [attr.aria-label]="t('common.close')">&times;</button>
-    </div>
-    <div class="modal-body">
-      <p class="modal-desc">
-        {{ t('shell.rateModal.description') }}
-      </p>
-      <div class="rate-input-group">
-        <span class="currency-prefix">1 USD =</span>
-        <input type="number" step="0.05" min="1" max="250" class="form-input rate-input" [(ngModel)]="tempRate" />
-        <span class="currency-suffix">₺ (TRY)</span>
+@if (isSupportModalOpen) {
+  <div class="modal-backdrop" (click)="closeSupportModal()">
+    <div class="modal-dialog r-modal-sheet" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-life-ring modal-title-icon" aria-hidden="true"></i>{{ t('shell.supportModalTitle') }}</h3>
+        <button type="button" class="modal-close" (click)="closeSupportModal()" [attr.aria-label]="t('common.close')">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="modal-body modal-stack">
+        <!-- i18n-allow-tr-start -->
+        <select class="form-select" [(ngModel)]="supportCategory">
+          <option value="Hata">{{ t('shell.supportCatBug') }}</option>
+          <option value="Öneri">{{ t('shell.supportCatFeature') }}</option>
+          <option value="Etsy/Kargo">{{ t('shell.supportCatShipping') }}</option>
+          <option value="Genel">{{ t('shell.supportCatGeneral') }}</option>
+        </select>
+        <!-- i18n-allow-tr-end -->
+        <input type="text" class="form-input" [(ngModel)]="supportSubject" maxlength="160" [placeholder]="t('shell.supportSubjectPlaceholder')" />
+        <textarea class="form-input" [(ngModel)]="supportMessage" rows="4" maxlength="2000" [placeholder]="t('shell.supportMessagePlaceholder')"></textarea>
+        @if (supportFeedback) {
+          <div class="modal-feedback">{{ supportFeedback }}</div>
+        }
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="closeSupportModal()">{{ t('common.cancel') }}</button>
+        <button type="button" class="btn btn-orange" (click)="submitSupportTicket()" [disabled]="submittingSupport || !supportSubject.trim() || !supportMessage.trim()">
+          {{ submittingSupport ? '...' : t('shell.supportSendBtn') }}
+        </button>
       </div>
     </div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" (click)="closeRateModal()">{{ t('common.cancel') }}</button>
-      <button class="btn btn-orange" (click)="saveRate()"><i class="fa-solid fa-floppy-disk mr-1"></i> {{ t('shell.rateModal.saveBtn') }}</button>
+  </div>
+}
+
+<!-- EXCHANGE RATE MODAL -->
+@if (isRateModalOpen) {
+  <div class="modal-backdrop" (click)="closeRateModal()">
+    <div class="modal-dialog r-modal-sheet" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-coins modal-title-icon" aria-hidden="true"></i>{{ t('shell.rateModal.title') }}</h3>
+        <button type="button" class="modal-close" (click)="closeRateModal()" [attr.aria-label]="t('common.close')">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">{{ t('shell.rateModal.description') }}</p>
+        <div class="rate-input-group">
+          <span class="currency-prefix">1 USD =</span>
+          <input type="number" step="0.05" min="1" max="250" class="form-input rate-input tabular-nums" [(ngModel)]="tempRate" />
+          <span class="currency-suffix">₺ (TRY)</span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="closeRateModal()">{{ t('common.cancel') }}</button>
+        <button type="button" class="btn btn-orange" (click)="saveRate()">
+          <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+          <span>{{ t('shell.rateModal.saveBtn') }}</span>
+        </button>
+      </div>
     </div>
   </div>
-</div>
+}
 
 <!-- GLOBAL AI OPTIMIZATION & MODEL HUB MODAL -->
-<div class="modal-backdrop-ai-hub" *ngIf="aiService.isAiModalOpen()" (click)="aiService.closeAiSettingsModal()">
-  <div class="modal-dialog-ai-hub" (click)="$event.stopPropagation()">
-    <app-ai-models-settings [isModal]="true" (modalClosed)="aiService.closeAiSettingsModal()"></app-ai-models-settings>
+@if (aiService.isAiModalOpen()) {
+  <div class="modal-backdrop-ai-hub" (click)="aiService.closeAiSettingsModal()">
+    <div class="modal-dialog-ai-hub" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <app-ai-models-settings [isModal]="true" (modalClosed)="aiService.closeAiSettingsModal()"></app-ai-models-settings>
+    </div>
   </div>
-</div>
+}
 
 <!-- GLOBAL FLOATING GEMINI COPILOT -->
 <app-floating-copilot></app-floating-copilot>

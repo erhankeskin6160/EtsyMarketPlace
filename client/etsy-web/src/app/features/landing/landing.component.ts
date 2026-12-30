@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TagleroLogoComponent } from '../../core/components/taglero-logo.component';
 import { LanguageSwitcherComponent } from '../../core/components/language-switcher.component';
+import { UiThemeToggleComponent } from '../../shared/ui/ui-theme-toggle.component';
 import { LandingSeoSandboxComponent } from './components/landing-seo-sandbox.component';
 import { AuthService } from '../../core/services/auth.service';
 import { FEATURE_DISPLAY_NAMES, SubscriptionService } from '../../core/services/subscription.service';
@@ -49,6 +50,7 @@ interface FaqDescriptor {
     TranslocoDirective,
     TagleroLogoComponent,
     LanguageSwitcherComponent,
+    UiThemeToggleComponent,
     LandingSeoSandboxComponent
   ],
   templateUrl: './landing.component.html',

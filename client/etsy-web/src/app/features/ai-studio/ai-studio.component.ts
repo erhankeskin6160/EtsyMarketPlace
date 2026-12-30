@@ -199,9 +199,9 @@ interface ScenePreset {
   styles: [`
     .studio-container {
       padding: 24px;
-      background: #0b0f19;
-      color: #e2e8f0;
-      min-height: calc(100vh - 70px);
+      background: var(--bg-canvas);
+      color: var(--text-secondary);
+      min-height: calc(100dvh - 70px);
       box-sizing: border-box;
     }
     .studio-header {
@@ -230,11 +230,11 @@ interface ScenePreset {
       font-size: 1.35rem;
       font-weight: 700;
       margin: 0;
-      color: #f8fafc;
+      color: var(--text-primary);
     }
     .page-subtitle {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 2px 0 0 0;
     }
     .exif-shield-badge {
@@ -244,7 +244,7 @@ interface ScenePreset {
       padding: 8px 14px;
       background: rgba(16, 185, 129, 0.15);
       border: 1px solid rgba(16, 185, 129, 0.35);
-      color: #34d399;
+      color: var(--status-success);
       border-radius: 8px;
       font-size: 0.82rem;
       font-weight: 600;
@@ -265,11 +265,10 @@ interface ScenePreset {
     }
 
     .canvas-card {
-      background: rgba(30, 41, 59, 0.4);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 20px;
-      backdrop-filter: blur(12px);
     }
     .canvas-header {
       display: flex;
@@ -280,7 +279,7 @@ interface ScenePreset {
     .canvas-title {
       font-size: 0.9rem;
       font-weight: 700;
-      color: #f1f5f9;
+      color: var(--text-primary);
     }
     .ratio-badge {
       font-size: 0.75rem;
@@ -295,13 +294,13 @@ interface ScenePreset {
       position: relative;
       width: 100%;
       height: 480px;
-      background: #0f172a;
+      background: var(--bg-surface);
       border-radius: 10px;
       overflow: hidden;
       display: flex;
       align-items: center;
       justify-content: center;
-      border: 2px dashed rgba(255, 255, 255, 0.1);
+      border: 2px dashed var(--border-subtle);
     }
     .scene-background-img {
       position: absolute;
@@ -331,7 +330,7 @@ interface ScenePreset {
       top: 14px;
       right: 14px;
       z-index: 5;
-      background: rgba(15, 23, 42, 0.85);
+      background: var(--bg-surface);
       border: 1px solid rgba(168, 85, 247, 0.4);
       padding: 6px 12px;
       border-radius: 20px;
@@ -339,8 +338,7 @@ interface ScenePreset {
       align-items: center;
       gap: 10px;
       font-size: 0.78rem;
-      color: #e2e8f0;
-      backdrop-filter: blur(8px);
+      color: var(--text-secondary);
     }
     .btn-clear-scene {
       background: rgba(239, 68, 68, 0.2);
@@ -354,26 +352,25 @@ interface ScenePreset {
     }
     .btn-clear-scene:hover {
       background: rgba(239, 68, 68, 0.35);
-      color: #fff;
+      color: var(--text-primary);
     }
     .processing-overlay {
       position: absolute;
       inset: 0;
-      background: rgba(11, 15, 25, 0.8);
+      background: var(--bg-canvas);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       gap: 12px;
-      color: #fff;
+      color: var(--text-primary);
       font-weight: 600;
       font-size: 0.9rem;
-      backdrop-filter: blur(4px);
     }
     .spinner {
       width: 36px;
       height: 36px;
-      border: 3px solid rgba(255, 255, 255, 0.2);
+      border: 3px solid var(--border-strong);
       border-top-color: #818cf8;
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
@@ -384,10 +381,10 @@ interface ScenePreset {
       justify-content: space-between;
       margin: 14px 0;
       padding: 10px 14px;
-      background: rgba(15, 23, 42, 0.6);
+      background: var(--bg-surface);
       border-radius: 8px;
       font-size: 0.75rem;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
     .exif-item {
       display: flex;
@@ -413,16 +410,16 @@ interface ScenePreset {
       justify-content: center;
       gap: 6px;
       padding: 11px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
       border-radius: 8px;
-      color: #e2e8f0;
+      color: var(--text-secondary);
       font-size: 0.82rem;
       font-weight: 600;
       cursor: pointer;
       transition: all 0.2s;
     }
-    .btn-upload:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+    .btn-upload:hover { background: rgba(255, 255, 255, 0.15); color: var(--text-primary); }
     .btn-download {
       flex: 1;
       display: flex;
@@ -439,7 +436,7 @@ interface ScenePreset {
       cursor: pointer;
       transition: all 0.2s;
     }
-    .btn-download:hover { background: rgba(99, 102, 241, 0.35); color: #fff; }
+    .btn-download:hover { background: rgba(99, 102, 241, 0.35); color: var(--text-primary); }
     .btn-send-to-listing {
       flex: 1.2;
       display: flex;
@@ -460,16 +457,15 @@ interface ScenePreset {
     .btn-send-to-listing:hover { filter: brightness(1.1); transform: translateY(-1px); }
 
     .control-card {
-      background: rgba(30, 41, 59, 0.4);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 18px;
-      backdrop-filter: blur(12px);
     }
     .control-label {
       font-size: 0.82rem;
       font-weight: 700;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       text-transform: uppercase;
       letter-spacing: 0.04em;
       display: block;
@@ -477,7 +473,7 @@ interface ScenePreset {
     }
     .control-hint {
       font-size: 0.75rem;
-      color: #64748b;
+      color: var(--text-muted);
       margin: 0 0 14px 0;
     }
     .scenes-list {
@@ -490,15 +486,15 @@ interface ScenePreset {
       align-items: center;
       gap: 12px;
       padding: 10px 14px;
-      background: rgba(15, 23, 42, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
       cursor: pointer;
       transition: all 0.2s;
     }
     .scene-card:hover {
-      background: rgba(15, 23, 42, 0.9);
-      border-color: rgba(255, 255, 255, 0.15);
+      background: var(--bg-surface);
+      border-color: var(--border-subtle);
     }
     .scene-card.active {
       background: rgba(168, 85, 247, 0.15);
@@ -507,8 +503,8 @@ interface ScenePreset {
     }
     .scene-icon { font-size: 1.4rem; }
     .scene-info { display: flex; flex-direction: column; }
-    .scene-name { font-size: 0.85rem; font-weight: 600; color: #f1f5f9; }
-    .scene-desc { font-size: 0.72rem; color: #94a3b8; }
+    .scene-name { font-size: 0.85rem; font-weight: 600; color: var(--text-primary); }
+    .scene-desc { font-size: 0.72rem; color: var(--text-muted); }
 
     .slider-group {
       margin-top: 12px;
@@ -517,7 +513,7 @@ interface ScenePreset {
       display: flex;
       justify-content: space-between;
       font-size: 0.75rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin-bottom: 4px;
     }
     .slider-input {
@@ -529,7 +525,7 @@ interface ScenePreset {
       padding: 12px;
       background: rgba(16, 185, 129, 0.2);
       border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
+      color: var(--status-success);
       border-radius: 8px;
       font-size: 0.85rem;
       font-weight: 600;

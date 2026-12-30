@@ -381,7 +381,7 @@ interface FinancialAiPerfLike {
       flex-direction: column;
       gap: 20px;
       padding: 24px;
-      color: #e2e8f0;
+      color: var(--text-secondary);
     }
     .page-header {
       display: flex;
@@ -410,8 +410,8 @@ interface FinancialAiPerfLike {
       flex-shrink: 0;
     }
     .title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-    .page-title { font-size: 1.38rem; font-weight: 800; color: #fff; margin: 0; text-wrap: balance; }
-    .page-subtitle { font-size: 0.82rem; color: #94a3b8; margin: 4px 0 0 0; text-wrap: pretty; }
+    .page-title { font-size: 1.38rem; font-weight: 800; color: var(--text-primary); margin: 0; text-wrap: balance; }
+    .page-subtitle { font-size: 0.82rem; color: var(--text-muted); margin: 4px 0 0 0; text-wrap: pretty; }
 
     .header-toolbar {
       display: flex;
@@ -420,7 +420,7 @@ interface FinancialAiPerfLike {
       flex-wrap: wrap;
       gap: 10px;
       padding-top: 10px;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      border-top: 1px solid var(--border-subtle);
     }
     .export-group { display: flex; align-items: center; gap: 8px; }
 
@@ -430,20 +430,20 @@ interface FinancialAiPerfLike {
       padding: 2px 9px;
       border-radius: 6px;
     }
-    .ai-status-badge.live { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.32); }
+    .ai-status-badge.live { background: rgba(16, 185, 129, 0.16); color: var(--status-success); border: 1px solid rgba(16, 185, 129, 0.32); }
     .ai-status-badge.ledger { background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
 
     .period-group {
       display: inline-flex;
-      background: rgba(15, 23, 42, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 8px;
       padding: 2px;
     }
     .period-btn {
       background: transparent;
       border: none;
-      color: #94a3b8;
+      color: var(--text-muted);
       padding: 6px 12px;
       border-radius: 6px;
       font-size: 0.78rem;
@@ -453,9 +453,9 @@ interface FinancialAiPerfLike {
     .period-btn.active { background: #7c3aed; color: #fff; }
 
     .btn-secondary {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: #e2e8f0;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       padding: 7px 12px;
       border-radius: 8px;
       font-size: 0.78rem;
@@ -483,7 +483,7 @@ interface FinancialAiPerfLike {
       padding: 11px 16px;
       background: rgba(16, 185, 129, 0.15);
       border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
+      color: var(--status-success);
       border-radius: 10px;
       font-size: 0.82rem;
       font-weight: 600;
@@ -505,12 +505,12 @@ interface FinancialAiPerfLike {
       font-size: 0.82rem;
     }
     .error-banner { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.4); color: #fecaca; }
-    .alert-title { font-weight: 700; color: #fbbf24; }
-    .alert-desc { margin: 2px 0 0 0; color: #cbd5e1; font-size: 0.78rem; }
+    .alert-title { font-weight: 700; color: var(--status-warning); }
+    .alert-desc { margin: 2px 0 0 0; color: var(--text-secondary); font-size: 0.78rem; }
     .btn-retry {
-      background: rgba(255, 255, 255, 0.12);
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      color: #fff;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
       border-radius: 6px;
       padding: 5px 12px;
       font-size: 0.75rem;
@@ -539,33 +539,33 @@ interface FinancialAiPerfLike {
       gap: 14px;
     }
     .kpi-card {
-      background: rgba(17, 24, 39, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 16px 18px;
       display: flex;
       flex-direction: column;
     }
-    .kpi-label { font-size: 0.75rem; color: #94a3b8; font-weight: 700; }
+    .kpi-label { font-size: 0.75rem; color: var(--text-muted); font-weight: 700; }
     .kpi-val { font-size: 1.55rem; font-weight: 800; margin: 5px 0; font-variant-numeric: tabular-nums; }
-    .kpi-sub { font-size: 0.76rem; color: #94a3b8; font-variant-numeric: tabular-nums; }
-    .text-green { color: #34d399; }
+    .kpi-sub { font-size: 0.76rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .text-green { color: var(--status-success); }
     .text-blue { color: #38bdf8; }
-    .text-orange { color: #f97316; }
+    .text-orange { color: var(--accent-brand); }
     .text-purple { color: #c084fc; }
-    .text-red { color: #f87171; }
+    .text-red { color: var(--status-danger); }
 
     .cockpit-tabs {
       display: flex;
       gap: 4px;
       overflow-x: auto;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid var(--border-subtle);
     }
     .tab-btn {
       background: transparent;
       border: none;
       border-bottom: 2px solid transparent;
-      color: #94a3b8;
+      color: var(--text-muted);
       padding: 10px 14px;
       font-size: 0.82rem;
       font-weight: 700;
@@ -573,8 +573,8 @@ interface FinancialAiPerfLike {
       white-space: nowrap;
       transition: color 150ms ease-out, border-color 150ms ease-out;
     }
-    .tab-btn:hover { color: #f8fafc; }
-    .tab-btn.active { color: #fff; border-bottom-color: #8b5cf6; }
+    .tab-btn:hover { color: var(--text-primary); }
+    .tab-btn.active { color: var(--text-primary); border-bottom-color: #8b5cf6; }
 
     @media (prefers-reduced-motion: reduce) {
       .skeleton-card { animation: none; }
@@ -586,32 +586,32 @@ interface FinancialAiPerfLike {
       gap: 16px;
     }
     .panel-card {
-      background: rgba(17, 24, 39, 0.76);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 16px;
       padding: 20px;
     }
     .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
-    .brief-meta { font-size: 0.74rem; color: #94a3b8; }
-    .exec-text { font-size: 0.85rem; line-height: 1.6; color: #e2e8f0; margin: 0 0 16px 0; }
+    .brief-meta { font-size: 0.74rem; color: var(--text-muted); }
+    .exec-text { font-size: 0.85rem; line-height: 1.6; color: var(--text-secondary); margin: 0 0 16px 0; }
     .analysis-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .analysis-box {
-      background: rgba(15, 23, 42, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 12px 14px;
     }
     .analysis-box.full-span { grid-column: span 2; }
-    .analysis-box h4 { margin: 0 0 6px 0; font-size: 0.8rem; color: #f8fafc; }
-    .analysis-box p { margin: 0; font-size: 0.76rem; color: #94a3b8; line-height: 1.5; }
+    .analysis-box h4 { margin: 0 0 6px 0; font-size: 0.8rem; color: var(--text-primary); }
+    .analysis-box p { margin: 0; font-size: 0.76rem; color: var(--text-muted); line-height: 1.5; }
 
     .action-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
     .action-row {
       display: flex;
       align-items: center;
       gap: 10px;
-      background: rgba(15, 23, 42, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
       padding: 10px 12px;
     }
@@ -628,7 +628,7 @@ interface FinancialAiPerfLike {
       justify-content: center;
       flex-shrink: 0;
     }
-    .action-text { margin: 0; flex: 1; font-size: 0.78rem; color: #cbd5e1; line-height: 1.4; }
+    .action-text { margin: 0; flex: 1; font-size: 0.78rem; color: var(--text-secondary); line-height: 1.4; }
     .btn-link {
       background: rgba(139, 92, 246, 0.18);
       border: 1px solid rgba(139, 92, 246, 0.35);
@@ -640,15 +640,15 @@ interface FinancialAiPerfLike {
     }
 
     .insights-section { display: flex; flex-direction: column; gap: 14px; }
-    .section-title { font-size: 1.05rem; font-weight: 700; color: #fff; margin: 0; }
+    .section-title { font-size: 1.05rem; font-weight: 700; color: var(--text-primary); margin: 0; }
     .insights-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
       gap: 14px;
     }
     .insight-card {
-      background: rgba(17, 24, 39, 0.74);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 18px;
       display: flex;
@@ -660,16 +660,16 @@ interface FinancialAiPerfLike {
     .insight-card.success { border-color: rgba(16, 185, 129, 0.32); background: rgba(16, 185, 129, 0.04); }
     .card-head { display: flex; justify-content: space-between; align-items: center; }
     .type-badge { font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
-    .type-badge.warning { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .type-badge.warning { background: rgba(245, 158, 11, 0.2); color: var(--status-warning); }
     .type-badge.opportunity { background: rgba(56, 189, 248, 0.2); color: #38bdf8; }
-    .type-badge.success { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    .type-badge.success { background: rgba(16, 185, 129, 0.2); color: var(--status-success); }
     .impact-val { font-size: 0.84rem; font-weight: 800; }
-    .insight-title { font-size: 0.96rem; font-weight: 700; color: #fff; margin: 0; }
-    .insight-desc { font-size: 0.79rem; color: #94a3b8; line-height: 1.45; margin: 0; flex: 1; }
+    .insight-title { font-size: 0.96rem; font-weight: 700; color: var(--text-primary); margin: 0; }
+    .insight-desc { font-size: 0.79rem; color: var(--text-muted); line-height: 1.45; margin: 0; flex: 1; }
     .btn-action {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      color: #fff;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
       padding: 7px 14px;
       border-radius: 7px;
       font-size: 0.76rem;
@@ -679,8 +679,8 @@ interface FinancialAiPerfLike {
     .btn-action:hover { background: rgba(255, 255, 255, 0.16); }
 
     .empty-state-box {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 28px;
       text-align: center;
@@ -690,8 +690,8 @@ interface FinancialAiPerfLike {
       gap: 8px;
     }
     .empty-icon { font-size: 2rem; }
-    .empty-title { font-weight: 700; color: #fff; }
-    .empty-desc { font-size: 0.8rem; color: #94a3b8; margin: 0; max-width: 540px; }
+    .empty-title { font-weight: 700; color: var(--text-primary); }
+    .empty-desc { font-size: 0.8rem; color: var(--text-muted); margin: 0; max-width: 540px; }
 
     @media (max-width: 1024px) {
       .cfo-brief-grid, .analysis-cards { grid-template-columns: 1fr; }

@@ -8,7 +8,7 @@
     <!-- Left: Title & AI Studio Button -->
     <div class="bar-left">
       <button type="button" class="btn-ai-studio" (click)="router.navigate(['/ai-studio'])" [title]="t('listings.fastCreator.topBar.aiStudioTooltip')">
-        <span class="studio-sparkle">🎨</span>
+        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
         <span>AI STUDIO</span>
       </button>
       <div class="title-wrap">
@@ -21,9 +21,9 @@
     <div class="bar-center">
       <!-- Active AI Model Hub Badge -->
       <button type="button" class="btn-model-badge" (click)="aiService.openAiSettingsModal()" [title]="t('listings.fastCreator.topBar.modelBadgeTooltip')">
-        <app-ai-logo [provider]="aiService.activeProvider()" [size]="16"></app-ai-logo>
+        <app-ai-logo [provider]="aiService.activeProvider()" [size]="15"></app-ai-logo>
         <span class="model-name">{{ aiService.activeBadgeTextClean() }}</span>
-        <span class="gear-icon">⚙️</span>
+        <i class="fa-solid fa-sliders gear-icon" aria-hidden="true"></i>
       </button>
 
       <!-- Template Selector -->
@@ -38,8 +38,13 @@
         <button type="button" class="btn-template-action save" (click)="saveCurrentAsTemplate()" [title]="t('listings.fastCreator.topBar.saveTemplateTooltip')">
           {{ t('listings.fastCreator.topBar.saveTemplateBtn') }}
         </button>
-        <button type="button" class="btn-template-action delete" (click)="deleteCurrentTemplate()" [title]="t('listings.fastCreator.topBar.deleteTemplateTooltip')">
-          🗑️
+        <button
+          type="button"
+          class="btn-template-action delete"
+          (click)="deleteCurrentTemplate()"
+          [attr.aria-label]="t('listings.fastCreator.topBar.deleteTemplateTooltip')"
+          [title]="t('listings.fastCreator.topBar.deleteTemplateTooltip')">
+          <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
         </button>
       </div>
     </div>
@@ -48,21 +53,21 @@
     <div class="bar-right">
       <button
         type="button"
-        class="btn-live-score-pill"
+        class="btn-live-score-pill tabular-nums"
         [ngClass]="'tone-' + prePublishScore.tierTone"
         (click)="scrollToScorecard()"
         [title]="t('listings.fastCreator.topBar.scoreBadgeTooltip')">
-        <span class="score-pill-dot">●</span>
+        <span class="score-pill-dot" aria-hidden="true">●</span>
         <span class="score-pill-val">{{ prePublishScore.totalScore }}/100</span>
         <span class="score-pill-grade">{{ prePublishScore.grade }}</span>
       </button>
       <button
         type="button"
-        class="btn-action-tool"
+        class="btn-action-tool btn-edit-existing"
         (click)="toggleEditListingPicker()"
-        style="border-color: rgba(34, 211, 238, 0.5); color: #67e8f9;"
         [title]="t('listings.fastCreator.editMode.toggleBtnTooltip')">
-        ✏️ {{ editingListingId ? t('listings.fastCreator.editMode.editingListingLabel', { id: editingListingId }) : t('listings.fastCreator.editMode.editExistingBtn') }}
+        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+        <span>{{ editingListingId ? t('listings.fastCreator.editMode.editingListingLabel', { id: editingListingId }) : t('listings.fastCreator.editMode.editExistingBtn') }}</span>
       </button>
       <button type="button" class="btn-action-tool save-draft" *ngIf="!editingListingId" [disabled]="!canSaveCurrentDraft" (click)="saveDraftAndStartNew()" [title]="t('listings.fastCreator.topBar.saveDraftAndNewTooltip')">
         {{ t('listings.fastCreator.topBar.saveDraftAndNewBtn') }}

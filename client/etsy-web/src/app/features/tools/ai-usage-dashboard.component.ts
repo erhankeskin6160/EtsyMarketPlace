@@ -1,11 +1,12 @@
 import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
-import { Component, OnInit, AfterViewInit, OnDestroy, ViewChild, ElementRef, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, AfterViewInit, OnDestroy, ViewChild, ElementRef, inject, DestroyRef, ChangeDetectionStrategy, ChangeDetectorRef, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { LocaleFormatService } from '../../core/i18n/locale-format.service';
 import { EtsyApiService, AiProviderBalanceDto } from '../../core/services/etsy-api.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { AiLogoComponent } from '../../core/components/ai-logo.component';
 import { Chart, registerables } from 'chart.js';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -353,7 +354,7 @@ interface UsageRecord {
       flex-direction: column;
       gap: 20px;
       padding: 24px 32px;
-      color: #e2e8f0;
+      color: var(--text-secondary);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     .page-header {
@@ -380,13 +381,13 @@ interface UsageRecord {
     .page-title {
       font-size: 1.45rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
       margin: 0;
       letter-spacing: -0.3px;
     }
     .page-subtitle {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 4px 0 0 0;
     }
     .btn-refresh {
@@ -417,7 +418,7 @@ interface UsageRecord {
       align-items: center;
       padding: 14px 20px;
       border-radius: 12px;
-      background: #0d1527;
+      background: var(--bg-canvas);
       border: 1px solid rgba(59, 130, 246, 0.25);
       flex-wrap: wrap;
       gap: 14px;
@@ -443,20 +444,20 @@ interface UsageRecord {
       align-items: center;
       justify-content: center;
       padding: 4px;
-      background: rgba(255, 255, 255, 0.05);
+      background: var(--bg-surface-subtle);
       border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      border: 1px solid var(--border-subtle);
     }
     .selector-label {
       font-size: 0.78rem;
       font-weight: 800;
-      color: #94a3b8;
+      color: var(--text-muted);
       letter-spacing: 0.5px;
     }
     .brand-dropdown {
-      background: #111a2e;
-      color: #f8fafc;
-      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
       border-radius: 8px;
       padding: 8px 14px;
       font-size: 0.88rem;
@@ -470,7 +471,7 @@ interface UsageRecord {
       box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
     }
     .period-dropdown {
-      background: #111a2e;
+      background: var(--bg-surface);
       color: #38bdf8;
       border: 1px solid rgba(56, 189, 248, 0.35);
       border-radius: 8px;
@@ -493,7 +494,7 @@ interface UsageRecord {
       padding: 6px 14px;
       border-radius: 20px;
       font-size: 0.78rem;
-      color: #34d399;
+      color: var(--status-success);
     }
 
     /* KPI GRID */
@@ -503,23 +504,23 @@ interface UsageRecord {
       gap: 16px;
     }
     .kpi-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 18px 20px;
       display: flex;
       flex-direction: column;
     }
-    .kpi-label { font-size: 0.72rem; color: #94a3b8; font-weight: 700; letter-spacing: 0.4px; }
+    .kpi-label { font-size: 0.72rem; color: var(--text-muted); font-weight: 700; letter-spacing: 0.4px; }
     .kpi-val { font-size: 1.7rem; font-weight: 800; margin: 4px 0; }
-    .kpi-sub { font-size: 0.76rem; color: #64748b; }
+    .kpi-sub { font-size: 0.76rem; color: var(--text-muted); }
     .highlight-try {
-      color: #34d399;
+      color: var(--status-success);
       font-weight: 700;
     }
     .text-blue { color: #38bdf8; }
-    .text-green { color: #34d399; }
-    .text-emerald { color: #10b981; }
+    .text-green { color: var(--status-success); }
+    .text-emerald { color: var(--status-success); }
     .text-purple { color: #c084fc; }
 
     /* CHARTS SECTION */
@@ -529,8 +530,8 @@ interface UsageRecord {
       gap: 18px;
     }
     .chart-card {
-      background: #0d1527;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 20px 24px;
       display: flex;
@@ -546,12 +547,12 @@ interface UsageRecord {
     .chart-title {
       font-size: 1.02rem;
       font-weight: 700;
-      color: #fff;
+      color: var(--text-primary);
       margin: 0;
     }
     .chart-subtitle {
       font-size: 0.76rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 3px 0 0 0;
     }
     .chart-tag {
@@ -585,7 +586,7 @@ interface UsageRecord {
       gap: 8px;
       background: rgba(13, 21, 39, 0.88);
       border-radius: 10px;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-size: 0.82rem;
       font-weight: 600;
       text-align: center;
@@ -605,13 +606,13 @@ interface UsageRecord {
       display: flex;
       flex-direction: column;
       gap: 20px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+      box-shadow: var(--shadow-sm);
     }
     .focus-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid var(--border-subtle);
       padding-bottom: 16px;
     }
     .focus-title-group {
@@ -626,8 +627,8 @@ interface UsageRecord {
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
     }
     .brand-avatar-box.deepseek { background: rgba(2, 132, 199, 0.15); border-color: rgba(2, 132, 199, 0.35); }
     .brand-avatar-box.gemini { background: rgba(155, 114, 203, 0.15); border-color: rgba(155, 114, 203, 0.35); }
@@ -643,13 +644,13 @@ interface UsageRecord {
     .focus-brand-name {
       font-size: 1.45rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
       margin: 0;
     }
     .active-tag {
       background: rgba(245, 158, 11, 0.2);
       border: 1px solid rgba(245, 158, 11, 0.4);
-      color: #fbbf24;
+      color: var(--status-warning);
       font-size: 0.72rem;
       font-weight: 800;
       padding: 3px 8px;
@@ -659,26 +660,26 @@ interface UsageRecord {
       font-size: 0.72rem;
       padding: 3px 8px;
       border-radius: 6px;
-      background: rgba(255, 255, 255, 0.08);
-      color: #94a3b8;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: var(--bg-surface-subtle);
+      color: var(--text-muted);
+      border: 1px solid var(--border-subtle);
     }
     .status-pill.success {
       background: rgba(16, 185, 129, 0.2);
-      color: #34d399;
+      color: var(--status-success);
       border-color: rgba(16, 185, 129, 0.3);
     }
     .focus-model-text {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 4px 0 0 0;
     }
-    .text-slate { color: #64748b; font-size: 0.8rem; }
+    .text-slate { color: var(--text-muted); font-size: 0.8rem; }
     .btn-topup {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      background: var(--accent-brand);
       color: #fff;
       text-decoration: none;
       padding: 10px 18px;
@@ -686,7 +687,7 @@ interface UsageRecord {
       font-weight: 700;
       font-size: 0.88rem;
       transition: all 0.2s;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      border: 1px solid var(--border-subtle);
     }
     .btn-topup:hover {
       background: linear-gradient(135deg, #1d4ed8, #1e40af);
@@ -694,9 +695,9 @@ interface UsageRecord {
       box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4);
     }
     .btn-setup {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      color: #e2e8f0;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
     }
     .btn-setup:hover {
       background: rgba(255, 255, 255, 0.15);
@@ -708,27 +709,27 @@ interface UsageRecord {
       gap: 16px;
     }
     .focus-metric-box {
-      background: rgba(15, 23, 42, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 16px 18px;
       display: flex;
       flex-direction: column;
     }
     .focus-metric-box.remaining-box {
-      border-color: rgba(16, 185, 129, 0.35);
-      background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(15, 23, 42, 0.8));
+      border-color: var(--status-success-border);
+      background: var(--status-success-soft);
     }
-    .f-label { font-size: 0.72rem; color: #94a3b8; font-weight: 700; }
-    .f-val-usd { font-size: 1.85rem; font-weight: 800; color: #34d399; margin-top: 4px; }
-    .f-val-try { font-size: 1.05rem; font-weight: 700; color: #10b981; }
-    .f-status-msg { font-size: 0.74rem; color: #64748b; margin-top: 6px; }
-    .f-val-cost { font-size: 1.5rem; font-weight: 800; color: #34d399; margin-top: 4px; }
-    .f-sub-try { font-size: 0.85rem; color: #94a3b8; font-weight: 600; }
+    .f-label { font-size: 0.72rem; color: var(--text-muted); font-weight: 700; }
+    .f-val-usd { font-size: 1.85rem; font-weight: 800; color: var(--status-success); margin-top: 4px; }
+    .f-val-try { font-size: 1.05rem; font-weight: 700; color: var(--status-success); }
+    .f-status-msg { font-size: 0.74rem; color: var(--text-muted); margin-top: 6px; }
+    .f-val-cost { font-size: 1.5rem; font-weight: 800; color: var(--status-success); margin-top: 4px; }
+    .f-sub-try { font-size: 0.85rem; color: var(--text-muted); font-weight: 600; }
     .f-val-num { font-size: 1.6rem; font-weight: 800; margin-top: 4px; }
-    .f-token-detail { font-size: 0.78rem; color: #cbd5e1; margin-top: 4px; }
-    .f-sub-desc { font-size: 0.72rem; color: #64748b; margin-top: 4px; }
-    .f-key-masked { margin-top: 4px; font-size: 0.8rem; color: #94a3b8; }
+    .f-token-detail { font-size: 0.78rem; color: var(--text-secondary); margin-top: 4px; }
+    .f-sub-desc { font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; }
+    .f-key-masked { margin-top: 4px; font-size: 0.8rem; color: var(--text-muted); }
     .f-key-masked code { background: rgba(0, 0, 0, 0.3); padding: 2px 6px; border-radius: 4px; color: #38bdf8; }
 
     /* PROVIDER CARDS GRID */
@@ -738,8 +739,8 @@ interface UsageRecord {
       gap: 16px;
     }
     .provider-card {
-      background: #0d1527;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 18px 20px;
       display: flex;
@@ -752,19 +753,19 @@ interface UsageRecord {
       transform: translateY(-2px);
     }
     .provider-card.is-primary {
-      border-color: rgba(16, 185, 129, 0.4);
-      background: linear-gradient(145deg, #0d1a29, #0a1120);
+      border-color: var(--status-success-border);
+      background: var(--bg-surface);
     }
     .provider-card.unconfigured-card {
       opacity: 0.72;
       border-style: dashed;
-      border-color: rgba(255, 255, 255, 0.12);
-      background: rgba(13, 21, 39, 0.4);
+      border-color: var(--border-subtle);
+      background: var(--bg-surface-subtle);
     }
     .provider-card.unconfigured-card:hover {
       opacity: 0.95;
       border-style: solid;
-      border-color: rgba(148, 163, 184, 0.3);
+      border-color: var(--border-strong);
     }
 
     .provider-header {
@@ -785,13 +786,13 @@ interface UsageRecord {
     }
     .provider-badge.deepseek { background: rgba(2, 132, 199, 0.2); color: #38bdf8; }
     .provider-badge.gemini { background: rgba(155, 114, 203, 0.2); color: #c084fc; }
-    .provider-badge.openai { background: rgba(16, 185, 129, 0.2); color: #34d399; }
-    .provider-badge.claude { background: rgba(217, 119, 6, 0.2); color: #fbbf24; }
-    .provider-badge.grok { background: rgba(248, 250, 252, 0.15); color: #f8fafc; }
+    .provider-badge.openai { background: rgba(16, 185, 129, 0.2); color: var(--status-success); }
+    .provider-badge.claude { background: rgba(217, 119, 6, 0.2); color: var(--status-warning); }
+    .provider-badge.grok { background: rgba(248, 250, 252, 0.15); color: var(--text-primary); }
 
     .primary-indicator {
       font-size: 0.72rem;
-      color: #34d399;
+      color: var(--status-success);
       font-weight: 700;
       background: rgba(16, 185, 129, 0.15);
       padding: 2px 8px;
@@ -800,16 +801,16 @@ interface UsageRecord {
     }
     .unconfigured-indicator {
       font-size: 0.7rem;
-      color: #94a3b8;
-      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-muted);
+      background: var(--bg-surface-subtle);
       padding: 2px 8px;
       border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      border: 1px solid var(--border-subtle);
     }
 
     .card-balance-banner {
-      background: rgba(15, 23, 42, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.05);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 8px;
       padding: 10px 14px;
       display: flex;
@@ -817,26 +818,26 @@ interface UsageRecord {
       align-items: center;
     }
     .unconfigured-banner {
-      background: rgba(15, 23, 42, 0.4);
-      border-color: rgba(255, 255, 255, 0.03);
+      background: var(--bg-surface);
+      border-color: var(--border-subtle);
     }
 
     .banner-left { display: flex; flex-direction: column; }
-    .banner-label { font-size: 0.68rem; color: #94a3b8; font-weight: 700; }
-    .banner-usd { font-size: 1.25rem; font-weight: 800; color: #34d399; }
+    .banner-label { font-size: 0.68rem; color: var(--text-muted); font-weight: 700; }
+    .banner-usd { font-size: 1.25rem; font-weight: 800; color: var(--status-success); }
     .banner-right { text-align: right; }
-    .banner-try { font-size: 0.88rem; font-weight: 700; color: #10b981; }
+    .banner-try { font-size: 0.88rem; font-weight: 700; color: var(--status-success); }
     .zero-val {
-      color: #94a3b8 !important;
+      color: var(--text-muted) !important;
     }
 
     .provider-desc {
       font-size: 0.8rem;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       margin: 0;
       line-height: 1.4;
     }
-    .tariff-hint { color: #64748b; font-size: 0.72rem; }
+    .tariff-hint { color: var(--text-muted); font-size: 0.72rem; }
     .unconfigured-hint {
       display: block;
       color: #eab308;
@@ -848,12 +849,12 @@ interface UsageRecord {
     .provider-meta {
       display: flex;
       justify-content: space-between;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      border-top: 1px solid var(--border-subtle);
       padding-top: 10px;
     }
     .meta-item { display: flex; flex-direction: column; }
-    .m-label { font-size: 0.68rem; color: #94a3b8; }
-    .m-val { font-size: 0.82rem; color: #f8fafc; margin-top: 2px; }
+    .m-label { font-size: 0.68rem; color: var(--text-muted); }
+    .m-val { font-size: 0.82rem; color: var(--text-primary); margin-top: 2px; }
     .card-footer-action {
       display: flex;
       gap: 8px;
@@ -879,9 +880,9 @@ interface UsageRecord {
     .card-btn-setup {
       flex: 1;
       text-align: center;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px dashed rgba(255, 255, 255, 0.2);
-      color: #94a3b8;
+      background: var(--bg-surface-subtle);
+      border: 1px dashed var(--border-strong);
+      color: var(--text-muted);
       padding: 7px 10px;
       border-radius: 6px;
       font-size: 0.78rem;
@@ -890,14 +891,14 @@ interface UsageRecord {
       transition: all 0.2s;
     }
     .card-btn-setup:hover {
-      background: rgba(255, 255, 255, 0.12);
-      color: #f8fafc;
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
       border-style: solid;
     }
     .btn-inspect-brand {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #cbd5e1;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       padding: 7px 10px;
       border-radius: 6px;
       font-size: 0.78rem;
@@ -907,13 +908,13 @@ interface UsageRecord {
     }
     .btn-inspect-brand:hover {
       background: rgba(255, 255, 255, 0.15);
-      color: #fff;
+      color: var(--text-primary);
     }
 
     /* HISTORY TABLE */
     .history-section {
-      background: #0d1527;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 22px 26px;
     }
@@ -926,18 +927,18 @@ interface UsageRecord {
     .table-title {
       font-size: 1.15rem;
       font-weight: 700;
-      color: #fff;
+      color: var(--text-primary);
       margin: 0;
     }
     .table-subtitle {
       font-size: 0.8rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 4px 0 0 0;
     }
     .filter-select {
-      background: #111a2e;
-      color: #f8fafc;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
       border-radius: 6px;
       padding: 6px 12px;
       font-size: 0.82rem;
@@ -954,17 +955,17 @@ interface UsageRecord {
     .data-table th {
       text-align: left;
       padding: 10px 12px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-      color: #94a3b8;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-muted);
       font-weight: 700;
     }
     .data-table td {
       padding: 10px 12px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-      color: #cbd5e1;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
     }
-    .cell-time { color: #94a3b8; }
-    .cell-module { color: #f8fafc; }
+    .cell-time { color: var(--text-muted); }
+    .cell-module { color: var(--text-primary); }
     .table-brand-cell {
       display: inline-flex;
       align-items: center;
@@ -972,7 +973,7 @@ interface UsageRecord {
     }
     .cell-model code {
       color: #38bdf8;
-      background: rgba(15, 23, 42, 0.8);
+      background: var(--bg-surface);
       padding: 2px 6px;
       border-radius: 4px;
     }
@@ -984,9 +985,9 @@ interface UsageRecord {
     }
     .badge.deepseek { background: rgba(2, 132, 199, 0.2); color: #38bdf8; }
     .badge.gemini { background: rgba(155, 114, 203, 0.2); color: #c084fc; }
-    .badge.openai { background: rgba(16, 185, 129, 0.2); color: #34d399; }
-    .badge.claude { background: rgba(217, 119, 6, 0.2); color: #fbbf24; }
-    .badge.grok { background: rgba(248, 250, 252, 0.15); color: #f8fafc; }
+    .badge.openai { background: rgba(16, 185, 129, 0.2); color: var(--status-success); }
+    .badge.claude { background: rgba(217, 119, 6, 0.2); color: var(--status-warning); }
+    .badge.grok { background: rgba(248, 250, 252, 0.15); color: var(--text-primary); }
 
     .status-dot {
       display: inline-block;
@@ -999,7 +1000,7 @@ interface UsageRecord {
     .empty-table-cell {
       text-align: center;
       padding: 32px;
-      color: #64748b;
+      color: var(--text-muted);
       font-style: italic;
     }
 
@@ -1028,7 +1029,18 @@ export class AiUsageDashboardComponent implements OnInit, AfterViewInit, OnDestr
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
   private localeFormat = inject(LocaleFormatService);
+  private readonly themeService = inject(ThemeService);
   etsyApi = inject(EtsyApiService);
+
+  constructor() {
+    effect(() => {
+      this.themeService.resolvedTheme();
+      if (this.donutChart || this.barChart) {
+        this.renderDonutChart();
+        this.renderBarChart();
+      }
+    });
+  }
 
   @ViewChild('tokenDonutCanvas') tokenDonutCanvas!: ElementRef<HTMLCanvasElement>;
   @ViewChild('moduleBarCanvas') moduleBarCanvas!: ElementRef<HTMLCanvasElement>;
@@ -1252,6 +1264,7 @@ export class AiUsageDashboardComponent implements OnInit, AfterViewInit, OnDestr
     const ctx = this.tokenDonutCanvas.nativeElement.getContext('2d');
     if (!ctx) return;
 
+    const palette = this.themeService.chartPalette();
     const tokenUnit = this.transloco.translate('tools.aiUsage.charts.tokenUnit');
     this.donutChart = new Chart(ctx, {
       type: 'doughnut',
@@ -1259,8 +1272,8 @@ export class AiUsageDashboardComponent implements OnInit, AfterViewInit, OnDestr
         labels: this.isDonutEmpty ? [this.transloco.translate('tools.aiUsage.charts.donutNoDataLabel')] : labels,
         datasets: [{
           data: this.isDonutEmpty ? [1] : data,
-          backgroundColor: this.isDonutEmpty ? ['rgba(255, 255, 255, 0.05)'] : backgroundColors,
-          borderColor: '#0d1527',
+          backgroundColor: this.isDonutEmpty ? [palette.gridColor] : backgroundColors,
+          borderColor: this.themeService.isDark() ? '#151b26' : '#ffffff',
           borderWidth: 2,
           hoverOffset: 6
         }]
@@ -1272,13 +1285,18 @@ export class AiUsageDashboardComponent implements OnInit, AfterViewInit, OnDestr
           legend: {
             position: 'right',
             labels: {
-              color: '#94a3b8',
+              color: palette.tickColor,
               font: { size: 11, weight: 'bold' },
               padding: 12
             }
           },
           tooltip: {
             enabled: !this.isDonutEmpty,
+            backgroundColor: palette.tooltipBg,
+            borderColor: palette.tooltipBorder,
+            borderWidth: 1,
+            titleColor: palette.tooltipTitle,
+            bodyColor: palette.tooltipBody,
             callbacks: {
               label: (context) => {
                 const val = Number(context.raw || 0);
@@ -1317,6 +1335,7 @@ export class AiUsageDashboardComponent implements OnInit, AfterViewInit, OnDestr
     const ctx = this.moduleBarCanvas.nativeElement.getContext('2d');
     if (!ctx) return;
 
+    const palette = this.themeService.chartPalette();
     this.barChart = new Chart(ctx, {
       type: 'bar',
       data: {
@@ -1324,8 +1343,8 @@ export class AiUsageDashboardComponent implements OnInit, AfterViewInit, OnDestr
         datasets: [{
           label: this.transloco.translate('tools.aiUsage.charts.barDatasetLabel'),
           data: this.isBarEmpty ? [0] : data,
-          backgroundColor: 'rgba(56, 189, 248, 0.45)',
-          borderColor: '#38bdf8',
+          backgroundColor: palette.profitFill,
+          borderColor: palette.profit,
           borderWidth: 1.5,
           borderRadius: 6
         }]
@@ -1336,11 +1355,11 @@ export class AiUsageDashboardComponent implements OnInit, AfterViewInit, OnDestr
         scales: {
           x: {
             grid: { display: false },
-            ticks: { color: '#94a3b8', font: { size: 11 } }
+            ticks: { color: palette.tickColor, font: { size: 11 } }
           },
           y: {
-            grid: { color: 'rgba(255, 255, 255, 0.05)' },
-            ticks: { color: '#94a3b8', font: { size: 10 } },
+            grid: { color: palette.gridColor },
+            ticks: { color: palette.tickColor, font: { size: 10 } },
             beginAtZero: true
           }
         },
@@ -1348,6 +1367,11 @@ export class AiUsageDashboardComponent implements OnInit, AfterViewInit, OnDestr
           legend: { display: false },
           tooltip: {
             enabled: !this.isBarEmpty,
+            backgroundColor: palette.tooltipBg,
+            borderColor: palette.tooltipBorder,
+            borderWidth: 1,
+            titleColor: palette.tooltipTitle,
+            bodyColor: palette.tooltipBody,
             callbacks: {
               label: (context) => ` ${this.localeFormat.formatInteger(Number(context.raw || 0))} ${tokenUnit}`
             }

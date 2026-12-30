@@ -113,7 +113,7 @@ interface ScheduledJob {
       flex-direction: column;
       gap: 24px;
       padding: 24px;
-      color: #e2e8f0;
+      color: var(--text-secondary);
     }
     .page-header {
       display: flex;
@@ -139,12 +139,12 @@ interface ScheduledJob {
     .page-title {
       font-size: 1.45rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
       margin: 0;
     }
     .page-subtitle {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 4px 0 0 0;
     }
     .btn-save-all {
@@ -166,41 +166,41 @@ interface ScheduledJob {
       gap: 16px;
     }
     .kpi-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 18px 20px;
       display: flex;
       flex-direction: column;
     }
-    .kpi-label { font-size: 0.72rem; color: #94a3b8; font-weight: 600; }
+    .kpi-label { font-size: 0.72rem; color: var(--text-muted); font-weight: 600; }
     .kpi-val { font-size: 1.6rem; font-weight: 800; margin: 4px 0; }
-    .kpi-sub { font-size: 0.72rem; color: #64748b; }
-    .text-green { color: #34d399; }
+    .kpi-sub { font-size: 0.72rem; color: var(--text-muted); }
+    .text-green { color: var(--status-success); }
     .text-blue { color: #38bdf8; }
     .text-purple { color: #c084fc; }
-    .text-orange { color: #f97316; }
+    .text-orange { color: var(--accent-brand); }
 
     .toast-box {
       padding: 12px 18px;
       background: rgba(16, 185, 129, 0.15);
       border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
+      color: var(--status-success);
       border-radius: 8px;
       font-size: 0.85rem;
       font-weight: 600;
     }
 
     .jobs-section {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 20px;
       display: flex;
       flex-direction: column;
       gap: 16px;
     }
-    .section-title { font-size: 1.1rem; font-weight: 700; color: #fff; margin: 0; }
+    .section-title { font-size: 1.1rem; font-weight: 700; color: var(--text-primary); margin: 0; }
 
     .jobs-list {
       display: flex;
@@ -212,8 +212,8 @@ interface ScheduledJob {
       justify-content: space-between;
       align-items: center;
       padding: 16px 18px;
-      background: rgba(15, 23, 42, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.05);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
       transition: all 0.2s;
     }
@@ -234,7 +234,7 @@ interface ScheduledJob {
     .job-status-dot.gray { background: #64748b; }
     .job-info { display: flex; flex-direction: column; gap: 4px; flex: 1; }
     .job-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .job-name { font-size: 0.95rem; font-weight: 700; color: #f1f5f9; }
+    .job-name { font-size: 0.95rem; font-weight: 700; color: var(--text-primary); }
     .cron-badge code {
       background: rgba(0, 0, 0, 0.4);
       padding: 2px 6px;
@@ -242,28 +242,28 @@ interface ScheduledJob {
       color: #38bdf8;
       font-size: 0.72rem;
     }
-    .job-desc { font-size: 0.78rem; color: #94a3b8; margin: 0; }
+    .job-desc { font-size: 0.78rem; color: var(--text-muted); margin: 0; }
     .job-meta {
       display: flex;
       gap: 20px;
       font-size: 0.72rem;
-      color: #64748b;
+      color: var(--text-muted);
       margin-top: 4px;
     }
-    .job-meta b { color: #cbd5e1; }
+    .job-meta b { color: var(--text-secondary); }
 
     .job-right { display: flex; align-items: center; gap: 16px; }
     .btn-run-now {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #cbd5e1;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       padding: 6px 14px;
       border-radius: 6px;
       font-size: 0.78rem;
       font-weight: 600;
       cursor: pointer;
     }
-    .btn-run-now:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+    .btn-run-now:hover { background: rgba(255, 255, 255, 0.15); color: var(--text-primary); }
 
     /* SWITCH */
     .switch {
@@ -277,7 +277,7 @@ interface ScheduledJob {
       position: absolute;
       cursor: pointer;
       inset: 0;
-      background-color: #334155;
+      background-color: var(--bg-surface-subtle);
       border-radius: 24px;
       transition: .3s;
     }

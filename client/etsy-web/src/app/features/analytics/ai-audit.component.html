@@ -31,28 +31,33 @@
     <!-- Segmented Studio Tabs -->
     <nav class="segmented-tabs" role="tablist">
       <button type="button" class="seg-tab" [class.active]="activeStudioTab === 'seo'" (click)="activeStudioTab = 'seo'">
-        🔍 {{ t('analytics.conversion.tabs.seo') }}
+        <i class="fa-solid fa-magnifying-glass text-xs" aria-hidden="true"></i>
+        <span>{{ t('analytics.conversion.tabs.seo') }}</span>
       </button>
       <button type="button" class="seg-tab" [class.active]="activeStudioTab === 'reviews'" (click)="activeStudioTab = 'reviews'">
-        🛡️ {{ t('analytics.conversion.tabs.reviews') }}
+        <i class="fa-solid fa-shield-halved text-xs" aria-hidden="true"></i>
+        <span>{{ t('analytics.conversion.tabs.reviews') }}</span>
       </button>
       <button type="button" class="seg-tab" [class.active]="activeStudioTab === 'video'" (click)="activeStudioTab = 'video'">
-        🎬 {{ t('analytics.conversion.tabs.video') }}
+        <i class="fa-solid fa-film text-xs" aria-hidden="true"></i>
+        <span>{{ t('analytics.conversion.tabs.video') }}</span>
       </button>
     </nav>
 
     <!-- Compact Right Actions -->
     <div class="cmd-right">
       <button type="button" class="btn-chip" (click)="aiSettings.openAiSettingsModal()" [title]="t('analytics.aiAudit.header.modelBadgeTitle')">
-        🤖 {{ selectedAiModel }}
+        <i class="fa-solid fa-microchip text-xs" aria-hidden="true"></i>
+        <span>{{ selectedAiModel }}</span>
       </button>
       @if (activeStudioTab === 'seo') {
         <button type="button" class="btn-primary-sm" (click)="runBatchAiAudit()" [disabled]="isBatchAuditing || isLoading">
-          ⚡ {{ t('analytics.aiAudit.toolbar.batchAuditBtn') }}
+          <i class="fa-solid fa-bolt text-xs" aria-hidden="true"></i>
+          <span>{{ t('analytics.aiAudit.toolbar.batchAuditBtn') }}</span>
         </button>
       }
-      <button type="button" class="btn-icon-sq" (click)="showSettingsModal = true" [title]="t('analytics.aiAudit.header.settingsTitle')">
-        ⚙️
+      <button type="button" class="btn-icon-sq" (click)="showSettingsModal = true" [attr.aria-label]="t('analytics.aiAudit.header.settingsTitle')" [title]="t('analytics.aiAudit.header.settingsTitle')">
+        <i class="fa-solid fa-sliders text-xs" aria-hidden="true"></i>
       </button>
     </div>
   </header>
@@ -89,37 +94,37 @@
       <button type="button" class="bento-card kpi-cell" [class.active-filter]="activeFilter === 'all'" (click)="setFilter('all')">
         <div class="kpi-info">
           <span class="kpi-lbl">{{ t('analytics.aiAudit.kpi.activeListings') }}</span>
-          <strong class="kpi-num text-cyan">{{ totalCount }}</strong>
+          <strong class="kpi-num text-cyan tabular-nums">{{ totalCount }}</strong>
           <span class="kpi-sub">{{ t('analytics.aiAudit.toolbar.filterAll') }}</span>
         </div>
-        <div class="kpi-icon soft-cyan">📦</div>
+        <div class="kpi-icon soft-cyan"><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i></div>
       </button>
 
       <button type="button" class="bento-card kpi-cell" [class.active-filter]="activeFilter === 'lowSeo'" (click)="setFilter('lowSeo')">
         <div class="kpi-info">
           <span class="kpi-lbl">{{ t('analytics.aiAudit.kpi.criticalListings') }}</span>
-          <strong class="kpi-num text-rose">{{ criticalCount }}</strong>
+          <strong class="kpi-num text-rose tabular-nums">{{ criticalCount }}</strong>
           <span class="kpi-sub">{{ t('analytics.aiAudit.kpi.urgentFixNeeded') }}</span>
         </div>
-        <div class="kpi-icon soft-rose">⚠️</div>
+        <div class="kpi-icon soft-rose"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></div>
       </button>
 
       <button type="button" class="bento-card kpi-cell" [class.active-filter]="activeFilter === 'missingTags'" (click)="setFilter('missingTags')">
         <div class="kpi-info">
           <span class="kpi-lbl">{{ t('analytics.aiAudit.toolbar.filterMissingTags') }}</span>
-          <strong class="kpi-num text-amber">{{ missingTagCount }}</strong>
-          <span class="kpi-sub">&lt; 13 Etsy etiketi</span>
+          <strong class="kpi-num text-amber tabular-nums">{{ missingTagCount }}</strong>
+          <span class="kpi-sub">&lt; 13 Etsy tags</span>
         </div>
-        <div class="kpi-icon soft-amber">🏷️</div>
+        <div class="kpi-icon soft-amber"><i class="fa-solid fa-tags" aria-hidden="true"></i></div>
       </button>
 
       <button type="button" class="bento-card kpi-cell" [class.active-filter]="activeFilter === 'hasAudit'" (click)="setFilter('hasAudit')">
         <div class="kpi-info">
           <span class="kpi-lbl">{{ t('analytics.aiAudit.kpi.avgStructuralSeo') }} / AI</span>
-          <strong class="kpi-num text-emerald">{{ averageSeoScore }}<small>/100</small></strong>
-          <span class="kpi-sub">{{ optimizedCount }} / {{ totalCount }} {{ t('analytics.aiAudit.kpi.aiSuggestionReady') }}</span>
+          <strong class="kpi-num text-emerald tabular-nums">{{ averageSeoScore }}<small>/100</small></strong>
+          <span class="kpi-sub tabular-nums">{{ optimizedCount }} / {{ totalCount }} {{ t('analytics.aiAudit.kpi.aiSuggestionReady') }}</span>
         </div>
-        <div class="kpi-icon soft-emerald">✨</div>
+        <div class="kpi-icon soft-emerald"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></div>
       </button>
     </section>
 

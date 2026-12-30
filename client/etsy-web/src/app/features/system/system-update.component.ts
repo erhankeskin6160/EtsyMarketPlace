@@ -122,7 +122,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       flex-direction: column;
       gap: 24px;
       padding: 24px;
-      color: #e2e8f0;
+      color: var(--text-secondary);
     }
     .page-header {
       display: flex;
@@ -148,18 +148,18 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .page-title {
       font-size: 1.45rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
       margin: 0;
     }
     .page-subtitle {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 4px 0 0 0;
     }
     .btn-check {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #fff;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
       padding: 10px 18px;
       border-radius: 8px;
       font-weight: 600;
@@ -174,8 +174,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       gap: 16px;
     }
     .status-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 20px;
       display: flex;
@@ -193,7 +193,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       padding: 2px 8px;
       border-radius: 4px;
     }
-    .card-tag.vds { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+    .card-tag.vds { background: rgba(16, 185, 129, 0.15); color: var(--status-success); }
     .card-tag.github { background: rgba(168, 85, 247, 0.15); color: #c084fc; }
     .card-tag.db { background: rgba(56, 189, 248, 0.15); color: #38bdf8; }
     .pulse-dot {
@@ -204,38 +204,38 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .pulse-dot.green { background: #10b981; box-shadow: 0 0 10px #10b981; }
     .pulse-dot.purple { background: #a855f7; box-shadow: 0 0 10px #a855f7; }
     .pulse-dot.blue { background: #38bdf8; box-shadow: 0 0 10px #38bdf8; }
-    .main-val { font-size: 1.25rem; font-weight: 800; color: #fff; margin-top: 4px; }
-    .sub-text { font-size: 0.78rem; color: #94a3b8; }
+    .main-val { font-size: 1.25rem; font-weight: 800; color: var(--text-primary); margin-top: 4px; }
+    .sub-text { font-size: 0.78rem; color: var(--text-muted); }
     .metric-row {
       display: flex;
       justify-content: space-between;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      border-top: 1px solid var(--border-subtle);
       padding-top: 10px;
       margin-top: 6px;
       font-size: 0.75rem;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
 
     .toast-box {
       padding: 12px 18px;
       background: rgba(16, 185, 129, 0.15);
       border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
+      color: var(--status-success);
       border-radius: 8px;
       font-size: 0.85rem;
       font-weight: 600;
     }
 
     .actions-section {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 22px;
       display: flex;
       flex-direction: column;
       gap: 18px;
     }
-    .section-title { font-size: 1.1rem; font-weight: 700; color: #fff; margin: 0; }
+    .section-title { font-size: 1.1rem; font-weight: 700; color: var(--text-primary); margin: 0; }
     .actions-grid {
       display: flex;
       flex-direction: column;
@@ -246,8 +246,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       justify-content: space-between;
       align-items: center;
       padding: 16px 18px;
-      background: rgba(15, 23, 42, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
       gap: 16px;
     }
@@ -255,10 +255,10 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       .action-card { flex-direction: column; align-items: flex-start; }
     }
     .action-info { display: flex; flex-direction: column; gap: 4px; }
-    .act-name { font-size: 0.9rem; font-weight: 700; color: #fff; }
-    .act-desc { font-size: 0.78rem; color: #94a3b8; margin: 0; line-height: 1.4; }
+    .act-name { font-size: 0.9rem; font-weight: 700; color: var(--text-primary); }
+    .act-desc { font-size: 0.78rem; color: var(--text-muted); margin: 0; line-height: 1.4; }
     .btn-action-primary {
-      background: linear-gradient(135deg, #6366f1, #4f46e5);
+      background: var(--accent-brand);
       color: #fff;
       border: none;
       padding: 10px 18px;
@@ -269,9 +269,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       white-space: nowrap;
     }
     .btn-action-secondary {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #cbd5e1;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       padding: 10px 18px;
       border-radius: 8px;
       font-size: 0.82rem;

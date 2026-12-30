@@ -144,7 +144,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       flex-direction: column;
       gap: 24px;
       padding: 24px;
-      color: #e2e8f0;
+      color: var(--text-secondary);
     }
     .page-header {
       display: flex;
@@ -170,12 +170,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     .page-title {
       font-size: 1.45rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
       margin: 0;
     }
     .page-subtitle {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 4px 0 0 0;
     }
     .btn-save {
@@ -202,14 +202,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       border-radius: 10px;
     }
     .sec-icon { font-size: 1.8rem; }
-    .sec-text { display: flex; flex-direction: column; font-size: 0.82rem; color: #cbd5e1; gap: 2px; }
-    .sec-text strong { color: #34d399; }
+    .sec-text { display: flex; flex-direction: column; font-size: 0.82rem; color: var(--text-secondary); gap: 2px; }
+    .sec-text strong { color: var(--status-success); }
 
     .toast-box {
       padding: 12px 18px;
       background: rgba(16, 185, 129, 0.15);
       border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
+      color: var(--status-success);
       border-radius: 8px;
       font-size: 0.85rem;
       font-weight: 600;
@@ -224,41 +224,41 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       .settings-grid { grid-template-columns: 1fr; }
     }
     .config-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 22px;
       display: flex;
       flex-direction: column;
       gap: 16px;
     }
-    .card-title { font-size: 1.1rem; font-weight: 700; color: #fff; margin: 0; }
-    .card-desc { font-size: 0.8rem; color: #94a3b8; margin: -6px 0 8px 0; }
+    .card-title { font-size: 1.1rem; font-weight: 700; color: var(--text-primary); margin: 0; }
+    .card-desc { font-size: 0.8rem; color: var(--text-muted); margin: -6px 0 8px 0; }
 
     .form-group { display: flex; flex-direction: column; gap: 6px; }
-    .form-label { font-size: 0.8rem; font-weight: 600; color: #cbd5e1; }
+    .form-label { font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); }
     .token-input-wrap { display: flex; gap: 8px; }
     .form-input {
       flex: 1;
-      background: rgba(15, 23, 42, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 8px;
       padding: 10px 14px;
-      color: #fff;
+      color: var(--text-primary);
       font-size: 0.85rem;
     }
     .form-input:focus { border-color: #38bdf8; outline: none; }
     .btn-toggle-edit {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #cbd5e1;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
       padding: 0 14px;
       border-radius: 8px;
       font-size: 0.78rem;
       cursor: pointer;
     }
     .btn-toggle-edit:hover { background: rgba(255, 255, 255, 0.15); }
-    .field-hint { font-size: 0.72rem; color: #64748b; }
+    .field-hint { font-size: 0.72rem; color: var(--text-muted); }
     .field-hint code { color: #38bdf8; background: rgba(0, 0, 0, 0.4); padding: 1px 4px; border-radius: 4px; }
 
     .test-row {
@@ -279,7 +279,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     }
     .btn-test:hover:not(:disabled) { background: rgba(56, 189, 248, 0.25); }
     .btn-test:disabled { opacity: 0.5; cursor: not-allowed; }
-    .test-status { font-size: 0.8rem; color: #34d399; font-weight: 600; }
+    .test-status { font-size: 0.8rem; color: var(--status-success); font-weight: 600; }
 
     .toggles-list {
       display: flex;
@@ -291,13 +291,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       justify-content: space-between;
       align-items: center;
       padding: 12px 14px;
-      background: rgba(15, 23, 42, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.05);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
     }
     .toggle-info { display: flex; flex-direction: column; gap: 2px; }
-    .toggle-name { font-size: 0.85rem; font-weight: 600; color: #f1f5f9; }
-    .toggle-sub { font-size: 0.72rem; color: #94a3b8; }
+    .toggle-name { font-size: 0.85rem; font-weight: 600; color: var(--text-primary); }
+    .toggle-sub { font-size: 0.72rem; color: var(--text-muted); }
 
     /* SWITCH */
     .switch {
@@ -311,7 +311,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       position: absolute;
       cursor: pointer;
       inset: 0;
-      background-color: #334155;
+      background-color: var(--bg-surface-subtle);
       border-radius: 24px;
       transition: .3s;
     }

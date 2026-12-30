@@ -219,7 +219,7 @@ interface AbTestCard {
       flex-direction: column;
       gap: 24px;
       padding: 24px;
-      color: #e2e8f0;
+      color: var(--text-secondary);
     }
     .page-header {
       display: flex;
@@ -245,16 +245,16 @@ interface AbTestCard {
     .page-title {
       font-size: 1.45rem;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-primary);
       margin: 0;
     }
     .page-subtitle {
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 4px 0 0 0;
     }
     .btn-create {
-      background: linear-gradient(135deg, #6366f1, #4f46e5);
+      background: var(--accent-brand);
       color: #fff;
       border: none;
       padding: 10px 20px;
@@ -272,26 +272,26 @@ interface AbTestCard {
       gap: 16px;
     }
     .kpi-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 18px 20px;
       display: flex;
       flex-direction: column;
     }
-    .kpi-label { font-size: 0.72rem; color: #94a3b8; font-weight: 600; }
+    .kpi-label { font-size: 0.72rem; color: var(--text-muted); font-weight: 600; }
     .kpi-val { font-size: 1.6rem; font-weight: 800; margin: 4px 0; }
-    .kpi-sub { font-size: 0.72rem; color: #64748b; }
+    .kpi-sub { font-size: 0.72rem; color: var(--text-muted); }
     .text-indigo { color: #818cf8; }
-    .text-green { color: #34d399; }
+    .text-green { color: var(--status-success); }
     .text-purple { color: #c084fc; }
-    .text-orange { color: #f97316; }
+    .text-orange { color: var(--accent-brand); }
 
     .toast-box {
       padding: 12px 18px;
       background: rgba(16, 185, 129, 0.15);
       border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
+      color: var(--status-success);
       border-radius: 8px;
       font-size: 0.85rem;
       font-weight: 600;
@@ -310,21 +310,21 @@ interface AbTestCard {
     .section-title {
       font-size: 1.15rem;
       font-weight: 700;
-      color: #fff;
+      color: var(--text-primary);
       margin: 0;
     }
     .filter-pills {
       display: flex;
       gap: 6px;
-      background: rgba(15, 23, 42, 0.6);
+      background: var(--bg-surface);
       padding: 4px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-subtle);
     }
     .filter-pills button {
       background: transparent;
       border: none;
-      color: #94a3b8;
+      color: var(--text-muted);
       padding: 4px 12px;
       border-radius: 6px;
       font-size: 0.78rem;
@@ -332,7 +332,7 @@ interface AbTestCard {
       font-weight: 600;
     }
     .filter-pills button.active {
-      background: #4f46e5;
+      background: var(--accent-brand);
       color: #fff;
     }
 
@@ -342,8 +342,8 @@ interface AbTestCard {
       gap: 16px;
     }
     .exp-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 14px;
       padding: 20px;
       display: flex;
@@ -364,12 +364,12 @@ interface AbTestCard {
       text-transform: uppercase;
       font-size: 0.68rem;
     }
-    .status-pill.active { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    .status-pill.active { background: rgba(16, 185, 129, 0.2); color: var(--status-success); }
     .status-pill.completed { background: rgba(99, 102, 241, 0.2); color: #818cf8; }
-    .exp-id { color: #64748b; font-family: monospace; }
-    .exp-date { color: #94a3b8; }
-    .exp-title { font-size: 1.1rem; font-weight: 700; color: #fff; margin: 0; }
-    .listing-ref { font-size: 0.8rem; color: #94a3b8; margin: 4px 0 0 0; }
+    .exp-id { color: var(--text-muted); font-family: monospace; }
+    .exp-date { color: var(--text-muted); }
+    .exp-title { font-size: 1.1rem; font-weight: 700; color: var(--text-primary); margin: 0; }
+    .listing-ref { font-size: 0.8rem; color: var(--text-muted); margin: 4px 0 0 0; }
 
     .compare-grid {
       display: grid;
@@ -384,19 +384,19 @@ interface AbTestCard {
     .vs-divider {
       font-size: 0.9rem;
       font-weight: 900;
-      color: #64748b;
-      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-muted);
+      background: var(--bg-surface-subtle);
       border-radius: 50%;
       width: 36px;
       height: 36px;
       display: flex;
       align-items: center;
       justify-content: center;
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      border: 1px solid var(--border-subtle);
     }
     .variant-box {
-      background: rgba(15, 23, 42, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
       padding: 14px;
       display: flex;
@@ -413,17 +413,17 @@ interface AbTestCard {
       align-items: center;
       font-size: 0.75rem;
     }
-    .var-tag { font-weight: 700; color: #94a3b8; }
-    .var-tag.winner { color: #34d399; }
-    .var-views { color: #64748b; }
-    .var-title-text { font-size: 0.85rem; color: #f1f5f9; margin: 0; line-height: 1.4; font-weight: 600; }
+    .var-tag { font-weight: 700; color: var(--text-muted); }
+    .var-tag.winner { color: var(--status-success); }
+    .var-views { color: var(--text-muted); }
+    .var-title-text { font-size: 0.85rem; color: var(--text-primary); margin: 0; line-height: 1.4; font-weight: 600; }
     .tags-cloud { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
     .mini-tag {
       font-size: 0.7rem;
       padding: 2px 6px;
-      background: rgba(255, 255, 255, 0.06);
+      background: var(--bg-surface-subtle);
       border-radius: 4px;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
     .mini-tag.green {
       background: rgba(16, 185, 129, 0.15);
@@ -432,17 +432,17 @@ interface AbTestCard {
     .var-stat {
       display: flex;
       justify-content: space-between;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      border-top: 1px solid var(--border-subtle);
       padding-top: 8px;
       font-size: 0.75rem;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
 
     .exp-footer {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      border-top: 1px solid var(--border-subtle);
       padding-top: 14px;
     }
     .significance-info {
@@ -450,7 +450,7 @@ interface AbTestCard {
       align-items: center;
       gap: 8px;
       font-size: 0.8rem;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
     .sig-dot { width: 8px; height: 8px; border-radius: 50%; }
     .sig-dot.green { background: #10b981; box-shadow: 0 0 6px #10b981; }
@@ -458,18 +458,18 @@ interface AbTestCard {
     .btn-declare-winner {
       background: rgba(16, 185, 129, 0.2);
       border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
+      color: var(--status-success);
       padding: 6px 14px;
       border-radius: 6px;
       font-size: 0.78rem;
       font-weight: 700;
       cursor: pointer;
     }
-    .btn-declare-winner:hover { background: rgba(16, 185, 129, 0.35); color: #fff; }
+    .btn-declare-winner:hover { background: rgba(16, 185, 129, 0.35); color: var(--text-primary); }
     .btn-delete {
       background: transparent;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      color: #94a3b8;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
       padding: 6px 12px;
       border-radius: 6px;
       font-size: 0.78rem;
@@ -482,15 +482,14 @@ interface AbTestCard {
       position: fixed;
       inset: 0;
       background: rgba(0, 0, 0, 0.75);
-      backdrop-filter: blur(6px);
       display: flex;
       align-items: center;
       justify-content: center;
       z-index: 1000;
     }
     .modal-content {
-      background: #0f172a;
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 16px;
       width: min(580px, calc(100vw - 24px));
       max-width: 90vw;
@@ -502,21 +501,21 @@ interface AbTestCard {
       align-items: center;
       margin-bottom: 20px;
     }
-    .modal-header h3 { font-size: 1.15rem; font-weight: 800; color: #fff; margin: 0; }
-    .modal-close { background: none; border: none; color: #94a3b8; font-size: 1.2rem; cursor: pointer; }
+    .modal-header h3 { font-size: 1.15rem; font-weight: 800; color: var(--text-primary); margin: 0; }
+    .modal-close { background: none; border: none; color: var(--text-muted); font-size: 1.2rem; cursor: pointer; }
     .modal-body { display: flex; flex-direction: column; gap: 14px; }
     .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .form-group { display: flex; flex-direction: column; gap: 6px; }
-    .form-group label { font-size: 0.78rem; font-weight: 600; color: #cbd5e1; }
+    .form-group label { font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); }
     .form-input {
-      background: rgba(17, 24, 39, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 8px;
       padding: 9px 12px;
-      color: #fff;
+      color: var(--text-primary);
       font-size: 0.85rem;
     }
-    .form-input:focus { border-color: #6366f1; outline: none; }
+    .form-input:focus { border-color: var(--accent-brand); outline: none; }
     .modal-footer {
       display: flex;
       justify-content: flex-end;
@@ -525,14 +524,14 @@ interface AbTestCard {
     }
     .btn-cancel {
       background: transparent;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #94a3b8;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
       padding: 9px 16px;
       border-radius: 8px;
       cursor: pointer;
     }
     .btn-save {
-      background: #4f46e5;
+      background: var(--accent-brand);
       border: none;
       color: #fff;
       padding: 9px 20px;

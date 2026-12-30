@@ -1,58 +1,57 @@
-/* Etsy Enterprise Web Studio - Global Design System */
+/* Taglero / EtsyMarketPlace — Precision Studio Global Stylesheet */
 @import './styles/tokens.css';
+@import './styles/theme-precision.css';
 @import './styles/responsive-primitives.css';
 
-:root {
-  --bg-main: #0b0f19;
-  --bg-sidebar: #0f172a;
-  --bg-card: #151e2e;
-  --bg-card-hover: #1e293b;
-  --bg-input: #090d16;
-  --border-color: #222f44;
-  --border-focus: #3b82f6;
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-  --text-main: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
 
-  --etsy-orange: #f97316;
-  --etsy-orange-hover: #ea580c;
-  --primary-color: #3b82f6;
-  --primary-hover: #2563eb;
-  --accent-color: #06b6d4;
-  --success-color: #10b981;
-  --warning-color: #f59e0b;
-  --danger-color: #ef4444;
-  --purple-color: #8b5cf6;
+  html {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -4px rgba(0, 0, 0, 0.4);
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-}
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    min-height: 100dvh;
+    overflow-x: clip;
+    overflow-wrap: break-word;
+    line-height: 1.5;
+  }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
 
-body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: var(--bg-main);
-  color: var(--text-main);
-  min-height: 100vh;
-  min-height: 100dvh;
-  overflow-x: clip;
-  overflow-wrap: break-word;
-  line-height: 1.5;
-}
+  p {
+    text-wrap: pretty;
+  }
 
-img, video {
-  max-inline-size: 100%;
-  block-size: auto;
+  img,
+  video {
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--ring-focus);
+  }
 }
 
 /* Custom Scrollbar */
@@ -61,139 +60,167 @@ img, video {
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--bg-main);
+  background: var(--scrollbar-track);
 }
 ::-webkit-scrollbar-thumb {
-  background: #334155;
-  border-radius: 4px;
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: var(--scrollbar-thumb-hover);
 }
 
-/* Base Utility Classes */
-.bg-main { background-color: var(--bg-main); }
-.bg-card { background-color: var(--bg-card); }
-.text-main { color: var(--text-main); }
+/* Semantic Utility & Legacy Bridge Classes */
+.bg-main { background-color: var(--bg-canvas); }
+.bg-card { background-color: var(--bg-surface); }
+.text-main { color: var(--text-primary); }
 .text-muted { color: var(--text-muted); }
-.text-orange { color: var(--etsy-orange); }
-.text-cyan { color: var(--accent-color); }
-.text-emerald { color: var(--success-color); }
-.text-danger { color: var(--danger-color); }
+.text-orange { color: var(--accent-brand); }
+.text-cyan { color: var(--status-info); }
+.text-emerald { color: var(--status-success); }
+.text-danger { color: var(--status-danger); }
+.text-warning { color: var(--status-warning); }
+.text-purple { color: var(--status-purple); }
+.tabular-nums { font-variant-numeric: tabular-nums; }
 
-/* Glass Card */
-.glass-card {
-  background: rgba(21, 30, 46, 0.85);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--border-color);
+/* Precision Surface Card (replaces heavy blur glass-card cleanly across all screens) */
+.glass-card,
+.ps-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: 18px;
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  padding: var(--space-card);
+  box-shadow: var(--shadow-xs);
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
 }
-.glass-card:hover {
-  border-color: rgba(59, 130, 246, 0.4);
-  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.4);
+.glass-card:hover,
+.ps-card-interactive:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
 }
 
-/* Buttons */
+/* Unified Button Primitives (Solid, Disciplined, Zero Neon Gradients) */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 9px 16px;
-  font-size: 0.875rem;
+  padding: 8px 14px;
+  font-size: 0.85rem;
   font-weight: 600;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, opacity 150ms ease-out;
   text-decoration: none;
   white-space: nowrap;
 }
-.btn-primary {
-  background: linear-gradient(135deg, var(--primary-color), #2563eb);
-  color: #ffffff;
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
-.btn-primary:hover {
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
-  transform: translateY(-1px);
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 0.78rem;
 }
+.btn-primary,
 .btn-orange {
-  background: linear-gradient(135deg, var(--etsy-orange), #ea580c);
-  color: #ffffff;
+  background-color: var(--accent-brand);
+  color: var(--accent-brand-foreground);
+  border-color: transparent;
 }
-.btn-orange:hover {
-  background: linear-gradient(135deg, #ea580c, #c2410c);
-  transform: translateY(-1px);
+.btn-primary:hover:not(:disabled),
+.btn-orange:hover:not(:disabled) {
+  background-color: var(--accent-brand-hover);
 }
 .btn-secondary {
-  background: #1e293b;
-  border-color: var(--border-color);
-  color: var(--text-main);
+  background-color: var(--bg-surface-subtle);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
 }
-.btn-secondary:hover {
-  background: #334155;
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+}
+.btn-ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+.btn-ghost:hover:not(:disabled) {
+  background-color: var(--bg-surface-subtle);
+  color: var(--text-primary);
 }
 .btn-danger {
-  background: rgba(239, 68, 68, 0.15);
-  border-color: rgba(239, 68, 68, 0.3);
-  color: #fca5a5;
+  background-color: var(--status-danger-soft);
+  border-color: var(--status-danger-border);
+  color: var(--status-danger-text);
 }
-.btn-danger:hover {
-  background: rgba(239, 68, 68, 0.25);
+.btn-danger:hover:not(:disabled) {
+  background-color: var(--status-danger);
+  border-color: var(--status-danger);
+  color: #ffffff;
 }
 
-/* Form Inputs */
-.form-input {
+/* Unified Form Controls */
+.form-input,
+.form-select {
   width: 100%;
-  padding: 10px 14px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-color);
+  padding: 9px 12px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  color: var(--text-main);
+  color: var(--text-primary);
   font-size: 0.875rem;
   outline: none;
-  transition: border-color 0.2s ease;
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
 }
-.form-input:focus {
+.form-input::placeholder {
+  color: var(--text-muted);
+}
+.form-input:hover:not(:disabled),
+.form-select:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+.form-input:focus,
+.form-select:focus {
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+  box-shadow: var(--ring-focus);
 }
 
-/* Badges */
+/* Unified Badges */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 600;
   border-radius: 9999px;
-  text-transform: uppercase;
+  line-height: 1.4;
 }
 .badge-new {
-  background: rgba(249, 115, 22, 0.15);
-  color: #fb923c;
-  border: 1px solid rgba(249, 115, 22, 0.3);
+  background-color: var(--accent-brand-soft);
+  color: var(--accent-brand);
+  border: 1px solid var(--accent-brand-border);
 }
 .badge-pro {
-  background: rgba(139, 92, 246, 0.15);
-  color: #c084fc;
-  border: 1px solid rgba(139, 92, 246, 0.3);
+  background-color: var(--status-purple-soft);
+  color: var(--status-purple);
+  border: 1px solid var(--status-purple-border);
 }
 .badge-admin {
-  background: rgba(239, 68, 68, 0.15);
-  color: #f87171;
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  background-color: var(--status-danger-soft);
+  color: var(--status-danger-text);
+  border: 1px solid var(--status-danger-border);
 }
 .badge-success {
-  background: rgba(16, 185, 129, 0.15);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  background-color: var(--status-success-soft);
+  color: var(--status-success-text);
+  border: 1px solid var(--status-success-border);
 }
 
-/* Ensure Floating Copilot stays above cockpit footer and doesn't overlap action buttons */
+/* Keep Floating Copilot above Orders cockpit footer & mobile bottom nav */
 body:has(.cockpit-footer) .floating-btn-wrap {
   bottom: 60px !important;
   right: 20px !important;
@@ -206,43 +233,48 @@ body:has(.cockpit-footer) .floating-btn-wrap {
   }
 }
 
-/* ngx-toastr Dark Cyberpunk Theme Overrides */
+/* ngx-toastr Precision Studio Theme (Dark & Light automatic) */
 .toast-container .ngx-toastr {
-  background-color: #151e2e;
-  color: #f8fafc;
-  border: 1px solid #334155;
-  border-radius: 10px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(12px);
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
   width: min(380px, calc(100vw - 24px)) !important;
   font-family: inherit;
 }
 
 .toast-container .toast-warning {
-  background-color: rgba(30, 27, 20, 0.96);
-  border-color: rgba(245, 158, 11, 0.55);
+  border-color: var(--status-warning-border);
+  border-left: 3px solid var(--status-warning);
 }
 
 .toast-container .toast-error {
-  background-color: rgba(35, 17, 23, 0.96);
-  border-color: rgba(239, 68, 68, 0.55);
+  border-color: var(--status-danger-border);
+  border-left: 3px solid var(--status-danger);
 }
 
 .toast-container .toast-success {
-  background-color: rgba(12, 30, 24, 0.96);
-  border-color: rgba(16, 185, 129, 0.55);
+  border-color: var(--status-success-border);
+  border-left: 3px solid var(--status-success);
+}
+
+.toast-container .toast-info {
+  border-color: var(--status-info-border);
+  border-left: 3px solid var(--status-info);
 }
 
 .toast-container .toast-title {
   font-weight: 700;
-  font-size: 0.9rem;
-  margin-bottom: 4px;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  margin-bottom: 3px;
 }
 
 .toast-container .toast-message {
   font-size: 0.82rem;
   line-height: 1.45;
-  color: #e2e8f0;
+  color: var(--text-secondary);
 }
 
 .toast-container .toast-message ul {
@@ -251,7 +283,7 @@ body:has(.cockpit-footer) .floating-btn-wrap {
 }
 
 .toast-container .toast-close-button {
-  color: #f8fafc !important;
+  color: var(--text-muted) !important;
   opacity: 0.85 !important;
   font-size: 18px !important;
   font-weight: 700 !important;
@@ -264,10 +296,23 @@ body:has(.cockpit-footer) .floating-btn-wrap {
   display: inline-flex !important;
   align-items: center;
   justify-content: center;
-  transition: background 0.15s ease, opacity 0.15s ease;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
 }
 
 .toast-container .toast-close-button:hover {
   opacity: 1 !important;
-  background: rgba(255, 255, 255, 0.14);
+  color: var(--text-primary) !important;
+  background: var(--bg-surface-subtle);
+}
+
+/* Reduced Motion Respect */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

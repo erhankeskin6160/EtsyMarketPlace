@@ -22,7 +22,7 @@
           </div>
           <div>
             <div class="header-title-row">
-              <span class="brand-sub">EtsyMarketPlace</span>
+              <span class="brand-sub">Taglero</span>
               <h1 class="page-title">{{ t('orders.header.title') }}</h1>
             </div>
             <p class="page-subtitle">{{ t('orders.header.subtitle') }}</p>
@@ -56,12 +56,13 @@
           </button>
 
           <button 
+            type="button"
             class="btn-top-action btn-accounts-hub" 
             [class.has-issues]="connectedSessionsCount < carrierSessions.length"
             (click)="toggleAccountsHub()" 
             [title]="t('orders.header.accountsHubTitle')">
-            <span class="bolt-icon">⚡</span>
-            <span class="accounts-badge" [class.badge-ok]="connectedSessionsCount === carrierSessions.length">
+            <i class="fa-solid fa-plug text-xs" aria-hidden="true"></i>
+            <span class="accounts-badge tabular-nums" [class.badge-ok]="connectedSessionsCount === carrierSessions.length">
               {{ connectedSessionsCount }}/{{ carrierSessions.length }}
             </span>
           </button>
@@ -69,12 +70,13 @@
           <!-- ETSY CSV UPLOAD BUTTON -->
           <input #csvFileInput type="file" accept=".csv" (change)="onCsvFileSelected($event)" style="display: none;" />
           <button 
+            type="button"
             class="btn-top-action btn-upload-csv" 
             (click)="csvFileInput.click()" 
             [disabled]="isUploadingCsv" 
             [title]="t('orders.header.uploadCsvTitle')">
             <span *ngIf="isUploadingCsv" class="ui-spinner ui-spinner-xs"></span>
-            <span *ngIf="!isUploadingCsv">📥</span>
+            <i *ngIf="!isUploadingCsv" class="fa-solid fa-file-import text-xs" aria-hidden="true"></i>
             <span>{{ isUploadingCsv ? t('orders.header.uploading') : t('orders.header.uploadCsvBtn') }}</span>
           </button>
 
@@ -123,25 +125,28 @@
                 <a 
                   [href]="s.portalUrl" 
                   target="_blank" 
+                  rel="noopener noreferrer"
                   class="btn-carrier-web" 
+                  [attr.aria-label]="t('orders.hub.openPortalTitle', { name: s.name })"
                   [title]="t('orders.hub.openPortalTitle', { name: s.name })">
-                  🌐
+                  <i class="fa-solid fa-arrow-up-right-from-square text-xs" aria-hidden="true"></i>
                 </a>
                 <button 
                   type="button" 
                   class="btn-carrier-disconnect" 
                   [disabled]="!s.isConnected"
                   (click)="disconnectSession(s)" 
+                  [attr.aria-label]="t('orders.hub.disconnectTitle', { name: s.name })"
                   [title]="t('orders.hub.disconnectTitle', { name: s.name })">
-                  🗑️
+                  <i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i>
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- PLACEHOLDER CARD: YENİ FİRMA EKLE -->
+          <!-- PLACEHOLDER CARD -->
           <div class="carrier-add-placeholder" (click)="openAddCarrierToast()">
-            <div class="placeholder-icon">➕</div>
+            <div class="placeholder-icon"><i class="fa-solid fa-plus" aria-hidden="true"></i></div>
             <span class="placeholder-title">{{ t('orders.hub.addCarrierTitle') }}</span>
             <span class="placeholder-sub">{{ t('orders.hub.addCarrierSub') }}</span>
           </div>
@@ -215,9 +220,9 @@
           <!-- Queue Scroll List (angular-ui-patterns: Error -> Skeleton when empty -> Empty -> Data) -->
           <div class="order-list-scroll">
             <div *ngIf="ordersService.ordersLoadError && filteredOrders.length === 0" class="ui-state-card ui-state-error">
-              <div class="ui-state-icon">⚠️</div>
+              <div class="ui-state-icon"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></div>
               <p class="ui-state-msg">{{ ordersService.ordersLoadError }}</p>
-              <button type="button" class="ui-retry-btn" (click)="refreshOrders()">Yeniden Dene</button>
+              <button type="button" class="ui-retry-btn" (click)="refreshOrders()">{{ t('common.refresh') }}</button>
             </div>
 
             <ng-container *ngIf="ordersService.ordersLoading && filteredOrders.length === 0">

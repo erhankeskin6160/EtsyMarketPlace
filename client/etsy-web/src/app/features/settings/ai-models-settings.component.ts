@@ -367,9 +367,9 @@ interface TerminalLogEntry {
   `,
   styles: [`
     .ai-hub-container {
-      background: #090d16;
-      color: #f1f5f9;
-      min-height: calc(100vh - 70px);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      min-height: calc(100dvh - 70px);
       padding: 24px 32px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       box-sizing: border-box;
@@ -383,7 +383,7 @@ interface TerminalLogEntry {
       padding: 20px 24px;
       max-height: 88vh;
       overflow-y: auto;
-      background: #0f172a;
+      background: var(--bg-surface);
       border-radius: 16px;
     }
 
@@ -391,19 +391,19 @@ interface TerminalLogEntry {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid var(--border-subtle);
       padding-bottom: 14px;
     }
     .hub-title {
       font-size: 1.35rem;
       font-weight: 800;
-      color: #f8fafc;
+      color: var(--text-primary);
       margin: 0 0 4px 0;
       letter-spacing: -0.3px;
     }
     .hub-subtitle {
       font-size: 0.82rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 0;
     }
     .user-isolation-pill {
@@ -422,7 +422,7 @@ interface TerminalLogEntry {
     .btn-close-modal {
       background: transparent;
       border: none;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-size: 1.2rem;
       cursor: pointer;
       padding: 4px 8px;
@@ -430,8 +430,8 @@ interface TerminalLogEntry {
       transition: all 0.15s;
     }
     .btn-close-modal:hover {
-      background: rgba(255, 255, 255, 0.1);
-      color: #fff;
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
     }
 
     .hub-body {
@@ -441,8 +441,8 @@ interface TerminalLogEntry {
     }
 
     .hub-card {
-      background: #111a2e;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 18px 20px;
       display: flex;
@@ -451,7 +451,7 @@ interface TerminalLogEntry {
     }
 
     .card-head {
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      border-bottom: 1px solid var(--border-subtle);
       padding-bottom: 8px;
     }
     .card-title {
@@ -462,7 +462,7 @@ interface TerminalLogEntry {
     }
     .card-desc {
       font-size: 0.78rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       margin: 0;
     }
 
@@ -474,7 +474,7 @@ interface TerminalLogEntry {
     .row-label {
       font-size: 0.8rem;
       font-weight: 700;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
 
     .provider-pill-grid {
@@ -483,11 +483,11 @@ interface TerminalLogEntry {
       gap: 10px;
     }
     .provider-pill {
-      background: #182238;
+      background: var(--bg-surface);
       border: 1px solid #26334d;
       border-radius: 8px;
       padding: 10px 8px;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       font-size: 0.8rem;
       font-weight: 700;
       cursor: pointer;
@@ -498,7 +498,7 @@ interface TerminalLogEntry {
       transition: all 0.15s;
     }
     .provider-pill:hover {
-      background: #1e2c47;
+      background: var(--bg-surface-hover);
       border-color: #3b82f6;
     }
     .provider-pill.active {
@@ -506,8 +506,8 @@ interface TerminalLogEntry {
       box-shadow: 0 0 12px rgba(56, 189, 248, 0.3);
     }
     .provider-pill.active.gemini { background: rgba(59, 130, 246, 0.2); border-color: #3b82f6; color: #60a5fa; }
-    .provider-pill.active.openai { background: rgba(16, 185, 129, 0.2); border-color: #10b981; color: #34d399; }
-    .provider-pill.active.deepseek { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #f87171; }
+    .provider-pill.active.openai { background: rgba(16, 185, 129, 0.2); border-color: #10b981; color: var(--status-success); }
+    .provider-pill.active.deepseek { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: var(--status-danger); }
     .provider-pill.active.evren {
       background: linear-gradient(135deg, rgba(225, 29, 72, 0.24), rgba(6, 182, 212, 0.18));
       border-color: #f43f5e;
@@ -524,8 +524,8 @@ interface TerminalLogEntry {
       text-decoration: underline;
     }
     .provider-pill.active.claude { background: rgba(168, 85, 247, 0.2); border-color: #a855f7; color: #c084fc; }
-    .provider-pill.active.grok { background: rgba(249, 115, 22, 0.2); border-color: #f97316; color: #fb923c; }
-    .provider-pill.active.offline { background: rgba(100, 116, 139, 0.2); border-color: #64748b; color: #94a3b8; }
+    .provider-pill.active.grok { background: rgba(249, 115, 22, 0.2); border-color: #f97316; color: var(--accent-brand); }
+    .provider-pill.active.offline { background: rgba(100, 116, 139, 0.2); border-color: #64748b; color: var(--text-muted); }
 
     .pill-check {
       font-size: 0.85rem;
@@ -544,11 +544,11 @@ interface TerminalLogEntry {
     }
 
     .hub-select, .hub-input {
-      background: #090e1a;
+      background: var(--bg-input);
       border: 1px solid #26334d;
       border-radius: 8px;
       padding: 9px 12px;
-      color: #f1f5f9;
+      color: var(--text-primary);
       font-size: 0.82rem;
       outline: none;
       transition: border-color 0.15s;
@@ -576,7 +576,7 @@ interface TerminalLogEntry {
     .db-persisted-badge {
       font-size: 0.72rem;
       font-weight: 700;
-      color: #34d399;
+      color: var(--status-success);
       background: rgba(16, 185, 129, 0.15);
       border: 1px solid rgba(16, 185, 129, 0.35);
       border-radius: 6px;
@@ -610,7 +610,7 @@ interface TerminalLogEntry {
     }
     .btn-clear-key:hover {
       background: rgba(239, 68, 68, 0.25);
-      color: #fff;
+      color: var(--text-primary);
     }
     .btn-clear-key.compact {
       padding: 1px 6px;
@@ -618,7 +618,7 @@ interface TerminalLogEntry {
     }
     .db-info-subtext {
       font-size: 0.75rem;
-      color: #10b981;
+      color: var(--status-success);
       margin-top: 4px;
       display: flex;
       align-items: center;
@@ -626,7 +626,7 @@ interface TerminalLogEntry {
     }
     .db-info-subtext code {
       color: #38bdf8;
-      background: rgba(15, 23, 42, 0.8);
+      background: var(--bg-surface);
       padding: 1px 4px;
       border-radius: 3px;
     }
@@ -663,7 +663,7 @@ interface TerminalLogEntry {
     .vision-label {
       font-size: 0.76rem;
       font-weight: 700;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
 
     .checkbox-group {
@@ -689,11 +689,11 @@ interface TerminalLogEntry {
     }
     .checkbox-text strong {
       font-size: 0.82rem;
-      color: #f1f5f9;
+      color: var(--text-primary);
     }
     .checkbox-text small {
       font-size: 0.74rem;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
 
     /* FOOTER */
@@ -703,7 +703,7 @@ interface TerminalLogEntry {
       gap: 20px;
       margin-top: 6px;
       padding-top: 14px;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      border-top: 1px solid var(--border-subtle);
       align-items: flex-start;
     }
 
@@ -751,7 +751,7 @@ interface TerminalLogEntry {
 
     .save-toast {
       font-size: 0.78rem;
-      color: #34d399;
+      color: var(--status-success);
       background: rgba(16, 185, 129, 0.15);
       border: 1px solid rgba(16, 185, 129, 0.3);
       padding: 8px 12px;
@@ -759,7 +759,7 @@ interface TerminalLogEntry {
       animation: fade-in 0.2s;
     }
     .save-toast.error-toast {
-      color: #f87171;
+      color: var(--status-danger);
       background: rgba(239, 68, 68, 0.15);
       border-color: rgba(239, 68, 68, 0.35);
     }
@@ -767,8 +767,8 @@ interface TerminalLogEntry {
     .key-hint-box {
       margin-top: 6px;
       font-size: 0.76rem;
-      color: #94a3b8;
-      background: rgba(30, 41, 59, 0.6);
+      color: var(--text-muted);
+      background: var(--bg-surface-subtle);
       border: 1px solid rgba(59, 130, 246, 0.25);
       border-radius: 6px;
       padding: 6px 10px;
@@ -778,7 +778,7 @@ interface TerminalLogEntry {
     }
     .key-hint-box code {
       color: #38bdf8;
-      background: rgba(15, 23, 42, 0.8);
+      background: var(--bg-surface);
       padding: 1px 4px;
       border-radius: 3px;
       font-weight: 600;
@@ -790,8 +790,8 @@ interface TerminalLogEntry {
 
     /* TERMINAL */
     .terminal-log-box {
-      background: #050811;
-      border: 1px solid #1e293b;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
       border-radius: 8px;
       padding: 10px 14px;
       font-family: Consolas, "Courier New", monospace;
@@ -805,11 +805,11 @@ interface TerminalLogEntry {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 1px solid #1e293b;
+      border-bottom: 1px solid var(--border-subtle);
       padding-bottom: 4px;
     }
     .terminal-title {
-      color: #64748b;
+      color: var(--text-muted);
       font-weight: 700;
       font-size: 0.7rem;
     }
@@ -833,7 +833,7 @@ interface TerminalLogEntry {
       word-break: break-all;
     }
     .terminal-line.error {
-      color: #f87171;
+      color: var(--status-danger);
     }
 
     @keyframes fade-in {

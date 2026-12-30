@@ -612,22 +612,22 @@ export interface CompetitorPriceBandViewModel {
       align-items: center;
       gap: 6px;
       padding: 12px 9px;
-      background: linear-gradient(180deg, #0f172a 0%, #1e1b4b 100%);
+      background: var(--bg-surface);
       border: 1px solid rgba(99, 102, 241, 0.65);
       border-right: none;
       border-radius: 12px 0 0 12px;
-      color: #f8fafc;
+      color: var(--text-primary);
       cursor: pointer;
-      box-shadow: -4px 6px 22px rgba(0, 0, 0, 0.5);
+      box-shadow: var(--shadow-md);
       will-change: transform;
     }
     .cam-edge-trigger.is-open {
       border-color: #10b981;
-      background: linear-gradient(180deg, #064e3b 0%, #0f172a 100%);
+      background: var(--bg-surface);
     }
     .cam-edge-trigger.is-disabled {
       opacity: 0.72;
-      border-color: rgba(148, 163, 184, 0.45);
+      border-color: var(--border-strong);
     }
     .cam-edge-trigger.is-loading {
       border-color: #38bdf8;
@@ -656,16 +656,15 @@ export interface CompetitorPriceBandViewModel {
     }
     .cam-edge-badge.off {
       background: rgba(100, 116, 139, 0.25);
-      color: #94a3b8;
-      border-color: rgba(148, 163, 184, 0.35);
+      color: var(--text-muted);
+      border-color: var(--border-strong);
     }
 
     /* BACKDROP OVERLAY (ABOVE COPILOT FAB Z-INDEX 9999) */
     .cam-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(2, 6, 23, 0.72);
-      backdrop-filter: blur(4px);
+      background: var(--bg-canvas);
       z-index: 10050;
       opacity: 0;
       pointer-events: none;
@@ -681,16 +680,16 @@ export interface CompetitorPriceBandViewModel {
       position: fixed;
       top: 0;
       right: 0;
-      height: 100vh;
+      height: 100dvh;
       width: min(1060px, 95vw);
-      background: #0b1120;
+      background: var(--bg-canvas);
       border-left: 1px solid rgba(99, 102, 241, 0.4);
-      box-shadow: -16px 0 48px rgba(0, 0, 0, 0.72);
+      box-shadow: var(--shadow-md);
       z-index: 10060;
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      color: #e2e8f0;
+      color: var(--text-secondary);
       font-size: 12.5px;
       visibility: hidden;
       pointer-events: none;
@@ -708,8 +707,8 @@ export interface CompetitorPriceBandViewModel {
       justify-content: space-between;
       gap: 12px;
       padding: 13px 18px;
-      background: linear-gradient(90deg, #111827 0%, #172038 100%);
-      border-bottom: 1px solid #1e293b;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
       flex-shrink: 0;
     }
     .cam-head-left {
@@ -724,12 +723,12 @@ export interface CompetitorPriceBandViewModel {
       margin: 0;
       font-size: 0.98rem;
       font-weight: 700;
-      color: #f8fafc;
+      color: var(--text-primary);
     }
     .cam-sub {
       margin: 2px 0 0;
       font-size: 0.72rem;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
     .cam-head-right {
       display: flex;
@@ -744,8 +743,8 @@ export interface CompetitorPriceBandViewModel {
       gap: 8px;
       cursor: pointer;
       user-select: none;
-      background: rgba(30, 41, 59, 0.85);
-      border: 1px solid #334155;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
       border-radius: 999px;
       padding: 4px 10px 4px 6px;
     }
@@ -756,7 +755,7 @@ export interface CompetitorPriceBandViewModel {
       width: 32px;
       height: 18px;
       border-radius: 999px;
-      background: #475569;
+      background: var(--bg-surface-hover);
       position: relative;
       transition: background 0.2s ease;
     }
@@ -779,16 +778,16 @@ export interface CompetitorPriceBandViewModel {
     .cam-switch-text {
       font-size: 0.74rem;
       font-weight: 700;
-      color: #e2e8f0;
+      color: var(--text-secondary);
     }
 
     .cam-close-btn {
       width: 32px;
       height: 32px;
       border-radius: 8px;
-      border: 1px solid #334155;
-      background: rgba(15, 23, 42, 0.8);
-      color: #cbd5e1;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
       font-size: 0.95rem;
       cursor: pointer;
       transition: background 0.15s, color 0.15s, border-color 0.15s;
@@ -819,9 +818,9 @@ export interface CompetitorPriceBandViewModel {
       flex: 1;
       padding: 9px 12px;
       border-radius: 8px;
-      border: 1px solid #334155;
-      background: #0f172a;
-      color: #f8fafc;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-input);
+      color: var(--text-primary);
       font-size: 0.84rem;
       outline: none;
     }
@@ -833,7 +832,7 @@ export interface CompetitorPriceBandViewModel {
       padding: 9px 16px;
       border: none;
       border-radius: 8px;
-      background: linear-gradient(135deg, #f97316, #ea580c);
+      background: var(--accent-brand);
       color: #fff;
       font-weight: 700;
       font-size: 0.82rem;
@@ -857,8 +856,8 @@ export interface CompetitorPriceBandViewModel {
       justify-content: space-between;
       gap: 10px;
       padding: 7px 11px;
-      background: rgba(15, 23, 42, 0.78);
-      border: 1px solid #1e293b;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 8px;
     }
     .cam-setting-item {
@@ -868,20 +867,20 @@ export interface CompetitorPriceBandViewModel {
     }
     .cam-setting-lbl {
       font-size: 0.72rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-weight: 600;
     }
     .cam-limit-group {
       display: inline-flex;
-      background: #020617;
-      border: 1px solid #334155;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
       border-radius: 7px;
       overflow: hidden;
     }
     .cam-seg-btn {
       border: none;
       background: transparent;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-size: 0.72rem;
       font-weight: 700;
       padding: 3px 10px;
@@ -893,10 +892,10 @@ export interface CompetitorPriceBandViewModel {
       color: #e0e7ff;
     }
     .cam-select {
-      background: #020617;
-      border: 1px solid #334155;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
       border-radius: 7px;
-      color: #e2e8f0;
+      color: var(--text-secondary);
       font-size: 0.73rem;
       padding: 4px 8px;
       outline: none;
@@ -911,9 +910,9 @@ export interface CompetitorPriceBandViewModel {
       gap: 6px;
       font-size: 0.73rem;
       font-weight: 600;
-      color: #cbd5e1;
-      background: rgba(30, 41, 59, 0.55);
-      border: 1px solid #334155;
+      color: var(--text-secondary);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-subtle);
       border-radius: 7px;
       padding: 4px 9px;
       cursor: pointer;
@@ -949,29 +948,29 @@ export interface CompetitorPriceBandViewModel {
       gap: 2px;
       padding: 8px 11px;
       border-radius: 9px;
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid #1e293b;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
     }
     .k-lbl {
       font-size: 0.69rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
     .k-val {
       font-size: 0.95rem;
       font-weight: 800;
-      color: #f8fafc;
+      color: var(--text-primary);
     }
-    .k-val.emerald { color: #34d399; }
+    .k-val.emerald { color: var(--status-success); }
     .k-val.sky { color: #38bdf8; }
-    .k-val.amber { color: #fbbf24; }
+    .k-val.amber { color: var(--status-warning); }
     .k-val.violet { color: #a78bfa; }
 
     /* MARKET PRICE BAND VISUALIZER */
     .cam-price-band {
-      background: rgba(15, 23, 42, 0.86);
-      border: 1px solid #1e293b;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
       padding: 10px 12px;
       display: flex;
@@ -988,7 +987,7 @@ export interface CompetitorPriceBandViewModel {
     .cam-pb-title {
       font-size: 0.76rem;
       font-weight: 700;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
     .cam-pb-seller-wrap {
       display: inline-flex;
@@ -1033,7 +1032,7 @@ export interface CompetitorPriceBandViewModel {
       height: 12px;
       border-radius: 999px;
       background: linear-gradient(90deg, rgba(30, 41, 59, 0.95) 0%, rgba(51, 65, 85, 0.8) 100%);
-      border: 1px solid #334155;
+      border: 1px solid var(--border-subtle);
       margin: 4px 6px;
     }
     .cam-pb-iqr {
@@ -1072,19 +1071,19 @@ export interface CompetitorPriceBandViewModel {
       justify-content: space-between;
       gap: 8px;
       font-size: 0.7rem;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
     .cam-pb-legend b {
-      color: #e2e8f0;
+      color: var(--text-secondary);
       font-family: 'JetBrains Mono', ui-monospace, monospace;
     }
     .cam-pb-legend .q-lbl b { color: #a5b4fc; }
-    .cam-pb-legend .med-lbl b { color: #fbbf24; }
+    .cam-pb-legend .med-lbl b { color: var(--status-warning); }
 
     /* TOP TAGS SECTION */
     .cam-section {
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid #1e293b;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
       padding: 10px 12px;
     }
@@ -1096,7 +1095,7 @@ export interface CompetitorPriceBandViewModel {
       gap: 8px;
       font-size: 0.76rem;
       font-weight: 700;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       margin-bottom: 9px;
     }
     .cam-tag-title-row {
@@ -1113,8 +1112,8 @@ export interface CompetitorPriceBandViewModel {
     }
     .cam-tag-tabs {
       display: inline-flex;
-      background: #020617;
-      border: 1px solid #334155;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
       border-radius: 8px;
       padding: 2px;
       gap: 2px;
@@ -1122,7 +1121,7 @@ export interface CompetitorPriceBandViewModel {
     .cam-tab-btn {
       border: none;
       background: transparent;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-size: 0.7rem;
       font-weight: 700;
       padding: 3px 8px;
@@ -1162,7 +1161,7 @@ export interface CompetitorPriceBandViewModel {
     }
     .cam-tag-quota {
       font-family: 'JetBrains Mono', ui-monospace, monospace;
-      color: #34d399;
+      color: var(--status-success);
       background: rgba(16, 185, 129, 0.14);
       border: 1px solid rgba(16, 185, 129, 0.35);
       padding: 2px 7px;
@@ -1178,9 +1177,9 @@ export interface CompetitorPriceBandViewModel {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      border: 1px solid #334155;
-      background: #111827;
-      color: #e2e8f0;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
       border-radius: 999px;
       padding: 4px 10px;
       cursor: pointer;
@@ -1203,8 +1202,8 @@ export interface CompetitorPriceBandViewModel {
     }
     .cam-chip.tier-saturated {
       border-color: rgba(100, 116, 139, 0.4);
-      background: rgba(15, 23, 42, 0.75);
-      color: #94a3b8;
+      background: var(--bg-surface);
+      color: var(--text-muted);
     }
     .cam-chip.used {
       background: rgba(16, 185, 129, 0.18);
@@ -1221,16 +1220,16 @@ export interface CompetitorPriceBandViewModel {
       line-height: 1;
     }
     .check-mark {
-      color: #34d399;
+      color: var(--status-success);
       font-weight: 800;
     }
     .chip-pct {
       font-size: 0.68rem;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
     .cam-no-filtered-tags {
       font-size: 0.74rem;
-      color: #64748b;
+      color: var(--text-muted);
       padding: 6px 2px;
     }
 
@@ -1238,8 +1237,8 @@ export interface CompetitorPriceBandViewModel {
     .cam-empty {
       padding: 28px 20px;
       text-align: center;
-      background: rgba(15, 23, 42, 0.65);
-      border: 1px dashed #334155;
+      background: var(--bg-surface);
+      border: 1px dashed var(--border-subtle);
       border-radius: 12px;
     }
     .cam-empty-icon {
@@ -1249,12 +1248,12 @@ export interface CompetitorPriceBandViewModel {
     .cam-empty-title {
       font-weight: 700;
       font-size: 0.92rem;
-      color: #f8fafc;
+      color: var(--text-primary);
     }
     .cam-empty-sub {
       margin: 6px auto 0;
       max-width: 560px;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-size: 0.78rem;
       line-height: 1.5;
     }
@@ -1266,8 +1265,8 @@ export interface CompetitorPriceBandViewModel {
       text-align: left;
     }
     .cam-cockpit-block {
-      background: rgba(2, 6, 23, 0.55);
-      border: 1px solid #1e293b;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
       border-radius: 9px;
       padding: 10px 12px;
     }
@@ -1277,7 +1276,7 @@ export interface CompetitorPriceBandViewModel {
       justify-content: space-between;
       font-size: 0.73rem;
       font-weight: 700;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       margin-bottom: 8px;
     }
     .cam-query-chips {
@@ -1286,9 +1285,9 @@ export interface CompetitorPriceBandViewModel {
       gap: 6px;
     }
     .cam-query-chip {
-      border: 1px solid #334155;
-      background: #0f172a;
-      color: #e2e8f0;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
       border-radius: 999px;
       padding: 4px 10px;
       font-size: 0.73rem;
@@ -1305,9 +1304,9 @@ export interface CompetitorPriceBandViewModel {
       background: rgba(99, 102, 241, 0.25);
     }
     .cam-clear-history-btn {
-      border: 1px solid #334155;
+      border: 1px solid var(--border-subtle);
       background: transparent;
-      color: #94a3b8;
+      color: var(--text-muted);
       border-radius: 6px;
       padding: 2px 7px;
       font-size: 0.69rem;
@@ -1341,7 +1340,7 @@ export interface CompetitorPriceBandViewModel {
     }
     .cam-url-hint-desc {
       font-size: 0.72rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       line-height: 1.45;
     }
     .cam-url-hint-cta {
@@ -1359,8 +1358,8 @@ export interface CompetitorPriceBandViewModel {
       justify-content: space-between;
       gap: 8px;
       padding: 7px 10px;
-      background: rgba(15, 23, 42, 0.8);
-      border: 1px solid #1e293b;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: 9px;
     }
     .cam-table-filters {
@@ -1369,9 +1368,9 @@ export interface CompetitorPriceBandViewModel {
       gap: 5px;
     }
     .cam-filter-chip {
-      border: 1px solid #334155;
-      background: #020617;
-      color: #94a3b8;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-canvas);
+      color: var(--text-muted);
       font-size: 0.71rem;
       font-weight: 600;
       padding: 3px 9px;
@@ -1399,9 +1398,9 @@ export interface CompetitorPriceBandViewModel {
       width: 195px;
       padding: 4px 24px 4px 9px;
       border-radius: 7px;
-      border: 1px solid #334155;
-      background: #020617;
-      color: #f8fafc;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-input);
+      color: var(--text-primary);
       font-size: 0.73rem;
       outline: none;
     }
@@ -1413,7 +1412,7 @@ export interface CompetitorPriceBandViewModel {
       right: 5px;
       border: none;
       background: transparent;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-size: 0.72rem;
       cursor: pointer;
       padding: 2px;
@@ -1422,9 +1421,9 @@ export interface CompetitorPriceBandViewModel {
     /* TABLE */
     .cam-table-wrap {
       overflow-x: auto;
-      border: 1px solid #1e293b;
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
-      background: rgba(15, 23, 42, 0.85);
+      background: var(--bg-surface);
     }
     .cam-table {
       width: 100%;
@@ -1435,24 +1434,24 @@ export interface CompetitorPriceBandViewModel {
       position: sticky;
       top: 0;
       z-index: 2;
-      background: #111827;
-      color: #94a3b8;
+      background: var(--bg-surface);
+      color: var(--text-muted);
       font-size: 0.71rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       padding: 9px 8px;
-      border-bottom: 1px solid #1e293b;
+      border-bottom: 1px solid var(--border-subtle);
       text-align: left;
     }
     .cam-table td {
       padding: 9px 8px;
       border-bottom: 1px solid rgba(30, 41, 59, 0.85);
       vertical-align: top;
-      color: #e2e8f0;
+      color: var(--text-secondary);
     }
     .cam-table tbody tr:hover {
-      background: rgba(30, 41, 59, 0.45);
+      background: var(--bg-surface-hover);
     }
     .cam-table tbody tr.pinned {
       background: rgba(245, 158, 11, 0.1);
@@ -1460,7 +1459,7 @@ export interface CompetitorPriceBandViewModel {
     }
     .cam-table tbody tr.excluded {
       opacity: 0.38;
-      background: rgba(15, 23, 42, 0.4);
+      background: var(--bg-surface);
     }
 
     .col-idx {
@@ -1477,8 +1476,8 @@ export interface CompetitorPriceBandViewModel {
       font-family: 'JetBrains Mono', ui-monospace, monospace;
       font-size: 0.72rem;
       font-weight: 700;
-      color: #94a3b8;
-      background: #1e293b;
+      color: var(--text-muted);
+      background: var(--bg-surface-subtle);
       padding: 1px 6px;
       border-radius: 5px;
     }
@@ -1487,8 +1486,8 @@ export interface CompetitorPriceBandViewModel {
       gap: 3px;
     }
     .act-btn {
-      border: 1px solid #334155;
-      background: #0f172a;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
       border-radius: 6px;
       padding: 2px 5px;
       cursor: pointer;
@@ -1511,14 +1510,14 @@ export interface CompetitorPriceBandViewModel {
       height: 44px;
       object-fit: cover;
       border-radius: 7px;
-      border: 1px solid #334155;
+      border: 1px solid var(--border-subtle);
       flex-shrink: 0;
     }
     .title-body { min-width: 0; }
     .t-text {
       font-size: 0.77rem;
       line-height: 1.35;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       word-break: break-word;
     }
     .t-hook {
@@ -1535,11 +1534,11 @@ export interface CompetitorPriceBandViewModel {
       align-items: center;
       gap: 5px;
       font-size: 0.7rem;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
     .bestseller-badge {
       background: rgba(245, 158, 11, 0.22);
-      color: #fbbf24;
+      color: var(--status-warning);
       border: 1px solid rgba(245, 158, 11, 0.45);
       border-radius: 5px;
       padding: 0 5px;
@@ -1569,19 +1568,19 @@ export interface CompetitorPriceBandViewModel {
     .ext-link:hover { text-decoration: underline; }
 
     .col-price { width: 105px; white-space: nowrap; }
-    .price-val { font-size: 0.88rem; font-weight: 800; color: #34d399; }
+    .price-val { font-size: 0.88rem; font-weight: 800; color: var(--status-success); }
     .ship-badge { margin-top: 3px; font-size: 0.68rem; border-radius: 5px; padding: 1px 5px; display: inline-block; }
     .ship-badge.free { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
-    .ship-badge.paid { color: #94a3b8; }
+    .ship-badge.paid { color: var(--text-muted); }
 
     .col-sales { width: 132px; white-space: nowrap; }
     .sales-main { font-weight: 700; color: #38bdf8; font-size: 0.8rem; }
-    .sales-rev { color: #cbd5e1; font-size: 0.72rem; margin-top: 2px; }
+    .sales-rev { color: var(--text-secondary); font-size: 0.72rem; margin-top: 2px; }
     .sales-fav { color: #f472b6; font-size: 0.7rem; margin-top: 2px; }
 
     .col-tags { min-width: 240px; }
     .row-tags-grid { display: flex; flex-wrap: wrap; gap: 4px; }
-    .no-tags-hint { font-size: 0.72rem; color: #64748b; font-style: italic; }
+    .no-tags-hint { font-size: 0.72rem; color: var(--text-muted); font-style: italic; }
 
     .cam-filter-empty-box {
       padding: 20px 12px;
@@ -1590,13 +1589,13 @@ export interface CompetitorPriceBandViewModel {
       flex-direction: column;
       align-items: center;
       gap: 8px;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-size: 0.77rem;
     }
     .cam-reset-filters-btn {
-      border: 1px solid #334155;
-      background: #1e293b;
-      color: #e2e8f0;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-subtle);
+      color: var(--text-secondary);
       border-radius: 6px;
       padding: 4px 10px;
       font-size: 0.72rem;
@@ -1621,8 +1620,8 @@ export interface CompetitorPriceBandViewModel {
       gap: 9px;
     }
     .cam-prompt-preview {
-      background: #020617;
-      border: 1px solid #1e293b;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
       border-radius: 8px;
       padding: 8px 10px;
       max-height: 170px;
@@ -1640,7 +1639,7 @@ export interface CompetitorPriceBandViewModel {
       font-family: 'JetBrains Mono', ui-monospace, monospace;
       font-size: 0.7rem;
       line-height: 1.45;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       white-space: pre-wrap;
       word-break: break-word;
     }
@@ -1660,11 +1659,11 @@ export interface CompetitorPriceBandViewModel {
     .cam-impact-summary {
       font-size: 0.74rem;
       font-weight: 600;
-      color: #cbd5e1;
+      color: var(--text-secondary);
     }
     .cam-prompt-toggle-btn {
-      border: 1px solid #334155;
-      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-subtle);
       color: #a5b4fc;
       border-radius: 7px;
       padding: 4px 9px;
@@ -1685,7 +1684,7 @@ export interface CompetitorPriceBandViewModel {
     .cam-generate-cta {
       border: none;
       border-radius: 9px;
-      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #10b981 100%);
+      background: var(--accent-brand);
       color: #ffffff;
       font-size: 0.8rem;
       font-weight: 800;

@@ -29,10 +29,11 @@
     "openMenuAria": "Admin menüsünü aç"
   },
   "common": {
-    "appTitle": "Etsy Enterprise Web Studio - Komuta Merkezi",
+    "appTitle": "Taglero — Satıcı Komuta Merkezi",
     "languageSwitcherAria": "Uygulama dilini seçin",
     "save": "Kaydet",
     "cancel": "İptal",
+    "confirm": "Onayla",
     "close": "Kapat",
     "refresh": "Yenile",
     "logout": "Çıkış Yap",
@@ -40,6 +41,13 @@
     "user": "Kullanıcı",
     "noData": "Veri yok",
     "loading": "Yükleniyor..."
+  },
+  "theme": {
+    "dark": "Koyu",
+    "light": "Açık",
+    "system": "Sistem",
+    "switchToLight": "Açık temaya geç",
+    "switchToDark": "Koyu temaya geç"
   },
   "errors": {
     "validationTitle": "Doğrulama Uyarısı",

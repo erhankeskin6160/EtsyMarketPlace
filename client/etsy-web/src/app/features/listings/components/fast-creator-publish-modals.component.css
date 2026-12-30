@@ -3,9 +3,8 @@
   top: 0;
   left: 0;
   width: 100vw;
-  height: 100vh;
+  height: 100dvh;
   background: rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(4px);
   z-index: 10000;
   display: flex;
   align-items: center;
@@ -14,8 +13,8 @@
 }
 
 .modal-dialog-picker {
-  background: #111827;
-  border: 1px solid #374151;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   border-radius: 14px;
   width: 100%;
   max-width: 680px;
@@ -23,18 +22,18 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--shadow-md);
 }
 
 .modal-dialog-preview {
-  background: #1e293b;
-  border: 1px solid #334155;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   width: 100%;
   max-width: 560px;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--shadow-md);
   overflow: hidden;
   animation: fadeInModal 0.2s ease-out;
 }
@@ -49,21 +48,21 @@
   align-items: center;
   justify-content: space-between;
   padding: 14px 18px;
-  border-bottom: 1px solid #1f2937;
-  background: #1e293b;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
 }
 
 .modal-head h3 {
   margin: 0;
   font-size: 1rem;
   font-weight: 700;
-  color: #f8fafc;
+  color: var(--text-primary);
 }
 
 .btn-close-dlg {
   background: none;
   border: none;
-  color: #94a3b8;
+  color: var(--text-muted);
   font-size: 1.1rem;
   cursor: pointer;
   padding: 2px 6px;
@@ -71,8 +70,8 @@
 }
 
 .btn-close-dlg:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
 }
 
 .modal-body-pool {
@@ -92,7 +91,7 @@
   aspect-ratio: 1 / 1;
   border-radius: 8px;
   overflow: hidden;
-  border: 1px solid #334155;
+  border: 1px solid var(--border-subtle);
   cursor: pointer;
 }
 
@@ -106,11 +105,11 @@
 .pool-overlay-btn {
   position: absolute;
   inset: 0;
-  background: rgba(15, 23, 42, 0.7);
+  background: var(--bg-surface);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #ffffff;
+  color: var(--text-primary);
   font-size: 0.8rem;
   font-weight: 700;
   opacity: 0;
@@ -135,7 +134,7 @@
   color: #222222;
   border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-sm);
 }
 
 .mock-img-wrap {
@@ -267,7 +266,7 @@
   margin: 0;
   font-size: 1.1rem;
   font-weight: 700;
-  color: #10b981;
+  color: var(--status-success);
 }
 
 .success-body {
@@ -286,7 +285,7 @@
   align-items: center;
   gap: 10px;
   font-size: 0.85rem;
-  color: #e2e8f0;
+  color: var(--text-secondary);
 }
 
 .success-status-banner.is-live-banner {
@@ -324,8 +323,8 @@
 }
 
 .info-card {
-  background: rgba(15, 23, 42, 0.6);
-  border: 1px solid #334155;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
   padding: 10px 12px;
   display: flex;
@@ -341,7 +340,7 @@
 
 .info-card-label {
   font-size: 0.72rem;
-  color: #94a3b8;
+  color: var(--text-muted);
   text-transform: uppercase;
   font-weight: 600;
   letter-spacing: 0.5px;
@@ -349,7 +348,7 @@
 
 .info-card-val {
   font-size: 0.88rem;
-  color: #f1f5f9;
+  color: var(--text-primary);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -357,7 +356,7 @@
 }
 
 .highlight-green {
-  color: #10b981;
+  color: var(--status-success);
   font-weight: 700;
 }
 
@@ -394,7 +393,7 @@
 
 .btn-etsy-direct-link {
   flex: 1;
-  background: linear-gradient(135deg, #f97316, #ea580c);
+  background: var(--accent-brand);
   color: #ffffff;
   font-weight: 700;
   font-size: 0.9rem;
@@ -407,14 +406,14 @@
 }
 
 .btn-etsy-direct-link:hover {
-  background: linear-gradient(135deg, #fb923c, #f97316);
+  background: var(--accent-brand);
   transform: translateY(-1px);
   box-shadow: 0 6px 16px rgba(249, 115, 22, 0.5);
 }
 
 .btn-modal-dismiss {
-  background: #334155;
-  color: #cbd5e1;
+  background: var(--bg-surface-subtle);
+  color: var(--text-secondary);
   border: none;
   border-radius: 8px;
   padding: 11px 20px;
@@ -424,6 +423,6 @@
 }
 
 .btn-modal-dismiss:hover {
-  background: #475569;
-  color: #f8fafc;
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
 }

@@ -15,6 +15,7 @@
       </nav>
 
       <div class="nav-actions">
+        <app-ui-theme-toggle [compact]="true"></app-ui-theme-toggle>
         <app-language-switcher></app-language-switcher>
         @if (isLoggedIn()) {
           <a routerLink="/dashboard" class="btn-cta-primary">
@@ -29,6 +30,7 @@
       </div>
 
       <div class="mobile-controls">
+        <app-ui-theme-toggle [compact]="true"></app-ui-theme-toggle>
         <app-language-switcher></app-language-switcher>
         <button
           type="button"

@@ -71,7 +71,7 @@ let nextLogoInstanceId = 0;
     .taglero-wordmark {
       font-weight: 800;
       font-size: 1.05rem;
-      color: #f8fafc;
+      color: var(--text-primary, #f3f6fb);
       letter-spacing: -0.03em;
       line-height: 1.1;
     }

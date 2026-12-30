@@ -9,44 +9,80 @@ import { AuthService } from '../../core/services/auth.service';
 import { LanguageService } from '../../core/i18n/language.service';
 import { LanguageSwitcherComponent } from '../../core/components/language-switcher.component';
 import { TagleroLogoComponent } from '../../core/components/taglero-logo.component';
+import { UiThemeToggleComponent } from '../../shared/ui/ui-theme-toggle.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, TranslocoDirective, LanguageSwitcherComponent, TagleroLogoComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterModule,
+    TranslocoDirective,
+    LanguageSwitcherComponent,
+    TagleroLogoComponent,
+    UiThemeToggleComponent
+  ],
   template: `
     <div class="auth-container" *transloco="let t">
       <div class="auth-card">
         <div class="auth-top-bar">
-          <a routerLink="/" style="text-decoration: none;" aria-label="Taglero Ana Sayfa">
+          <a routerLink="/" class="auth-brand-link" aria-label="Taglero">
             <app-taglero-logo [size]="30" [showWordmark]="true"></app-taglero-logo>
           </a>
-          <app-language-switcher></app-language-switcher>
+          <div class="auth-controls">
+            <app-ui-theme-toggle [compact]="true"></app-ui-theme-toggle>
+            <app-language-switcher></app-language-switcher>
+          </div>
         </div>
+
         <div class="auth-header">
           <h2>{{ t('auth.login.title') }}</h2>
           <p class="auth-subtitle">{{ t('auth.login.subtitle') }}</p>
         </div>
 
-        <div class="alert-error" *ngIf="errorMessage">
-          ⚠️ {{ errorMessage }}
-        </div>
+        @if (errorMessage) {
+          <div class="alert-error" role="alert">
+            <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+            <span>{{ errorMessage }}</span>
+          </div>
+        }
 
         <form (ngSubmit)="onLogin()" class="auth-form">
           <div class="form-group">
-            <label>{{ t('auth.login.usernameLabel') }}</label>
-            <input type="text" [(ngModel)]="username" name="username" class="form-input" [placeholder]="t('auth.login.usernamePlaceholder')" required autofocus />
+            <label for="login-username">{{ t('auth.login.usernameLabel') }}</label>
+            <input
+              id="login-username"
+              type="text"
+              [(ngModel)]="username"
+              name="username"
+              autocomplete="username"
+              class="form-input"
+              [placeholder]="t('auth.login.usernamePlaceholder')"
+              required
+              autofocus />
           </div>
 
           <div class="form-group">
-            <label>{{ t('auth.login.passwordLabel') }}</label>
-            <input type="password" [(ngModel)]="password" name="password" class="form-input" placeholder="••••••••" required />
+            <label for="login-password">{{ t('auth.login.passwordLabel') }}</label>
+            <input
+              id="login-password"
+              type="password"
+              [(ngModel)]="password"
+              name="password"
+              autocomplete="current-password"
+              class="form-input"
+              placeholder="••••••••"
+              required />
           </div>
 
-          <button type="submit" class="btn btn-orange w-full" [disabled]="loading">
-            {{ loading ? t('auth.login.submittingBtn') : t('auth.login.submitBtn') }}
+          <button type="submit" class="btn btn-orange w-full auth-submit" [disabled]="loading">
+            @if (loading) {
+              <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+            }
+            <span>{{ loading ? t('auth.login.submittingBtn') : t('auth.login.submitBtn') }}</span>
           </button>
         </form>
 
@@ -59,57 +95,54 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   `,
   styles: [`
     .auth-container {
-      min-height: 100vh;
       min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: radial-gradient(circle at center, #151e2e 0%, #0b0f19 100%);
-      padding: clamp(12px, 3vw, 20px);
+      background-color: var(--bg-canvas);
+      padding: clamp(16px, 3vw, 24px);
     }
     .auth-card {
       width: 100%;
-      max-width: 440px;
-      background: rgba(21, 30, 46, 0.9);
-      backdrop-filter: blur(16px);
-      border: 1px solid var(--border-color);
+      max-width: 420px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: var(--radius-lg);
-      padding: clamp(22px, 4vw, 36px) clamp(18px, 4vw, 32px);
-      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+      padding: clamp(22px, 4vw, 32px);
+      box-shadow: var(--shadow-md);
     }
     .auth-top-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border-subtle);
     }
-    .brand-badge {
-      display: inline-block;
-      font-size: 0.72rem;
-      font-weight: 700;
-      color: var(--etsy-orange);
-      background: rgba(249, 115, 22, 0.12);
-      border: 1px solid rgba(249, 115, 22, 0.3);
-      padding: 3px 10px;
-      border-radius: 9999px;
-      letter-spacing: 0.06em;
+    .auth-brand-link {
+      text-decoration: none;
+    }
+    .auth-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
     .auth-header h2 {
-      font-size: 1.6rem;
-      font-weight: 800;
-      color: #fff;
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--text-primary);
     }
     .auth-subtitle {
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       color: var(--text-muted);
       margin-top: 4px;
     }
     .auth-form {
       display: flex;
       flex-direction: column;
-      gap: 16px;
-      margin: 24px 0 16px;
+      gap: 15px;
+      margin: 22px 0 16px;
     }
     .form-group {
       display: flex;
@@ -117,51 +150,41 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
       gap: 6px;
     }
     .form-group label {
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
       color: var(--text-secondary);
     }
-    .w-full {
+    .auth-submit {
       width: 100%;
-      padding: 12px;
-      font-size: 0.95rem;
+      padding: 11px 16px;
+      font-size: 0.9rem;
+      margin-top: 4px;
     }
     .alert-error {
-      background: rgba(239, 68, 68, 0.15);
-      border: 1px solid rgba(239, 68, 68, 0.3);
-      color: #fca5a5;
-      padding: 10px 14px;
-      border-radius: 8px;
-      font-size: 0.85rem;
-      margin-top: 16px;
-    }
-    .demo-credentials {
-      background: #0f172a;
-      border: 1px dashed #334155;
-      border-radius: 8px;
-      padding: 10px 12px;
-      font-size: 0.75rem;
-      margin-top: 8px;
       display: flex;
-      flex-direction: column;
-      gap: 4px;
-      color: #94a3b8;
-    }
-    .demo-title {
-      font-weight: 600;
-      color: #38bdf8;
+      align-items: flex-start;
+      gap: 8px;
+      background: var(--status-danger-soft);
+      border: 1px solid var(--status-danger-border);
+      color: var(--status-danger-text);
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
+      margin-top: 14px;
     }
     .auth-footer {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      margin-top: 20px;
+      gap: 6px;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-subtle);
       font-size: 0.82rem;
       color: var(--text-muted);
     }
     .link-orange {
-      color: var(--etsy-orange);
+      color: var(--accent-brand);
       font-weight: 600;
       text-decoration: none;
     }

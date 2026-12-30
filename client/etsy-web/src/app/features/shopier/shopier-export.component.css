@@ -3,7 +3,7 @@
   flex-direction: column;
   gap: 1.25rem;
   padding: 1.5rem;
-  color: #e2e8f0;
+  color: var(--text-secondary);
 }
 
 .page-header {
@@ -18,12 +18,12 @@
   margin: 0;
   font-size: 1.5rem;
   font-weight: 700;
-  color: #f8fafc;
+  color: var(--text-primary);
 }
 
 .subtitle {
   margin: 0.35rem 0 0;
-  color: #94a3b8;
+  color: var(--text-muted);
   font-size: 0.9rem;
 }
 
@@ -34,8 +34,8 @@
 }
 
 .card {
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 1.15rem 1.25rem;
 }
@@ -53,11 +53,11 @@
 .modal-header h2 {
   margin: 0;
   font-size: 1.05rem;
-  color: #f8fafc;
+  color: var(--text-primary);
 }
 
 .muted {
-  color: #94a3b8;
+  color: var(--text-muted);
   font-size: 0.82rem;
   margin: 0.25rem 0 0;
 }
@@ -73,7 +73,7 @@
   flex-direction: column;
   gap: 0.35rem;
   font-size: 0.85rem;
-  color: #cbd5e1;
+  color: var(--text-secondary);
 }
 
 .field.span-2 {
@@ -83,10 +83,10 @@
 .field input,
 .field select,
 .field textarea {
-  background: #0f172a;
-  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
-  color: #f8fafc;
+  color: var(--text-primary);
   padding: 0.55rem 0.75rem;
   font-size: 0.88rem;
   font-family: inherit;
@@ -111,7 +111,7 @@
   align-items: center;
   gap: 0.5rem;
   font-size: 0.85rem;
-  color: #cbd5e1;
+  color: var(--text-secondary);
   cursor: pointer;
 }
 
@@ -183,21 +183,21 @@
   left: 0.8rem;
   top: 50%;
   transform: translateY(-50%);
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .search-box input {
   width: 100%;
-  background: #0f172a;
-  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
-  color: #f8fafc;
+  color: var(--text-primary);
   padding: 0.55rem 0.8rem 0.55rem 2.2rem;
   font-size: 0.88rem;
 }
 
 .toolbar-meta {
-  color: #94a3b8;
+  color: var(--text-muted);
   font-size: 0.85rem;
   display: flex;
   gap: 0.5rem;
@@ -223,14 +223,14 @@
 .listings-table th,
 .listings-table td {
   padding: 0.75rem 0.9rem;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  border-bottom: 1px solid var(--border-subtle);
   text-align: left;
   vertical-align: middle;
 }
 
 .listings-table th {
-  background: rgba(30, 41, 59, 0.75);
-  color: #cbd5e1;
+  background: var(--bg-surface-subtle);
+  color: var(--text-secondary);
   font-weight: 600;
   position: sticky;
   top: 0;
@@ -254,7 +254,7 @@
   border-radius: 8px;
   object-fit: cover;
   flex-shrink: 0;
-  border: 1px solid rgba(148, 163, 184, 0.2);
+  border: 1px solid var(--border-subtle);
 }
 
 .product-meta {
@@ -265,7 +265,7 @@
 }
 
 .product-title {
-  color: #f8fafc;
+  color: var(--text-primary);
   font-weight: 500;
   max-width: 360px;
   overflow: hidden;
@@ -274,7 +274,7 @@
 }
 
 .product-sub {
-  color: #94a3b8;
+  color: var(--text-muted);
   font-size: 0.78rem;
 }
 
@@ -284,7 +284,7 @@
 }
 
 .price-try {
-  color: #34d399;
+  color: var(--status-success);
   font-weight: 600;
 }
 
@@ -319,19 +319,19 @@
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #f97316, #ea580c);
+  background: var(--accent-brand);
   color: #fff;
 }
 
 .btn-secondary {
-  background: rgba(30, 41, 59, 0.9);
-  border-color: rgba(148, 163, 184, 0.3);
-  color: #e2e8f0;
+  background: var(--bg-surface-subtle);
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
 }
 
 .btn-ghost {
   background: transparent;
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .dot {
@@ -369,8 +369,8 @@
 }
 
 .badge-idle {
-  background: rgba(148, 163, 184, 0.16);
-  color: #cbd5e1;
+  background: var(--bg-surface-subtle);
+  color: var(--text-secondary);
 }
 
 .ext-link {
@@ -396,7 +396,7 @@
 .stat-pill {
   padding: 0.3rem 0.7rem;
   border-radius: 8px;
-  background: rgba(30, 41, 59, 0.8);
+  background: var(--bg-surface-subtle);
   font-size: 0.84rem;
 }
 
@@ -411,7 +411,7 @@
 .empty-state {
   padding: 3rem 1rem;
   text-align: center;
-  color: #94a3b8;
+  color: var(--text-muted);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -421,7 +421,7 @@
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(2, 6, 23, 0.75);
+  background: var(--bg-canvas);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -430,8 +430,8 @@
 }
 
 .modal-dialog {
-  background: #0f172a;
-  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
   border-radius: 14px;
   width: 100%;
   max-width: 720px;

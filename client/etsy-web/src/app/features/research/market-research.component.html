@@ -24,9 +24,9 @@
             [ngClass]="aiService.activeBadgeClass()" 
             (click)="aiService.openAiSettingsModal()" 
             [title]="t('research.marketResearch.header.aiBadgeTitle')">
-            <app-ai-logo [provider]="aiService.activeProvider()" [size]="16"></app-ai-logo>
+            <app-ai-logo [provider]="aiService.activeProvider()" [size]="15"></app-ai-logo>
             <span>{{ aiService.activeBadgeTextClean() }}</span>
-            <span class="hub-gear">⚙️</span>
+            <i class="fa-solid fa-sliders hub-gear" aria-hidden="true"></i>
           </button>
 
           <span class="header-status-text">{{ statusText }}</span>
@@ -37,7 +37,7 @@
       <div class="glass-card search-card">
         <div class="search-form-row">
           <div class="search-input-wrap">
-            <span class="search-icon">🔍</span>
+            <i class="fa-solid fa-magnifying-glass search-icon" aria-hidden="true"></i>
             <input 
               type="text" 
               [(ngModel)]="searchKeyword" 
