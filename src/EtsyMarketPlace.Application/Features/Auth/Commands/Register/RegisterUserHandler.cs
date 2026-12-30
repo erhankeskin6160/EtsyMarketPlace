@@ -53,7 +53,7 @@ public class RegisterUserHandler(
             }
 
             var (hash, salt) = PasswordHasher.HashPassword(request.Password);
-            var assignedShops = string.IsNullOrWhiteSpace(request.ShopId) ? new List<string> { "53236321" } : new List<string> { request.ShopId.Trim() };
+            var assignedShops = string.IsNullOrWhiteSpace(request.ShopId) ? new List<string>() : new List<string> { request.ShopId.Trim() };
             var starterPlan = SubscriptionFeatureKeys.GetDefaultPlans().First(p => p.Id == SubscriptionPlanCode.Starter);
 
             newUser = new AppUser(

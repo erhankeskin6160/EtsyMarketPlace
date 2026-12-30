@@ -32,27 +32,34 @@ public class AuthApiTests : IClassFixture<ApiTestFactory>
     }
 
     [Fact]
-    public async Task PostRegister_WithShortPassword_ReturnsBadRequest()
+    public async Task PostRegister_WithShortPassword_WithoutToken_ReturnsBadRequest()
     {
         var content = new StringContent(
             JsonSerializer.Serialize(new { username = "testuser", email = "test@example.com", password = "123" }),
             Encoding.UTF8,
             "application/json");
 
-        var response = await _authenticatedClient.PostAsync("/api/auth/register", content);
+        var response = await _anonymousClient.PostAsync("/api/auth/register", content);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
-    public async Task PostRegister_WithoutToken_ReturnsUnauthorized()
+    public async Task PostRegister_WithoutToken_WithValidData_IsAllowedAnonymouslyAndDoesNotReturnUnauthorized()
     {
+        var unique = Guid.NewGuid().ToString("N")[..8];
         var content = new StringContent(
-            JsonSerializer.Serialize(new { username = "testuser", email = "test@example.com", password = "1234567" }),
+            JsonSerializer.Serialize(new
+            {
+                username = $"newuser_{unique}",
+                email = $"newuser_{unique}@example.com",
+                password = "Password123"
+            }),
             Encoding.UTF8,
             "application/json");
 
         var response = await _anonymousClient.PostAsync("/api/auth/register", content);
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.NotEqual(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]

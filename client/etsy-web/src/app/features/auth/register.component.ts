@@ -8,6 +8,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { LanguageService } from '../../core/i18n/language.service';
 import { LanguageSwitcherComponent } from '../../core/components/language-switcher.component';
 import { TagleroLogoComponent } from '../../core/components/taglero-logo.component';
+import { extractHttpErrorText } from '../../core/utils/http-error.util';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
@@ -172,7 +173,7 @@ export class RegisterComponent {
 
   username = '';
   email = '';
-  shopId = '53236321';
+  shopId = '';
   password = '';
   loading = false;
   errorMessage = '';
@@ -182,10 +183,11 @@ export class RegisterComponent {
     this.loading = true;
     this.errorMessage = '';
 
+    const trimmedShopId = this.shopId.trim();
     this.authService.register({
-      username: this.username,
-      email: this.email,
-      shopId: this.shopId,
+      username: this.username.trim(),
+      email: this.email.trim(),
+      shopId: trimmedShopId || undefined,
       password: this.password
     }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: res => {
@@ -198,8 +200,21 @@ export class RegisterComponent {
       },
       error: err => {
         this.loading = false;
-        this.errorMessage = err?.error?.message || this.languageService.translate('auth.register.errorGeneric');
+        this.errorMessage = this.resolveRegisterError(err);
       }
     });
+  }
+
+  private resolveRegisterError(err: unknown): string {
+    const validationErrors = (err as { error?: { errors?: Record<string, string[]> } } | null)?.error?.errors;
+    if (validationErrors && typeof validationErrors === 'object') {
+      const firstMessage = Object.values(validationErrors)
+        .flat()
+        .find((msg): msg is string => typeof msg === 'string' && msg.trim().length > 0);
+      if (firstMessage) {
+        return firstMessage;
+      }
+    }
+    return extractHttpErrorText(err, this.languageService.translate('auth.register.errorGeneric'));
   }
 }

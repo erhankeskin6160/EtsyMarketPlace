@@ -46,10 +46,10 @@ public class AuthController : ControllerBase
         return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
     }
 
-    [Authorize(Roles = UserRoles.AdminRoles)]
+    [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.Auth)]
     [HttpPost("register")]
-    [EndpointSummary("Yeni Kullanıcı Kaydı (yalnız yönetici)")]
+    [EndpointSummary("Yeni Kullanıcı Kaydı")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken cancellationToken)
     {
         var req = new RegisterUserRequest

@@ -33,11 +33,12 @@ export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
   if (isInternalApi) {
     const authService = inject(AuthService);
     const token = localStorage.getItem('etsy_web_jwt_token');
-    const isAuthEndpoint = req.url.includes('/api/auth/login') ||
-                           req.url.includes('/api/auth/register') ||
+    const isPublicAuthEndpoint = req.url.includes('/api/auth/login') ||
+                                 req.url.includes('/api/auth/register');
+    const isAuthEndpoint = isPublicAuthEndpoint ||
                            req.url.includes('/api/auth/logout');
 
-    const outgoing = token
+    const outgoing = token && !isPublicAuthEndpoint
       ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })
       : req;
 
