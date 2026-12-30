@@ -81,6 +81,7 @@ public static class StartupPipelineExtensions
         var staticFileOptions = BuildStaticFileOptions();
         app.UseDefaultFiles();
         app.UseStaticFiles(staticFileOptions);
+        app.UseMiddleware<MissingStaticAssetMiddleware>();
 
         app.UseMiddleware<ClientVersionGateMiddleware>();
         app.UseMiddleware<SwaggerBasicAuthMiddleware>();

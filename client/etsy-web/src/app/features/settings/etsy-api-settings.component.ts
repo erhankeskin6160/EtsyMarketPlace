@@ -631,7 +631,7 @@ export class EtsyApiSettingsComponent implements OnInit {
   private readonly _onPushCdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private transloco = inject(TranslocoService);
-  currentShopId = '53236321';
+  currentShopId = '';
   manualRate = 49.12;
 
   // Etsy Developer Credentials
@@ -671,8 +671,10 @@ export class EtsyApiSettingsComponent implements OnInit {
       this.redirectUri = `${window.location.origin}/settings/etsy-api`;
     }
 
-    // Load saved credentials from VDS SQLite
-    this.loadSavedCredentials();
+    // Load saved credentials from VDS SQLite only if a shop is selected
+    if (this.currentShopId.trim()) {
+      this.loadSavedCredentials();
+    }
 
     // Check if redirected from Etsy with ?code=...
     this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe(params => {

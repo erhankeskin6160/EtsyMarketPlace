@@ -38,7 +38,7 @@ export class IncomeStatementTabComponent implements OnInit, OnChanges {
   private readonly destroyRef = inject(DestroyRef);
   private readonly transloco = inject(TranslocoService);
 
-  @Input() shopId = '53236321';
+  @Input() shopId = '';
   @Input() period = 'this_month';
   @Input() startDate: Date | null = null;
   @Input() endDate: Date | null = null;
