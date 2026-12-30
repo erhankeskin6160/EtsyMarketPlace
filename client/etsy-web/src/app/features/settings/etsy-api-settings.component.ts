@@ -1,891 +1,948 @@
-import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
-import { Component, OnInit, DestroyRef, inject, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  signal
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import { HttpClient } from '@angular/common/http';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoDirective, TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { EtsyApiService } from '../../core/services/etsy-api.service';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AuthService } from '../../core/services/auth.service';
+import { SubscriptionService } from '../../core/services/subscription.service';
+import { EtsyConnectedShopDto } from '../../core/models/etsy.models';
+import { markForCheckOnEmit, scheduleOnPushTimeout } from '../../core/utils/onpush-rx.util';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-etsy-api-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslocoDirective],
+  imports: [CommonModule, RouterModule, TranslocoDirective],
   providers: [provideTranslocoScope('settings')],
   template: `
-    <ng-container *transloco="let t">
-    <div class="settings-view">
-      <!-- HEADER -->
-      <div class="settings-header">
-        <div class="header-left">
-          <div class="icon-box">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="3"></circle>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-            </svg>
+    <ng-container *transloco="let t; prefix: 'settings.etsyApi'">
+      <div class="shops-page">
+        <!-- PAGE HEADER -->
+        <header class="page-header">
+          <div class="header-copy">
+            <div class="header-icon" aria-hidden="true">
+              <i class="fa-solid fa-store"></i>
+            </div>
+            <div>
+              <h1 class="page-title">{{ t('title') }}</h1>
+              <p class="page-subtitle">{{ t('subtitle') }}</p>
+            </div>
           </div>
-          <div>
-            <h1 class="page-title">{{ t('settings.etsyApi.title') }}</h1>
-            <p class="page-subtitle">{{ t('settings.etsyApi.subtitle') }}</p>
-          </div>
-        </div>
 
-        <div class="header-badge">
-          <span>{{ t('settings.etsyApi.vdsBadge') }}</span>
-        </div>
-      </div>
-
-      <!-- MAIN CARDS -->
-      <div class="settings-grid">
-        
-        <!-- CARD 1: STORE CONNECTION & TOKEN HEALTH -->
-        <div class="glass-card">
-          <div class="card-head">
-            <span class="card-label">{{ t('settings.etsyApi.connectionCard.title') }}</span>
-            <span class="status-pill" [ngClass]="etsyApi.tokenStatus()">
-              {{ etsyApi.tokenStatus() === 'connected' ? t('settings.etsyApi.connectionCard.statusConnected') : (etsyApi.tokenStatus() === 'expired' ? t('settings.etsyApi.connectionCard.statusExpired') : t('settings.etsyApi.connectionCard.statusDisconnected')) }}
+          <div class="header-meta">
+            <span class="secure-pill">
+              <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+              <span>{{ t('secureBadge') }}</span>
             </span>
-          </div>
 
-          <div class="form-group">
-            <label>{{ t('settings.etsyApi.connectionCard.shopIdLabel') }}</label>
-            <div class="input-with-btn">
-              <input type="text" [(ngModel)]="currentShopId" class="form-input font-bold" />
-              <button class="btn-primary" (click)="saveShopId()">{{ t('settings.etsyApi.connectionCard.saveBtn') }}</button>
-            </div>
-          </div>
-
-          <div class="token-health-box">
-            <div class="health-row">
-              <span class="h-label">{{ t('settings.etsyApi.connectionCard.tokenStatusLabel') }}</span>
-              <span class="h-val" [ngClass]="etsyApi.tokenStatus() === 'connected' ? 'green' : 'amber'">
-                {{ etsyApi.tokenDetails() }}
+            @if (authService.isAdmin()) {
+              <span class="quota-pill">
+                <i class="fa-solid fa-infinity" aria-hidden="true"></i>
+                <span>{{ t('quotaUnlimited') }}</span>
               </span>
-            </div>
-            <div class="health-row">
-              <span class="h-label">{{ t('settings.etsyApi.connectionCard.expiresAtLabel') }}</span>
-              <span class="h-val text-muted">
-                {{ etsyApi.tokenExpiresAt() ? (etsyApi.tokenExpiresAt() | date:'medium') : t('settings.etsyApi.connectionCard.notSpecified') }}
+            } @else if (maxShops() > 0) {
+              <span class="quota-pill tabular-nums" [class.quota-full]="isQuotaReached()">
+                <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+                <span>{{ t('quotaLabel', { used: connectedCount(), max: maxShops() }) }}</span>
               </span>
-            </div>
-            <div class="health-row">
-              <span class="h-label">{{ t('settings.etsyApi.connectionCard.autoRefreshLabel') }}</span>
-              <span class="h-val green">{{ t('settings.etsyApi.connectionCard.autoRefreshValue') }}</span>
-            </div>
-            <div class="health-row">
-              <span class="h-label">{{ t('settings.etsyApi.connectionCard.scopesLabel') }}</span>
-              <span class="h-val text-muted">listings_r, listings_w, transactions_r, shops_r, billing_r</span>
-            </div>
+            }
           </div>
+        </header>
 
-          <!-- DIRECT OAUTH CONNECT BUTTON -->
-          <div class="direct-connect-banner">
-            <div class="connect-info">
-              <div class="connect-title">{{ t('settings.etsyApi.connectionCard.directConnectTitle') }}</div>
-              <div class="connect-sub">{{ t('settings.etsyApi.connectionCard.directConnectSub') }}</div>
+        <!-- OAUTH CALLBACK PROCESSING STATE -->
+        @if (isExchangingCode()) {
+          <section class="state-banner connecting" role="status" aria-live="polite">
+            <div class="spinner-ring" aria-hidden="true"></div>
+            <div>
+              <h2>{{ t('exchangingTitle') }}</h2>
+              <p>{{ t('exchangingSubtitle') }}</p>
             </div>
-            <button class="btn-direct-connect" [disabled]="isConnecting" (click)="connectWithEtsy()">
-              {{ isConnecting ? t('settings.etsyApi.connectionCard.connectingBtn') : t('settings.etsyApi.connectionCard.connectBtn') }}
-            </button>
-          </div>
+          </section>
+        }
 
-          <div class="btn-actions-row">
-            <button class="btn-sync-token" [disabled]="isTestingToken" (click)="testEtsyToken()">
-              {{ t('settings.etsyApi.connectionCard.checkStatusBtn') }}
-            </button>
-            <button class="btn-refresh-token" [disabled]="isRefreshingToken" (click)="tryRefreshToken()">
-              {{ t('settings.etsyApi.connectionCard.refreshTokenBtn') }}
-            </button>
-            <button class="btn-toggle-manual" (click)="showManualCodeModal = !showManualCodeModal">
-              {{ t('settings.etsyApi.connectionCard.pasteCodeBtn') }}
-            </button>
-            <a class="btn-connect-etsy" href="https://developers.etsy.com/documentation/essentials/authentication" target="_blank">
-              {{ t('settings.etsyApi.connectionCard.etsyGuideBtn') }}
+        <!-- JUST CONNECTED SUCCESS BANNER -->
+        @if (justConnectedShopName()) {
+          <section class="state-banner success" role="status" aria-live="polite">
+            <div class="banner-icon success" aria-hidden="true">
+              <i class="fa-solid fa-circle-check"></i>
+            </div>
+            <div class="banner-copy">
+              <h2>{{ t('connectedSuccessTitle') }}</h2>
+              <p>{{ t('connectedSuccessDesc', { shopName: justConnectedShopName() }) }}</p>
+            </div>
+            <a routerLink="/dashboard" class="btn-primary">
+              <span>{{ t('goToDashboardBtn') }}</span>
+              <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
             </a>
-          </div>
+          </section>
+        }
 
-          <!-- MANUAL CODE EXCHANGE BOX -->
-          <div *ngIf="showManualCodeModal" class="manual-code-box">
-            <div class="manual-code-head">
-              <span>{{ t('settings.etsyApi.connectionCard.manualCodeHead') }}</span>
-              <button class="btn-close-sm" (click)="showManualCodeModal = false">✕</button>
+        <!-- INLINE ERROR BANNER -->
+        @if (errorBanner()) {
+          <section class="state-banner error" role="alert">
+            <div class="banner-icon error" aria-hidden="true">
+              <i class="fa-solid fa-circle-exclamation"></i>
             </div>
-            <div class="input-with-btn">
-              <input type="text" [(ngModel)]="manualAuthCode" [placeholder]="t('settings.etsyApi.connectionCard.manualCodePlaceholder')" class="form-input font-mono" />
-              <button class="btn-primary" [disabled]="!manualAuthCode.trim() || isExchangingCode" (click)="submitManualCode()">
-                {{ isExchangingCode ? t('settings.etsyApi.connectionCard.verifyingBtn') : t('settings.etsyApi.connectionCard.exchangeBtn') }}
+            <div class="banner-copy">
+              <p>{{ errorBanner() }}</p>
+            </div>
+            <button type="button" class="btn-ghost-sm" (click)="errorBanner.set(null)" aria-label="Kapat">
+              <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+          </section>
+        }
+
+        <!-- MAIN CONTENT: EMPTY ONBOARDING OR CONNECTED SHOPS -->
+        @if (connectedShops().length === 0 && !isExchangingCode()) {
+          <section class="onboarding-card">
+            <div class="onboarding-head">
+              <div class="onboarding-badge" aria-hidden="true">
+                <i class="fa-solid fa-plug-circle-bolt"></i>
+              </div>
+              <h2>{{ t('empty.title') }}</h2>
+              <p>{{ t('empty.subtitle') }}</p>
+            </div>
+
+            <div class="steps-grid">
+              <article class="step-item">
+                <span class="step-num">01</span>
+                <h3>{{ t('empty.step1Title') }}</h3>
+                <p>{{ t('empty.step1Desc') }}</p>
+              </article>
+              <article class="step-item">
+                <span class="step-num">02</span>
+                <h3>{{ t('empty.step2Title') }}</h3>
+                <p>{{ t('empty.step2Desc') }}</p>
+              </article>
+              <article class="step-item">
+                <span class="step-num">03</span>
+                <h3>{{ t('empty.step3Title') }}</h3>
+                <p>{{ t('empty.step3Desc') }}</p>
+              </article>
+            </div>
+
+            <div class="onboarding-cta">
+              <button
+                type="button"
+                class="btn-etsy-connect"
+                [disabled]="isConnecting()"
+                (click)="connectWithEtsy()">
+                <i class="fa-solid fa-store" aria-hidden="true"></i>
+                <span>{{ isConnecting() ? t('connectingBtn') : t('connectNewBtn') }}</span>
+                <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
               </button>
+              <p class="security-note">
+                <i class="fa-solid fa-lock" aria-hidden="true"></i>
+                <span>{{ t('securityNote') }}</span>
+              </p>
             </div>
-          </div>
-        </div>
+          </section>
+        } @else if (connectedShops().length > 0) {
+          <section class="connected-section">
+            <div class="section-bar">
+              <h2>{{ t('shopsList.title') }}</h2>
 
-        <!-- CARD 2: LIVE USD/TRY EXCHANGE RATE API -->
-        <div class="glass-card">
-          <div class="card-head">
-            <span class="card-label">{{ t('settings.etsyApi.rateCard.title') }}</span>
-            <span class="status-pill live">{{ t('settings.etsyApi.rateCard.liveBadge') }}</span>
-          </div>
-
-          <p class="card-desc">
-            {{ t('settings.etsyApi.rateCard.desc') }}
-          </p>
-
-          <div class="rate-display-box">
-            <span class="rate-large">1 USD = {{ etsyApi.exchangeRate() }} ₺ TRY</span>
-            <span class="rate-source">{{ t('settings.etsyApi.rateCard.source') }}</span>
-          </div>
-
-          <div class="form-group">
-            <label>{{ t('settings.etsyApi.rateCard.manualLabel') }}</label>
-            <div class="input-with-btn">
-              <input type="number" step="0.01" [(ngModel)]="manualRate" class="form-input" />
-              <button class="btn-primary" (click)="applyManualRate()">{{ t('settings.etsyApi.rateCard.applyBtn') }}</button>
+              <div class="section-actions">
+                @if (isQuotaReached() && !authService.isAdmin()) {
+                  <a routerLink="/settings/subscription" class="btn-secondary">
+                    <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                    <span>{{ t('upgradeQuotaBtn') }}</span>
+                  </a>
+                } @else {
+                  <button
+                    type="button"
+                    class="btn-primary"
+                    [disabled]="isConnecting()"
+                    (click)="connectWithEtsy()">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                    <span>{{ isConnecting() ? t('connectingBtn') : t('connectAnotherBtn') }}</span>
+                  </button>
+                }
+              </div>
             </div>
+
+            @if (isQuotaReached() && !authService.isAdmin()) {
+              <div class="quota-notice">
+                <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                <span>{{ t('quotaReachedHint') }}</span>
+              </div>
+            }
+
+            <div class="shops-grid">
+              @for (shop of connectedShops(); track shop.shopId) {
+                <article class="shop-card" [class.is-active]="shop.shopId === etsyApi.activeShopId()">
+                  <div class="shop-card-head">
+                    <div class="shop-identity">
+                      <div class="shop-avatar" aria-hidden="true">
+                        <i class="fa-solid fa-store"></i>
+                      </div>
+                      <div class="shop-titles">
+                        <h3>{{ shop.shopName || shop.shopId }}</h3>
+                        <span class="shop-meta-line">
+                          <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+                          {{ t('shopsList.renewsAuto') }}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div class="shop-badges">
+                      @if (shop.shopId === etsyApi.activeShopId()) {
+                        <span class="badge-active">{{ t('shopsList.activeBadge') }}</span>
+                      }
+                      <span class="badge-status" [class.ok]="!shop.isExpired" [class.warn]="shop.isExpired">
+                        {{ shop.isExpired ? t('shopsList.statusExpired') : t('shopsList.statusConnected') }}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="shop-card-actions">
+                    @if (shop.shopId !== etsyApi.activeShopId()) {
+                      <button type="button" class="btn-secondary" (click)="selectShop(shop)">
+                        <i class="fa-solid fa-check" aria-hidden="true"></i>
+                        <span>{{ t('shopsList.setActiveBtn') }}</span>
+                      </button>
+                    }
+
+                    @if (shop.isExpired) {
+                      <button
+                        type="button"
+                        class="btn-primary"
+                        [disabled]="isConnecting()"
+                        (click)="connectWithEtsy(shop.shopId)">
+                        <i class="fa-solid fa-plug" aria-hidden="true"></i>
+                        <span>{{ t('shopsList.reconnectBtn') }}</span>
+                      </button>
+                    } @else {
+                      <button
+                        type="button"
+                        class="btn-ghost"
+                        [disabled]="refreshingShopId() === shop.shopId"
+                        (click)="refreshShopToken(shop)">
+                        <i class="fa-solid fa-arrows-rotate" [class.fa-spin]="refreshingShopId() === shop.shopId" aria-hidden="true"></i>
+                        <span>{{ refreshingShopId() === shop.shopId ? t('shopsList.refreshingBtn') : t('shopsList.refreshBtn') }}</span>
+                      </button>
+                    }
+
+                    @if (confirmingDisconnectId() === shop.shopId) {
+                      <div class="disconnect-confirm-group">
+                        <button
+                          type="button"
+                          class="btn-danger"
+                          [disabled]="disconnectingShopId() === shop.shopId"
+                          (click)="disconnectShop(shop)">
+                          {{ t('shopsList.confirmDisconnectBtn') }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-ghost"
+                          (click)="confirmingDisconnectId.set(null)">
+                          {{ t('shopsList.cancelBtn') }}
+                        </button>
+                      </div>
+                    } @else {
+                      <button
+                        type="button"
+                        class="btn-danger-outline"
+                        (click)="confirmingDisconnectId.set(shop.shopId)">
+                        <i class="fa-solid fa-link-slash" aria-hidden="true"></i>
+                        <span>{{ t('shopsList.disconnectBtn') }}</span>
+                      </button>
+                    }
+                  </div>
+                </article>
+              }
+            </div>
+
+            <p class="security-note footer-note">
+              <i class="fa-solid fa-lock" aria-hidden="true"></i>
+              <span>{{ t('securityNote') }}</span>
+            </p>
+          </section>
+        }
+
+        @if (toastMessage()) {
+          <div class="toast-banner" [class.error]="toastType() === 'error'" role="status">
+            {{ toastMessage() }}
           </div>
-
-          <button class="btn-fetch-live" (click)="fetchFreshRate()">
-            {{ t('settings.etsyApi.rateCard.fetchLiveBtn') }}
-          </button>
-        </div>
-
-        <!-- CARD 3: ETSY DEVELOPER API CREDENTIALS (SUNUCU TARAFINDAN GIZLI YONETILIR - KULLANICI ARAYUZUNDE GOSTERILMEZ) -->
-
+        }
       </div>
-
-      <!-- TOAST -->
-      <div *ngIf="toastMessage" class="toast-card" [ngClass]="toastType">
-        {{ toastMessage }}
-      </div>
-    </div>
     </ng-container>
   `,
   styles: [`
-    .settings-view {
-      padding: 24px;
-      background: var(--bg-canvas);
-      color: var(--text-secondary);
-      min-height: calc(100dvh - 70px);
-      box-sizing: border-box;
+    :host {
+      display: block;
+    }
+    .shops-page {
+      padding: clamp(16px, 3vw, 28px);
+      max-width: 1080px;
+      margin-inline: auto;
       display: flex;
       flex-direction: column;
       gap: 20px;
+      min-height: calc(100dvh - 70px);
     }
-    .settings-header {
+    h1, h2, h3 {
+      text-wrap: balance;
+    }
+    p {
+      text-wrap: pretty;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .page-header {
       display: flex;
-      justify-content: space-between;
+      flex-wrap: wrap;
       align-items: center;
+      justify-content: space-between;
+      gap: 16px;
     }
-    .header-left {
+    .header-copy {
       display: flex;
       align-items: center;
       gap: 14px;
     }
-    .icon-box {
+    .header-icon {
       width: 44px;
       height: 44px;
       border-radius: 12px;
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.2), rgba(168, 85, 247, 0.2));
-      border: 1px solid rgba(99, 102, 241, 0.4);
+      background: rgba(249, 115, 22, 0.14);
+      border: 1px solid rgba(249, 115, 22, 0.35);
+      color: var(--etsy-orange);
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #818cf8;
+      font-size: 1.15rem;
+      flex-shrink: 0;
     }
     .page-title {
       font-size: 1.35rem;
-      font-weight: 700;
+      font-weight: 800;
+      color: var(--text-main);
       margin: 0;
-      color: var(--text-primary);
     }
     .page-subtitle {
-      font-size: 0.82rem;
+      font-size: 0.86rem;
       color: var(--text-muted);
-      margin: 2px 0 0;
+      margin: 3px 0 0;
     }
-    .header-badge span {
-      background: rgba(16, 185, 129, 0.1);
-      border: 1px solid rgba(16, 185, 129, 0.3);
-      color: var(--status-success);
-      padding: 6px 14px;
-      border-radius: 20px;
-      font-size: 0.8rem;
+    .header-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .secure-pill,
+    .quota-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
       font-weight: 600;
+      border: 1px solid var(--border-color);
+      background: var(--bg-card);
+      color: var(--text-secondary);
     }
-    .settings-grid {
-      display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
-      gap: 20px;
+    .secure-pill i {
+      color: var(--success-color);
     }
-    .full-width {
-      grid-column: 1 / -1;
+    .quota-pill i {
+      color: var(--etsy-orange);
     }
-    .glass-card {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
+    .quota-pill.quota-full {
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fbbf24;
+    }
+    .state-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      padding: 16px 20px;
+      border-radius: 12px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-card);
+    }
+    .state-banner.connecting {
+      border-color: rgba(249, 115, 22, 0.45);
+    }
+    .state-banner.success {
+      border-color: rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.08);
+    }
+    .state-banner.error {
+      border-color: rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.08);
+    }
+    .state-banner h2 {
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--text-main);
+      margin: 0 0 3px;
+    }
+    .state-banner p {
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+    .banner-copy {
+      flex: 1;
+      min-width: 220px;
+    }
+    .banner-icon {
+      font-size: 1.35rem;
+      flex-shrink: 0;
+    }
+    .banner-icon.success { color: var(--success-color); }
+    .banner-icon.error { color: var(--danger-color); }
+    .spinner-ring {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      border: 3px solid var(--border-color);
+      border-top-color: var(--etsy-orange);
+      animation: spin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .onboarding-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
       border-radius: 16px;
-      padding: 24px;
+      padding: clamp(24px, 4vw, 40px);
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      box-shadow: var(--shadow-md);
+    }
+    .onboarding-head {
+      text-align: center;
+      max-width: 580px;
+      margin-inline: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .onboarding-badge {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      background: rgba(249, 115, 22, 0.14);
+      border: 1px solid rgba(249, 115, 22, 0.35);
+      color: var(--etsy-orange);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.45rem;
+    }
+    .onboarding-head h2 {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: var(--text-main);
+      margin: 0;
+    }
+    .onboarding-head p {
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+      gap: 16px;
+    }
+    .step-item {
+      background: var(--bg-main);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .step-num {
+      align-self: flex-start;
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--etsy-orange);
+      background: rgba(249, 115, 22, 0.12);
+      padding: 3px 9px;
+      border-radius: 6px;
+    }
+    .step-item h3 {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text-main);
+      margin: 0;
+    }
+    .step-item p {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin: 0;
+    }
+    .onboarding-cta {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .btn-etsy-connect {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 13px 28px;
+      border-radius: 10px;
+      border: none;
+      background: var(--etsy-orange);
+      color: #ffffff;
+      font-size: 0.98rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: var(--shadow-md);
+      transition: background-color 0.15s ease, transform 0.15s ease;
+    }
+    .btn-etsy-connect:hover:not(:disabled) {
+      background: var(--etsy-orange-hover);
+      transform: translateY(-1px);
+    }
+    .btn-etsy-connect:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+    .security-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin: 0;
+    }
+    .security-note i {
+      color: var(--success-color);
+    }
+    .connected-section {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .section-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .section-bar h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text-main);
+      margin: 0;
+    }
+    .quota-notice {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fcd34d;
+      font-size: 0.84rem;
+    }
+    .shops-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+      gap: 16px;
+    }
+    .shop-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 20px;
       display: flex;
       flex-direction: column;
       gap: 18px;
+      box-shadow: var(--shadow-sm);
     }
-    .card-head {
+    .shop-card.is-active {
+      border-color: rgba(249, 115, 22, 0.55);
+    }
+    .shop-card-head {
       display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
       justify-content: space-between;
+      gap: 12px;
+    }
+    .shop-identity {
+      display: flex;
       align-items: center;
+      gap: 12px;
+      min-width: 0;
     }
-    .card-label {
-      font-size: 0.95rem;
+    .shop-avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: rgba(249, 115, 22, 0.12);
+      color: var(--etsy-orange);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.05rem;
+      flex-shrink: 0;
+    }
+    .shop-titles {
+      min-width: 0;
+    }
+    .shop-titles h3 {
+      font-size: 1.04rem;
       font-weight: 700;
-      color: var(--text-primary);
-      letter-spacing: 0.01em;
+      color: var(--text-main);
+      margin: 0 0 3px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
-    .status-pill {
+    .shop-meta-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .shop-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .badge-active,
+    .badge-status {
       font-size: 0.72rem;
       font-weight: 700;
       padding: 4px 10px;
-      border-radius: 20px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-    .status-pill.connected {
-      background: rgba(16, 185, 129, 0.15);
-      color: var(--status-success);
-      border: 1px solid rgba(16, 185, 129, 0.4);
-    }
-    .status-pill.expired {
-      background: rgba(245, 158, 11, 0.15);
-      color: var(--status-warning);
-      border: 1px solid rgba(245, 158, 11, 0.4);
-    }
-    .status-pill.missing, .status-pill.error {
-      background: rgba(239, 68, 68, 0.15);
-      color: var(--status-danger);
-      border: 1px solid rgba(239, 68, 68, 0.4);
-    }
-    .status-pill.live {
-      background: rgba(59, 130, 246, 0.15);
-      color: #60a5fa;
-      border: 1px solid rgba(59, 130, 246, 0.3);
-    }
-    .status-pill.active-pill {
-      background: rgba(139, 92, 246, 0.15);
-      color: #a78bfa;
-      border: 1px solid rgba(139, 92, 246, 0.3);
-    }
-    .card-desc {
-      font-size: 0.84rem;
-      color: var(--text-muted);
-      line-height: 1.5;
-      margin: 0;
-    }
-    .form-group {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .form-group label {
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: var(--text-secondary);
-    }
-    .font-mono {
-      font-family: monospace;
-      letter-spacing: 0.02em;
-    }
-    .input-with-btn {
-      display: flex;
-      gap: 8px;
-    }
-    .form-input {
-      flex: 1;
-      background: var(--bg-input);
-      border: 1px solid var(--border-subtle);
-      border-radius: 8px;
-      padding: 9px 14px;
-      color: var(--text-primary);
-      font-size: 0.88rem;
-      outline: none;
-      transition: all 0.2s;
-    }
-    .form-input:focus {
-      border-color: var(--accent-brand);
-      box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
-    }
-    .secret-wrapper {
-      display: flex;
-      position: relative;
-    }
-    .secret-wrapper .form-input {
-      padding-right: 44px;
-    }
-    .btn-eye {
-      position: absolute;
-      right: 8px;
-      top: 50%;
-      transform: translateY(-50%);
-      background: none;
-      border: none;
-      color: var(--text-muted);
-      cursor: pointer;
-      font-size: 1rem;
-      padding: 4px;
-    }
-    .hint-text {
-      font-size: 0.74rem;
-      color: var(--text-muted);
-      margin-top: 2px;
-    }
-    .btn-primary {
-      background: var(--accent-brand);
-      color: white;
-      border: none;
-      padding: 9px 18px;
-      border-radius: 8px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s;
+      border-radius: 999px;
       white-space: nowrap;
     }
-    .btn-primary:hover:not(:disabled) {
-      filter: brightness(1.1);
-      transform: translateY(-1px);
+    .badge-active {
+      background: rgba(249, 115, 22, 0.16);
+      color: #fdba74;
     }
-    .btn-primary:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
+    .badge-status.ok {
+      background: rgba(16, 185, 129, 0.14);
+      color: #34d399;
     }
-    .token-health-box {
-      background: var(--bg-canvas);
-      border: 1px solid var(--border-subtle);
-      border-radius: 10px;
-      padding: 14px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
+    .badge-status.warn {
+      background: rgba(245, 158, 11, 0.14);
+      color: #fbbf24;
     }
-    .health-row {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.82rem;
-    }
-    .h-label {
-      color: var(--text-muted);
-    }
-    .h-val.green {
-      color: var(--status-success);
-      font-weight: 600;
-    }
-    .h-val.amber {
-      color: var(--status-warning);
-      font-weight: 600;
-    }
-    .text-muted {
-      color: var(--text-secondary);
-    }
-
-    /* DIRECT CONNECT BANNER */
-    .direct-connect-banner {
-      background: linear-gradient(135deg, rgba(234, 88, 12, 0.12), rgba(99, 102, 241, 0.12));
-      border: 1px solid rgba(234, 88, 12, 0.35);
-      border-radius: 12px;
-      padding: 14px 16px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 16px;
-    }
-    .connect-title {
-      font-size: 0.92rem;
-      font-weight: 700;
-      color: var(--accent-brand);
-    }
-    .connect-sub {
-      font-size: 0.77rem;
-      color: var(--text-secondary);
-      margin-top: 3px;
-    }
-    .btn-direct-connect {
-      background: var(--accent-brand);
-      color: white;
-      border: none;
-      padding: 10px 20px;
-      border-radius: 8px;
-      font-size: 0.86rem;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-      box-shadow: 0 4px 14px rgba(234, 88, 12, 0.35);
-      transition: all 0.2s;
-    }
-    .btn-direct-connect:hover:not(:disabled) {
-      filter: brightness(1.1);
-      transform: translateY(-2px);
-      box-shadow: 0 6px 20px rgba(234, 88, 12, 0.5);
-    }
-
-    .btn-actions-row {
+    .shop-card-actions {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       gap: 8px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-color);
     }
-    .btn-sync-token {
-      background: var(--bg-surface-subtle);
-      border: 1px solid var(--border-subtle);
-      color: var(--text-secondary);
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-    .btn-sync-token:hover:not(:disabled) {
-      background: var(--bg-surface-hover);
-    }
-    .btn-refresh-token {
-      background: var(--accent-brand);
-      border: none;
-      color: white;
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-    .btn-refresh-token:hover:not(:disabled) {
-      filter: brightness(1.1);
-    }
-    .btn-toggle-manual {
-      background: rgba(147, 51, 234, 0.2);
-      border: 1px solid rgba(147, 51, 234, 0.4);
-      color: #c084fc;
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .btn-connect-etsy {
-      background: rgba(245, 158, 11, 0.1);
-      border: 1px solid rgba(245, 158, 11, 0.3);
-      color: var(--status-warning);
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      text-decoration: none;
+    .disconnect-confirm-group {
       display: inline-flex;
       align-items: center;
-      transition: all 0.2s;
+      gap: 6px;
     }
-    .manual-code-box {
-      background: var(--bg-surface);
-      border: 1px solid rgba(147, 51, 234, 0.4);
-      border-radius: 10px;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      animation: fadeIn 0.25s ease;
-    }
-    .manual-code-head {
-      display: flex;
-      justify-content: space-between;
+    .btn-primary,
+    .btn-secondary,
+    .btn-ghost,
+    .btn-ghost-sm,
+    .btn-danger,
+    .btn-danger-outline {
+      display: inline-flex;
       align-items: center;
-      font-size: 0.8rem;
-      color: #c084fc;
-      font-weight: 600;
-    }
-    .btn-close-sm {
-      background: none;
-      border: none;
-      color: var(--text-muted);
-      cursor: pointer;
-      font-size: 0.9rem;
-    }
-
-    /* CARD 2: EXCHANGE RATE */
-    .rate-display-box {
-      background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(59, 130, 246, 0.08));
-      border: 1px solid rgba(16, 185, 129, 0.25);
-      border-radius: 12px;
-      padding: 18px;
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .rate-large {
-      font-size: 1.5rem;
-      font-weight: 800;
-      color: var(--status-success);
-      letter-spacing: -0.01em;
-    }
-    .rate-source {
-      font-size: 0.72rem;
-      color: var(--text-muted);
-    }
-    .btn-fetch-live {
-      background: var(--bg-surface-subtle);
-      border: 1px solid var(--border-subtle);
-      color: var(--text-secondary);
-      padding: 10px;
+      justify-content: center;
+      gap: 7px;
+      padding: 8px 14px;
       border-radius: 8px;
-      font-size: 0.82rem;
+      font-size: 0.84rem;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.2s;
-    }
-
-    /* CARD 3: CREDENTIALS */
-    .credentials-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      gap: 16px;
-    }
-    .credentials-actions {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      margin-top: 6px;
-    }
-    .btn-primary-lg {
-      background: var(--accent-brand);
-      color: white;
-      border: none;
-      padding: 11px 24px;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: all 0.2s;
-      box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
-    }
-    .btn-primary-lg:hover:not(:disabled) {
-      filter: brightness(1.1);
-      transform: translateY(-1px);
-    }
-    .btn-secondary-link {
-      font-size: 0.82rem;
-      color: #818cf8;
       text-decoration: none;
-      font-weight: 600;
+      border: 1px solid transparent;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
     }
-    .btn-secondary-link:hover {
-      text-decoration: underline;
+    .btn-primary {
+      background: var(--etsy-orange);
+      color: #ffffff;
     }
-
-    /* TOAST */
-    .toast-card {
+    .btn-primary:hover:not(:disabled) {
+      background: var(--etsy-orange-hover);
+    }
+    .btn-secondary {
+      background: var(--bg-card-hover);
+      border-color: var(--border-color);
+      color: var(--text-main);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      border-color: #475569;
+    }
+    .btn-ghost,
+    .btn-ghost-sm {
+      background: transparent;
+      border-color: var(--border-color);
+      color: var(--text-secondary);
+    }
+    .btn-ghost-sm {
+      padding: 6px 9px;
+    }
+    .btn-ghost:hover:not(:disabled),
+    .btn-ghost-sm:hover {
+      background: var(--bg-card-hover);
+      color: #ffffff;
+    }
+    .btn-danger {
+      background: var(--danger-color);
+      color: #ffffff;
+    }
+    .btn-danger-outline {
+      background: transparent;
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+      margin-left: auto;
+    }
+    .btn-danger-outline:hover {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.6);
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .footer-note {
+      padding-top: 4px;
+    }
+    .toast-banner {
       position: fixed;
-      bottom: 24px;
       right: 24px;
-      padding: 12px 20px;
-      border-radius: 8px;
-      font-size: 0.85rem;
+      bottom: 24px;
+      z-index: 30;
+      padding: 12px 18px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid rgba(16, 185, 129, 0.5);
+      color: var(--text-main);
+      font-size: 0.86rem;
       font-weight: 600;
-      box-shadow: var(--shadow-sm);
-      animation: fadeIn 0.3s ease;
-      z-index: 9999;
-      max-width: 480px;
+      box-shadow: var(--shadow-lg);
+      max-width: min(420px, calc(100vw - 32px));
     }
-    .toast-card.success {
-      background: rgba(6, 78, 59, 0.95);
-      border: 1px solid rgba(16, 185, 129, 0.4);
-      color: var(--status-success);
-    }
-    .toast-card.warning {
-      background: rgba(120, 53, 15, 0.95);
-      border: 1px solid rgba(245, 158, 11, 0.4);
-      color: #fde68a;
-    }
-    .toast-card.error {
-      background: rgba(127, 29, 29, 0.95);
-      border: 1px solid rgba(239, 68, 68, 0.4);
+    .toast-banner.error {
+      border-color: rgba(239, 68, 68, 0.55);
       color: #fca5a5;
     }
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(-4px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    @media (max-width: 1024px) {
-      .settings-grid { grid-template-columns: 1fr; }
-      .credentials-grid { grid-template-columns: 1fr; }
-      .direct-connect-banner { flex-direction: column; align-items: flex-start; }
-    }
-    @media (max-width: 767.98px) {
-      .shops-grid,
-      .actions-row {
-        grid-template-columns: 1fr !important;
-        flex-direction: column;
-        align-items: stretch;
+    @media (prefers-reduced-motion: reduce) {
+      .spinner-ring {
+        animation: none;
+      }
+      .btn-etsy-connect:hover {
+        transform: none;
       }
     }
   `]
 })
 export class EtsyApiSettingsComponent implements OnInit {
-  private readonly _onPushCdr = inject(ChangeDetectorRef);
-  private destroyRef = inject(DestroyRef);
-  private transloco = inject(TranslocoService);
-  currentShopId = '';
-  manualRate = 49.12;
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly transloco = inject(TranslocoService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  readonly etsyApi = inject(EtsyApiService);
+  readonly authService = inject(AuthService);
+  readonly subscriptionService = inject(SubscriptionService);
 
-  // Etsy Developer Credentials
-  keystring = '';
-  sharedSecret = '';
-  redirectUri = 'http://localhost:4200/settings/etsy-api';
-  showSecret = false;
-  isSavingCredentials = false;
+  readonly isConnecting = signal(false);
+  readonly isExchangingCode = signal(false);
+  readonly refreshingShopId = signal<string | null>(null);
+  readonly confirmingDisconnectId = signal<string | null>(null);
+  readonly disconnectingShopId = signal<string | null>(null);
+  readonly justConnectedShopName = signal<string | null>(null);
+  readonly errorBanner = signal<string | null>(null);
+  readonly toastMessage = signal<string | null>(null);
+  readonly toastType = signal<'success' | 'error'>('success');
 
-  // Direct OAuth & PKCE
-  isConnecting = false;
-  isTestingToken = false;
-  isRefreshingToken = false;
-  isExchangingCode = false;
-
-  // Manual code paste
-  showManualCodeModal = false;
-  manualAuthCode = '';
-
-  // Toast
-  toastMessage = '';
-  toastType: 'success' | 'warning' | 'error' = 'success';
-
-  constructor(
-    public etsyApi: EtsyApiService,
-    private http: HttpClient,
-    private route: ActivatedRoute,
-    private router: Router
-  ) {}
+  readonly connectedShops = computed<EtsyConnectedShopDto[]>(() => this.etsyApi.connectedShops());
+  readonly connectedCount = computed(() => this.connectedShops().length);
+  readonly maxShops = computed(() => this.subscriptionService.mySubscription()?.maxShops ?? 1);
+  readonly isQuotaReached = computed(() => {
+    if (this.authService.isAdmin()) return false;
+    return this.connectedCount() >= this.maxShops();
+  });
 
   ngOnInit(): void {
-    this.currentShopId = this.etsyApi.activeShopId();
-    this.manualRate = this.etsyApi.exchangeRate();
+    this.etsyApi.loadConnectedShops();
 
-    // Default redirectUri based on current window origin
-    if (typeof window !== 'undefined' && window.location?.origin) {
-      this.redirectUri = `${window.location.origin}/settings/etsy-api`;
-    }
+    this.route.queryParams
+      .pipe(takeUntilDestroyed(this.destroyRef), markForCheckOnEmit(this.cdr))
+      .subscribe(params => {
+        const code = params['code'];
+        const state = params['state'];
+        const oauthError = params['error_description'] || params['error'];
 
-    // Load saved credentials from VDS SQLite only if a shop is selected
-    if (this.currentShopId.trim()) {
-      this.loadSavedCredentials();
-    }
-
-    // Check if redirected from Etsy with ?code=...
-    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe(params => {
-      const code = params['code'];
-      const state = params['state'];
-      if (code) {
-        this.showToast(this.transloco.translate('settings.etsyApi.toasts.codeDetected'), 'warning');
-        // Clean URL to prevent re-triggering
-        this.router.navigate([], { queryParams: {}, replaceUrl: true });
-        this.performExchange(code, state);
-      }
-    });
-  }
-
-  loadSavedCredentials(): void {
-    this.etsyApi.getEtsyCredentials(this.currentShopId).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
-      next: (res) => {
-        if (res) {
-          if (res.keystringMasked && !res.keystringMasked.includes('****')) {
-            this.keystring = res.keystringMasked;
-          }
-          if (res.secretMasked && !res.secretMasked.includes('****')) {
-            this.sharedSecret = res.secretMasked;
-          }
-          if (res.redirectUri) {
-            const saved = res.redirectUri.trim();
-            const isSavedLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(saved);
-            if (!isSavedLocal || this.isLocalOrigin()) {
-              this.redirectUri = saved;
-            }
-          }
+        if (oauthError) {
+          this.router.navigate([], { queryParams: {}, replaceUrl: true });
+          this.errorBanner.set(String(oauthError));
+          return;
         }
-      },
-      error: () => {
-        // Fallback to defaults already set
-      }
-    });
+
+        if (code) {
+          this.router.navigate([], { queryParams: {}, replaceUrl: true });
+          this.completeOAuthConnection(String(code), state ? String(state) : undefined);
+        }
+      });
   }
 
-  saveCredentials(): void {
-    if (!this.keystring.trim()) {
-      this.showToast(this.transloco.translate('settings.etsyApi.toasts.invalidKeystring'), 'error');
-      return;
-    }
+  connectWithEtsy(reconnectShopId?: string): void {
+    if (this.isConnecting()) return;
+    this.errorBanner.set(null);
+    this.isConnecting.set(true);
 
-    this.isSavingCredentials = true;
-    this.etsyApi.saveEtsyCredentials({
-      shopId: this.currentShopId,
-      keystring: this.keystring.trim(),
-      sharedSecret: this.sharedSecret.trim(),
-      redirectUri: this.redirectUri.trim()
-    }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
-      next: () => {
-        this.isSavingCredentials = false;
-        this.showToast(this.transloco.translate('settings.etsyApi.toasts.credentialsSaved'), 'success');
-      },
-      error: (err) => {
-        this.isSavingCredentials = false;
-        this.showToast(this.transloco.translate('settings.etsyApi.toasts.credentialsSaveFailed', { error: err.error?.error || err.message }), 'error');
-      }
-    });
-  }
-
-  connectWithEtsy(): void {
-    this.isConnecting = true;
     const callbackRedirectUri = this.resolveCallbackRedirectUri();
-    this.redirectUri = callbackRedirectUri;
-    this.etsyApi.getEtsyConnectUrl(this.currentShopId, callbackRedirectUri).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
-      next: (res) => {
-        this.isConnecting = false;
-        this.showToast(this.transloco.translate('settings.etsyApi.toasts.redirectingToEtsy'), 'success');
-        // Open authorization in new tab/window so user stays logged in
-        window.open(res.url, '_blank');
-        this.showManualCodeModal = true;
-      },
-      error: (err) => {
-        this.isConnecting = false;
-        this.showToast(this.transloco.translate('settings.etsyApi.toasts.connectUrlFailed', { error: err.error?.error || err.message }), 'error');
-      }
-    });
+    this.etsyApi
+      .getEtsyConnectUrl(reconnectShopId, callbackRedirectUri)
+      .pipe(takeUntilDestroyed(this.destroyRef), markForCheckOnEmit(this.cdr))
+      .subscribe({
+        next: res => {
+          if (res?.url) {
+            this.showToast(this.transloco.translate('settings.etsyApi.toasts.redirectingToEtsy'), 'success');
+            window.location.href = res.url;
+          } else {
+            this.isConnecting.set(false);
+            this.errorBanner.set(this.transloco.translate('settings.etsyApi.toasts.connectUrlFailed', { error: '' }));
+          }
+        },
+        error: err => {
+          this.isConnecting.set(false);
+          const detail = err?.error?.message || err?.error?.error || err?.message || '';
+          this.errorBanner.set(this.transloco.translate('settings.etsyApi.toasts.connectUrlFailed', { error: detail }));
+        }
+      });
   }
 
-  submitManualCode(): void {
-    if (!this.manualAuthCode.trim()) return;
-
-    let code = this.manualAuthCode.trim();
-    let state = '';
-
-    // If user pasted full callback URL
-    if (code.includes('code=')) {
-      try {
-        const urlObj = new URL(code.startsWith('http') ? code : `http://dummy.com/${code}`);
-        code = urlObj.searchParams.get('code') || code;
-        state = urlObj.searchParams.get('state') || '';
-      } catch {
-        const m = code.match(/code=([^&]+)/);
-        if (m) code = m[1];
-      }
-    }
-
-    this.performExchange(code, state);
+  selectShop(shop: EtsyConnectedShopDto): void {
+    this.etsyApi.switchShop(shop.shopId);
+    const displayName = shop.shopName || shop.shopId;
+    this.showToast(this.transloco.translate('settings.etsyApi.toasts.shopSwitched', { shopName: displayName }), 'success');
   }
 
-  private performExchange(code: string, state?: string): void {
-    this.isExchangingCode = true;
-    this.etsyApi.exchangeEtsyCode({
-      shopId: this.currentShopId,
-      code,
-      state: state || undefined,
-      redirectUri: this.resolveCallbackRedirectUri()
-    }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
-      next: (res) => {
-        this.isExchangingCode = false;
-        this.showManualCodeModal = false;
-        this.manualAuthCode = '';
-        this.etsyApi.verifyApiConnection();
-        this.showToast('🎉 ' + (res.message || this.transloco.translate('settings.etsyApi.toasts.oauthCompleted')), 'success');
-      },
-      error: (err) => {
-        this.isExchangingCode = false;
-        const msg = err.error?.message || this.transloco.translate('settings.etsyApi.toasts.codeExchangeFailed');
-        this.showToast('⚠️ ' + msg, 'error');
-      }
-    });
+  refreshShopToken(shop: EtsyConnectedShopDto): void {
+    if (this.refreshingShopId()) return;
+    this.refreshingShopId.set(shop.shopId);
+    this.errorBanner.set(null);
+
+    this.etsyApi
+      .refreshToken(shop.shopId)
+      .pipe(takeUntilDestroyed(this.destroyRef), markForCheckOnEmit(this.cdr))
+      .subscribe({
+        next: () => {
+          this.refreshingShopId.set(null);
+          this.etsyApi.loadConnectedShops();
+          this.etsyApi.verifyApiConnection();
+          this.showToast(this.transloco.translate('settings.etsyApi.toasts.tokenRefreshed'), 'success');
+        },
+        error: () => {
+          this.refreshingShopId.set(null);
+          this.errorBanner.set(this.transloco.translate('settings.etsyApi.toasts.tokenRefreshFailed'));
+        }
+      });
   }
 
-  private isLocalOrigin(): boolean {
-    if (typeof window === 'undefined' || !window.location?.hostname) return true;
-    const host = window.location.hostname.toLowerCase();
-    return host === 'localhost' || host === '127.0.0.1';
+  disconnectShop(shop: EtsyConnectedShopDto): void {
+    if (this.disconnectingShopId()) return;
+    this.disconnectingShopId.set(shop.shopId);
+    this.errorBanner.set(null);
+
+    this.etsyApi
+      .disconnectEtsyShop(shop.shopId)
+      .pipe(takeUntilDestroyed(this.destroyRef), markForCheckOnEmit(this.cdr))
+      .subscribe({
+        next: res => {
+          this.disconnectingShopId.set(null);
+          this.confirmingDisconnectId.set(null);
+
+          const remaining = this.connectedShops().filter(s => s.shopId !== shop.shopId);
+          const nextActive = remaining.length > 0 ? remaining[0].shopId : null;
+          this.etsyApi.applyConnectedShopSession(nextActive, res?.token ?? null, res?.user ?? null);
+          this.subscriptionService.fetchMySubscription().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+
+          const displayName = shop.shopName || shop.shopId;
+          this.showToast(this.transloco.translate('settings.etsyApi.toasts.shopDisconnected', { shopName: displayName }), 'success');
+        },
+        error: err => {
+          this.disconnectingShopId.set(null);
+          const detail = err?.error?.message || err?.error?.error || err?.message || '';
+          this.errorBanner.set(this.transloco.translate('settings.etsyApi.toasts.disconnectFailed', { error: detail }));
+        }
+      });
+  }
+
+  private completeOAuthConnection(code: string, state?: string): void {
+    this.isExchangingCode.set(true);
+    this.errorBanner.set(null);
+
+    this.etsyApi
+      .exchangeEtsyCode({
+        code,
+        state,
+        redirectUri: this.resolveCallbackRedirectUri()
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef), markForCheckOnEmit(this.cdr))
+      .subscribe({
+        next: res => {
+          this.isExchangingCode.set(false);
+          const connectedShopId = res?.shopId ? String(res.shopId) : null;
+          const connectedName = res?.shopName ? String(res.shopName) : (connectedShopId ?? '');
+
+          this.etsyApi.applyConnectedShopSession(connectedShopId, res?.token ?? null, res?.user ?? null);
+          this.subscriptionService.fetchMySubscription().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+
+          this.justConnectedShopName.set(connectedName);
+          this.showToast(res?.message || this.transloco.translate('settings.etsyApi.toasts.oauthCompleted'), 'success');
+        },
+        error: err => {
+          this.isExchangingCode.set(false);
+          const msg = err?.error?.message || err?.error?.error || this.transloco.translate('settings.etsyApi.toasts.codeExchangeFailed');
+          this.errorBanner.set(msg);
+        }
+      });
   }
 
   private resolveCallbackRedirectUri(): string {
     if (typeof window !== 'undefined' && window.location?.origin) {
-      const originCallback = `${window.location.origin}/settings/etsy-api`;
-      if (!this.isLocalOrigin()) {
-        return originCallback;
-      }
-      const trimmed = this.redirectUri.trim();
-      return trimmed || originCallback;
+      return `${window.location.origin}/settings/etsy-api`;
     }
-    return this.redirectUri.trim();
+    return 'https://taglero.com/settings/etsy-api';
   }
 
-  saveShopId(): void {
-    if (this.currentShopId.trim()) {
-      this.etsyApi.activeShopId.set(this.currentShopId.trim());
-      this.etsyApi.verifyApiConnection();
-      this.loadSavedCredentials();
-      this.showToast(this.transloco.translate('settings.etsyApi.toasts.shopIdSaved', { shopId: this.currentShopId }), 'success');
-    }
-  }
-
-  applyManualRate(): void {
-    if (this.manualRate > 0) {
-      this.etsyApi.setExchangeRate(this.manualRate);
-      this.showToast(this.transloco.translate('settings.etsyApi.toasts.rateUpdated', { rate: this.manualRate }), 'success');
-    }
-  }
-
-  fetchFreshRate(): void {
-    this.etsyApi.fetchLiveExchangeRate();
-    this.showToast(this.transloco.translate('settings.etsyApi.toasts.liveRateRefreshed'), 'success');
-    scheduleOnPushTimeout(this._onPushCdr, () => {
-      this.manualRate = this.etsyApi.exchangeRate();
-    }, 2500);
-  }
-
-  testEtsyToken(): void {
-    this.isTestingToken = true;
-    this.etsyApi.checkTokenStatus(this.currentShopId).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
-      next: (res) => {
-        this.isTestingToken = false;
-        this.etsyApi.verifyApiConnection();
-        if (res.exists && !res.isExpired) {
-          this.showToast(this.transloco.translate('settings.etsyApi.toasts.tokenValid', { shopId: res.shopId }), 'success');
-        } else if (res.exists && res.isExpired) {
-          this.showToast(this.transloco.translate('settings.etsyApi.toasts.tokenExpired'), 'warning');
-        } else {
-          this.showToast(this.transloco.translate('settings.etsyApi.toasts.tokenMissing', { shopId: this.currentShopId }), 'error');
-        }
-      },
-      error: () => {
-        this.isTestingToken = false;
-        this.showToast(this.transloco.translate('settings.etsyApi.toasts.vdsUnreachable'), 'error');
-      }
-    });
-  }
-
-  tryRefreshToken(): void {
-    this.isRefreshingToken = true;
-    this.etsyApi.refreshToken(this.currentShopId).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
-      next: (res) => {
-        this.isRefreshingToken = false;
-        this.etsyApi.verifyApiConnection();
-        this.showToast(`✅ ${res.message || this.transloco.translate('settings.etsyApi.toasts.tokenRefreshed')}`, 'success');
-      },
-      error: (err) => {
-        this.isRefreshingToken = false;
-        this.etsyApi.verifyApiConnection();
-        const msg = err.error?.message || this.transloco.translate('settings.etsyApi.toasts.tokenRefreshFailed');
-        this.showToast(this.transloco.translate('settings.etsyApi.toasts.tokenRefreshHint', { message: msg }), 'warning');
-      }
-    });
-  }
-
-  private showToast(msg: string, type: 'success' | 'warning' | 'error'): void {
-    this.toastMessage = msg;
-    this.toastType = type;
-    scheduleOnPushTimeout(this._onPushCdr, () => {
-      if (this.toastMessage === msg) this.toastMessage = '';
-    }, 6000);
+  private showToast(msg: string, type: 'success' | 'error'): void {
+    this.toastMessage.set(msg);
+    this.toastType.set(type);
+    scheduleOnPushTimeout(this.cdr, () => {
+      this.toastMessage.set(null);
+    }, 4500);
   }
 }

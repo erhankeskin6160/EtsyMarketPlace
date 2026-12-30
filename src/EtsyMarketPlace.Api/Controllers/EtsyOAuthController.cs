@@ -1,5 +1,7 @@
 namespace EtsyMarketPlace.Api.Controllers;
 
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MediatR;
 using EtsyMarketPlace.Api.Filters;
@@ -29,7 +31,8 @@ public class EtsyOAuthController : BaseApiController
     }
 
     [HttpPost("token")]
-    [EndpointSummary("Etsy OAuth Token Aktarımı")]
+    [Authorize(Roles = UserRoles.AdminRoles)]
+    [EndpointSummary("Etsy OAuth Token Aktarımı (Yalnızca Yönetici / Masaüstü Köprüsü)")]
     public async Task<IActionResult> ImportEtsyToken([FromBody] EtsyTokenImportRequest request, CancellationToken cancellationToken)
     {
         var cmd = new ImportEtsyTokenCommand(
@@ -45,7 +48,7 @@ public class EtsyOAuthController : BaseApiController
 
     [HttpGet("token/status")]
     [EndpointSummary("Etsy Token Durum ve Geçerlilik Kontrolü")]
-    public async Task<IActionResult> GetEtsyTokenStatus([FromQuery] string shopId = "53236321", CancellationToken cancellationToken = default)
+    public async Task<IActionResult> GetEtsyTokenStatus([FromQuery] string? shopId = null, CancellationToken cancellationToken = default)
     {
         var resolvedShopId = ResolveShopId(shopId, _config);
         var response = await _mediator.Send(new GetEtsyTokenStatusQuery(resolvedShopId), cancellationToken);
@@ -54,7 +57,7 @@ public class EtsyOAuthController : BaseApiController
 
     [HttpGet("rate-limit")]
     [EndpointSummary("Etsy API Günlük & Saniyelik Kota Durumu")]
-    public IActionResult GetEtsyRateLimitStatus([FromQuery] string shopId = "53236321")
+    public IActionResult GetEtsyRateLimitStatus([FromQuery] string? shopId = null)
     {
         var resolvedShopId = ResolveShopId(shopId, _config);
         var snapshot = _rateLimitProvider?.GetSnapshot(resolvedShopId)
@@ -64,33 +67,58 @@ public class EtsyOAuthController : BaseApiController
 
     [HttpPost("token/refresh")]
     [EndpointSummary("Etsy Token Yenileme (Refresh Token)")]
-    public async Task<IActionResult> RefreshEtsyToken([FromQuery] string shopId = "53236321", CancellationToken cancellationToken = default)
+    public async Task<IActionResult> RefreshEtsyToken([FromQuery] string? shopId = null, CancellationToken cancellationToken = default)
     {
         var resolvedShopId = ResolveShopId(shopId, _config);
         var response = await _mediator.Send(new RefreshEtsyTokenCommand(resolvedShopId), cancellationToken);
         return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
     }
 
+    [SkipShopAccessCheck]
     [HttpGet("oauth/connect-url")]
-    [EndpointSummary("Etsy OAuth v3 PKCE Yetkilendirme Bağlantısı Üret")]
-    public async Task<IActionResult> GetEtsyOAuthConnectUrl([FromQuery] string shopId = "53236321", [FromQuery] string? redirectUri = null, CancellationToken cancellationToken = default)
+    [EndpointSummary("Etsy OAuth v3 PKCE Yetkilendirme Bağlantısı Üret (Shop ID Gerektirmez)")]
+    public async Task<IActionResult> GetEtsyOAuthConnectUrl(
+        [FromQuery] string? shopId = null,
+        [FromQuery] string? redirectUri = null,
+        CancellationToken cancellationToken = default)
     {
-        var resolvedShopId = ResolveShopId(shopId, _config);
-        var response = await _mediator.Send(new GetEtsyOAuthConnectUrlQuery(resolvedShopId, redirectUri), cancellationToken);
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var response = await _mediator.Send(new GetEtsyOAuthConnectUrlQuery(shopId, redirectUri, userId), cancellationToken);
         return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
     }
 
+    [SkipShopAccessCheck]
     [HttpPost("oauth/exchange-code")]
-    [EndpointSummary("Etsy OAuth Yetki Kodunu Token'a Dönüştür (Code Exchange)")]
+    [EndpointSummary("Etsy OAuth Yetki Kodunu Token'a Dönüştür ve Mağazayı Otomatik Keşfedip Bağla")]
     public async Task<IActionResult> ExchangeEtsyOAuthCode([FromBody] ExchangeCodeApiRequest request, CancellationToken cancellationToken)
     {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var isAdmin = User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.SuperAdmin);
+        var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString();
+
         var cmd = new ExchangeEtsyOAuthCodeCommand(
             request.ShopId,
             request.Code,
             request.State,
             request.CodeVerifier,
-            request.RedirectUri);
+            request.RedirectUri,
+            userId,
+            isAdmin,
+            remoteIp);
 
+        var response = await _mediator.Send(cmd, cancellationToken);
+        return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
+    }
+
+    [HttpDelete("oauth/disconnect/{shopId}")]
+    [EndpointSummary("Bağlı Etsy Mağazasının Bağlantısını Kaldır")]
+    public async Task<IActionResult> DisconnectEtsyShop([FromRoute] string shopId, CancellationToken cancellationToken = default)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var isAdmin = User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.SuperAdmin);
+        var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString();
+
+        var cmd = new DisconnectEtsyShopCommand(shopId, userId, isAdmin, remoteIp);
         var response = await _mediator.Send(cmd, cancellationToken);
         return response.Success ? Ok(response.Data) : StatusCode(response.StatusCode, response);
     }

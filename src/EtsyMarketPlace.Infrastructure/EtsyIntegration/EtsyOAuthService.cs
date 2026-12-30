@@ -10,7 +10,14 @@ namespace EtsyMarketPlace.Infrastructure.EtsyIntegration;
 public sealed class EtsyOAuthService(HttpClient httpClient, IOptions<EtsyApiOptions> options, IShopSettingsRepository settingsRepository) : IEtsyOAuthService
 {
     private readonly EtsyApiOptions _options = options.Value;
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string CodeVerifier, string ShopId, string RedirectUri, DateTimeOffset CreatedAt)> PendingPkceSessions = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, PkcePendingEntry> PendingPkceSessions = new();
+
+    private sealed record PkcePendingEntry(
+        string CodeVerifier,
+        string? ShopId,
+        string RedirectUri,
+        string? InitiatingUserId,
+        DateTimeOffset CreatedAt);
 
     public Task<string> CreateAuthorizationUrlAsync(string userId, string state, CancellationToken cancellationToken = default)
     {
@@ -29,18 +36,30 @@ public sealed class EtsyOAuthService(HttpClient httpClient, IOptions<EtsyApiOpti
         return Task.FromResult(url);
     }
 
-    public async Task<EtsyOAuthConnectUrlResult> CreatePkceConnectUrlAsync(string shopId, string? redirectUri = null, CancellationToken cancellationToken = default)
+    public Task<EtsyOAuthConnectUrlResult> CreatePkceConnectUrlAsync(string? shopId, string? redirectUri = null, CancellationToken cancellationToken = default) =>
+        CreatePkceConnectUrlAsync(shopId, redirectUri, initiatingUserId: null, cancellationToken);
+
+    public async Task<EtsyOAuthConnectUrlResult> CreatePkceConnectUrlAsync(
+        string? shopId,
+        string? redirectUri,
+        string? initiatingUserId,
+        CancellationToken cancellationToken = default)
     {
-        var (keystring, _) = await ResolveCredentialsAsync(shopId, cancellationToken);
+        var normalizedShopId = string.IsNullOrWhiteSpace(shopId) ? null : shopId.Trim();
+        var (keystring, _) = await ResolveCredentialsAsync(normalizedShopId, cancellationToken);
         var targetRedirectUri = !string.IsNullOrWhiteSpace(redirectUri)
             ? redirectUri.Trim()
             : _options.RedirectUri?.Trim() ?? string.Empty;
 
         if (string.IsNullOrWhiteSpace(targetRedirectUri))
         {
-            var raw = await settingsRepository.GetRawEtsyAppCredentialsAsync(shopId, cancellationToken);
+            var lookupShopId = normalizedShopId ?? ResolveFallbackCredentialShopId();
+            var raw = await settingsRepository.GetRawEtsyAppCredentialsAsync(lookupShopId, cancellationToken);
             targetRedirectUri = raw.RedirectUri?.Trim() ?? string.Empty;
         }
+
+        if (string.IsNullOrWhiteSpace(targetRedirectUri))
+            throw new InvalidOperationException("Etsy OAuth dönüş adresi (Redirect URI) belirlenemedi.");
 
         var verifierBytes = RandomNumberGenerator.GetBytes(64);
         var codeVerifier = Base64Url(verifierBytes);
@@ -48,7 +67,12 @@ public sealed class EtsyOAuthService(HttpClient httpClient, IOptions<EtsyApiOpti
         var codeChallenge = Base64Url(challengeBytes);
         var state = Base64Url(RandomNumberGenerator.GetBytes(32));
 
-        PendingPkceSessions[state] = (codeVerifier, shopId, targetRedirectUri, DateTimeOffset.UtcNow);
+        PendingPkceSessions[state] = new PkcePendingEntry(
+            codeVerifier,
+            normalizedShopId,
+            targetRedirectUri,
+            string.IsNullOrWhiteSpace(initiatingUserId) ? null : initiatingUserId.Trim(),
+            DateTimeOffset.UtcNow);
 
         var expireThreshold = DateTimeOffset.UtcNow.AddMinutes(-30);
         foreach (var kvp in PendingPkceSessions)
@@ -74,34 +98,51 @@ public sealed class EtsyOAuthService(HttpClient httpClient, IOptions<EtsyApiOpti
         };
 
         var url = authBase + "?" + string.Join('&', query.Select(x => $"{Uri.EscapeDataString(x.Key)}={Uri.EscapeDataString(x.Value)}"));
-        return new EtsyOAuthConnectUrlResult(url, state, targetRedirectUri, shopId);
+        return new EtsyOAuthConnectUrlResult(url, state, targetRedirectUri, normalizedShopId);
     }
 
-    public async Task<EtsyOAuthToken> ExchangeCodeWithPkceAsync(
-        string shopId,
+    public Task<EtsyOAuthToken> ExchangeCodeWithPkceAsync(
+        string? shopId,
         string code,
         string? state = null,
         string? codeVerifier = null,
         string? redirectUri = null,
+        CancellationToken cancellationToken = default) =>
+        ExchangeCodeWithPkceAsync(shopId, code, state, codeVerifier, redirectUri, expectedUserId: null, cancellationToken);
+
+    public async Task<EtsyOAuthToken> ExchangeCodeWithPkceAsync(
+        string? shopId,
+        string code,
+        string? state,
+        string? codeVerifier,
+        string? redirectUri,
+        string? expectedUserId,
         CancellationToken cancellationToken = default)
     {
         var resolvedVerifier = codeVerifier;
         var resolvedRedirectUri = redirectUri;
 
-        if (!string.IsNullOrWhiteSpace(state) && PendingPkceSessions.TryRemove(state, out var session))
+        if (!string.IsNullOrWhiteSpace(state) && PendingPkceSessions.TryRemove(state.Trim(), out var session))
         {
+            if (!string.IsNullOrWhiteSpace(session.InitiatingUserId) &&
+                !string.IsNullOrWhiteSpace(expectedUserId) &&
+                !string.Equals(session.InitiatingUserId, expectedUserId.Trim(), StringComparison.Ordinal))
+            {
+                throw new UnauthorizedAccessException("Bağlantı oturumu geçerli kullanıcı ile eşleşmiyor. Lütfen Etsy mağaza bağlama işlemini yeniden başlatın.");
+            }
+
             resolvedVerifier ??= session.CodeVerifier;
             if (string.IsNullOrWhiteSpace(resolvedRedirectUri))
                 resolvedRedirectUri = session.RedirectUri;
         }
 
         if (string.IsNullOrWhiteSpace(resolvedVerifier))
-            throw new InvalidOperationException("PKCE code_verifier bulunamadı veya oturum süresi doldu. Lütfen 'Etsy ile Yetkilendir' butonunu tekrar tıklayın.");
+            throw new InvalidOperationException("Bağlantı oturumu zaman aşımına uğradı. Lütfen 'Etsy Mağazamı Bağla' butonuna tekrar tıklayın.");
 
         return await ExchangeCodeAsync(shopId, code, resolvedVerifier, resolvedRedirectUri, cancellationToken);
     }
 
-    public async Task<EtsyOAuthToken> ExchangeCodeAsync(string shopId, string code, string codeVerifier, string? redirectUri = null, CancellationToken cancellationToken = default)
+    public async Task<EtsyOAuthToken> ExchangeCodeAsync(string? shopId, string code, string codeVerifier, string? redirectUri = null, CancellationToken cancellationToken = default)
     {
         var (keystring, sharedSecret) = await ResolveCredentialsAsync(shopId, cancellationToken);
         var targetRedirectUri = !string.IsNullOrWhiteSpace(redirectUri) ? redirectUri.Trim() : _options.RedirectUri;
@@ -138,8 +179,8 @@ public sealed class EtsyOAuthService(HttpClient httpClient, IOptions<EtsyApiOpti
 
     /// <summary>
     /// Etsy token uç noktası, gizli (confidential) istemcilerde x-api-key başlığını
-    /// "keystring:shared_secret" biçiminde bekler. Kimlik bilgileri önce mağaza
-    /// ayarlarından, bulunamazsa yapılandırmadan okunur.
+    /// "keystring:shared_secret" biçiminde bekler. Kimlik bilgileri önce merkezi sunucu
+    /// yapılandırmasından, bulunamazsa veritabanı ayarlarından okunur.
     /// </summary>
     internal static string BuildApiKeyHeaderValue(string keystring, string sharedSecret) =>
         !string.IsNullOrWhiteSpace(sharedSecret) ? $"{keystring.Trim()}:{sharedSecret.Trim()}" : keystring.Trim();
@@ -150,16 +191,20 @@ public sealed class EtsyOAuthService(HttpClient httpClient, IOptions<EtsyApiOpti
             request.Headers.Add("x-api-key", BuildApiKeyHeaderValue(keystring, sharedSecret));
     }
 
-    private async Task<(string Keystring, string SharedSecret)> ResolveCredentialsAsync(string shopId, CancellationToken cancellationToken)
+    private string ResolveFallbackCredentialShopId() =>
+        string.IsNullOrWhiteSpace(_options.ShopId) ? "53236321" : _options.ShopId.Trim();
+
+    private async Task<(string Keystring, string SharedSecret)> ResolveCredentialsAsync(string? shopId, CancellationToken cancellationToken)
     {
         string keystring = _options.ApiKey ?? string.Empty;
         string sharedSecret = _options.SharedSecret ?? string.Empty;
 
         if (string.IsNullOrWhiteSpace(keystring) || string.IsNullOrWhiteSpace(sharedSecret))
         {
+            var lookupShopId = string.IsNullOrWhiteSpace(shopId) ? ResolveFallbackCredentialShopId() : shopId.Trim();
             try
             {
-                var raw = await settingsRepository.GetRawEtsyAppCredentialsAsync(shopId, cancellationToken);
+                var raw = await settingsRepository.GetRawEtsyAppCredentialsAsync(lookupShopId, cancellationToken);
                 if (string.IsNullOrWhiteSpace(keystring)) keystring = raw.Keystring;
                 if (string.IsNullOrWhiteSpace(sharedSecret)) sharedSecret = raw.SharedSecret;
             }
@@ -170,7 +215,7 @@ public sealed class EtsyOAuthService(HttpClient httpClient, IOptions<EtsyApiOpti
         }
 
         if (string.IsNullOrWhiteSpace(keystring))
-            throw new InvalidOperationException("Etsy API keystring (Client ID) sunucuda yapılandırılmamış. Lütfen ETSY_API_KEY / Etsy:ApiKey gizli ayarını tanımlayın.");
+            throw new InvalidOperationException("Etsy uygulama kimliği sunucuda yapılandırılmamış. Lütfen sistem yöneticisiyle iletişime geçin.");
 
         return (keystring, sharedSecret);
     }

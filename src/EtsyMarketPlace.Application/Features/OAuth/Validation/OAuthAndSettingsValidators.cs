@@ -40,12 +40,6 @@ public sealed class ExchangeEtsyOAuthCodeCommandValidator : AbstractValidator<Ex
 {
     public ExchangeEtsyOAuthCodeCommandValidator()
     {
-        RuleFor(x => x.ShopId)
-            .NotEmpty()
-            .WithMessage(_ => ValidationMessageLocalizer.Pick(
-                "Mağaza kimliği (Shop ID) zorunludur.",
-                "Shop ID is required."));
-
         RuleFor(x => x.Code)
             .NotEmpty()
             .WithMessage(_ => ValidationMessageLocalizer.Pick(

@@ -74,7 +74,8 @@ public class SettingsController : BaseApiController
     }
 
     [HttpGet("etsy/settings/credentials")]
-    [EndpointSummary("Etsy App Geliştirici Anahtarlarını Getir (Maskeli)")]
+    [Authorize(Roles = EtsyMarketPlace.Application.Auth.UserRoles.AdminRoles)]
+    [EndpointSummary("Etsy App Geliştirici Anahtarlarını Getir (Maskeli, Yalnızca Yönetici)")]
     public async Task<IActionResult> GetEtsyAppCredentials([FromQuery] string shopId = "53236321", CancellationToken cancellationToken = default)
     {
         var resolvedShopId = ResolveShopId(shopId, _config);

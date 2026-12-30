@@ -64,6 +64,7 @@ public static class ApplicationServiceExtensions
         services.AddScoped<IConfigurationStatusService, ConfigurationStatusService>();
 
         services.AddHttpClient<IEtsyOAuthService, EtsyOAuthService>();
+        services.AddHttpClient<IEtsyShopDiscoveryService, EtsyShopDiscoveryService>();
         services.AddTransient<EtsyAccessTokenHandler>();
         services.AddHttpClient<IEtsyDataClient, EtsyApiClient>()
             .AddHttpMessageHandler<EtsyAccessTokenHandler>();

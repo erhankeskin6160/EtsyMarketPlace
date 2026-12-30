@@ -166,6 +166,20 @@ public sealed class SqliteEtsyIntegrationStore : IEtsyTokenStore, IEtsyIntegrati
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public Task SaveAsync(string shopId, EtsyOAuthToken token, string? shopName, CancellationToken cancellationToken = default) =>
+        SaveAsync(shopId, token, cancellationToken);
+
+    public async Task DeleteAsync(string shopId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(shopId)) return;
+        await EnsureInitializedAsync(cancellationToken);
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM oauth_tokens WHERE shop_id = $shopId;";
+        command.Parameters.AddWithValue("$shopId", shopId.Trim());
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<EtsyConnectedShopDto>> GetConnectedShopsAsync(CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken);

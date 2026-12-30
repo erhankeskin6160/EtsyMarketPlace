@@ -1,14 +1,18 @@
 namespace EtsyMarketPlace.Application.Features.OAuth;
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using EtsyMarketPlace.Application.Auth;
 using EtsyMarketPlace.Application.Common.Models;
 using EtsyMarketPlace.Application.EtsyIntegration;
+using EtsyMarketPlace.Application.Subscriptions;
 using MediatR;
 
-// 1. Import Token
+// 1. Import Token (Admin / Desktop bridge)
 public sealed record ImportEtsyTokenCommand(
     string ShopId,
     string AccessToken,
@@ -129,8 +133,11 @@ public sealed class RefreshEtsyTokenHandler(
     }
 }
 
-// 4. Connect Url
-public sealed record GetEtsyOAuthConnectUrlQuery(string ShopId, string? RedirectUri) : IRequest<ServiceResponse>;
+// 4. Connect Url (ShopId opsiyonel — son kullanıcı Shop ID bilmeden bağlanabilir)
+public sealed record GetEtsyOAuthConnectUrlQuery(
+    string? ShopId,
+    string? RedirectUri,
+    string? AuthenticatedUserId = null) : IRequest<ServiceResponse>;
 
 public sealed class GetEtsyOAuthConnectUrlHandler(IEtsyOAuthService oauthService)
     : IRequestHandler<GetEtsyOAuthConnectUrlQuery, ServiceResponse>
@@ -139,7 +146,11 @@ public sealed class GetEtsyOAuthConnectUrlHandler(IEtsyOAuthService oauthService
     {
         try
         {
-            var result = await oauthService.CreatePkceConnectUrlAsync(request.ShopId, request.RedirectUri, cancellationToken);
+            var result = await oauthService.CreatePkceConnectUrlAsync(
+                request.ShopId,
+                request.RedirectUri,
+                request.AuthenticatedUserId,
+                cancellationToken);
             return ServiceResponse.CreateSuccess("Etsy yetkilendirme bağlantısı üretildi.", result);
         }
         catch (Exception ex)
@@ -149,54 +160,242 @@ public sealed class GetEtsyOAuthConnectUrlHandler(IEtsyOAuthService oauthService
     }
 }
 
-// 5. Exchange Code
+// 5. Exchange Code + Otomatik Etsy Mağaza Keşfi + Kullanıcıya Bağlama + Taze JWT
 public sealed record ExchangeEtsyOAuthCodeCommand(
-    string ShopId,
+    string? ShopId,
     string Code,
     string? State,
     string? CodeVerifier,
-    string? RedirectUri) : IRequest<ServiceResponse>;
+    string? RedirectUri,
+    string? AuthenticatedUserId = null,
+    bool IsAdmin = false,
+    string? RemoteIpAddress = null) : IRequest<ServiceResponse>;
 
 public sealed class ExchangeEtsyOAuthCodeHandler(
     IEtsyTokenStore tokenStore,
-    IEtsyOAuthService oauthService)
+    IEtsyOAuthService oauthService,
+    IEtsyShopDiscoveryService? shopDiscoveryService = null,
+    IUserRepository? userRepository = null,
+    ISubscriptionEntitlementService? entitlementService = null,
+    JwtTokenService? jwtTokenService = null)
     : IRequestHandler<ExchangeEtsyOAuthCodeCommand, ServiceResponse>
 {
     public async Task<ServiceResponse> Handle(ExchangeEtsyOAuthCodeCommand request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.ShopId) || string.IsNullOrWhiteSpace(request.Code))
-            return ServiceResponse.CreateError("ShopId ve yetki kodu (code) gereklidir.", HttpStatusCode.BadRequest);
+        if (string.IsNullOrWhiteSpace(request.Code))
+            return ServiceResponse.CreateError("Etsy yetkilendirme kodu (code) gereklidir.", HttpStatusCode.BadRequest);
 
         try
         {
-            var shopId = request.ShopId.Trim();
             var newToken = await oauthService.ExchangeCodeWithPkceAsync(
-                shopId,
+                request.ShopId,
                 request.Code.Trim(),
                 request.State,
                 request.CodeVerifier,
                 request.RedirectUri,
+                request.AuthenticatedUserId,
                 cancellationToken);
 
-            await tokenStore.SaveAsync(shopId, newToken, cancellationToken);
+            // 1. Etsy'den kullanıcının sahip olduğu gerçek mağazayı otomatik keşfet
+            string? resolvedShopId = string.IsNullOrWhiteSpace(request.ShopId) ? null : request.ShopId.Trim();
+            string? resolvedShopName = null;
 
-            return ServiceResponse.CreateSuccess("Etsy OAuth v3 bağlantısı ve yetkilendirmesi başarıyla tamamlandı!", new
+            if (shopDiscoveryService is not null)
             {
-                success = true,
-                shopId,
-                expiresAt = newToken.AccessTokenExpiresAt,
-                isExpired = false,
-                message = "Etsy OAuth v3 bağlantısı ve yetkilendirmesi başarıyla tamamlandı!"
-            });
+                var ownedShops = await shopDiscoveryService.DiscoverOwnedShopsAsync(newToken.AccessToken, cancellationToken);
+                if (ownedShops.Count == 0 && string.IsNullOrWhiteSpace(resolvedShopId))
+                {
+                    return ServiceResponse.CreateError(
+                        "Bu Etsy hesabında aktif bir satıcı mağazası bulunamadı. Lütfen satıcı mağazanızın bulunduğu Etsy hesabıyla giriş yapın.",
+                        HttpStatusCode.BadRequest);
+                }
+
+                if (ownedShops.Count > 0)
+                {
+                    var matched = !string.IsNullOrWhiteSpace(resolvedShopId)
+                        ? ownedShops.FirstOrDefault(s => string.Equals(s.ShopId, resolvedShopId, StringComparison.Ordinal))
+                        : null;
+
+                    var selected = matched ?? ownedShops[0];
+                    resolvedShopId = selected.ShopId;
+                    resolvedShopName = selected.ShopName;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(resolvedShopId))
+            {
+                return ServiceResponse.CreateError(
+                    "Etsy mağaza kimliği otomatik olarak belirlenemedi. Lütfen tekrar deneyin.",
+                    HttpStatusCode.BadRequest);
+            }
+
+            // 2. Oturumdaki kullanıcıya mağazayı güvenli şekilde bağla ve abonelik kotasını denetle
+            string? refreshedJwt = null;
+            UserDto? updatedUserDto = null;
+
+            if (!string.IsNullOrWhiteSpace(request.AuthenticatedUserId) &&
+                !string.Equals(request.AuthenticatedUserId, "api-client", StringComparison.OrdinalIgnoreCase) &&
+                userRepository is not null)
+            {
+                var user = await userRepository.GetByIdAsync(request.AuthenticatedUserId, cancellationToken);
+                if (user is not null)
+                {
+                    var currentShops = user.AssignedShopIds
+                        .Where(s => !string.IsNullOrWhiteSpace(s))
+                        .Select(s => s.Trim())
+                        .Distinct(StringComparer.Ordinal)
+                        .ToList();
+
+                    var alreadyAssigned = currentShops.Contains(resolvedShopId, StringComparer.Ordinal);
+                    var isAdminExempt = request.IsAdmin || UserRoles.IsAdminRole(user.Role);
+
+                    if (!alreadyAssigned && !isAdminExempt && entitlementService is not null)
+                    {
+                        var summary = await entitlementService.GetEntitlementSummaryAsync(
+                            user.Id,
+                            user.Role,
+                            user.Username,
+                            cancellationToken);
+
+                        if (currentShops.Count >= summary.MaxShops)
+                        {
+                            return ServiceResponse.CreateError(
+                                $"Mevcut paketiniz en fazla {summary.MaxShops} Etsy mağazası bağlamanıza izin veriyor. Yeni mağaza eklemek için paketinizi yükseltebilir veya mevcut bir mağaza bağlantısını kaldırabilirsiniz.",
+                                HttpStatusCode.Forbidden);
+                        }
+                    }
+
+                    if (!alreadyAssigned)
+                    {
+                        currentShops.Add(resolvedShopId);
+                        var updatedUser = user with { AssignedShopIds = currentShops };
+                        await userRepository.UpdateUserAsync(updatedUser, cancellationToken);
+                        user = updatedUser;
+                    }
+
+                    await userRepository.AddAuditLogAsync(
+                        new AuditLogEntry(
+                            0,
+                            user.Id,
+                            user.Username,
+                            "EtsyShopConnected",
+                            $"Etsy mağazası bağlandı: {resolvedShopName ?? resolvedShopId} (ID: {resolvedShopId})",
+                            request.RemoteIpAddress,
+                            DateTimeOffset.UtcNow),
+                        cancellationToken);
+
+                    if (jwtTokenService is not null)
+                    {
+                        refreshedJwt = jwtTokenService.GenerateToken(user);
+                    }
+
+                    updatedUserDto = user.ToDto();
+                }
+            }
+
+            // 3. Token'ı ve gerçek mağaza adını şifreli kaydet
+            await tokenStore.SaveAsync(resolvedShopId, newToken, resolvedShopName, cancellationToken);
+
+            var displayName = string.IsNullOrWhiteSpace(resolvedShopName) ? resolvedShopId : resolvedShopName;
+            return ServiceResponse.CreateSuccess(
+                $"'{displayName}' Etsy mağazanız başarıyla bağlandı!",
+                new
+                {
+                    success = true,
+                    shopId = resolvedShopId,
+                    shopName = displayName,
+                    expiresAt = newToken.AccessTokenExpiresAt,
+                    isExpired = false,
+                    token = refreshedJwt,
+                    user = updatedUserDto,
+                    message = $"'{displayName}' Etsy mağazanız başarıyla bağlandı!"
+                });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ServiceResponse.CreateError(ex.Message, HttpStatusCode.Forbidden);
         }
         catch (Exception ex)
         {
-            return ServiceResponse.CreateError("Etsy token takas hatası: " + ex.Message, HttpStatusCode.BadRequest);
+            return ServiceResponse.CreateError("Etsy mağaza bağlantısı tamamlanamadı: " + ex.Message, HttpStatusCode.BadRequest);
         }
     }
 }
 
-// 5. Connected Shops
+// 6. Disconnect Shop (Son kullanıcı kendi mağazasının bağlantısını temizce kesebilir)
+public sealed record DisconnectEtsyShopCommand(
+    string ShopId,
+    string? AuthenticatedUserId,
+    bool IsAdmin = false,
+    string? RemoteIpAddress = null) : IRequest<ServiceResponse>;
+
+public sealed class DisconnectEtsyShopHandler(
+    IEtsyTokenStore tokenStore,
+    IUserRepository? userRepository = null,
+    JwtTokenService? jwtTokenService = null)
+    : IRequestHandler<DisconnectEtsyShopCommand, ServiceResponse>
+{
+    public async Task<ServiceResponse> Handle(DisconnectEtsyShopCommand request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.ShopId))
+            return ServiceResponse.CreateError("Bağlantısı kesilecek mağaza belirtilmedi.", HttpStatusCode.BadRequest);
+
+        var targetShopId = request.ShopId.Trim();
+        string? refreshedJwt = null;
+        UserDto? updatedUserDto = null;
+
+        if (!string.IsNullOrWhiteSpace(request.AuthenticatedUserId) &&
+            !string.Equals(request.AuthenticatedUserId, "api-client", StringComparison.OrdinalIgnoreCase) &&
+            userRepository is not null)
+        {
+            var user = await userRepository.GetByIdAsync(request.AuthenticatedUserId, cancellationToken);
+            if (user is null)
+                return ServiceResponse.CreateError("Kullanıcı oturumu bulunamadı.", HttpStatusCode.Unauthorized);
+
+            var isAdminExempt = request.IsAdmin || UserRoles.IsAdminRole(user.Role);
+            var hasAccess = isAdminExempt || user.AssignedShopIds.Any(s => string.Equals(s?.Trim(), targetShopId, StringComparison.Ordinal));
+            if (!hasAccess)
+                return ServiceResponse.CreateError("Bu mağaza üzerinde işlem yapma yetkiniz bulunmuyor.", HttpStatusCode.Forbidden);
+
+            var remainingShops = user.AssignedShopIds
+                .Where(s => !string.IsNullOrWhiteSpace(s) && !string.Equals(s.Trim(), targetShopId, StringComparison.Ordinal))
+                .Select(s => s.Trim())
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            var updatedUser = user with { AssignedShopIds = remainingShops };
+            await userRepository.UpdateUserAsync(updatedUser, cancellationToken);
+
+            await userRepository.AddAuditLogAsync(
+                new AuditLogEntry(
+                    0,
+                    user.Id,
+                    user.Username,
+                    "EtsyShopDisconnected",
+                    $"Etsy mağaza bağlantısı kaldırıldı (ID: {targetShopId})",
+                    request.RemoteIpAddress,
+                    DateTimeOffset.UtcNow),
+                cancellationToken);
+
+            if (jwtTokenService is not null)
+                refreshedJwt = jwtTokenService.GenerateToken(updatedUser);
+
+            updatedUserDto = updatedUser.ToDto();
+        }
+
+        await tokenStore.DeleteAsync(targetShopId, cancellationToken);
+
+        return ServiceResponse.CreateSuccess("Mağaza bağlantısı başarıyla kaldırıldı.", new
+        {
+            success = true,
+            disconnectedShopId = targetShopId,
+            token = refreshedJwt,
+            user = updatedUserDto
+        });
+    }
+}
+
+// 7. Connected Shops
 public sealed record GetConnectedShopsQuery(
     IReadOnlyCollection<string>? AllowedShopIds = null,
     bool IsAdmin = true) : IRequest<ServiceResponse>;

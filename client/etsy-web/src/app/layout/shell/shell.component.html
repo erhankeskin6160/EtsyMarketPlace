@@ -57,9 +57,11 @@
             <app-ai-logo [provider]="aiService.activeProvider()" [size]="14"></app-ai-logo>
             <span>{{ aiService.activeBadgeTextClean() }}</span>
           </button>
-          <button type="button" class="header-control-btn tabular-nums" (click)="openRateModal()">
-            <span>1$ = {{ apiService.exchangeRate() | number:'1.2-2' }}₺</span>
-          </button>
+          @if (authService.isAdmin()) {
+            <button type="button" class="header-control-btn tabular-nums" (click)="openRateModal()">
+              <span>1$ = {{ apiService.exchangeRate() | number:'1.2-2' }}₺</span>
+            </button>
+          }
           <button type="button" class="header-control-btn" (click)="apiService.toggleCurrency()">
             <span>{{ apiService.isTryCurrency() ? 'TRY (₺)' : 'USD ($)' }}</span>
           </button>
@@ -221,16 +223,18 @@
         </div>
 
         <div class="header-right">
-          <!-- Group 1: Unified Currency & Exchange Rate Capsule -->
+          <!-- Group 1: Unified Currency & Admin Exchange Rate Capsule -->
           <div class="header-capsule desktop-header-control">
-            <button
-              type="button"
-              class="capsule-btn tabular-nums"
-              (click)="openRateModal()"
-              [title]="t('shell.exchangeRateTooltip')">
-              <span>1$ = {{ apiService.exchangeRate() | number:'1.2-2' }}₺</span>
-            </button>
-            <span class="capsule-sep" aria-hidden="true"></span>
+            @if (authService.isAdmin()) {
+              <button
+                type="button"
+                class="capsule-btn tabular-nums"
+                (click)="openRateModal()"
+                [title]="t('shell.exchangeRateTooltip')">
+                <span>1$ = {{ apiService.exchangeRate() | number:'1.2-2' }}₺</span>
+              </button>
+              <span class="capsule-sep" aria-hidden="true"></span>
+            }
             <button
               type="button"
               class="capsule-btn capsule-btn-strong"
@@ -267,7 +271,7 @@
               [class.active]="isShopDropdownOpen"
               [title]="t('shell.shopDropdown.tooltip')">
               <span class="store-icon"><i class="fa-solid fa-store" aria-hidden="true"></i></span>
-              <span class="store-id tabular-nums">{{ apiService.activeShopId() || t('shell.apiStatus.missing') }}</span>
+              <span class="store-id">{{ apiService.activeShopDisplayName() || t('shell.shopDropdown.connectNew') }}</span>
               <i class="fa-solid fa-chevron-down text-[10px] dropdown-chevron" [class.rotated]="isShopDropdownOpen" aria-hidden="true"></i>
             </button>
 

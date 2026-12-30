@@ -1,4 +1,4 @@
-import { Injectable, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { HttpClient, HttpEvent, HttpResponse } from '@angular/common/http';
 import { TRANSLOCO_LOADER, TranslocoService } from '@jsverse/transloco';
 import { Observable } from 'rxjs';
@@ -640,6 +640,12 @@ export class EtsyApiService {
 
   // Global UI Signals (Multi-Tenant: asla sabit başka mağaza ID'si ile başlamaz)
   readonly activeShopId = signal<string>('');
+  readonly activeShopDisplayName = computed(() => {
+    const id = this.activeShopId().trim();
+    if (!id) return '';
+    const match = this.connectedShops().find(s => s.shopId === id);
+    return match?.shopName && match.shopName.trim() ? match.shopName.trim() : id;
+  });
   readonly exchangeRate = signal<number>(49.12);
   readonly isTryCurrency = signal<boolean>(true);
   readonly isSidebarCollapsed = signal<boolean>(false);
@@ -1444,15 +1450,42 @@ export class EtsyApiService {
     return this.http.post<{ success?: boolean; message?: string }>(`${this.API_BASE}/api/etsy/settings/credentials`, payload);
   }
 
-  getEtsyConnectUrl(shopId?: string, redirectUri?: string): Observable<{ url: string; state: string; redirectUri: string; shopId: string }> {
-    const id = shopId || this.activeShopId();
-    let url = `${this.API_BASE}/api/etsy/oauth/connect-url?shopId=${encodeURIComponent(id)}`;
-    if (redirectUri) url += `&redirectUri=${encodeURIComponent(redirectUri)}`;
-    return this.http.get<{ url: string; state: string; redirectUri: string; shopId: string }>(url);
+  getEtsyConnectUrl(shopId?: string, redirectUri?: string): Observable<{ url: string; state: string; redirectUri: string; shopId?: string }> {
+    const params: string[] = [];
+    const trimmedShopId = shopId?.trim();
+    if (trimmedShopId) params.push(`shopId=${encodeURIComponent(trimmedShopId)}`);
+    if (redirectUri) params.push(`redirectUri=${encodeURIComponent(redirectUri)}`);
+    const query = params.length > 0 ? `?${params.join('&')}` : '';
+    return this.http.get<{ url: string; state: string; redirectUri: string; shopId?: string }>(`${this.API_BASE}/api/etsy/oauth/connect-url${query}`);
   }
 
-  exchangeEtsyCode(payload: { shopId: string; code: string; state?: string; codeVerifier?: string; redirectUri?: string }): Observable<any> {
+  exchangeEtsyCode(payload: { shopId?: string; code: string; state?: string; codeVerifier?: string; redirectUri?: string }): Observable<any> {
     return this.http.post<any>(`${this.API_BASE}/api/etsy/oauth/exchange-code`, payload);
+  }
+
+  disconnectEtsyShop(shopId: string): Observable<{ success?: boolean; disconnectedShopId?: string; token?: string; user?: User; message?: string }> {
+    return this.http.delete<{ success?: boolean; disconnectedShopId?: string; token?: string; user?: User; message?: string }>(
+      `${this.API_BASE}/api/etsy/oauth/disconnect/${encodeURIComponent(shopId)}`
+    );
+  }
+
+  applyConnectedShopSession(nextShopId: string | null, refreshedToken?: string | null, updatedUser?: User | null): void {
+    if (refreshedToken && updatedUser) {
+      this.authService.setSession(refreshedToken, updatedUser);
+    }
+
+    const normalized = (nextShopId ?? '').trim();
+    this.activeShopId.set(normalized);
+    try {
+      if (normalized) {
+        localStorage.setItem('etsy_active_shop_id', normalized);
+      } else {
+        localStorage.removeItem('etsy_active_shop_id');
+      }
+    } catch {}
+
+    this.loadConnectedShops();
+    this.verifyApiConnection();
   }
 
   // ── Resmî Navlungo Store & Shipping APIs (delegated to NavlungoApiService) ──

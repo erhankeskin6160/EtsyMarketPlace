@@ -1,7 +1,7 @@
 namespace EtsyMarketPlace.Api.Models;
 
 public sealed record ExchangeCodeApiRequest(
-    string ShopId,
+    string? ShopId,
     string Code,
     string? State,
     string? CodeVerifier,

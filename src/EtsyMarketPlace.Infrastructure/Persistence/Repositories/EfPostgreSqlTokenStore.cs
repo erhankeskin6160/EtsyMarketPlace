@@ -99,13 +99,17 @@ public sealed class EfPostgreSqlTokenStore : IEtsyTokenStore
         }
     }
 
-    public async Task SaveAsync(string shopId, EtsyOAuthToken token, CancellationToken cancellationToken = default)
+    public Task SaveAsync(string shopId, EtsyOAuthToken token, CancellationToken cancellationToken = default) =>
+        SaveAsync(shopId, token, shopName: null, cancellationToken);
+
+    public async Task SaveAsync(string shopId, EtsyOAuthToken token, string? shopName, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(shopId) || token is null) return;
 
         try
         {
             var normalizedShopId = shopId.Trim();
+            var normalizedShopName = string.IsNullOrWhiteSpace(shopName) ? null : shopName.Trim();
             await using var lease = await _dbLease.AcquireAsync(cancellationToken);
             var context = lease.Context;
 
@@ -118,10 +122,18 @@ public sealed class EfPostgreSqlTokenStore : IEtsyTokenStore
                 shop = new ShopConnection
                 {
                     ShopId = normalizedShopId,
-                    ShopName = normalizedShopId,
+                    ShopName = normalizedShopName ?? normalizedShopId,
                     IsActive = true
                 };
                 context.ShopConnections.Add(shop);
+            }
+            else
+            {
+                shop.IsActive = true;
+                if (!string.IsNullOrWhiteSpace(normalizedShopName))
+                {
+                    shop.ShopName = normalizedShopName;
+                }
             }
 
             var existing = await context.OAuthTokens
@@ -150,13 +162,13 @@ public sealed class EfPostgreSqlTokenStore : IEtsyTokenStore
             }
 
             await context.SaveChangesAsync(cancellationToken);
-            _logger.LogInformation("Etsy OAuth token PostgreSQL'e başarıyla kaydedildi (ShopId: {ShopId})", normalizedShopId);
+            _logger.LogInformation("Etsy OAuth token PostgreSQL'e başarıyla kaydedildi (ShopId: {ShopId}, ShopName: {ShopName})", normalizedShopId, shop.ShopName);
         }
         catch (Exception ex) when (IsDatabaseUnavailableException(ex))
         {
             _logger.LogWarning(ex, "PostgreSQL çevrimdışı, OAuth token SQLite yedeğine kaydediliyor (ShopId: {ShopId})", shopId);
             if (_fallbackStore != null)
-                await _fallbackStore.SaveAsync(shopId, token, cancellationToken);
+                await _fallbackStore.SaveAsync(shopId, token, shopName, cancellationToken);
             else
                 throw;
         }
@@ -164,9 +176,47 @@ public sealed class EfPostgreSqlTokenStore : IEtsyTokenStore
         {
             _logger.LogError(ex, "PostgreSQL'e OAuth token kaydedilirken hata oluştu (ShopId: {ShopId}): {Message}", shopId, ex.Message);
             if (_fallbackStore != null)
-                await _fallbackStore.SaveAsync(shopId, token, cancellationToken);
+                await _fallbackStore.SaveAsync(shopId, token, shopName, cancellationToken);
             else
                 throw;
+        }
+    }
+
+    public async Task DeleteAsync(string shopId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(shopId)) return;
+        var normalizedShopId = shopId.Trim();
+
+        try
+        {
+            await using var lease = await _dbLease.AcquireAsync(cancellationToken);
+            var context = lease.Context;
+
+            var existingToken = await context.OAuthTokens
+                .FirstOrDefaultAsync(t => t.ShopId == normalizedShopId, cancellationToken);
+            if (existingToken is not null)
+            {
+                context.OAuthTokens.Remove(existingToken);
+            }
+
+            var shop = await context.ShopConnections
+                .FirstOrDefaultAsync(s => s.ShopId == normalizedShopId, cancellationToken);
+            if (shop is not null)
+            {
+                shop.IsActive = false;
+            }
+
+            await context.SaveChangesAsync(cancellationToken);
+            _logger.LogInformation("Etsy OAuth token PostgreSQL'den kaldırıldı (ShopId: {ShopId})", normalizedShopId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "PostgreSQL'den OAuth token silinirken hata oluştu (ShopId: {ShopId}): {Message}", normalizedShopId, ex.Message);
+        }
+
+        if (_fallbackStore != null)
+        {
+            await _fallbackStore.DeleteAsync(normalizedShopId, cancellationToken);
         }
     }
 
@@ -180,6 +230,7 @@ public sealed class EfPostgreSqlTokenStore : IEtsyTokenStore
             var shops = await context.ShopConnections
                 .AsNoTracking()
                 .Include(s => s.OAuthToken)
+                .Where(s => s.IsActive && s.OAuthToken != null)
                 .ToListAsync(cancellationToken);
 
             if (shops.Count == 0)
