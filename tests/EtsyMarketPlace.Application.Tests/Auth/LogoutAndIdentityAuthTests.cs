@@ -264,6 +264,31 @@ public sealed class LogoutAndIdentityAuthTests
     }
 
     [Fact]
+    public async Task RegisterUserHandler_WithUntrustedShopId_ShouldIgnoreShopIdAndAssignEmptyList()
+    {
+        var repo = new InMemoryUserRepo();
+        var jwt = new JwtTokenService(Secret);
+        var handler = new RegisterUserHandler(repo, jwt, identityAuthService: null);
+
+        var response = await handler.Handle(new RegisterUserRequest
+        {
+            Username = "attackeruser",
+            Email = "attacker@etsy.com",
+            Password = "Password123!",
+            ShopId = "53236321"
+        }, CancellationToken.None);
+
+        Assert.True(response.Success);
+        var auth = Assert.IsType<AuthResponse>(response.Data);
+        Assert.NotNull(auth.User);
+        Assert.Empty(auth.User.AssignedShopIds);
+
+        var (isValid, principal, _, _, _) = jwt.ValidateToken(auth.Token);
+        Assert.True(isValid);
+        Assert.Empty(principal!.FindAll("shop_id"));
+    }
+
+    [Fact]
     public void JwtTokenService_SuperAdminRole_ShouldAlsoCarryAdminRoleClaim()
     {
         var jwt = new JwtTokenService(Secret);

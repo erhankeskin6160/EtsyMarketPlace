@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal } from '@angular/core';
 import { HttpClient, HttpEvent, HttpResponse } from '@angular/common/http';
 import { TRANSLOCO_LOADER, TranslocoService } from '@jsverse/transloco';
 import { Observable } from 'rxjs';
@@ -12,6 +12,7 @@ import {
   ShopAccountingProfileDto
 } from '../models/income-statement.models';
 import { User, UpdateUserRequest, AuditLog, SystemStats } from '../models/auth.models';
+import { AuthService } from './auth.service';
 import { environment } from '../../../environments/environment';
 import {
   CreateNavlungoStorePayloadDto,
@@ -631,13 +632,14 @@ export interface SystemVersionResponseDto {
 })
 export class EtsyApiService {
   private http = inject(HttpClient);
+  private authService = inject(AuthService);
   private navlungoApi = inject(NavlungoApiService);
   private marketApi = inject(EtsyMarketResearchApiService);
   private transloco = inject(TRANSLOCO_LOADER, { optional: true }) ? inject(TranslocoService) : null;
   private readonly API_BASE = environment.apiBaseUrl;
 
-  // Global UI Signals
-  readonly activeShopId = signal<string>(environment.defaultShopId);
+  // Global UI Signals (Multi-Tenant: asla sabit başka mağaza ID'si ile başlamaz)
+  readonly activeShopId = signal<string>('');
   readonly exchangeRate = signal<number>(49.12);
   readonly isTryCurrency = signal<boolean>(true);
   readonly isSidebarCollapsed = signal<boolean>(false);
@@ -646,9 +648,11 @@ export class EtsyApiService {
   readonly connectedShops = signal<EtsyConnectedShopDto[]>([]);
 
   // Live Token & API Connection Signals
-  readonly tokenStatus = signal<'connected' | 'expired' | 'missing' | 'error' | 'checking'>('checking');
+  readonly tokenStatus = signal<'connected' | 'expired' | 'missing' | 'error' | 'checking'>('missing');
   readonly tokenExpiresAt = signal<string | null>(null);
-  readonly tokenDetails = signal<string>(this.translateOrFallback('shell.apiStatus.checking', 'Kontrol ediliyor...'));
+  readonly tokenDetails = signal<string>(this.translateOrFallback('shell.apiStatus.missing', 'Etsy API Bağlı Değil'));
+
+  private lastSyncedUserKey: string | null = null;
 
   private translateOrFallback(key: string, fallback: string, params?: Record<string, unknown>): string {
     const translated = this.transloco?.translate(key, params);
@@ -656,22 +660,93 @@ export class EtsyApiService {
   }
 
   constructor() {
-    try {
-      const savedShop = localStorage.getItem('etsy_active_shop_id');
-      if (savedShop && savedShop.trim()) {
-        this.activeShopId.set(savedShop.trim());
-      }
-    } catch {}
     this.fetchLiveExchangeRate();
-    this.verifyApiConnection();
+
+    // Kullanıcı oturumu (giriş / kayıt / çıkış / kullanıcı değişimi) ile mağaza bağlamını tam izole senkronize et
+    effect(() => {
+      const user = this.authService.currentUser();
+      this.syncShopContextForUser(user);
+    }, { allowSignalWrites: true });
+  }
+
+  private resetShopContext(): void {
+    this.activeShopId.set('');
+    this.connectedShops.set([]);
+    this.tokenStatus.set('missing');
+    this.tokenExpiresAt.set(null);
+    this.tokenDetails.set(this.translateOrFallback('shell.apiStatus.missing', 'Etsy API Bağlı Değil'));
+    try {
+      localStorage.removeItem('etsy_active_shop_id');
+    } catch {}
+  }
+
+  private syncShopContextForUser(user: User | null): void {
+    if (!user) {
+      this.lastSyncedUserKey = null;
+      this.resetShopContext();
+      return;
+    }
+
+    const assignedShops = (user.assignedShopIds || [])
+      .map(s => (s || '').trim())
+      .filter(Boolean);
+    const userKey = `${user.id}|${user.role}|${assignedShops.join(',')}`;
+    if (this.lastSyncedUserKey === userKey) {
+      return;
+    }
+    this.lastSyncedUserKey = userKey;
+
+    const isAdmin = user.role === 'Admin' || user.role === 'SuperAdmin';
+    let savedShop = '';
+    try {
+      savedShop = (localStorage.getItem('etsy_active_shop_id') || '').trim();
+    } catch {}
+
+    if (!isAdmin) {
+      if (assignedShops.length === 0) {
+        this.resetShopContext();
+        return;
+      }
+
+      const resolvedShop = assignedShops.includes(savedShop) ? savedShop : assignedShops[0];
+      this.activeShopId.set(resolvedShop);
+      try {
+        localStorage.setItem('etsy_active_shop_id', resolvedShop);
+      } catch {}
+      this.verifyApiConnection();
+      this.loadConnectedShops();
+      return;
+    }
+
+    // Admin / SuperAdmin
+    const adminShop = savedShop || assignedShops[0] || '';
+    this.activeShopId.set(adminShop);
+    if (adminShop) {
+      this.verifyApiConnection();
+    } else {
+      this.tokenStatus.set('missing');
+      this.tokenExpiresAt.set(null);
+      this.tokenDetails.set(this.translateOrFallback('shell.apiStatus.missing', 'Etsy API Bağlı Değil'));
+    }
     this.loadConnectedShops();
   }
 
   /** Checks live Etsy OAuth v3 token validity on VDS and updates reactive signals */
   verifyApiConnection(): void {
+    const shopId = this.activeShopId().trim();
+    if (!shopId) {
+      this.tokenStatus.set('missing');
+      this.tokenExpiresAt.set(null);
+      this.tokenDetails.set(this.translateOrFallback('shell.apiStatus.missing', 'Etsy API Bağlı Değil'));
+      return;
+    }
+
     this.tokenStatus.set('checking');
-    this.checkTokenStatus().subscribe({
+    this.checkTokenStatus(shopId).subscribe({
       next: (res) => {
+        if (this.activeShopId().trim() !== shopId) {
+          return;
+        }
         this.tokenExpiresAt.set(res.expiresAt);
         if (res.exists && !res.isExpired) {
           this.tokenStatus.set('connected');
@@ -682,6 +757,9 @@ export class EtsyApiService {
           // Access token dolmuşsa kullanıcıyı rahatsız etmeden önce sessizce Etsy'den yenilemeyi dene
           this.refreshToken(res.shopId).subscribe({
             next: (refreshRes) => {
+              if (this.activeShopId().trim() !== shopId) {
+                return;
+              }
               if (refreshRes && !refreshRes.isExpired) {
                 this.tokenStatus.set('connected');
                 this.tokenExpiresAt.set(refreshRes.expiresAt ?? null);
@@ -697,6 +775,9 @@ export class EtsyApiService {
               }
             },
             error: () => {
+              if (this.activeShopId().trim() !== shopId) {
+                return;
+              }
               this.tokenStatus.set('expired');
               const dateStr = res.expiresAt ? res.expiresAt.slice(0, 10) : '';
               this.tokenDetails.set(
@@ -710,7 +791,11 @@ export class EtsyApiService {
         }
       },
       error: (err) => {
-        if (err.status === 404) {
+        if (this.activeShopId().trim() !== shopId) {
+          return;
+        }
+        this.tokenExpiresAt.set(null);
+        if (err.status === 404 || err.status === 403 || err.status === 401) {
           this.tokenStatus.set('missing');
           this.tokenDetails.set(this.translateOrFallback('shell.apiStatus.missing', 'Etsy API Bağlı Değil'));
         } else {
@@ -722,27 +807,33 @@ export class EtsyApiService {
   }
 
   loadConnectedShops(): void {
+    if (!this.authService.currentUser()) {
+      this.connectedShops.set([]);
+      return;
+    }
+
+    const expectedUserId = this.authService.currentUser()?.id;
     this.http.get<{ shops?: EtsyConnectedShopDto[]; data?: EtsyConnectedShopDto[] }>(`${this.API_BASE}/api/etsy/token/connected-shops`).subscribe({
       next: (res) => {
+        if (this.authService.currentUser()?.id !== expectedUserId) {
+          return;
+        }
         const list: EtsyConnectedShopDto[] = Array.isArray(res) ? res : (res?.data || []);
-        if (list.length > 0) {
-          this.connectedShops.set(list);
-        } else {
-          this.connectedShops.set([{
-            shopId: this.activeShopId(),
-            shopName: this.activeShopId(),
-            isActive: true,
-            isExpired: false
-          }]);
+        this.connectedShops.set(list);
+        if (list.length > 0 && !this.activeShopId().trim()) {
+          const firstShopId = list[0].shopId;
+          this.activeShopId.set(firstShopId);
+          try {
+            localStorage.setItem('etsy_active_shop_id', firstShopId);
+          } catch {}
+          this.verifyApiConnection();
         }
       },
       error: () => {
-        this.connectedShops.set([{
-          shopId: this.activeShopId(),
-          shopName: this.activeShopId(),
-          isActive: true,
-          isExpired: false
-        }]);
+        if (this.authService.currentUser()?.id !== expectedUserId) {
+          return;
+        }
+        this.connectedShops.set([]);
       }
     });
   }

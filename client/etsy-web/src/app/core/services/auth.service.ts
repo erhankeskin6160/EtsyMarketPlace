@@ -121,6 +121,7 @@ export class AuthService {
     try {
       localStorage.removeItem(this.TOKEN_KEY);
       localStorage.removeItem(this.USER_KEY);
+      localStorage.removeItem('etsy_active_shop_id');
     } catch {
       // Ignore storage access errors
     }

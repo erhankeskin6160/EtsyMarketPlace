@@ -413,7 +413,7 @@ export class AiSettingsService {
       const signature = `${expectedUserId}:${legacySettingsJson}`;
 
       if (!this.migratedPayloads.has(signature)) {
-        const shopId = environment.defaultShopId || '53236321';
+        const shopId = this.resolveCurrentShopId();
         try {
           const res = await firstValueFrom(
             this.http.post<MigrateUserAiKeysResultDto>(
@@ -452,8 +452,19 @@ export class AiSettingsService {
     this.hydrateFromBackend(expectedUserId, preserveLegacyOnEmpty);
   }
 
+  private resolveCurrentShopId(): string {
+    const userShops = this.authService?.currentUser()?.assignedShopIds || [];
+    try {
+      const saved = (localStorage.getItem('etsy_active_shop_id') || '').trim();
+      if (saved) {
+        return saved;
+      }
+    } catch {}
+    return (userShops[0] || '').trim();
+  }
+
   private hydrateFromBackend(expectedUserId: string | null, preserveLegacyOnEmpty = false): void {
-    const shopId = environment.defaultShopId || '53236321';
+    const shopId = this.resolveCurrentShopId();
     this.http.get<{ exists: boolean; settingsJson: string }>(`${environment.apiBaseUrl}/api/settings/ai?shopId=${shopId}`).subscribe({
       next: (res) => {
         // Oturum değiştiyse eski isteğin yanıtını yok say (kullanıcılar arası sızıntıyı engelle)
@@ -502,7 +513,7 @@ export class AiSettingsService {
   }
 
   public refreshSummary(expectedUserId: string | null = this.activeUserId): void {
-    const shopId = environment.defaultShopId || '53236321';
+    const shopId = this.resolveCurrentShopId();
     this.http.get<AiSettingsSummaryDto>(`${environment.apiBaseUrl}/api/settings/ai/summary?shopId=${shopId}`).subscribe({
       next: (summary) => {
         if (this.activeUserId !== expectedUserId) {
@@ -579,7 +590,7 @@ export class AiSettingsService {
     }
 
     // Persist to central VDS backend database (PostgreSQL user_ai_settings)
-    const shopId = environment.defaultShopId || '53236321';
+    const shopId = this.resolveCurrentShopId();
     try {
       const res = await firstValueFrom(
         this.http.post<{ success: boolean; message?: string }>(
@@ -667,7 +678,7 @@ export class AiSettingsService {
       };
     }
 
-    const shopId = environment.defaultShopId || '53236321';
+    const shopId = this.resolveCurrentShopId();
     const trimmedKey = (key || '').trim();
     const trimmedModel = (model || '').trim();
 

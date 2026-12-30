@@ -46,11 +46,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
           </div>
 
           <div class="form-group">
-            <label>{{ t('auth.register.shopIdLabel') }}</label>
-            <input type="text" [(ngModel)]="shopId" name="shopId" class="form-input" [placeholder]="t('auth.register.shopIdPlaceholder')" />
-          </div>
-
-          <div class="form-group">
             <label>{{ t('auth.register.passwordLabel') }}</label>
             <input type="password" [(ngModel)]="password" name="password" class="form-input" [placeholder]="t('auth.register.passwordPlaceholder')" required minlength="6" />
           </div>
@@ -183,11 +178,9 @@ export class RegisterComponent {
     this.loading = true;
     this.errorMessage = '';
 
-    const trimmedShopId = this.shopId.trim();
     this.authService.register({
       username: this.username.trim(),
       email: this.email.trim(),
-      shopId: trimmedShopId || undefined,
       password: this.password
     }).pipe(takeUntilDestroyed(this.destroyRef)).pipe(markForCheckOnEmit(this._onPushCdr)).subscribe({
       next: res => {

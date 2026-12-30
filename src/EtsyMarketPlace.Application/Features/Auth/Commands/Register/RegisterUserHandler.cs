@@ -26,11 +26,12 @@ public class RegisterUserHandler(
 
         if (identityAuthService is not null)
         {
+            // Güvenlik (IDOR / Multi-Tenant): Anonim kendi kendine kayıtta doğrulanmamış shopId asla atanmaz.
             var regResult = await identityAuthService.RegisterAsync(
                 request.Username,
                 request.Email,
                 request.Password,
-                request.ShopId,
+                shopId: null,
                 cancellationToken);
 
             if (!regResult.Succeeded || regResult.Data is null)
@@ -53,7 +54,8 @@ public class RegisterUserHandler(
             }
 
             var (hash, salt) = PasswordHasher.HashPassword(request.Password);
-            var assignedShops = string.IsNullOrWhiteSpace(request.ShopId) ? new List<string>() : new List<string> { request.ShopId.Trim() };
+            // Güvenlik (IDOR / Multi-Tenant): Anonim kendi kendine kayıtta doğrulanmamış shopId asla atanmaz.
+            var assignedShops = new List<string>();
             var starterPlan = SubscriptionFeatureKeys.GetDefaultPlans().First(p => p.Id == SubscriptionPlanCode.Starter);
 
             newUser = new AppUser(

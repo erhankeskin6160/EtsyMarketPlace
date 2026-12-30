@@ -241,7 +241,7 @@
         <div class="store-dropdown-container">
           <button class="store-badge-btn" (click)="toggleShopDropdown($event)" [class.active]="isShopDropdownOpen" [title]="t('shell.shopDropdown.tooltip')">
             <span class="store-icon"><i class="fa-solid fa-store text-orange-400"></i></span>
-            <span class="store-id">{{ apiService.activeShopId() }}</span>
+            <span class="store-id">{{ apiService.activeShopId() || t('shell.apiStatus.missing') }}</span>
             <i class="fa-solid fa-chevron-down text-xs dropdown-chevron" [class.rotated]="isShopDropdownOpen"></i>
           </button>
 

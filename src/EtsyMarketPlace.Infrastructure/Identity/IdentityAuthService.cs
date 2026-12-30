@@ -179,9 +179,8 @@ public sealed class IdentityAuthService : IIdentityAuthService
     {
         var cleanUsername = username.Trim();
         var cleanEmail = email.Trim().ToLowerInvariant();
-        var assignedShops = string.IsNullOrWhiteSpace(shopId)
-            ? new List<string>()
-            : new List<string> { shopId.Trim() };
+        // Güvenlik (IDOR / Multi-Tenant): Anonim kendi kendine kayıtta doğrulanmamış shopId asla atanmaz.
+        var assignedShops = new List<string>();
         var starterPlan = SubscriptionFeatureKeys.GetDefaultPlans().First(p => p.Id == SubscriptionPlanCode.Starter);
         var now = DateTime.UtcNow;
 

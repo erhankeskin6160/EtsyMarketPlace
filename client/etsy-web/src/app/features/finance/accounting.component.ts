@@ -331,15 +331,15 @@ export class AccountingComponent implements OnInit {
   showSyncModal = false;
   isSavingReserve = false;
   reserveSnapshot: EtsyPaymentReserveSnapshotDto = {
-    shopId: '53236321',
-    currentBalanceTry: -1231.14,
-    pendingBalanceTry: 8741.38,
-    totalFundsTry: 7510.24,
-    reservePercent: 75,
-    reserveHoldDays: 60,
-    reevaluationDate: 'November 30',
-    reserveSummaryText: '75% in reserve for 60 days. Next review: November 30',
-    lastUpdatedUtc: new Date().toISOString()
+    shopId: '',
+    currentBalanceTry: 0,
+    pendingBalanceTry: 0,
+    totalFundsTry: 0,
+    reservePercent: 0,
+    reserveHoldDays: 0,
+    reevaluationDate: '',
+    reserveSummaryText: '',
+    lastUpdatedUtc: ''
   };
 
   // Order List & Filtering
