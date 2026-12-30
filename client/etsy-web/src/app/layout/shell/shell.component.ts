@@ -17,6 +17,7 @@ import { OrdersService } from '../../core/services/orders.service';
 import { FloatingCopilotComponent } from '../copilot/floating-copilot.component';
 import { AiModelsSettingsComponent } from '../../features/settings/ai-models-settings.component';
 import { AiLogoComponent } from '../../core/components/ai-logo.component';
+import { TagleroLogoComponent } from '../../core/components/taglero-logo.component';
 import { LanguageSwitcherComponent } from '../../core/components/language-switcher.component';
 
 @Component({
@@ -31,6 +32,7 @@ import { LanguageSwitcherComponent } from '../../core/components/language-switch
     FloatingCopilotComponent,
     AiModelsSettingsComponent,
     AiLogoComponent,
+    TagleroLogoComponent,
     LanguageSwitcherComponent
   ],
   templateUrl: './shell.component.html',

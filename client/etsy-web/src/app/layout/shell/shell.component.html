@@ -15,11 +15,11 @@
     [class.drawer-open]="breakpointService.isDrawerOpen()">
     <div class="sidebar-header">
       <div class="brand">
-        <span class="brand-icon"><i class="fa-solid fa-store text-orange-500" aria-hidden="true"></i></span>
-        <div class="brand-text" *ngIf="!apiService.isSidebarCollapsed() || breakpointService.isCompactLayout()">
-          <span class="brand-title">EtsyMarketPlace</span>
-          <span class="brand-sub">{{ t('shell.brandSub') }}</span>
-        </div>
+        <app-taglero-logo
+          [size]="32"
+          [showWordmark]="!apiService.isSidebarCollapsed() || breakpointService.isCompactLayout()"
+          [subtitle]="t('shell.brandSub')">
+        </app-taglero-logo>
       </div>
       <button
         *ngIf="!breakpointService.isCompactLayout()"

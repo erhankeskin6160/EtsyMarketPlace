@@ -8,18 +8,19 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { AuthService } from '../../core/services/auth.service';
 import { LanguageService } from '../../core/i18n/language.service';
 import { LanguageSwitcherComponent } from '../../core/components/language-switcher.component';
+import { TagleroLogoComponent } from '../../core/components/taglero-logo.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, TranslocoDirective, LanguageSwitcherComponent],
+  imports: [CommonModule, FormsModule, RouterModule, TranslocoDirective, LanguageSwitcherComponent, TagleroLogoComponent],
   template: `
     <div class="auth-container" *transloco="let t">
       <div class="auth-card">
         <div class="auth-top-bar">
-          <div class="brand-badge">{{ t('auth.login.badge') }}</div>
+          <app-taglero-logo [size]="30" [showWordmark]="true"></app-taglero-logo>
           <app-language-switcher></app-language-switcher>
         </div>
         <div class="auth-header">
