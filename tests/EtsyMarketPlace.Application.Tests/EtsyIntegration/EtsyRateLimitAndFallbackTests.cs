@@ -4,12 +4,15 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using EtsyMarketPlace.Application.Banking;
 using EtsyMarketPlace.Application.EtsyIntegration;
+using EtsyMarketPlace.Application.ListingOptimization;
 using EtsyMarketPlace.Domain.Banking;
 using EtsyMarketPlace.Infrastructure.EtsyIntegration;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace EtsyMarketPlace.Application.Tests.EtsyIntegration;
@@ -286,6 +289,150 @@ public sealed class EtsyRateLimitAndFallbackTests
         Assert.False(stale.LedgerOk);
         Assert.Equal(320m, stale.GrossSales);
         Assert.Contains("son başarılı önbellek", stale.LedgerWarning);
+    }
+
+    [Fact]
+    public async Task EtsyListingApiClient_UpdateListingPropertyAsync_RetriesOnPerSecond429AndSucceeds()
+    {
+        var shopId = $"shop-prop-429-retry-{Guid.NewGuid():N}";
+        var attempts = 0;
+        var capturedBodies = new List<string>();
+        using var httpClient = new HttpClient(new AsyncStubHttpMessageHandler(async (req, ct) =>
+        {
+            var body = req.Content is not null ? await req.Content.ReadAsStringAsync(ct) : string.Empty;
+            capturedBodies.Add(body);
+            var call = Interlocked.Increment(ref attempts);
+            if (call <= 2)
+            {
+                var resp = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+                {
+                    Content = new StringContent("{\"error\":\"Exceeded per second rate limit\"}")
+                };
+                resp.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromMilliseconds(50));
+                return resp;
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}")
+            };
+        }));
+
+        var client = CreateListingApiClient(httpClient, shopId);
+        var (success, error) = await client.UpdateListingPropertyAsync(
+            shopId,
+            4652685222L,
+            new ListingAttributeInput(570246213615L, [12345L], ["Lion"]),
+            CancellationToken.None);
+
+        Assert.True(success, $"Expected retry to succeed, got error: {error}");
+        Assert.Null(error);
+        Assert.Equal(3, attempts);
+        Assert.Equal(3, capturedBodies.Count);
+        Assert.All(capturedBodies, b => Assert.Contains("value_ids%5B%5D=12345", b));
+    }
+
+    [Fact]
+    public async Task EtsyListingApiClient_UpdateListingPropertyAsync_DailyLimit429_FailsFastWithoutRetry()
+    {
+        var shopId = $"shop-prop-429-daily-{Guid.NewGuid():N}";
+        var attempts = 0;
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(_ =>
+        {
+            Interlocked.Increment(ref attempts);
+            var resp = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            {
+                Content = new StringContent("{\"error\":\"Exceeded daily rate limit\"}")
+            };
+            resp.Headers.Add("x-remaining-today", "0");
+            return resp;
+        }));
+
+        var client = CreateListingApiClient(httpClient, shopId);
+        var sw = Stopwatch.StartNew();
+        var (success, error) = await client.UpdateListingPropertyAsync(
+            shopId,
+            4652685222L,
+            new ListingAttributeInput(570246213615L, [12345L], ["Lion"]),
+            CancellationToken.None);
+        sw.Stop();
+
+        Assert.False(success);
+        Assert.Contains("429", error);
+        Assert.Equal(1, attempts);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"Expected fast fail on daily limit, took {sw.Elapsed}");
+    }
+
+    [Fact]
+    public async Task EtsyOutboundGate_AdaptivePerSecondPacing_PausesBrieflyWhenRemainingThisSecondIsZero()
+    {
+        var shopId = $"shop-pacing-{Guid.NewGuid():N}";
+        var calls = 0;
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(_ =>
+        {
+            var call = Interlocked.Increment(ref calls);
+            var resp = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}")
+            };
+            resp.Headers.Add("x-limit-per-second", "5");
+            resp.Headers.Add("x-remaining-this-second", call == 1 ? "0" : "4");
+            return resp;
+        }));
+
+        var client = CreateListingApiClient(httpClient, shopId);
+        var first = await client.UpdateListingPropertyAsync(
+            shopId,
+            4652685222L,
+            new ListingAttributeInput(200L, [1L], ["White"]),
+            CancellationToken.None);
+        Assert.True(first.Success);
+
+        var sw = Stopwatch.StartNew();
+        var second = await client.UpdateListingPropertyAsync(
+            shopId,
+            4652685222L,
+            new ListingAttributeInput(201L, [2L], ["Black"]),
+            CancellationToken.None);
+        sw.Stop();
+
+        Assert.True(second.Success);
+        Assert.Equal(2, calls);
+        Assert.True(sw.Elapsed >= TimeSpan.FromMilliseconds(850), $"Expected adaptive pacing pause when remaining=0, elapsed={sw.Elapsed}");
+    }
+
+    private static EtsyListingApiClient CreateListingApiClient(HttpClient httpClient, string shopId)
+    {
+        var tokenStore = new InMemoryTokenStore(new EtsyOAuthToken(
+            "valid-token",
+            "refresh-1",
+            DateTimeOffset.UtcNow.AddHours(1)));
+        var settings = DispatchProxy.Create<IShopSettingsRepository, StubShopSettingsProxy>();
+        var config = DispatchProxy.Create<IConfiguration, StubConfigurationProxy>();
+        return new EtsyListingApiClient(httpClient, tokenStore, new CountingOAuthService(), settings, config);
+    }
+
+    private sealed class AsyncStubHttpMessageHandler(
+        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            responder(request, cancellationToken);
+    }
+
+    public class StubShopSettingsProxy : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == nameof(IShopSettingsRepository.GetRawEtsyAppCredentialsAsync))
+            {
+                return Task.FromResult<(string? Keystring, string? SharedSecret, string? CallbackUrl)>(("test-key", "test-secret", null));
+            }
+            throw new NotSupportedException($"Unexpected call: {targetMethod?.Name}");
+        }
+    }
+
+    public class StubConfigurationProxy : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => null;
     }
 
     private sealed class InMemoryTokenStore(EtsyOAuthToken initial) : IEtsyTokenStore

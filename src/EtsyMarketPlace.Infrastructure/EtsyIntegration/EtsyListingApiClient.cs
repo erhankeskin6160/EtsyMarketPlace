@@ -56,13 +56,29 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         return (token.AccessToken, apiKeyHeader);
     }
 
+    private Task<HttpResponseMessage> SendEtsyAsync(
+        string shopId,
+        string accessToken,
+        string apiKeyHeader,
+        Func<HttpRequestMessage> requestFactory,
+        CancellationToken ct) =>
+        EtsyOutboundGate.SendAsync(shopId, async tokenCt =>
+        {
+            using var req = requestFactory();
+            req.Headers.Add("x-api-key", apiKeyHeader);
+            if (!string.IsNullOrWhiteSpace(accessToken))
+            {
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            }
+            return await _httpClient.SendAsync(req, tokenCt);
+        }, ct);
+
     public async Task<(long ListingId, string Url)> CreateDraftListingAsync(
         string shopId,
         CreateDraftListingRawRequest raw,
         CancellationToken ct)
     {
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
-        var client = _httpClient;
         var postUrl = $"https://api.etsy.com/v3/application/shops/{shopId}/listings";
 
         var formDict = new List<KeyValuePair<string, string>>
@@ -123,14 +139,10 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
             }
         }
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, postUrl)
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Post, postUrl)
         {
             Content = new FormUrlEncodedContent(formDict)
-        };
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await client.SendAsync(req, ct);
+        }, ct);
         var body = await res.Content.ReadAsStringAsync(ct);
 
         if (!res.IsSuccessStatusCode)
@@ -192,28 +204,22 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         CancellationToken ct)
     {
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
-        var client = _httpClient;
         var imgUploadUrl = $"https://api.etsy.com/v3/application/shops/{shopId}/listings/{listingId}/images";
 
-        using var imgContent = new MultipartFormDataContent();
-        var fileContent = new ByteArrayContent(imageBytes);
-        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-        imgContent.Add(fileContent, "image", fileName);
-        imgContent.Add(new StringContent(rank.ToString(CultureInfo.InvariantCulture)), "rank");
-        if (!string.IsNullOrWhiteSpace(altText))
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () =>
         {
-            var trimmedAlt = altText.Trim();
-            imgContent.Add(new StringContent(trimmedAlt.Length > 500 ? trimmedAlt[..500] : trimmedAlt), "alt_text");
-        }
-
-        using var req = new HttpRequestMessage(HttpMethod.Post, imgUploadUrl)
-        {
-            Content = imgContent
-        };
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await client.SendAsync(req, ct);
+            var imgContent = new MultipartFormDataContent();
+            var fileContent = new ByteArrayContent(imageBytes);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            imgContent.Add(fileContent, "image", fileName);
+            imgContent.Add(new StringContent(rank.ToString(CultureInfo.InvariantCulture)), "rank");
+            if (!string.IsNullOrWhiteSpace(altText))
+            {
+                var trimmedAlt = altText.Trim();
+                imgContent.Add(new StringContent(trimmedAlt.Length > 500 ? trimmedAlt[..500] : trimmedAlt), "alt_text");
+            }
+            return new HttpRequestMessage(HttpMethod.Post, imgUploadUrl) { Content = imgContent };
+        }, ct);
         if (!res.IsSuccessStatusCode)
         {
             return (false, 0);
@@ -246,11 +252,7 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
         var url = $"https://api.etsy.com/v3/application/shops/{shopId}/listings/{listingId}/images/{listingImageId}";
 
-        using var req = new HttpRequestMessage(HttpMethod.Delete, url);
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await _httpClient.SendAsync(req, cancellationToken);
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Delete, url), cancellationToken);
         return res.IsSuccessStatusCode;
     }
 
@@ -273,22 +275,17 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
         var url = $"https://api.etsy.com/v3/application/shops/{shopId}/listings/{listingId}/images";
 
-        using var imgContent = new MultipartFormDataContent();
-        imgContent.Add(new StringContent(listingImageId.ToString(CultureInfo.InvariantCulture)), "listing_image_id");
-        imgContent.Add(new StringContent(rank.ToString(CultureInfo.InvariantCulture)), "rank");
-        if (altText != null)
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () =>
         {
-            imgContent.Add(new StringContent(altText), "alt_text");
-        }
-
-        using var req = new HttpRequestMessage(HttpMethod.Post, url)
-        {
-            Content = imgContent
-        };
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await _httpClient.SendAsync(req, cancellationToken);
+            var imgContent = new MultipartFormDataContent();
+            imgContent.Add(new StringContent(listingImageId.ToString(CultureInfo.InvariantCulture)), "listing_image_id");
+            imgContent.Add(new StringContent(rank.ToString(CultureInfo.InvariantCulture)), "rank");
+            if (altText != null)
+            {
+                imgContent.Add(new StringContent(altText), "alt_text");
+            }
+            return new HttpRequestMessage(HttpMethod.Post, url) { Content = imgContent };
+        }, cancellationToken);
         return res.IsSuccessStatusCode;
     }
 
@@ -300,11 +297,7 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
         var invUrl = $"https://api.etsy.com/v3/application/listings/{listingId}/inventory";
 
-        using var req = new HttpRequestMessage(HttpMethod.Get, invUrl);
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await _httpClient.SendAsync(req, ct);
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Get, invUrl), ct);
         var body = await res.Content.ReadAsStringAsync(ct);
 
         if (res.IsSuccessStatusCode)
@@ -326,14 +319,10 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
 
         var jsonString = JsonSerializer.Serialize(payload, JsonOptions);
 
-        using var req = new HttpRequestMessage(HttpMethod.Put, invUrl)
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Put, invUrl)
         {
             Content = new StringContent(jsonString, Encoding.UTF8, "application/json")
-        };
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await _httpClient.SendAsync(req, ct);
+        }, ct);
         var body = await res.Content.ReadAsStringAsync(ct);
 
         if (res.IsSuccessStatusCode)
@@ -371,7 +360,6 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         }
 
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
-        var client = _httpClient;
         var varImgUrl = $"https://api.etsy.com/v3/application/shops/{shopId}/listings/{listingId}/variation-images";
 
         var payload = new EtsyUpdateVariationImagesRequest
@@ -380,14 +368,10 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         };
         var jsonString = JsonSerializer.Serialize(payload, JsonOptions);
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, varImgUrl)
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Post, varImgUrl)
         {
             Content = new StringContent(jsonString, Encoding.UTF8, "application/json")
-        };
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await client.SendAsync(req, ct);
+        }, ct);
         if (res.IsSuccessStatusCode)
         {
             return (true, null, variationImages.Count);
@@ -416,14 +400,10 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         };
         var json = JsonSerializer.Serialize(payload, JsonOptions);
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        using var response = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new StringContent(json, Encoding.UTF8, "application/json")
-        };
-        request.Headers.Add("x-api-key", apiKeyHeader);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var response = await _httpClient.SendAsync(request, ct);
+        }, ct);
         if (response.IsSuccessStatusCode)
         {
             return (true, null, questions.Count);
@@ -450,7 +430,6 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         CancellationToken ct)
     {
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
-        var client = _httpClient;
         var patchUrl = $"https://api.etsy.com/v3/application/shops/{shopId}/listings/{listingId}";
 
         var form = new List<KeyValuePair<string, string>>
@@ -458,14 +437,10 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
             new("state", state)
         };
 
-        using var req = new HttpRequestMessage(HttpMethod.Patch, patchUrl)
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Patch, patchUrl)
         {
             Content = new FormUrlEncodedContent(form)
-        };
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await client.SendAsync(req, ct);
+        }, ct);
         if (res.IsSuccessStatusCode)
         {
             return (true, null);
@@ -480,14 +455,9 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         try
         {
             var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
-            var client = _httpClient;
             var profUrl = $"https://api.etsy.com/v3/application/shops/{shopId}/shipping-profiles";
 
-            using var req = new HttpRequestMessage(HttpMethod.Get, profUrl);
-            req.Headers.Add("x-api-key", apiKeyHeader);
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-            using var res = await client.SendAsync(req, ct);
+            using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Get, profUrl), ct);
             if (res.IsSuccessStatusCode)
             {
                 var body = await res.Content.ReadAsStringAsync(ct);
@@ -512,15 +482,10 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         try
         {
             var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
-            var client = _httpClient;
 
             // 1. Tanımlı readiness state'leri dene
             var readyDefUrl = $"https://api.etsy.com/v3/application/shops/{shopId}/readiness-state-definitions";
-            using var req = new HttpRequestMessage(HttpMethod.Get, readyDefUrl);
-            req.Headers.Add("x-api-key", apiKeyHeader);
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-            using var res = await client.SendAsync(req, ct);
+            using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Get, readyDefUrl), ct);
             if (res.IsSuccessStatusCode)
             {
                 var body = await res.Content.ReadAsStringAsync(ct);
@@ -537,11 +502,7 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
 
             // 2. Fallback: Aktif ilanlardan birinin readiness state'ini oku
             var activeListingsUrl = $"https://api.etsy.com/v3/application/shops/{shopId}/listings/active?limit=30";
-            using var actReq = new HttpRequestMessage(HttpMethod.Get, activeListingsUrl);
-            actReq.Headers.Add("x-api-key", apiKeyHeader);
-            actReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-            using var actRes = await client.SendAsync(actReq, ct);
+            using var actRes = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Get, activeListingsUrl), ct);
             if (actRes.IsSuccessStatusCode)
             {
                 var actBody = await actRes.Content.ReadAsStringAsync(ct);
@@ -571,11 +532,7 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
 
             // 1. Resmi iade politikaları uç noktasından dene
             var policiesUrl = $"https://api.etsy.com/v3/application/shops/{shopId}/policies/return";
-            using var req = new HttpRequestMessage(HttpMethod.Get, policiesUrl);
-            req.Headers.Add("x-api-key", apiKeyHeader);
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-            using var res = await _httpClient.SendAsync(req, ct);
+            using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Get, policiesUrl), ct);
             if (res.IsSuccessStatusCode)
             {
                 var body = await res.Content.ReadAsStringAsync(ct);
@@ -597,11 +554,7 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
 
             // 2. Fallback: Aktif ilanlardan kullanılan return_policy_id değerini oku
             var activeListingsUrl = $"https://api.etsy.com/v3/application/shops/{shopId}/listings/active?limit=30";
-            using var actReq = new HttpRequestMessage(HttpMethod.Get, activeListingsUrl);
-            actReq.Headers.Add("x-api-key", apiKeyHeader);
-            actReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-            using var actRes = await _httpClient.SendAsync(actReq, ct);
+            using var actRes = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Get, activeListingsUrl), ct);
             if (actRes.IsSuccessStatusCode)
             {
                 var actBody = await actRes.Content.ReadAsStringAsync(ct);
@@ -698,14 +651,11 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
         var patchUrl = $"https://api.etsy.com/v3/application/shops/{shopId}/listings/{listingId}";
 
-        using var patchReq = new HttpRequestMessage(new HttpMethod("PATCH"), patchUrl)
+        var materializedFields = formFields as IReadOnlyList<KeyValuePair<string, string>> ?? formFields.ToList();
+        using var patchRes = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(new HttpMethod("PATCH"), patchUrl)
         {
-            Content = new FormUrlEncodedContent(formFields)
-        };
-        patchReq.Headers.Add("x-api-key", apiKeyHeader);
-        patchReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var patchRes = await _httpClient.SendAsync(patchReq, cancellationToken);
+            Content = new FormUrlEncodedContent(materializedFields)
+        }, cancellationToken);
         var patchBody = await patchRes.Content.ReadAsStringAsync(cancellationToken);
 
         if (!patchRes.IsSuccessStatusCode)
@@ -727,12 +677,7 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         var safeOffset = Math.Max(0, offset);
         var url = $"https://api.etsy.com/v3/application/shops/{Uri.EscapeDataString(shopId)}/reviews?limit={safeLimit}&offset={safeOffset}";
 
-        using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        if (!string.IsNullOrWhiteSpace(accessToken))
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await _httpClient.SendAsync(req, cancellationToken);
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Get, url), cancellationToken);
         var body = await res.Content.ReadAsStringAsync(cancellationToken);
         if (!res.IsSuccessStatusCode)
             throw new HttpRequestException($"Etsy Reviews API hatası (HTTP {(int)res.StatusCode}): {body}");
@@ -768,12 +713,7 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
         var url = $"https://api.etsy.com/v3/application/listings/{listingId}/videos";
 
-        using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        if (!string.IsNullOrWhiteSpace(accessToken))
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await _httpClient.SendAsync(req, cancellationToken);
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Get, url), cancellationToken);
         if (!res.IsSuccessStatusCode)
             return Array.Empty<EtsyListingVideoDto>();
 
@@ -802,17 +742,15 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
         var url = $"https://api.etsy.com/v3/application/shops/{Uri.EscapeDataString(shopId)}/listings/{listingId}/videos";
 
-        using var form = new MultipartFormDataContent();
-        var fileContent = new ByteArrayContent(videoBytes);
-        fileContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-        form.Add(fileContent, "video", fileName);
-        form.Add(new StringContent(fileName), "name");
-
-        using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await _httpClient.SendAsync(req, cancellationToken);
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () =>
+        {
+            var form = new MultipartFormDataContent();
+            var fileContent = new ByteArrayContent(videoBytes);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+            form.Add(fileContent, "video", fileName);
+            form.Add(new StringContent(fileName), "name");
+            return new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
+        }, cancellationToken);
         var body = await res.Content.ReadAsStringAsync(cancellationToken);
         if (!res.IsSuccessStatusCode)
             return (false, null, $"Etsy Video yükleme hatası (HTTP {(int)res.StatusCode}): {body}");
@@ -831,11 +769,7 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
         var url = $"https://api.etsy.com/v3/application/shops/{Uri.EscapeDataString(shopId)}/listings/{listingId}/videos/{videoId}";
 
-        using var req = new HttpRequestMessage(HttpMethod.Delete, url);
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await _httpClient.SendAsync(req, cancellationToken);
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Delete, url), cancellationToken);
         if (!res.IsSuccessStatusCode)
         {
             var body = await res.Content.ReadAsStringAsync(cancellationToken);
@@ -852,11 +786,7 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
         var url = $"https://api.etsy.com/v3/application/shops/{Uri.EscapeDataString(shopId)}/shipping-profiles";
 
-        using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await _httpClient.SendAsync(req, cancellationToken);
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Get, url), cancellationToken);
         if (!res.IsSuccessStatusCode)
             return Array.Empty<EtsyShippingProfileSummaryDto>();
 
@@ -887,11 +817,7 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
         var url = $"https://api.etsy.com/v3/application/shops/{Uri.EscapeDataString(shopId)}/readiness-state-definitions";
 
-        using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await _httpClient.SendAsync(req, cancellationToken);
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Get, url), cancellationToken);
         if (!res.IsSuccessStatusCode)
             return Array.Empty<EtsyReadinessStateSummaryDto>();
 
@@ -924,14 +850,7 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(effectiveShopId, ct);
         var url = $"https://api.etsy.com/v3/application/seller-taxonomy/nodes/{taxonomyId}/properties";
 
-        using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        if (!string.IsNullOrWhiteSpace(accessToken))
-        {
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        }
-
-        using var res = await _httpClient.SendAsync(req, ct);
+        using var res = await SendEtsyAsync(effectiveShopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Get, url), ct);
         var body = await res.Content.ReadAsStringAsync(ct);
         if (!res.IsSuccessStatusCode)
         {
@@ -1024,14 +943,10 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
             return (true, null);
         }
 
-        using var req = new HttpRequestMessage(HttpMethod.Put, url)
+        using var res = await SendEtsyAsync(shopId, accessToken, apiKeyHeader, () => new HttpRequestMessage(HttpMethod.Put, url)
         {
             Content = new FormUrlEncodedContent(formDict)
-        };
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using var res = await _httpClient.SendAsync(req, ct);
+        }, ct);
         if (res.IsSuccessStatusCode)
         {
             return (true, null);

@@ -14,11 +14,14 @@ internal static class EtsyOutboundGate
 {
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> _shopRefreshLocks = new();
     private static readonly ConcurrentDictionary<string, long> _shopCooldownUntilTicks = new();
+    private static readonly ConcurrentDictionary<string, long> _shopPacingUntilTicks = new();
     private static readonly ConcurrentDictionary<string, EtsyRateLimitSnapshot> _rateLimitSnapshots = new();
     private static readonly SemaphoreSlim _globalConcurrencyGate = new(3, 3);
     private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan MaxPacingDelay = TimeSpan.FromMilliseconds(1200);
     private static readonly TimeSpan MaxCooldownWindow = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan DailyLimitCooldownWindow = TimeSpan.FromSeconds(60);
+    private const int MaxTransient429Retries = 2;
 
     public static EtsyRateLimitSnapshot? GetSnapshot(string shopId) =>
         string.IsNullOrWhiteSpace(shopId) ? null : (_rateLimitSnapshots.TryGetValue(shopId, out var snap) ? snap : null);
@@ -75,10 +78,12 @@ internal static class EtsyOutboundGate
             }
         }
 
+        await WaitForAdaptivePacingAsync(shopId, cancellationToken);
+
         var response = await SendWithGateAsync(sendOnce, cancellationToken);
         var snapshot = await CaptureRateLimitTelemetryAsync(shopId, response, cancellationToken);
 
-        if ((int)response.StatusCode == 429)
+        for (var attempt = 0; attempt < MaxTransient429Retries && (int)response.StatusCode == 429; attempt++)
         {
             if (snapshot.IsDailyLimitExceeded)
             {
@@ -94,23 +99,48 @@ internal static class EtsyOutboundGate
                 return response;
             }
 
-            var delay = retryAfter.HasValue && retryAfter.Value > TimeSpan.Zero
-                ? (retryAfter.Value <= MaxRetryDelay ? retryAfter.Value : MaxRetryDelay)
-                : TimeSpan.FromSeconds(1);
+            var delay = ComputeTransient429Delay(retryAfter, attempt);
 
             response.Dispose();
             await Task.Delay(delay, cancellationToken);
             response = await SendWithGateAsync(sendOnce, cancellationToken);
             snapshot = await CaptureRateLimitTelemetryAsync(shopId, response, cancellationToken);
+        }
 
-            if ((int)response.StatusCode == 429)
-            {
-                var cooldown = snapshot.IsDailyLimitExceeded ? DailyLimitCooldownWindow : TimeSpan.FromSeconds(5);
-                _shopCooldownUntilTicks[shopId] = DateTimeOffset.UtcNow.Add(cooldown).UtcTicks;
-            }
+        if ((int)response.StatusCode == 429)
+        {
+            var cooldown = snapshot.IsDailyLimitExceeded ? DailyLimitCooldownWindow : TimeSpan.FromSeconds(5);
+            _shopCooldownUntilTicks[shopId] = DateTimeOffset.UtcNow.Add(cooldown).UtcTicks;
         }
 
         return response;
+    }
+
+    private static async Task WaitForAdaptivePacingAsync(string shopId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(shopId) || !_shopPacingUntilTicks.TryGetValue(shopId, out var pacingTicks))
+        {
+            return;
+        }
+
+        var remaining = new DateTimeOffset(pacingTicks, TimeSpan.Zero) - DateTimeOffset.UtcNow;
+        if (remaining > TimeSpan.Zero)
+        {
+            var bounded = remaining <= MaxPacingDelay ? remaining : MaxPacingDelay;
+            await Task.Delay(bounded, cancellationToken);
+        }
+    }
+
+    private static TimeSpan ComputeTransient429Delay(TimeSpan? retryAfter, int attempt)
+    {
+        if (retryAfter.HasValue && retryAfter.Value > TimeSpan.Zero)
+        {
+            return retryAfter.Value <= MaxRetryDelay ? retryAfter.Value : MaxRetryDelay;
+        }
+
+        var baseMs = attempt == 0 ? 1050 : 1800;
+        var jitterMs = Random.Shared.Next(50, 151);
+        return TimeSpan.FromMilliseconds(baseMs + jitterMs);
     }
 
     private static async Task<EtsyRateLimitSnapshot> CaptureRateLimitTelemetryAsync(
@@ -166,6 +196,14 @@ internal static class EtsyOutboundGate
             UpdatedAt: DateTimeOffset.UtcNow);
 
         _rateLimitSnapshots[shopId] = snapshot;
+
+        if ((int)response.StatusCode != 429 && remainingThisSecond.HasValue && remainingThisSecond.Value <= 1)
+        {
+            var pacingMs = remainingThisSecond.Value <= 0 ? 1050 : 350;
+            var untilTicks = DateTimeOffset.UtcNow.AddMilliseconds(pacingMs).UtcTicks;
+            _shopPacingUntilTicks.AddOrUpdate(shopId, untilTicks, (_, existing) => Math.Max(existing, untilTicks));
+        }
+
         return snapshot;
     }
 
