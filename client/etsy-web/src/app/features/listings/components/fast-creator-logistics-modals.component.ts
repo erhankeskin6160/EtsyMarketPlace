@@ -49,6 +49,10 @@ export interface FastCreatorLogisticsModalsVm {
   closeReadinessStateModal(): void;
   onNewRsMinChange(): void;
   submitCreateReadinessState(): void;
+
+  // Scope error recovery
+  isEtsyScopeError(errorText: string | null | undefined): boolean;
+  openEtsyApiSettings(): void;
 }
 
 @Component({

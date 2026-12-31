@@ -27,7 +27,7 @@ public sealed class EtsyOAuthService(HttpClient httpClient, IOptions<EtsyApiOpti
             ["response_type"] = "code",
             ["client_id"] = _options.ApiKey,
             ["redirect_uri"] = _options.RedirectUri,
-            ["scope"] = string.Join(' ', _options.Scopes),
+            ["scope"] = ResolveEffectiveScopes(),
             ["state"] = state,
             ["code_challenge"] = codeChallenge,
             ["code_challenge_method"] = "S256"
@@ -81,9 +81,7 @@ public sealed class EtsyOAuthService(HttpClient httpClient, IOptions<EtsyApiOpti
                 PendingPkceSessions.TryRemove(kvp.Key, out _);
         }
 
-        var scopes = string.Join(' ', _options.Scopes);
-        if (string.IsNullOrWhiteSpace(scopes))
-            scopes = "listings_r listings_w shops_r transactions_r billing_r";
+        var scopes = ResolveEffectiveScopes();
 
         var authBase = !string.IsNullOrWhiteSpace(_options.AuthorizationBaseUrl) ? _options.AuthorizationBaseUrl : "https://www.etsy.com/oauth/connect";
         var query = new Dictionary<string, string>
@@ -233,6 +231,31 @@ public sealed class EtsyOAuthService(HttpClient httpClient, IOptions<EtsyApiOpti
         if (token is null || string.IsNullOrWhiteSpace(token.AccessToken) || string.IsNullOrWhiteSpace(token.RefreshToken))
             throw new InvalidOperationException("Etsy OAuth yanıtı geçersiz veya eksik token içeriyor.");
         return new EtsyOAuthToken(token.AccessToken, token.RefreshToken, DateTimeOffset.UtcNow.AddSeconds(token.ExpiresIn), token.TokenType ?? "Bearer");
+    }
+
+    internal string ResolveEffectiveScopes()
+    {
+        var merged = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (_options.Scopes is not null)
+        {
+            foreach (var raw in _options.Scopes)
+            {
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+                foreach (var token in raw.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (seen.Add(token)) merged.Add(token);
+                }
+            }
+        }
+
+        foreach (var required in EtsyApiOptions.DefaultScopes)
+        {
+            if (seen.Add(required)) merged.Add(required);
+        }
+
+        return string.Join(' ', merged);
     }
 
     public static string Base64Url(byte[] value) => Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
