@@ -145,19 +145,17 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
         return (true, body, null);
     }
 
-    public async Task<(bool Success, int StatusCode, string? ResponseJson, string? ErrorMessage)> CreateShippingProfileRawAsync(
-        string shopId,
+    public static List<KeyValuePair<string, string>> BuildCreateShippingProfileFormFields(
         CreateEtsyShippingProfileCommand command,
-        CancellationToken ct = default)
+        out bool needsEverywhereDestination)
     {
-        var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
-        var url = $"https://api.etsy.com/v3/application/shops/{shopId}/shipping-profiles";
         var culture = System.Globalization.CultureInfo.InvariantCulture;
+        var originIso = command.OriginCountryIso.Trim().ToUpperInvariant();
 
         var formFields = new List<KeyValuePair<string, string>>
         {
             new("title", command.Title.Trim()),
-            new("origin_country_iso", command.OriginCountryIso.Trim().ToUpperInvariant()),
+            new("origin_country_iso", originIso),
             new("primary_cost", command.PrimaryCost.ToString("0.##", culture)),
             new("secondary_cost", command.SecondaryCost.ToString("0.##", culture)),
             new("min_delivery_days", command.MinDeliveryDays.ToString(culture)),
@@ -169,18 +167,38 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
             formFields.Add(new("origin_postal_code", command.OriginPostalCode.Trim()));
         }
 
-        if (!string.IsNullOrWhiteSpace(command.DestinationCountryIso))
+        var countryIso = (command.DestinationCountryIso ?? string.Empty).Trim().ToUpperInvariant();
+        var region = (command.DestinationRegion ?? string.Empty).Trim().ToLowerInvariant();
+
+        if (!string.IsNullOrWhiteSpace(countryIso))
         {
-            formFields.Add(new("destination_country_iso", command.DestinationCountryIso.Trim().ToUpperInvariant()));
+            needsEverywhereDestination = false;
+            formFields.Add(new("destination_country_iso", countryIso));
         }
-        else if (!string.IsNullOrWhiteSpace(command.DestinationRegion))
+        else if (region is "eu" or "non_eu")
         {
-            formFields.Add(new("destination_region", command.DestinationRegion.Trim().ToLowerInvariant()));
+            needsEverywhereDestination = false;
+            formFields.Add(new("destination_region", region));
         }
         else
         {
-            formFields.Add(new("destination_region", "none"));
+            // Etsy Open API v3 createShopShippingProfile rejects destination_region=none alone with HTTP 400.
+            // Start with origin country as the initial destination, then append the "Everywhere Else" destination.
+            needsEverywhereDestination = true;
+            formFields.Add(new("destination_country_iso", originIso));
         }
+
+        return formFields;
+    }
+
+    public async Task<(bool Success, int StatusCode, string? ResponseJson, string? ErrorMessage)> CreateShippingProfileRawAsync(
+        string shopId,
+        CreateEtsyShippingProfileCommand command,
+        CancellationToken ct = default)
+    {
+        var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
+        var url = $"https://api.etsy.com/v3/application/shops/{shopId}/shipping-profiles";
+        var formFields = BuildCreateShippingProfileFormFields(command, out var needsEverywhereDestination);
 
         using var res = await EtsyOutboundGate.SendAsync(shopId, tokenCt =>
         {
@@ -200,7 +218,94 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
             return (false, statusCode, body, BuildLogisticsWriteErrorMessage("Etsy kargo profili oluşturulamadı", statusCode, body));
         }
 
+        if (needsEverywhereDestination && TryExtractShippingProfileId(body, out var createdProfileId))
+        {
+            await TryAddEverywhereDestinationAsync(shopId, createdProfileId, command, accessToken, apiKeyHeader, ct);
+        }
+
         return (true, statusCode, body, null);
+    }
+
+    private static bool TryExtractShippingProfileId(string? responseJson, out long shippingProfileId)
+    {
+        shippingProfileId = 0;
+        if (string.IsNullOrWhiteSpace(responseJson)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(responseJson);
+            if (doc.RootElement.TryGetProperty("shipping_profile_id", out var idProp) &&
+                idProp.ValueKind == JsonValueKind.Number &&
+                idProp.TryGetInt64(out var id) &&
+                id > 0)
+            {
+                shippingProfileId = id;
+                return true;
+            }
+        }
+        catch
+        {
+            // ignore parse errors
+        }
+
+        return false;
+    }
+
+    private async Task TryAddEverywhereDestinationAsync(
+        string shopId,
+        long shippingProfileId,
+        CreateEtsyShippingProfileCommand command,
+        string accessToken,
+        string apiKeyHeader,
+        CancellationToken ct)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        var destUrl = $"https://api.etsy.com/v3/application/shops/{shopId}/shipping-profiles/{shippingProfileId}/destinations";
+
+        var baseFields = new List<KeyValuePair<string, string>>
+        {
+            new("primary_cost", command.PrimaryCost.ToString("0.##", culture)),
+            new("secondary_cost", command.SecondaryCost.ToString("0.##", culture)),
+            new("min_delivery_days", command.MinDeliveryDays.ToString(culture)),
+            new("max_delivery_days", command.MaxDeliveryDays.ToString(culture))
+        };
+
+        try
+        {
+            // Etsy v3: omitting both destination_country_iso and destination_region creates "Everywhere Else".
+            using var res1 = await EtsyOutboundGate.SendAsync(shopId, tokenCt =>
+            {
+                var req = new HttpRequestMessage(HttpMethod.Post, destUrl)
+                {
+                    Content = new FormUrlEncodedContent(baseFields)
+                };
+                req.Headers.Add("x-api-key", apiKeyHeader);
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                return _httpClient.SendAsync(req, tokenCt);
+            }, ct);
+
+            if (res1.IsSuccessStatusCode) return;
+
+            // Fallback: explicitly send destination_region=none if Etsy requires the region field.
+            var fallbackFields = new List<KeyValuePair<string, string>>(baseFields)
+            {
+                new("destination_region", "none")
+            };
+
+            using var res2 = await EtsyOutboundGate.SendAsync(shopId, tokenCt =>
+            {
+                var req = new HttpRequestMessage(HttpMethod.Post, destUrl)
+                {
+                    Content = new FormUrlEncodedContent(fallbackFields)
+                };
+                req.Headers.Add("x-api-key", apiKeyHeader);
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                return _httpClient.SendAsync(req, tokenCt);
+            }, ct);
+        }
+        catch
+        {
+            // Non-fatal: profile is already created and usable.
+        }
     }
 
     public async Task<(bool Success, int StatusCode, string? ResponseJson, string? ErrorMessage)> CreateReadinessStateRawAsync(
