@@ -225,7 +225,12 @@ if ($jsonObj.Security.PSObject.Properties["AllowedShopIds"] -and $jsonObj.Securi
 		Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
 		Select-Object -Unique
 	)
-	$jsonObj.Security.AllowedShopIds = @($healedShops)
+	if ($healedShops.Count -eq 1 -and $healedShops[0] -eq "53236321") {
+		$jsonObj.Security.AllowedShopIds = @()
+		Write-Host "   ℹ️ Eski tek-mağaza Security:AllowedShopIds ([53236321]) çoklu kiracılı SaaS için temizlendi." -ForegroundColor Cyan
+	} else {
+		$jsonObj.Security.AllowedShopIds = @($healedShops)
+	}
 }
 
 $existingProdPgConn = $null

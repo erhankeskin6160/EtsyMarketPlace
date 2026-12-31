@@ -794,7 +794,9 @@ export class EtsyApiSettingsComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.etsyApi.loadConnectedShops();
+    if (!this.route.snapshot.queryParamMap.has('code')) {
+      this.etsyApi.loadConnectedShops();
+    }
 
     this.route.queryParams
       .pipe(takeUntilDestroyed(this.destroyRef), markForCheckOnEmit(this.cdr))
@@ -916,8 +918,22 @@ export class EtsyApiSettingsComponent implements OnInit {
           this.isExchangingCode.set(false);
           const connectedShopId = res?.shopId ? String(res.shopId) : null;
           const connectedName = res?.shopName ? String(res.shopName) : (connectedShopId ?? '');
+          const optimisticShop: EtsyConnectedShopDto | null = connectedShopId
+            ? {
+                shopId: connectedShopId,
+                shopName: connectedName || connectedShopId,
+                isActive: true,
+                tokenExpiresAt: res?.expiresAt ? String(res.expiresAt) : null,
+                isExpired: Boolean(res?.isExpired)
+              }
+            : null;
 
-          this.etsyApi.applyConnectedShopSession(connectedShopId, res?.token ?? null, res?.user ?? null);
+          this.etsyApi.applyConnectedShopSession(
+            connectedShopId,
+            res?.token ?? null,
+            res?.user ?? null,
+            optimisticShop
+          );
           this.subscriptionService.fetchMySubscription().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
 
           this.justConnectedShopName.set(connectedName);

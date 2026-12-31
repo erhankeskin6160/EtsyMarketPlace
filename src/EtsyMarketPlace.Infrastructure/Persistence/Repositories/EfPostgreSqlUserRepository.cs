@@ -193,7 +193,13 @@ public sealed class EfPostgreSqlUserRepository : IUserRepository
                 entity.SubscriptionStatus = user.SubscriptionStatus;
                 entity.SubscriptionExpiresAt = user.SubscriptionExpiresAt?.UtcDateTime;
 
-                await _userManager.UpdateAsync(entity);
+                var updateRes = await _userManager.UpdateAsync(entity);
+                if (!updateRes.Succeeded)
+                {
+                    var errors = string.Join("; ", updateRes.Errors.Select(e => e.Description));
+                    _logger.LogWarning("ASP.NET Core Identity UpdateAsync başarısız (UserId: {UserId}): {Errors}", user.Id, errors);
+                    throw new InvalidOperationException($"Kullanıcı bilgileri güncellenemedi: {errors}");
+                }
 
                 if (roleChanged && !string.IsNullOrWhiteSpace(user.Role))
                 {
@@ -240,7 +246,13 @@ public sealed class EfPostgreSqlUserRepository : IUserRepository
                 entity.LegacyPasswordSalt = passwordSalt;
                 entity.AccessFailedCount = 0;
                 entity.LockoutEnd = null;
-                await _userManager.UpdateAsync(entity);
+                var updateRes = await _userManager.UpdateAsync(entity);
+                if (!updateRes.Succeeded)
+                {
+                    var errors = string.Join("; ", updateRes.Errors.Select(e => e.Description));
+                    _logger.LogWarning("ASP.NET Core Identity UpdatePassword başarısız (UserId: {UserId}): {Errors}", id, errors);
+                    throw new InvalidOperationException($"Parola güncellenemedi: {errors}");
+                }
                 await _userManager.UpdateSecurityStampAsync(entity);
                 _cache.Remove(IdentityUserMapper.GetStampCacheKey(entity.Id));
                 return true;

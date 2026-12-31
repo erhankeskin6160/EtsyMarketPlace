@@ -1,7 +1,7 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { HttpClient, HttpEvent, HttpResponse } from '@angular/common/http';
 import { TRANSLOCO_LOADER, TranslocoService } from '@jsverse/transloco';
-import { Observable } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 import { DailyBrief, FinancialSummary, BankDeposit, EtsyConnectedShopDto } from '../models/etsy.models';
 import { AiFinancialForecastRequestDto, AiFinancialForecastResponseDto } from '../models/accounting.models';
 import {
@@ -659,6 +659,15 @@ export class EtsyApiService {
   readonly tokenDetails = signal<string>(this.translateOrFallback('shell.apiStatus.missing', 'Etsy API Bağlı Değil'));
 
   private lastSyncedUserKey: string | null = null;
+  private connectedShopsSub: Subscription | null = null;
+  private verifyConnectionSub: Subscription | null = null;
+
+  private buildUserSyncKey(user: User): string {
+    const assignedShops = (user.assignedShopIds || [])
+      .map(s => (s || '').trim())
+      .filter(Boolean);
+    return `${user.id}|${user.role}|${assignedShops.join(',')}`;
+  }
 
   private translateOrFallback(key: string, fallback: string, params?: Record<string, unknown>): string {
     const translated = this.transloco?.translate(key, params);
@@ -676,6 +685,10 @@ export class EtsyApiService {
   }
 
   private resetShopContext(): void {
+    this.connectedShopsSub?.unsubscribe();
+    this.connectedShopsSub = null;
+    this.verifyConnectionSub?.unsubscribe();
+    this.verifyConnectionSub = null;
     this.activeShopId.set('');
     this.connectedShops.set([]);
     this.tokenStatus.set('missing');
@@ -696,7 +709,7 @@ export class EtsyApiService {
     const assignedShops = (user.assignedShopIds || [])
       .map(s => (s || '').trim())
       .filter(Boolean);
-    const userKey = `${user.id}|${user.role}|${assignedShops.join(',')}`;
+    const userKey = this.buildUserSyncKey(user);
     if (this.lastSyncedUserKey === userKey) {
       return;
     }
@@ -739,6 +752,9 @@ export class EtsyApiService {
 
   /** Checks live Etsy OAuth v3 token validity on VDS and updates reactive signals */
   verifyApiConnection(): void {
+    this.verifyConnectionSub?.unsubscribe();
+    this.verifyConnectionSub = null;
+
     const shopId = this.activeShopId().trim();
     if (!shopId) {
       this.tokenStatus.set('missing');
@@ -748,7 +764,7 @@ export class EtsyApiService {
     }
 
     this.tokenStatus.set('checking');
-    this.checkTokenStatus(shopId).subscribe({
+    this.verifyConnectionSub = this.checkTokenStatus(shopId).subscribe({
       next: (res) => {
         if (this.activeShopId().trim() !== shopId) {
           return;
@@ -813,13 +829,16 @@ export class EtsyApiService {
   }
 
   loadConnectedShops(): void {
+    this.connectedShopsSub?.unsubscribe();
+    this.connectedShopsSub = null;
+
     if (!this.authService.currentUser()) {
       this.connectedShops.set([]);
       return;
     }
 
     const expectedUserId = this.authService.currentUser()?.id;
-    this.http.get<{ shops?: EtsyConnectedShopDto[]; data?: EtsyConnectedShopDto[] }>(`${this.API_BASE}/api/etsy/token/connected-shops`).subscribe({
+    this.connectedShopsSub = this.http.get<{ shops?: EtsyConnectedShopDto[]; data?: EtsyConnectedShopDto[] }>(`${this.API_BASE}/api/etsy/token/connected-shops`).subscribe({
       next: (res) => {
         if (this.authService.currentUser()?.id !== expectedUserId) {
           return;
@@ -1469,8 +1488,15 @@ export class EtsyApiService {
     );
   }
 
-  applyConnectedShopSession(nextShopId: string | null, refreshedToken?: string | null, updatedUser?: User | null): void {
+  applyConnectedShopSession(
+    nextShopId: string | null,
+    refreshedToken?: string | null,
+    updatedUser?: User | null,
+    connectedShop?: EtsyConnectedShopDto | null
+  ): void {
     if (refreshedToken && updatedUser) {
+      // effect() içindeki syncShopContextForUser'ın mükerrer HTTP isteği tetiklemesini önle
+      this.lastSyncedUserKey = this.buildUserSyncKey(updatedUser);
       this.authService.setSession(refreshedToken, updatedUser);
     }
 
@@ -1483,6 +1509,20 @@ export class EtsyApiService {
         localStorage.removeItem('etsy_active_shop_id');
       }
     } catch {}
+
+    if (connectedShop && connectedShop.shopId) {
+      this.connectedShops.update(current => {
+        const others = current.filter(s => s.shopId !== connectedShop.shopId);
+        return [...others, connectedShop];
+      });
+      if (!connectedShop.isExpired) {
+        this.tokenStatus.set('connected');
+        this.tokenExpiresAt.set(connectedShop.tokenExpiresAt ?? null);
+        this.tokenDetails.set(
+          this.translateOrFallback('core.etsyApi.oauthConnected', `Etsy v3 OAuth Bağlı (${connectedShop.shopId})`, { shopId: connectedShop.shopId })
+        );
+      }
+    }
 
     this.loadConnectedShops();
     this.verifyApiConnection();

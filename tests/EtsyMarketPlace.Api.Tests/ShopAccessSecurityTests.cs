@@ -75,13 +75,15 @@ public sealed class ShopAccessSecurityTests : IClassFixture<ApiTestFactory>
     }
 
     [Fact]
-    public void Policy_StoreOwnerRespectsConfiguredAllowedShopIdsIntersection()
+    public void Policy_StoreOwnerWithOwnAssignedShops_IsNotBlockedByLegacyAllowedShopIds()
     {
-        var policy = CreatePolicy("22222222");
-        var user = CreateUser(UserRoles.StoreOwner, authenticated: true, "11111111", "22222222");
+        var policy = CreatePolicy("53236321");
+        var user = CreateUser(UserRoles.StoreOwner, authenticated: true, "69919314");
 
-        Assert.True(policy.IsAllowed("22222222", user));
-        Assert.False(policy.IsAllowed("11111111", user));
+        // Multi-Tenant SaaS: OAuth ile kendi hesabına bağlı mağaza statik tek-mağaza AllowedShopIds ile bloklanmaz
+        Assert.True(policy.IsAllowed("69919314", user));
+        // Başka mağazaya erişim yine fail-closed reddedilir
+        Assert.False(policy.IsAllowed("53236321", user));
     }
 
     [Fact]
@@ -254,5 +256,25 @@ public sealed class ShopAccessSecurityTests : IClassFixture<ApiTestFactory>
         var response = await client.GetAsync(url);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GlobalFilter_StoreOwnerAccessingOwnShop_WithLegacyAllowedShopIds_IsNotDenied()
+    {
+        using var restrictedFactory = _factory.WithWebHostBuilder(b =>
+            b.UseSetting("Security:AllowedShopIds:0", "53236321"));
+
+        var client = TestAuthHelper.CreateAuthenticatedClient(
+            restrictedFactory,
+            userId: "multi-tenant-owner-69919314",
+            securityStamp: "mt-stamp-69919314",
+            role: UserRoles.StoreOwner,
+            assignedShopIds: ["69919314"]);
+
+        var ownShopResponse = await client.GetAsync("/api/etsy/token/status?shopId=69919314");
+        Assert.NotEqual(HttpStatusCode.Forbidden, ownShopResponse.StatusCode);
+
+        var otherShopResponse = await client.GetAsync("/api/etsy/token/status?shopId=53236321");
+        Assert.Equal(HttpStatusCode.Forbidden, otherShopResponse.StatusCode);
     }
 }

@@ -222,29 +222,34 @@ public sealed class EfPostgreSqlTokenStore : IEtsyTokenStore
 
     public async Task<IReadOnlyList<EtsyConnectedShopDto>> GetConnectedShopsAsync(CancellationToken cancellationToken = default)
     {
+        string? connectionString = null;
         try
         {
             await using var lease = await _dbLease.AcquireAsync(cancellationToken);
             var context = lease.Context;
+            connectionString = context.Database.GetConnectionString();
+            if (_fallbackStore != null && PostgresAvailabilityCircuitBreaker.IsCircuitOpen(connectionString))
+            {
+                return await _fallbackStore.GetConnectedShopsAsync(cancellationToken);
+            }
 
             var shops = await context.ShopConnections
                 .AsNoTracking()
                 .Include(s => s.OAuthToken)
                 .Where(s => s.IsActive && s.OAuthToken != null)
                 .ToListAsync(cancellationToken);
+            PostgresAvailabilityCircuitBreaker.Reset(connectionString);
 
             if (shops.Count == 0)
             {
                 var tokens = await context.OAuthTokens.AsNoTracking().ToListAsync(cancellationToken);
                 if (tokens.Count > 0)
                 {
-                    return tokens.Select(t => new EtsyConnectedShopDto(
+                    return tokens.Select(t => MapConnectedShop(
                         t.ShopId,
                         t.ShopId,
-                        true,
-                        new DateTimeOffset(t.AccessTokenExpiresAt, TimeSpan.Zero),
-                        t.AccessTokenExpiresAt <= DateTime.UtcNow
-                    )).ToList();
+                        isActive: true,
+                        t.AccessTokenExpiresAt)).ToList();
                 }
 
                 if (_fallbackStore != null)
@@ -255,16 +260,15 @@ public sealed class EfPostgreSqlTokenStore : IEtsyTokenStore
                 return Array.Empty<EtsyConnectedShopDto>();
             }
 
-            return shops.Select(s => new EtsyConnectedShopDto(
+            return shops.Select(s => MapConnectedShop(
                 s.ShopId,
-                string.IsNullOrWhiteSpace(s.ShopName) ? s.ShopId : s.ShopName,
+                s.ShopName,
                 s.IsActive,
-                s.OAuthToken != null ? new DateTimeOffset(s.OAuthToken.AccessTokenExpiresAt, TimeSpan.Zero) : null,
-                s.OAuthToken == null || s.OAuthToken.AccessTokenExpiresAt <= DateTime.UtcNow
-            )).ToList();
+                s.OAuthToken?.AccessTokenExpiresAt)).ToList();
         }
         catch (Exception ex) when (IsDatabaseUnavailableException(ex))
         {
+            PostgresAvailabilityCircuitBreaker.Trip(connectionString);
             _logger.LogWarning(ex, "PostgreSQL çevrimdışı, bağlı mağazalar SQLite yedeğinden alınıyor");
             return _fallbackStore != null ? await _fallbackStore.GetConnectedShopsAsync(cancellationToken) : Array.Empty<EtsyConnectedShopDto>();
         }
@@ -273,6 +277,23 @@ public sealed class EfPostgreSqlTokenStore : IEtsyTokenStore
             _logger.LogWarning(ex, "PostgreSQL'den bağlı mağazalar alınırken hata oluştu: {Message}", ex.Message);
             return _fallbackStore != null ? await _fallbackStore.GetConnectedShopsAsync(cancellationToken) : Array.Empty<EtsyConnectedShopDto>();
         }
+    }
+
+    public static EtsyConnectedShopDto MapConnectedShop(
+        string shopId,
+        string? shopName,
+        bool isActive,
+        DateTime? accessTokenExpiresAt,
+        DateTimeOffset? nowUtc = null)
+    {
+        var expiresAt = accessTokenExpiresAt.ToUtcOffset();
+        var utcNow = nowUtc ?? DateTimeOffset.UtcNow;
+        return new EtsyConnectedShopDto(
+            shopId,
+            string.IsNullOrWhiteSpace(shopName) ? shopId : shopName,
+            isActive,
+            expiresAt,
+            expiresAt is null || expiresAt <= utcNow);
     }
 
     private string UnprotectOrRaw(string cipherOrRaw)

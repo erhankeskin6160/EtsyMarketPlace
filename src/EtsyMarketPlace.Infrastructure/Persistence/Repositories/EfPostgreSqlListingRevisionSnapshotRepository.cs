@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using EtsyMarketPlace.Application.ListingOptimization.PreFlight;
+using EtsyMarketPlace.Domain.Common;
 using EtsyMarketPlace.Domain.Entities;
 using EtsyMarketPlace.Infrastructure.Database.Postgres;
 using Microsoft.EntityFrameworkCore;
@@ -82,7 +83,7 @@ public sealed class EfPostgreSqlListingRevisionSnapshotRepository(
             Materials: DeserializeList(e.MaterialsJson),
             PriceUsd: e.PriceUsd,
             Quantity: e.Quantity,
-            CreatedAtUtc: new DateTimeOffset(DateTime.SpecifyKind(e.CreatedAtUtc, DateTimeKind.Utc)));
+            CreatedAtUtc: e.CreatedAtUtc.ToUtcOffset());
     }
 
     private static IReadOnlyList<string> DeserializeList(string? json)

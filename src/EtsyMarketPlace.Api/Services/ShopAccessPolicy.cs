@@ -39,11 +39,10 @@ public sealed class ShopAccessPolicy(IConfiguration configuration)
             if (assignedShops.Count == 0)
                 return false;
 
-            if (!assignedShops.Contains(normalizedShopId))
-                return false;
-
-            var configuredAllowed = GetConfiguredAllowedShops();
-            return configuredAllowed.Count == 0 || configuredAllowed.Contains(normalizedShopId);
+            // Çoklu kiracılı (Multi-Tenant) SaaS: Kimliği doğrulanmış kullanıcının kendi
+            // imzalı JWT shop_id claim'inde yer alan (resmi Etsy OAuth PKCE veya Admin ile
+            // atanmış) mağazalar statik Security:AllowedShopIds listesiyle bloklanmaz.
+            return assignedShops.Contains(normalizedShopId);
         }
 
         // Kullanıcı bağlamı olmadan yapılan denetimlerde de fail-closed:

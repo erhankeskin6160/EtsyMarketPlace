@@ -144,10 +144,33 @@ public sealed class SqliteEtsyIntegrationStore : IEtsyTokenStore, IEtsyIntegrati
             reader.GetString(3));
     }
 
-    public async Task SaveAsync(string shopId, EtsyOAuthToken token, CancellationToken cancellationToken = default)
+    public Task SaveAsync(string shopId, EtsyOAuthToken token, CancellationToken cancellationToken = default) =>
+        SaveAsync(shopId, token, shopName: null, cancellationToken);
+
+    public async Task SaveAsync(string shopId, EtsyOAuthToken token, string? shopName, CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(shopId) || token is null) return;
+        var normalizedShopId = shopId.Trim();
+        var normalizedShopName = string.IsNullOrWhiteSpace(shopName) ? null : shopName.Trim();
+
         await EnsureInitializedAsync(cancellationToken);
         await using var connection = await OpenAsync(cancellationToken);
+
+        await using (var shopCmd = connection.CreateCommand())
+        {
+            shopCmd.CommandText = """
+                INSERT INTO shop_connections(shop_id, shop_name, user_id, is_active)
+                VALUES($shopId, $shopName, '', 1)
+                ON CONFLICT(shop_id) DO UPDATE SET
+                    shop_name = CASE WHEN $hasExplicitName = 1 THEN excluded.shop_name ELSE shop_connections.shop_name END,
+                    is_active = 1;
+                """;
+            shopCmd.Parameters.AddWithValue("$shopId", normalizedShopId);
+            shopCmd.Parameters.AddWithValue("$shopName", normalizedShopName ?? normalizedShopId);
+            shopCmd.Parameters.AddWithValue("$hasExplicitName", normalizedShopName is not null ? 1 : 0);
+            await shopCmd.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         await using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO oauth_tokens(shop_id, access_token, refresh_token, access_token_expires_at, token_type)
@@ -158,7 +181,7 @@ public sealed class SqliteEtsyIntegrationStore : IEtsyTokenStore, IEtsyIntegrati
                 access_token_expires_at = excluded.access_token_expires_at,
                 token_type = excluded.token_type;
             """;
-        command.Parameters.AddWithValue("$shopId", shopId);
+        command.Parameters.AddWithValue("$shopId", normalizedShopId);
         command.Parameters.AddWithValue("$accessToken", _protector.Protect(token.AccessToken));
         command.Parameters.AddWithValue("$refreshToken", _protector.Protect(token.RefreshToken));
         command.Parameters.AddWithValue("$expiresAt", token.AccessTokenExpiresAt.ToUniversalTime().ToString("O"));
@@ -166,18 +189,24 @@ public sealed class SqliteEtsyIntegrationStore : IEtsyTokenStore, IEtsyIntegrati
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    public Task SaveAsync(string shopId, EtsyOAuthToken token, string? shopName, CancellationToken cancellationToken = default) =>
-        SaveAsync(shopId, token, cancellationToken);
-
     public async Task DeleteAsync(string shopId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(shopId)) return;
+        var normalizedShopId = shopId.Trim();
         await EnsureInitializedAsync(cancellationToken);
         await using var connection = await OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM oauth_tokens WHERE shop_id = $shopId;";
-        command.Parameters.AddWithValue("$shopId", shopId.Trim());
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "DELETE FROM oauth_tokens WHERE shop_id = $shopId;";
+            command.Parameters.AddWithValue("$shopId", normalizedShopId);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+        await using (var shopCmd = connection.CreateCommand())
+        {
+            shopCmd.CommandText = "UPDATE shop_connections SET is_active = 0 WHERE shop_id = $shopId;";
+            shopCmd.Parameters.AddWithValue("$shopId", normalizedShopId);
+            await shopCmd.ExecuteNonQueryAsync(cancellationToken);
+        }
     }
 
     public async Task<IReadOnlyList<EtsyConnectedShopDto>> GetConnectedShopsAsync(CancellationToken cancellationToken = default)
@@ -185,23 +214,29 @@ public sealed class SqliteEtsyIntegrationStore : IEtsyTokenStore, IEtsyIntegrati
         await EnsureInitializedAsync(cancellationToken);
         await using var connection = await OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT shop_id, access_token_expires_at FROM oauth_tokens;";
+        command.CommandText = """
+            SELECT t.shop_id, COALESCE(NULLIF(TRIM(s.shop_name), ''), t.shop_id) AS shop_name, t.access_token_expires_at
+            FROM oauth_tokens t
+            LEFT JOIN shop_connections s ON s.shop_id = t.shop_id
+            WHERE s.is_active IS NULL OR s.is_active = 1;
+            """;
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var list = new List<EtsyConnectedShopDto>();
         while (await reader.ReadAsync(cancellationToken))
         {
             var shopId = reader.GetString(0);
+            var shopName = reader.IsDBNull(1) ? shopId : reader.GetString(1);
             DateTimeOffset? expiresAt = null;
-            if (!reader.IsDBNull(1))
+            if (!reader.IsDBNull(2))
             {
-                var expiresStr = reader.GetString(1);
+                var expiresStr = reader.GetString(2);
                 if (DateTimeOffset.TryParse(expiresStr, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedExpires))
                 {
                     expiresAt = parsedExpires;
                 }
             }
             var isExpired = expiresAt == null || expiresAt <= DateTimeOffset.UtcNow;
-            list.Add(new EtsyConnectedShopDto(shopId, shopId, true, expiresAt, isExpired));
+            list.Add(new EtsyConnectedShopDto(shopId, string.IsNullOrWhiteSpace(shopName) ? shopId : shopName, true, expiresAt, isExpired));
         }
         return list;
     }
