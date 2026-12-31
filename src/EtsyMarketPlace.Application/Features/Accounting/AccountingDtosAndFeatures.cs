@@ -118,6 +118,11 @@ public sealed class GetIncomeStatementHandler(
         else if (!string.IsNullOrWhiteSpace(ledgerData.Warning))
             notes.Add(ledgerData.Warning!);
 
+        if (sub.BillPaymentTry > 0m)
+        {
+            notes.Add($"Dönem içinde satıcı kartından Etsy cari hesabına ₺{R(sub.BillPaymentTry):N2} (${R(sub.BillPaymentUsd):N2}) fatura ödemesi yapılmıştır; bakiye kapama transferi olduğu için 600/601 satış gelirlerine dahil edilmemiştir.");
+        }
+
         // --- A. BRÜT SATIŞLAR: 600 Yurt İçi vs 601 Yurt Dışı (country_iso) ---
         var paidReceipts = ledgerData.Receipts.Where(r => r.IsPaid).ToList();
         var missingCountryCount = paidReceipts.Count(r => string.IsNullOrWhiteSpace(r.CountryCode));

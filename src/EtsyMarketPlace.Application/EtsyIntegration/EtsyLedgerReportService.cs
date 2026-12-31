@@ -563,7 +563,9 @@ public sealed class EtsyLedgerReportService(IEtsyDataClient dataClient, IEtsyInt
             Math.Abs(report.EtsyFeesTry),
             Math.Abs(report.InnerAdFeesTry),
             Math.Abs(report.OffsiteAdFeesTry),
-            Math.Abs(report.RefundsTry));
+            Math.Abs(report.RefundsTry),
+            report.BillPayments,
+            report.BillPaymentsTry);
     }
 
     private static FinancialPerformance EmptyPerformance(DateTimeOffset startDate, DateTimeOffset endDate) =>

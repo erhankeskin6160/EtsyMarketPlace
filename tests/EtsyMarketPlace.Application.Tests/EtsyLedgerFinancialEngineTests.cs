@@ -211,4 +211,75 @@ public sealed class EtsyLedgerFinancialEngineTests
         Assert.Equal(report.GrossSalesTry, sumMonthlyGrossTry);
         Assert.Equal(report.NetProfitTry, sumMonthlyNetProfitTry);
     }
+
+    [Fact]
+    public void ClassifyEntry_SellerBillPaymentsAndSetupFeeCharges_NeverMisclassifiedAsSale()
+    {
+        // Saticinin kendi kredi kartindan odedigi kurulum veya aylik ekstre faturalari (EN / TR / API varyantlari)
+        Assert.Equal("bill_payment", EtsyLedgerFinancialEngine.ClassifyEntry("PAYMENT", "bill_payment", "Bill payment for one-time shop set-up fee"));
+        Assert.Equal("bill_payment", EtsyLedgerFinancialEngine.ClassifyEntry("payment", "", "Bill payment for one-time shop set-up fee"));
+        Assert.Equal("bill_payment", EtsyLedgerFinancialEngine.ClassifyEntry("payment", "", "Tek seferlik dükkan kurulum ücreti için fatura ödemesi"));
+        Assert.Equal("bill_payment", EtsyLedgerFinancialEngine.ClassifyEntry("payment", "billing", "Payment for monthly statement"));
+        Assert.Equal("bill_payment", EtsyLedgerFinancialEngine.ClassifyEntry("bill_payment", "", "Auto-billing payment"));
+
+        // Negatif kurulum ucreti + KDV tahakkuklari ("set-up" tireli yazim dahil)
+        Assert.Equal("etsy_tax_fee", EtsyLedgerFinancialEngine.ClassifyEntry("one-time shop set-up fee", "", "Charge added to bill for one-time shop set-up fee"));
+        Assert.Equal("etsy_tax_fee", EtsyLedgerFinancialEngine.ClassifyEntry("fee", "", "Faturaya tek seferlik dükkan kurulum ücreti eklenmiştir."));
+        Assert.Equal("etsy_tax_fee", EtsyLedgerFinancialEngine.ClassifyEntry("vat_seller_services", "", "VAT: One-time shop set-up fee"));
+
+        // Normal musteri siparis tahsilatlari ("payment") kesinlikle "sale" olarak kalmalidir
+        Assert.Equal("sale", EtsyLedgerFinancialEngine.ClassifyEntry("payment", "", "payment received"));
+        Assert.Equal("sale", EtsyLedgerFinancialEngine.ClassifyEntry("payment", "receipt", "Payment for Order #3541289012"));
+    }
+
+    [Fact]
+    public void BuildReport_ZeroSalesNewShopWithSetupFeeAndCardBillPayment_ReportsZeroGrossSales()
+    {
+        // LumaStudioNestCo (69919314) gercek senaryosu: 0 siparis, -982.00 TL kurulum + -196.40 TL KDV, +982.00 TL karttan fatura odemesi
+        var day = new DateTimeOffset(2026, 12, 30, 14, 0, 0, TimeSpan.Zero);
+        const decimal rate = 51.71m;
+        var setupFeeUsd = -982.00m / rate;
+        var vatUsd = -196.40m / rate;
+        var billPaymentUsd = 982.00m / rate;
+
+        var entries = new List<EtsyLedgerEntryDetail>
+        {
+            new(
+                EtsyLedgerFinancialEngine.ClassifyEntry("fee", "", "Charge added to bill for one-time shop set-up fee"),
+                "fee", "", "charge added to bill for one-time shop set-up fee",
+                setupFeeUsd, setupFeeUsd, -982.00m, "USD", day, rate, 0, 101),
+            new(
+                EtsyLedgerFinancialEngine.ClassifyEntry("vat_seller_services", "", "VAT: one-time shop set-up fee"),
+                "vat_seller_services", "", "vat: one-time shop set-up fee",
+                vatUsd, vatUsd, -196.40m, "USD", day, rate, 0, 102),
+            new(
+                EtsyLedgerFinancialEngine.ClassifyEntry("PAYMENT", "", "Bill payment for one-time shop set-up fee"),
+                "payment", "", "bill payment for one-time shop set-up fee",
+                billPaymentUsd, billPaymentUsd, 982.00m, "USD", day, rate, 0, 103)
+        };
+
+        var report = EtsyLedgerFinancialEngine.BuildReport(entries, new Dictionary<DateTime, decimal>());
+        var sub = EtsyLedgerFinancialEngine.BuildSubBreakdown(entries);
+
+        Assert.Equal(0m, report.GrossSales);
+        Assert.Equal(0m, report.GrossSalesTry);
+        Assert.Equal(-1178.40m, report.EtsyFeesTry);
+        Assert.Equal(-1178.40m, report.NetProfitTry);
+        Assert.Equal(982.00m, report.BillPaymentsTry);
+        Assert.Null(report.UnclassifiedPositiveWarning);
+
+        Assert.NotNull(report.Monthly);
+        var decSummary = Assert.Single(report.Monthly!);
+        Assert.Equal(0, decSummary.OrderCount);
+        Assert.Equal(0m, decSummary.GrossSalesUsd);
+        Assert.Equal(0m, decSummary.GrossSalesTry);
+        Assert.Equal(1178.40m, decSummary.EtsyFeesTry);
+        Assert.Equal(-1178.40m, decSummary.RealNetProfitTry);
+
+        Assert.Equal(0m, sub.GrossSalesUsd);
+        Assert.Equal(0m, sub.GrossSalesRawTry);
+        Assert.Equal(1178.40m, sub.RegulatoryAndTaxFeeTry);
+        Assert.Equal(0m, sub.OtherUnknownFeeTry);
+        Assert.Equal(982.00m, sub.BillPaymentTry);
+    }
 }

@@ -71,12 +71,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
   financialPerformance: FinancialPerformanceDto | null = null;
   dailyBrief: DailyBrief | null = null;
   grossSalesUsd = 0;
+  grossSalesTry = 0;
   netProfitUsd = 0;
+  netProfitTry = 0;
   etsyFeesUsd = 0;
   internalAdsUsd = 0;
   externalAdsUsd = 0;
   etsyDeductionsUsd = 0;
+  etsyDeductionsTry = 0;
   adsTotalUsd = 0;
+  billPaymentsUsd = 0;
+  billPaymentsTry = 0;
   private activeListingsCount: number | null = null;
   private activeListingsError = false;
 
@@ -94,6 +99,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     amountText: string;
     desc: string;
     isTotal: boolean;
+    isCreditInfo?: boolean;
   }> = [];
 
   liveOrders: Array<{
@@ -237,14 +243,23 @@ export class DashboardComponent implements OnInit, OnDestroy {
       .pipe(takeUntilDestroyed(this.destroyRef), markForCheckOnEmit(this._onPushCdr))
       .subscribe({
         next: perf => {
+          const fallbackRate = perf.exchangeRateUsed || this.apiService.exchangeRate() || 49.12;
           this.financialPerformance = perf;
           this.grossSalesUsd = perf.grossSales;
+          this.grossSalesTry = perf.grossSalesTRY ?? perf.grossSales * fallbackRate;
           this.netProfitUsd = perf.netProfit;
+          this.netProfitTry = perf.netProfitTRY ?? perf.netProfit * fallbackRate;
           this.etsyFeesUsd = perf.platformFees;
           this.internalAdsUsd = perf.internalAdsCost ?? 0;
           this.externalAdsUsd = perf.externalAdsCost ?? 0;
           this.adsTotalUsd = this.internalAdsUsd + this.externalAdsUsd;
           this.etsyDeductionsUsd = this.etsyFeesUsd + this.adsTotalUsd;
+          const feesTry = perf.platformFeesTRY ?? this.etsyFeesUsd * fallbackRate;
+          const intAdsTry = perf.internalAdsCostTRY ?? this.internalAdsUsd * fallbackRate;
+          const extAdsTry = perf.externalAdsCostTRY ?? this.externalAdsUsd * fallbackRate;
+          this.etsyDeductionsTry = feesTry + intAdsTry + extAdsTry;
+          this.billPaymentsUsd = perf.billPaymentsUSD ?? 0;
+          this.billPaymentsTry = perf.billPaymentsTRY ?? this.billPaymentsUsd * fallbackRate;
           this.loadingKpis = false;
           this.buildExpensesBreakdown(perf);
           this.tryInitChart();
@@ -254,12 +269,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.loadRateLimitStatus();
           this.financialPerformance = null;
           this.grossSalesUsd = 0;
+          this.grossSalesTry = 0;
           this.netProfitUsd = 0;
+          this.netProfitTry = 0;
           this.etsyFeesUsd = 0;
           this.internalAdsUsd = 0;
           this.externalAdsUsd = 0;
           this.adsTotalUsd = 0;
           this.etsyDeductionsUsd = 0;
+          this.etsyDeductionsTry = 0;
+          this.billPaymentsUsd = 0;
+          this.billPaymentsTry = 0;
           this.expensesBreakdown = [];
           this.loadingKpis = false;
         }
@@ -293,20 +313,39 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private buildExpensesBreakdown(perf: FinancialPerformanceDto): void {
-    const rate = this.apiService.exchangeRate() || 49.12;
+    const rate = perf.exchangeRateUsed || this.apiService.exchangeRate() || 49.12;
     const gross = perf.grossSales || 0;
     const tr = (key: string, params?: Record<string, unknown>) => this.transloco.translate(key, params);
     const pct = (value: number) =>
       gross > 0 ? tr('dashboard.popover.ratioOfGross', { pct: ((value / gross) * 100).toFixed(1) }) : '—';
-    const money = (value: number) => `-$${value.toFixed(2)} (-₺${(value * rate).toFixed(2)})`;
+    const money = (usdValue: number, tryOverride?: number) => {
+      const tryVal = tryOverride ?? usdValue * rate;
+      return `-$${usdValue.toFixed(2)} (-₺${tryVal.toFixed(2)})`;
+    };
 
-    const rows = [
+    const feesTry = perf.platformFeesTRY ?? perf.platformFees * rate;
+    const intAdsTry = perf.internalAdsCostTRY ?? (perf.internalAdsCost ?? 0) * rate;
+    const extAdsTry = perf.externalAdsCostTRY ?? (perf.externalAdsCost ?? 0) * rate;
+    const prodCostTry = perf.productCostsTRY ?? (perf.productCosts ?? 0) * rate;
+    const shipCostTry = (perf.shippingCosts ?? 0) * rate;
+    const refundsTry = perf.refundsTRY ?? (perf.refunds ?? 0) * rate;
+
+    const rows: Array<{
+      type: string;
+      typeClass: string;
+      name: string;
+      rate: string;
+      amountText: string;
+      desc: string;
+      isTotal: boolean;
+      isCreditInfo?: boolean;
+    }> = [
       {
         type: tr('dashboard.popover.rows.feeType'),
         typeClass: 'badge-fee',
         name: tr('dashboard.popover.rows.feeName'),
         rate: pct(perf.platformFees),
-        amountText: money(perf.platformFees),
+        amountText: money(perf.platformFees, feesTry),
         desc: tr('dashboard.popover.rows.feeDesc'),
         isTotal: false
       },
@@ -315,7 +354,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         typeClass: 'badge-ad',
         name: tr('dashboard.popover.rows.internalAdName'),
         rate: pct(perf.internalAdsCost),
-        amountText: money(perf.internalAdsCost),
+        amountText: money(perf.internalAdsCost, intAdsTry),
         desc: tr('dashboard.popover.rows.internalAdDesc'),
         isTotal: false
       },
@@ -324,7 +363,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         typeClass: 'badge-ad',
         name: tr('dashboard.popover.rows.externalAdName'),
         rate: pct(perf.externalAdsCost),
-        amountText: money(perf.externalAdsCost),
+        amountText: money(perf.externalAdsCost, extAdsTry),
         desc: tr('dashboard.popover.rows.externalAdDesc'),
         isTotal: false
       },
@@ -333,7 +372,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         typeClass: 'badge-cost',
         name: tr('dashboard.popover.rows.productCostName'),
         rate: pct(perf.productCosts),
-        amountText: money(perf.productCosts),
+        amountText: money(perf.productCosts, prodCostTry),
         desc: tr('dashboard.popover.rows.productCostDesc'),
         isTotal: false
       },
@@ -342,7 +381,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         typeClass: 'badge-cost',
         name: tr('dashboard.popover.rows.shippingCostName'),
         rate: pct(perf.shippingCosts),
-        amountText: money(perf.shippingCosts),
+        amountText: money(perf.shippingCosts, shipCostTry),
         desc: tr('dashboard.popover.rows.shippingCostDesc'),
         isTotal: false
       },
@@ -351,7 +390,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         typeClass: 'badge-refund',
         name: tr('dashboard.popover.rows.refundName'),
         rate: pct(perf.refunds),
-        amountText: money(perf.refunds),
+        amountText: money(perf.refunds, refundsTry),
         desc: tr('dashboard.popover.rows.refundDesc'),
         isTotal: false
       }
@@ -364,16 +403,34 @@ export class DashboardComponent implements OnInit, OnDestroy {
       perf.productCosts +
       perf.shippingCosts +
       perf.refunds;
+    const totalTry = feesTry + intAdsTry + extAdsTry + prodCostTry + shipCostTry + refundsTry;
 
     rows.push({
       type: tr('dashboard.popover.rows.totalType'),
       typeClass: 'badge-total',
       name: tr('dashboard.popover.rows.totalName'),
       rate: pct(total),
-      amountText: money(total),
+      amountText: money(total, totalTry),
       desc: tr('dashboard.popover.rows.totalDesc'),
       isTotal: true
     });
+
+    const billPaidUsd = perf.billPaymentsUSD ?? 0;
+    const billPaidTry = perf.billPaymentsTRY ?? billPaidUsd * rate;
+    if (billPaidUsd > 0) {
+      const etsyNetTry = (perf.netProfitTRY ?? perf.netProfit * rate) + prodCostTry + shipCostTry + billPaidTry;
+      const balanceText = `${etsyNetTry < 0 ? '-₺' : '₺'}${Math.abs(etsyNetTry).toFixed(2)}`;
+      rows.push({
+        type: tr('dashboard.popover.rows.billPaymentType'),
+        typeClass: 'badge-payment',
+        name: tr('dashboard.popover.rows.billPaymentName'),
+        rate: tr('dashboard.popover.rows.billPaymentRate'),
+        amountText: `+$${billPaidUsd.toFixed(2)} (+₺${billPaidTry.toFixed(2)})`,
+        desc: tr('dashboard.popover.rows.billPaymentDesc', { balance: balanceText }),
+        isTotal: false,
+        isCreditInfo: true
+      });
+    }
 
     this.expensesBreakdown = rows;
   }

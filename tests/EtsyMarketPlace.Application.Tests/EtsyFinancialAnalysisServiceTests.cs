@@ -51,6 +51,31 @@ public sealed class EtsyFinancialAnalysisServiceTests
     }
 
     [Fact]
+    public async Task AnalyzeAsync_ZeroSalesWithSetupFees_EmitsPreSalesFixedFeesInsteadOfLowMarginWarning()
+    {
+        var reporting = new StubReportingService
+        {
+            Performance = new FinancialPerformance(
+                DateTimeOffset.UtcNow.AddDays(-30), DateTimeOffset.UtcNow, "USD",
+                GrossSales: 0m,
+                PlatformFees: 22.79m,
+                InternalAdsCost: 0m,
+                ExternalAdsCost: 0m,
+                ProductCosts: 0m,
+                ShippingCosts: 0m,
+                Refunds: 0m,
+                NetProfit: -22.79m,
+                NetProfitMargin: 0m)
+        };
+
+        var result = await new EtsyFinancialAnalysisService(reporting, new StubLedgerReportService())
+            .AnalyzeAsync("69919314", DateTimeOffset.UtcNow.AddDays(-30), DateTimeOffset.UtcNow);
+
+        Assert.DoesNotContain(result.Insights, insight => insight.Code == "LOW_PROFIT_MARGIN");
+        Assert.Contains(result.Insights, insight => insight.Code == "PRE_SALES_FIXED_FEES");
+    }
+
+    [Fact]
     public async Task GenerateAiForecastAsync_UsesLiveLlmResponseWhenApiKeyIsAvailable()
     {
         var reporting = new StubReportingService

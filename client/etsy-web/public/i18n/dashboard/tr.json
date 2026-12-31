@@ -67,7 +67,11 @@
       "refundDesc": "Müşterilere yapılan iade ve geri ödemeler",
       "totalType": "TOPLAM",
       "totalName": "Genel Toplam Gider & Kesinti",
-      "totalDesc": "Kesinti, reklam, maliyet ve iade toplamı"
+      "totalDesc": "Kesinti, reklam, maliyet ve iade toplamı",
+      "billPaymentType": "CARİ ÖDEME",
+      "billPaymentName": "Karttan Ödenen Etsy Faturası",
+      "billPaymentRate": "Bakiye kapama",
+      "billPaymentDesc": "Ciroya dahil edilmez • Kalan Etsy cari bakiye: {{balance}}"
     }
   },
   "actions": {
@@ -107,6 +111,7 @@
     "topProductSummary": "«{{title}}» bu ay ${{revenue}} ciro sağlayarak mağazanızın yıldızı oldu.",
     "adsFeesLabel": "📢 Reklam / Komisyon Durumu",
     "adsFeesSummary": "Net kâr marjı {{margin}}. Platform ücretleri: ${{fees}}.",
+    "noSalesFeesSummary": "Henüz satış yok. Sabit platform / kurulum giderleri: ${{fees}}.",
     "growthLabel": "🚀 Büyüme / SEO Tavsiyesi",
     "growthTip": "Ürün başlıklarında ve ilk 3 etiketinde en çok aranan uzun kuyruklu anahtar kelimeleri kullanarak organik trafiğinizi %25 artırabilirsiniz.",
     "marketResearchBtn": "🔍 Pazar Araştırması"

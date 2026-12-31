@@ -69,7 +69,9 @@ public sealed record FinancialPerformance(
     decimal? PlatformFeesTRY = null,
     decimal? InternalAdsCostTRY = null,
     decimal? ExternalAdsCostTRY = null,
-    decimal? RefundsTRY = null);
+    decimal? RefundsTRY = null,
+    decimal? BillPaymentsUSD = null,
+    decimal? BillPaymentsTRY = null);
 
 public sealed record DailyShopBrief(
     DateTimeOffset Date,

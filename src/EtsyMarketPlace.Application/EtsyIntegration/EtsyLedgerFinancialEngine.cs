@@ -21,8 +21,8 @@ public static class EtsyLedgerFinancialEngine
     /// <summary>Masaustu MapEntry siniflandirmasinin birebir portu (lowercase alanlar beklenir).</summary>
     public static string ClassifyEntry(string rawType, string rawReferenceType, string lowerDescription)
     {
-        var raw = rawType ?? string.Empty;
-        var rawRef = rawReferenceType ?? string.Empty;
+        var raw = (rawType ?? string.Empty).ToLowerInvariant();
+        var rawRef = (rawReferenceType ?? string.Empty).ToLowerInvariant();
         var desc = (lowerDescription ?? string.Empty).ToLowerInvariant();
 
         // 1) Etsy banka transferi / depozito (ucret degilse)
@@ -79,12 +79,25 @@ public static class EtsyLedgerFinancialEngine
             return "payment_processing";
         }
 
-        // 8) KDV / vergi / kurumsal ucretler
+        // 7.5) Satici kredi karti / banka kartindan Etsy'ye yapilan fatura / cari bakiye odemeleri
+        // (Or. "Bill payment for one-time shop set-up fee", "Tek seferlik dükkan kurulum ücreti için fatura ödemesi").
+        // Bu kayitlar musteri siparis satisi ("sale") veya ucret iadesi degil, tipki "deposit" gibi bakiye kapatma transferidir.
+        if (IsSellerBillPayment(raw, rawRef, desc))
+        {
+            return "bill_payment";
+        }
+
+        // 8) KDV / vergi / kurumsal ve magaza kurulum ucretleri
         if (raw.Contains("vat") || rawRef.Contains("vat") ||
             raw.Contains("regulatory") || rawRef.Contains("regulatory") ||
             raw.Contains("setup") || rawRef.Contains("setup") ||
+            raw.Contains("set-up") || rawRef.Contains("set-up") ||
+            raw.Contains("set_up") || rawRef.Contains("set_up") ||
             raw.Contains("subscription") || rawRef.Contains("subscription") ||
-            desc.Contains("vat") || desc.Contains("kdv") || desc.Contains("operating fee") || desc.Contains("tax"))
+            desc.Contains("vat") || desc.Contains("kdv") || desc.Contains("operating fee") || desc.Contains("tax") ||
+            desc.Contains("set-up fee") || desc.Contains("setup fee") ||
+            desc.Contains("kurulum ücreti") || desc.Contains("kurulum ucreti") ||
+            desc.Contains("dükkan kurulum") || desc.Contains("mağaza kurulum"))
         {
             return "etsy_tax_fee";
         }
@@ -109,10 +122,39 @@ public static class EtsyLedgerFinancialEngine
         return raw.Length > 0 ? raw : (rawRef.Length > 0 ? rawRef : "other");
     }
 
+    private static bool IsSellerBillPayment(string raw, string rawRef, string desc)
+    {
+        // Negatif fatura tahakkuku satirlari ("Charge added to bill...", "Faturaya ... eklenmiştir") fatura odemesi degildir.
+        if (desc.Contains("charge added") || desc.Contains("eklenmiştir") || desc.Contains("eklenmistir"))
+        {
+            return false;
+        }
+
+        if (raw.Contains("bill_payment") || rawRef.Contains("bill_payment") ||
+            raw.Contains("billing_payment") || rawRef.Contains("billing_payment") ||
+            raw.Contains("auto_billing") || rawRef.Contains("auto_billing") ||
+            raw.Contains("autobilling") || rawRef.Contains("autobilling") ||
+            raw.Contains("recoup") || rawRef.Contains("recoup"))
+        {
+            return true;
+        }
+
+        return desc.Contains("bill payment") ||
+               desc.Contains("bill_payment") ||
+               desc.Contains("billing payment") ||
+               desc.Contains("fatura ödemesi") ||
+               desc.Contains("fatura odemesi") ||
+               desc.Contains("payment for one-time shop") ||
+               desc.Contains("payment for monthly statement") ||
+               desc.Contains("monthly statement payment") ||
+               desc.Contains("auto-billing") ||
+               desc.Contains("autobilling");
+    }
+
     private static bool IsFeeType(EtsyLedgerEntryDetail e) =>
         e.Type is "listing_fee" or "transaction_fee" or "payment_processing"
             or "regulatory_operating_fee" or "etsy_tax_fee"
-        || (e.Type is not ("sale" or "refund" or "ad_fee" or "offsite_ads" or "deposit" or "shipping")
+        || (e.Type is not ("sale" or "refund" or "ad_fee" or "offsite_ads" or "deposit" or "bill_payment" or "shipping")
             && (e.Amount < 0 || e.NetAmount < 0));
 
     /// <summary>
@@ -125,7 +167,8 @@ public static class EtsyLedgerFinancialEngine
         decimal fallbackExchangeRate = 48.25m)
     {
         decimal totalGross = 0, totalRefunds = 0, totalFees = 0, totalInnerAds = 0,
-                totalOffsiteAds = 0, totalDeposits = 0, totalShipping = 0;
+                totalOffsiteAds = 0, totalDeposits = 0, totalShipping = 0,
+                totalBillPayments = 0, totalBillPaymentsTry = 0;
         var unclassifiedPositiveUsd = 0m;
         var unclassifiedPositiveTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -147,6 +190,10 @@ public static class EtsyLedgerFinancialEngine
                     break;
                 case "deposit":
                     totalDeposits += e.Amount;
+                    break;
+                case "bill_payment":
+                    totalBillPayments += e.Amount;
+                    totalBillPaymentsTry += e.AmountTry;
                     break;
                 case "shipping":
                     totalShipping += e.Amount;
@@ -239,7 +286,8 @@ public static class EtsyLedgerFinancialEngine
             totalGross, totalFees, totalInnerAds, totalOffsiteAds, totalRefunds, totalDeposits,
             totalShipping, totalProductCosts, totalNet, totalNet - totalProductCosts,
             totalGrossTry, totalFeesTry, totalInnerTry, totalOffsiteTry, totalRefundsTry,
-            totalProductCostsTry, totalNetProfitTry, overallRate, daily, monthly, unclassifiedWarning);
+            totalProductCostsTry, totalNetProfitTry, overallRate, daily, monthly, unclassifiedWarning,
+            totalBillPayments, Math.Round(totalBillPaymentsTry, 2));
     }
 
     /// <summary>
@@ -342,6 +390,7 @@ public static class EtsyLedgerFinancialEngine
         decimal refundUsd = 0m, refundTry = 0m;
         decimal shippingUsd = 0m, shippingTry = 0m;
         decimal depositUsd = 0m, depositTry = 0m;
+        decimal billPaymentUsd = 0m, billPaymentTry = 0m;
 
         foreach (var e in entries)
         {
@@ -370,6 +419,10 @@ public static class EtsyLedgerFinancialEngine
                 case "deposit":
                     depositUsd += e.Amount;
                     depositTry += e.AmountTry;
+                    break;
+                case "bill_payment":
+                    billPaymentUsd += e.Amount;
+                    billPaymentTry += e.AmountTry;
                     break;
                 case "transaction_fee":
                     txFeeUsd += -e.Amount;
@@ -420,7 +473,9 @@ public static class EtsyLedgerFinancialEngine
             ShippingLedgerNetUsd: shippingUsd,
             ShippingLedgerNetTry: shippingTry,
             DepositUsd: depositUsd,
-            DepositTry: depositTry);
+            DepositTry: depositTry,
+            BillPaymentUsd: billPaymentUsd,
+            BillPaymentTry: Math.Round(billPaymentTry, 2));
     }
 }
 
@@ -447,7 +502,9 @@ public sealed record EtsyLedgerSubBreakdown(
     decimal ShippingLedgerNetUsd,
     decimal ShippingLedgerNetTry,
     decimal DepositUsd,
-    decimal DepositTry);
+    decimal DepositTry,
+    decimal BillPaymentUsd = 0m,
+    decimal BillPaymentTry = 0m);
 
 /// <summary>Sunucu finans motoru icin tam alanli defter kaydi (tutarlar USD'ye cevrilmis).</summary>
 public sealed record EtsyLedgerEntryDetail(
@@ -508,7 +565,9 @@ public sealed record EtsyLedgerFinancialReport(
     decimal AverageExchangeRate,
     IReadOnlyList<EtsyLedgerDailySummary> Daily,
     IReadOnlyList<EtsyLedgerMonthlySummary>? Monthly = null,
-    string? UnclassifiedPositiveWarning = null);
+    string? UnclassifiedPositiveWarning = null,
+    decimal BillPayments = 0m,
+    decimal BillPaymentsTry = 0m);
 
 /// <summary>Aylik finansal ozet (masaustu donemsel muhasebe portu, USD/TRY).</summary>
 public sealed record EtsyLedgerMonthlySummary(

@@ -34,7 +34,7 @@
         <div class="kpi-value text-emerald tabular-nums">
           @if (financialPerformance) {
             &#36;{{ grossSalesUsd | number:'1.2-2' }}
-            <span class="kpi-sub-try">(₺{{ grossSalesUsd * apiService.exchangeRate() | number:'1.0-0' }})</span>
+            <span class="kpi-sub-try">(₺{{ grossSalesTry | number:'1.0-0' }})</span>
           } @else {
             —
           }
@@ -49,13 +49,13 @@
             {{ netProfitUsd >= 0 ? t('dashboard.kpi.netProfitLabel') : t('dashboard.kpi.netLossLabel') }}
           </span>
           <span class="kpi-tag tabular-nums" [ngClass]="netProfitUsd >= 0 ? 'tag-info' : 'tag-danger'">
-            {{ financialPerformance ? (financialPerformance.netProfitMargin / 100 | percent:'1.0-1') : t('common.noData') }}
+            {{ financialPerformance ? (grossSalesUsd > 0 ? (financialPerformance.netProfitMargin / 100 | percent:'1.0-1') : '—') : t('common.noData') }}
           </span>
         </div>
         <div class="kpi-value tabular-nums" [ngClass]="netProfitUsd >= 0 ? 'text-main' : 'text-danger'">
           @if (financialPerformance) {
             {{ netProfitUsd < 0 ? '-' : '' }}&#36;{{ (netProfitUsd < 0 ? -netProfitUsd : netProfitUsd) | number:'1.2-2' }}
-            <span class="kpi-sub-try">({{ netProfitUsd < 0 ? '-₺' : '₺' }}{{ (netProfitUsd < 0 ? -netProfitUsd : netProfitUsd) * apiService.exchangeRate() | number:'1.0-0' }})</span>
+            <span class="kpi-sub-try">({{ netProfitTry < 0 ? '-₺' : '₺' }}{{ (netProfitTry < 0 ? -netProfitTry : netProfitTry) | number:'1.0-0' }})</span>
           } @else {
             —
           }
@@ -116,7 +116,7 @@
         <div class="kpi-value text-danger tabular-nums">
           @if (financialPerformance) {
             -&#36;{{ etsyDeductionsUsd | number:'1.2-2' }}
-            <span class="kpi-sub-try">(₺{{ etsyDeductionsUsd * apiService.exchangeRate() | number:'1.0-0' }})</span>
+            <span class="kpi-sub-try">(₺{{ etsyDeductionsTry | number:'1.0-0' }})</span>
           } @else {
             —
           }
@@ -142,7 +142,7 @@
                 <div>
                   <h4 class="popover-title">{{ t('dashboard.popover.title') }}</h4>
                   <span class="popover-subtitle tabular-nums">
-                    {{ t('dashboard.popover.subtitle', { tryAmount: ((etsyDeductionsUsd * apiService.exchangeRate()) | number:'1.2-2'), usdAmount: (etsyDeductionsUsd | number:'1.2-2') }) }}
+                    {{ t('dashboard.popover.subtitle', { tryAmount: (etsyDeductionsTry | number:'1.2-2'), usdAmount: (etsyDeductionsUsd | number:'1.2-2') }) }}
                   </span>
                 </div>
               </div>
@@ -187,11 +187,11 @@
                 </thead>
                 <tbody>
                   @for (item of expensesBreakdown; track item.name) {
-                    <tr [class.total-row]="item.isTotal">
+                    <tr [class.total-row]="item.isTotal" [class.credit-info-row]="item.isCreditInfo">
                       <td><span class="type-pill" [ngClass]="item.typeClass">{{ item.type }}</span></td>
                       <td class="name-cell">{{ item.name }}</td>
                       <td class="rate-cell text-right tabular-nums">{{ item.rate }}</td>
-                      <td class="amount-cell text-right tabular-nums">{{ item.amountText }}</td>
+                      <td class="amount-cell text-right tabular-nums" [class.amount-credit]="item.isCreditInfo">{{ item.amountText }}</td>
                       <td class="desc-cell">{{ item.desc }}</td>
                     </tr>
                   } @empty {
@@ -348,7 +348,11 @@
           <span class="insight-label text-cyan">{{ t('dashboard.copilot.adsFeesLabel') }}</span>
           <p class="insight-body">
             @if (financialPerformance) {
-              {{ t('dashboard.copilot.adsFeesSummary', { margin: (financialPerformance.netProfitMargin / 100 | percent:'1.0-1'), fees: (financialPerformance.platformFees | number:'1.2-2') }) }}
+              @if (grossSalesUsd > 0) {
+                {{ t('dashboard.copilot.adsFeesSummary', { margin: (financialPerformance.netProfitMargin / 100 | percent:'1.0-1'), fees: (financialPerformance.platformFees | number:'1.2-2') }) }}
+              } @else {
+                {{ t('dashboard.copilot.noSalesFeesSummary', { fees: (financialPerformance.platformFees | number:'1.2-2') }) }}
+              }
             } @else {
               {{ t('dashboard.kpi.noFinanceInsight') }}
             }

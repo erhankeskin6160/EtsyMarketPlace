@@ -45,12 +45,18 @@ public sealed class EtsyFinancialAnalysisService(
         var insights = new List<FinancialAnalysisInsight>();
         var recommendations = new List<FinancialAnalysisRecommendation>();
 
-        if (profitMargin < 20m)
+        if (grossSales > 0m && profitMargin < 20m)
         {
             insights.Add(new("warning", "LOW_PROFIT_MARGIN", "Düşük kâr marjı",
                 $"Net kâr marjı %{profitMargin:F1} seviyesinde.", profitMargin, "%"));
             recommendations.Add(new("high", "Kâr marjını inceleyin",
                 "Ürün maliyeti, Etsy komisyonu ve reklam giderlerini ürün bazında karşılaştırın."));
+        }
+        else if (grossSales == 0m && totalExpenses > 0m)
+        {
+            insights.Add(new("info", "PRE_SALES_FIXED_FEES", "Satış öncesi sabit giderler",
+                $"Seçili dönemde henüz satış bulunmuyor; mağaza kurulum, listeleme veya platform giderleri ({performance.Currency} {totalExpenses:F2}) kaydedilmiş.",
+                totalExpenses, performance.Currency));
         }
 
         if (grossSales > 0 && performance.InternalAdsCost + performance.ExternalAdsCost > grossSales * 0.15m)

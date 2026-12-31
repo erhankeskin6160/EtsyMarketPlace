@@ -221,6 +221,49 @@ public sealed class GetIncomeStatementHandlerTests
         Assert.Equal(0, dataClient.BankPayoutCallCount); // Ayni ledger-entries ucu ikinci kez cagrilmamali
     }
 
+    [Fact]
+    public async Task Handle_ZeroSalesNewShopWithSetupFeeAndCardBillPayment_BooksZeroTo600And601AndFullInvoiceTo770()
+    {
+        var start = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime();
+        var end = new DateTimeOffset(2026, 12, 31, 23, 59, 59, TimeSpan.FromHours(3)).ToUniversalTime();
+        var day = new DateTimeOffset(2026, 12, 30, 15, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime();
+        const decimal fx = 51.71m;
+
+        var dataClient = new TestEtsyDataClient();
+        // 0 siparis (Receipts bos), -982.00 TL kurulum + -196.40 TL KDV ve +982.00 TL karttan fatura odemesi
+        dataClient.Entries.Add(new EtsyLedgerEntryDetail(
+            EtsyLedgerFinancialEngine.ClassifyEntry("fee", "", "Faturaya tek seferlik dükkan kurulum ücreti eklenmiştir."),
+            "fee", "", "faturaya tek seferlik dükkan kurulum ücreti eklenmiştir.",
+            -982.00m / fx, -982.00m / fx, -982.00m, "USD", day, fx, 0, 201));
+        dataClient.Entries.Add(new EtsyLedgerEntryDetail(
+            EtsyLedgerFinancialEngine.ClassifyEntry("vat_seller_services", "", "VAT: one-time shop set-up fee"),
+            "vat_seller_services", "", "vat: one-time shop set-up fee",
+            -196.40m / fx, -196.40m / fx, -196.40m, "USD", day, fx, 0, 202));
+        dataClient.Entries.Add(new EtsyLedgerEntryDetail(
+            EtsyLedgerFinancialEngine.ClassifyEntry("PAYMENT", "", "Tek seferlik dükkan kurulum ücreti için fatura ödemesi"),
+            "payment", "", "tek seferlik dükkan kurulum ücreti için fatura ödemesi",
+            982.00m / fx, 982.00m / fx, 982.00m, "USD", day, fx, 0, 203));
+
+        var integrationRepo = new TestIntegrationRepo();
+        var ledgerService = new EtsyLedgerReportService(dataClient, integrationRepo);
+        var dashboardService = new EtsyDashboardService(new StubReportingService(), ledgerService, dataClient, integrationRepo, new BankDepositService());
+        var accountingRepo = new InMemoryAccountingRepository();
+
+        var handler = new GetIncomeStatementHandler(ledgerService, dashboardService, accountingRepo);
+        var response = await handler.Handle(new GetIncomeStatementQuery("69919314", "custom", start, end), CancellationToken.None);
+
+        Assert.True(response.Success);
+        var dto = Assert.IsType<IncomeStatementResponseDto>(response.Data);
+        var doc = dto.Statement;
+
+        Assert.Equal(0m, doc.GrossSalesTry);
+        Assert.Equal(0m, doc.AllLines.Single(l => l.AccountCode == "600").AmountTry);
+        Assert.Equal(0m, doc.AllLines.Single(l => l.AccountCode == "601").AmountTry);
+        Assert.Equal(-1_178.40m, doc.Reconciliation.EtsyContributionProfitTry);
+        Assert.Equal(-1_178.40m, doc.CommercialProfit690Try);
+        Assert.Contains(dto.DataCompletenessNotes, n => n.Contains("fatura ödemesi", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static EtsyDashboardReceipt MakeReceipt(long id, DateTimeOffset date, bool paid, bool canceled, decimal grandTotal, string buyer, string country) =>
         new(
             ReceiptId: id,

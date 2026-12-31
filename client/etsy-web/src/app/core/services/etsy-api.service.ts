@@ -83,6 +83,13 @@ export interface FinancialPerformanceDto {
   source?: string;
   bankPayoutsUSD?: number;
   bankPayoutsTRY?: number;
+  productCostsTRY?: number;
+  platformFeesTRY?: number;
+  internalAdsCostTRY?: number;
+  externalAdsCostTRY?: number;
+  refundsTRY?: number;
+  billPaymentsUSD?: number;
+  billPaymentsTRY?: number;
 }
 
 /** VDS: EtsyBankPayout */

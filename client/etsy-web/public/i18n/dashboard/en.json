@@ -67,7 +67,11 @@
       "refundDesc": "Customer refunds and ledger reversals",
       "totalType": "TOTAL",
       "totalName": "Grand Total Expenses & Deductions",
-      "totalDesc": "Combined fees, ads, COGS, shipping, and refunds"
+      "totalDesc": "Combined fees, ads, COGS, shipping, and refunds",
+      "billPaymentType": "BILL PAID",
+      "billPaymentName": "Seller Card Bill Payment",
+      "billPaymentRate": "Balance transfer",
+      "billPaymentDesc": "Excluded from revenue • Remaining Etsy balance: {{balance}}"
     }
   },
   "actions": {
@@ -107,6 +111,7 @@
     "topProductSummary": "“{{title}}” led your shop this month with ${{revenue}} in revenue.",
     "adsFeesLabel": "📢 Ads & Fee Status",
     "adsFeesSummary": "Net profit margin {{margin}}. Platform fees: ${{fees}}.",
+    "noSalesFeesSummary": "No sales yet. Fixed platform / set-up fees: ${{fees}}.",
     "growthLabel": "🚀 Growth / SEO Tip",
     "growthTip": "Using high-intent long-tail keywords in your listing titles and first 3 tags can boost organic traffic by up to 25%.",
     "marketResearchBtn": "🔍 Market Research"

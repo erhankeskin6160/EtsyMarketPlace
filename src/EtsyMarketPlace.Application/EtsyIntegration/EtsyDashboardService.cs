@@ -286,7 +286,9 @@ public sealed class EtsyDashboardService : IEtsyDashboardService
                 PlatformFeesTRY: p.PlatformFeesTRY,
                 InternalAdsCostTRY: p.InternalAdsCostTRY,
                 ExternalAdsCostTRY: p.ExternalAdsCostTRY,
-                RefundsTRY: p.RefundsTRY);
+                RefundsTRY: p.RefundsTRY,
+                BillPaymentsUSD: p.BillPaymentsUSD,
+                BillPaymentsTRY: p.BillPaymentsTRY);
 
             var perfStaleKey = $"{shopId}:{period}:{startDate?.ToUnixTimeSeconds()}:{endDate?.ToUnixTimeSeconds()}";
             if (string.IsNullOrWhiteSpace(live.Warning) || liveResult.GrossSales > 0m)

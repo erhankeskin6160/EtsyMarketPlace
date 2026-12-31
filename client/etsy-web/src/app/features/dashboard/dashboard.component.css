@@ -309,9 +309,12 @@
 .badge-refund { background: var(--status-warning-soft); color: var(--status-warning-text); }
 .badge-total { background: var(--status-danger); color: #ffffff; }
 .badge-cost { background: var(--bg-surface-subtle); color: var(--text-secondary); }
+.badge-payment { background: var(--status-success-soft, rgba(16, 185, 129, 0.14)); color: var(--status-success-text, #10b981); }
+.popover-breakdown-table .credit-info-row { background: var(--bg-surface-subtle); }
 .name-cell { font-weight: 600; color: var(--text-primary); }
 .rate-cell { color: var(--text-muted); }
 .amount-cell { font-weight: 700; color: var(--status-danger-text); white-space: nowrap; }
+.amount-cell.amount-credit { color: var(--status-success-text, #10b981); }
 .desc-cell { color: var(--text-muted); font-size: 0.68rem; }
 
 .popover-footer {
