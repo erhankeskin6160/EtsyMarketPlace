@@ -137,8 +137,25 @@ export class OrdersComponent implements OnInit, OnDestroy {
     return this.getBrokerLogoUrl(quote.carrierKey || quote.carrierName);
   }
 
+  private readonly failedThumbUrls = new Set<string>();
+
   getOrderPrimaryThumb(order: OrderFulfillmentItem | null | undefined): string {
-    return order?.items?.[0]?.imageUrl || '';
+    const items = order?.items;
+    if (!items || items.length === 0) return '';
+    for (const item of items) {
+      const url = (item?.imageUrl || '').trim();
+      if (url && !this.failedThumbUrls.has(url)) {
+        return url;
+      }
+    }
+    return '';
+  }
+
+  onThumbError(url: string | null | undefined): void {
+    const trimmed = (url || '').trim();
+    if (trimmed) {
+      this.failedThumbUrls.add(trimmed);
+    }
   }
 
   getOrderPrimaryTitle(order: OrderFulfillmentItem | null | undefined): string {
@@ -231,7 +248,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
   carrierSessions: CarrierAccountSession[] = [];
   
   // TABS & FILTERS
-  activeTab: 'all' | 'unfulfilled' | 'shipped' | 'missing_cost' = 'all';
+  activeTab: 'all' | 'unfulfilled' | 'shipped' | 'missing_cost' = 'unfulfilled';
   searchQuery: string = '';
   sortMode: 'newest' | 'oldest' | 'name_asc' | 'name_desc' = 'newest';
   selectedCarrierFilter: string = 'Tümü';

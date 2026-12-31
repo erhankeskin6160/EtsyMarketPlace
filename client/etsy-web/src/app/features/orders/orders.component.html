@@ -252,7 +252,7 @@
                     class="order-card-thumb"
                     referrerpolicy="no-referrer"
                     loading="lazy"
-                    (error)="$any($event.target).style.display='none'"
+                    (error)="onThumbError(thumbUrl)"
                   />
                   <span *ngIf="!getOrderPrimaryThumb(order)" class="order-card-thumb-ph">📦</span>
                 </div>
@@ -348,7 +348,7 @@
                     [alt]="selectedOrder.buyerName"
                     class="hero-order-thumb"
                     referrerpolicy="no-referrer"
-                    (error)="$any($event.target).style.display='none'"
+                    (error)="onThumbError(heroThumb)"
                   />
                   <span *ngIf="!getOrderPrimaryThumb(selectedOrder)" class="order-card-thumb-ph">📦</span>
                 </div>

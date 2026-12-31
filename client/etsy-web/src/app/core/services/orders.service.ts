@@ -1,7 +1,8 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { TRANSLOCO_LOADER, TranslocoService } from '@jsverse/transloco';
 import { ToastrService } from 'ngx-toastr';
-import { BehaviorSubject, Observable, of } from 'rxjs';
+import { BehaviorSubject, Observable, forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { EtsyApiService } from './etsy-api.service';
 import { LocaleFormatService } from '../i18n/locale-format.service';
 import { OrderFulfillmentItem, CarrierQuote, PackageSpecs, CarrierAccountSession, GtipCodeItem } from '../models/orders.models';
@@ -20,6 +21,17 @@ interface OrderReceiptAddressWire {
   postalCode?: string;
   countryName?: string;
   countryCode?: string;
+  status?: string;
+  wasShipped?: boolean;
+  items?: Array<{
+    id?: string;
+    listingId?: number;
+    title?: string;
+    quantity?: number;
+    price?: number;
+    sku?: string;
+    imageUrl?: string;
+  }>;
   data?: OrderReceiptAddressWire;
 }
 
@@ -570,18 +582,34 @@ export class OrdersService {
     this.ordersLoadError = null;
     const shopId = shopIdOverride || this.etsyApi.activeShopId();
 
-    this.etsyApi.getFulfillmentQueue(shopId, 180)
+    forkJoin({
+      open: this.etsyApi.getFulfillmentQueue(shopId, 180, false),
+      shipped: this.etsyApi.getFulfillmentQueue(shopId, 30, true).pipe(
+        catchError(() => of({ count: 0, results: [] }))
+      )
+    })
       .subscribe({
-        next: (resp) => {
+        next: ({ open, shipped }) => {
           this.ordersLoading = false;
-          const rawItems = resp?.results || [];
+          const openItems = open?.results || [];
+          const shippedItems = shipped?.results || [];
 
-          if (rawItems.length === 0) {
-            this.fallbackToCostAlerts(shopId);
+          const dedupedRaw: any[] = [];
+          const seenReceiptIds = new Set<string>();
+          for (const entry of [...openItems, ...shippedItems]) {
+            const key = String(entry?.receiptId ?? '');
+            if (!key || seenReceiptIds.has(key)) continue;
+            seenReceiptIds.add(key);
+            dedupedRaw.push(entry);
+          }
+
+          if (dedupedRaw.length === 0) {
+            this.publishOrders([]);
+            this.selectedOrderSubject.next(null);
             return;
           }
 
-          const liveOrders: OrderFulfillmentItem[] = rawItems
+          const liveOrders: OrderFulfillmentItem[] = dedupedRaw
             .filter((item: any) => {
               const st = String(item.status || '').trim().toLowerCase();
               return !item.isCanceled && st !== 'canceled' && st !== 'cancelled';
@@ -729,15 +757,24 @@ export class OrdersService {
 
           this.publishOrders(liveOrders);
           const selected = this.selectedOrderSubject.value;
-          this.selectedOrderSubject.next((selected && liveOrders.find(order => order.orderId === selected.orderId)) || liveOrders[0] || null);
+          const firstOpen = liveOrders.find(order => order.status === 'unfulfilled');
+          this.selectedOrderSubject.next(
+            (selected && liveOrders.find(order => order.orderId === selected.orderId)) ||
+            firstOpen ||
+            liveOrders[0] ||
+            null
+          );
           for (const order of liveOrders) {
             if (this.isPlaceholderBuyerName(order.buyerName) || order.isAddressMissing) {
               this.hydrateBuyerInfo(order.orderId, shopId);
             }
           }
         },
-        error: () => {
-          this.fallbackToCostAlerts(shopId);
+        error: (err) => {
+          this.ordersLoading = false;
+          this.ordersLoadError = err?.error?.message || this.t('core.orders.ordersLoadError', 'Siparişler API’den yüklenemedi.');
+          this.publishOrders([]);
+          this.selectedOrderSubject.next(null);
         }
       });
   }
@@ -827,6 +864,22 @@ export class OrdersService {
               data.countryName || order.country
             ].filter(Boolean);
 
+            const hydratedItems = Array.isArray(data.items) && data.items.length > 0
+              ? data.items.map((it, idx) => ({
+                  id: it.id || `it-${orderId}-${idx}`,
+                  title: it.title || order.items[idx]?.title || this.t('core.orders.defaultProductTitle', 'Etsy Ürünü'),
+                  quantity: it.quantity || order.items[idx]?.quantity || 1,
+                  price: it.price ?? order.items[idx]?.price ?? 0,
+                  sku: it.sku || order.items[idx]?.sku || `SKU-${it.listingId || orderId}`,
+                  imageUrl: it.imageUrl || order.items[idx]?.imageUrl || ''
+                }))
+              : order.items;
+
+            const rawHydratedStatus = String(data.status || '').trim().toLowerCase();
+            const hydratedStatus = (rawHydratedStatus === 'shipped' || rawHydratedStatus === 'completed' || data.wasShipped)
+              ? 'shipped'
+              : order.status;
+
             return {
               ...order,
               buyerName: cleanName,
@@ -841,7 +894,9 @@ export class OrdersService {
               countryCode: data.countryCode || order.countryCode,
               addressSnippet: addressParts.join(', '),
               isAddressMissing: !hasAddress,
-              addressWarning: !hasAddress ? this.t('core.orders.addressWarningMissing', 'Alıcı sokak veya şehir bilgisi eksik. Lütfen düzenleyin.') : undefined
+              addressWarning: !hasAddress ? this.t('core.orders.addressWarningMissing', 'Alıcı sokak veya şehir bilgisi eksik. Lütfen düzenleyin.') : undefined,
+              items: hydratedItems,
+              status: hydratedStatus
             };
           }
           return order;

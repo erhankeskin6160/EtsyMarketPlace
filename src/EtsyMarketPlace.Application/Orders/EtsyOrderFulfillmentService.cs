@@ -351,16 +351,16 @@ public sealed class EtsyOrderFulfillmentService : IEtsyOrderFulfillmentService
             }
         }
 
-        // 2. DB'de olmayanları Etsy API'den çek (anti-ban: max 4 paralel, çağrı başı en fazla 15 yeni ilan)
+        // 2. DB'de olmayanları Etsy API'den çek (anti-ban: max 3 paralel, çağrı başı en fazla 30 yeni ilan)
         var missingIds = neededListingIds
             .Where(id => !resolvedMap.ContainsKey(id))
-            .Take(15)
+            .Take(30)
             .ToList();
 
         if (missingIds.Count > 0 && _listingApiClient != null)
         {
             var newlyFetched = new ConcurrentDictionary<long, string>();
-            using var gate = new SemaphoreSlim(4, 4);
+            using var gate = new SemaphoreSlim(3, 3);
 
             var tasks = missingIds.Select(async lid =>
             {

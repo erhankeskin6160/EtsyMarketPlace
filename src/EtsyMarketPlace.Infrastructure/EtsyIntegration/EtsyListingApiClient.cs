@@ -671,11 +671,14 @@ public sealed class EtsyListingApiClient : IEtsyListingApiClient
         {
             var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, cancellationToken);
             var imgReqUrl = $"https://api.etsy.com/v3/application/listings/{listingId}/images";
-            using var imgReq = new HttpRequestMessage(HttpMethod.Get, imgReqUrl);
-            imgReq.Headers.Add("x-api-key", apiKeyHeader);
-            imgReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            using var imgResp = await EtsyOutboundGate.SendAsync(shopId, tokenCt =>
+            {
+                var imgReq = new HttpRequestMessage(HttpMethod.Get, imgReqUrl);
+                imgReq.Headers.Add("x-api-key", apiKeyHeader);
+                imgReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                return _httpClient.SendAsync(imgReq, tokenCt);
+            }, cancellationToken);
 
-            using var imgResp = await _httpClient.SendAsync(imgReq, cancellationToken);
             if (imgResp.IsSuccessStatusCode)
             {
                 return await imgResp.Content.ReadAsStringAsync(cancellationToken);

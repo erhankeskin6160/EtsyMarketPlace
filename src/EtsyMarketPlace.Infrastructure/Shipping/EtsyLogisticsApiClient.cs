@@ -292,6 +292,33 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
         return body;
     }
 
+    public static string BuildFulfillmentReceiptsUrl(
+        string shopId,
+        int pageSize,
+        int offset,
+        long minCreated,
+        bool? wasShipped)
+    {
+        var url = $"https://api.etsy.com/v3/application/shops/{shopId}/receipts?limit={pageSize}&offset={offset}&min_created={minCreated}";
+        if (wasShipped.HasValue)
+        {
+            if (!wasShipped.Value)
+            {
+                url += "&was_paid=true&was_shipped=false&was_canceled=false";
+            }
+            else
+            {
+                url += "&was_shipped=true&was_canceled=false";
+            }
+        }
+        else
+        {
+            url += "&was_canceled=false";
+        }
+
+        return url;
+    }
+
     public async Task<IReadOnlyList<EtsyFulfillmentReceipt>> GetFulfillmentReceiptsAsync(
         string shopId,
         int lookbackDays = 45,
@@ -302,22 +329,29 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
         int effectiveDays = (wasShipped.HasValue && !wasShipped.Value) ? Math.Max(lookbackDays, 180) : Math.Max(1, lookbackDays);
         long minCreated = DateTimeOffset.UtcNow.AddDays(-effectiveDays).ToUnixTimeSeconds();
         const int pageSize = 100;
+        int maxPages = wasShipped switch
+        {
+            false => 5,
+            true => 2,
+            null => 3
+        };
         var receipts = new List<EtsyFulfillmentReceipt>();
         var offset = 0;
+        var page = 0;
 
-        while (true)
+        while (page < maxPages)
         {
-            var url = $"https://api.etsy.com/v3/application/shops/{shopId}/receipts?limit={pageSize}&offset={offset}&min_created={minCreated}";
-            if (wasShipped.HasValue)
+            page++;
+            var url = BuildFulfillmentReceiptsUrl(shopId, pageSize, offset, minCreated, wasShipped);
+
+            using var res = await EtsyOutboundGate.SendAsync(shopId, tokenCt =>
             {
-                url += $"&was_shipped={(wasShipped.Value ? "true" : "false")}";
-            }
+                var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.Add("x-api-key", apiKeyHeader);
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                return _httpClient.SendAsync(req, tokenCt);
+            }, ct);
 
-            using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            req.Headers.Add("x-api-key", apiKeyHeader);
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-            using var res = await _httpClient.SendAsync(req, ct);
             var body = await res.Content.ReadAsStringAsync(ct);
             if (!res.IsSuccessStatusCode)
             {
@@ -361,11 +395,14 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
         var (accessToken, apiKeyHeader) = await PrepareAuthAsync(shopId, ct);
         var url = $"https://api.etsy.com/v3/application/shops/{shopId}/receipts/{receiptId}";
 
-        using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        req.Headers.Add("x-api-key", apiKeyHeader);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var res = await EtsyOutboundGate.SendAsync(shopId, tokenCt =>
+        {
+            var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Add("x-api-key", apiKeyHeader);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            return _httpClient.SendAsync(req, tokenCt);
+        }, ct);
 
-        using var res = await _httpClient.SendAsync(req, ct);
         if (!res.IsSuccessStatusCode)
         {
             return null;
