@@ -6,7 +6,7 @@ using SimilarProductsWinForms.Services;
 
 internal sealed class EtsyApiSettingsForm : Form
 {
-    private const string DefaultScopes = "shops_r listings_r listings_w transactions_r billing_r address_r email_r profile_r";
+    private const string DefaultScopes = "shops_r shops_w listings_r listings_w listings_d transactions_r transactions_w billing_r address_r email_r profile_r";
     private readonly EtsyApiClient _apiClient = new();
     private readonly EtsyApiSettings _settings;
 
@@ -110,7 +110,7 @@ internal sealed class EtsyApiSettingsForm : Form
         var infoLabel = new Label
         {
             Dock = DockStyle.Fill,
-            Text = "Not: Magaza raporu shops_r, listings_r ve transactions_r izinlerini ister. Kargo ve siparis teslimat adresleri icin address_r ve email_r izinleri zorunludur. AI ile guncelleme icin listings_w gerekir. Eski token bu izinleri icermiyorsa 'OAuth link uret' ile baglantiyi yeniden kurun.",
+            Text = "Not: Magaza raporu shops_r, listings_r ve transactions_r izinlerini ister. Kargo profili/iade politikasi olusturma icin shops_w, kargo takip icin transactions_w, teslimat adresleri icin address_r ve email_r, AI ile guncelleme icin listings_w gerekir. Eski token bu izinleri icermiyorsa 'OAuth link uret' ile baglantiyi yeniden kurun.",
             ForeColor = Color.FromArgb(75, 85, 99),
         };
         root.Controls.Add(new Label(), 0, 9);

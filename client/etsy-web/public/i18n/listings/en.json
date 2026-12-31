@@ -646,6 +646,7 @@
       "rpCancelBtn": "Cancel",
       "rpCreatingBtn": "⏳ Creating...",
       "rpSubmitBtn": "💾 Create & Select",
+      "reconnectEtsyBtn": "🔑 Reconnect Etsy →",
       "spTitle": "🚚 Create New Etsy Shipping Profile",
       "spHint": "Creates a new shipping profile in your Etsy shop via Etsy Open API v3 and selects it automatically for this listing.",
       "spNameLabel": "Profile Title:",

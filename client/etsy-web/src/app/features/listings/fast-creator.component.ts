@@ -1470,6 +1470,19 @@ export class FastCreatorComponent implements OnInit, OnDestroy {
     this.isReturnPolicyModalOpen = false;
   }
 
+  isEtsyScopeError(errorText: string | null | undefined): boolean {
+    if (!errorText) return false;
+    const lower = errorText.toLowerCase();
+    return lower.includes('shops_w') || lower.includes('lacks scope') || lower.includes('etsy ile yetkilendir');
+  }
+
+  openEtsyApiSettings(): void {
+    this.isReturnPolicyModalOpen = false;
+    this.isShippingProfileModalOpen = false;
+    this.isReadinessStateModalOpen = false;
+    this.router.navigate(['/settings/etsy-api']);
+  }
+
   get newPolicyPreviewTitle(): string {
     const days = (this.newPolicyAcceptsReturns || this.newPolicyAcceptsExchanges) && this.newPolicyDeadline
       ? this.transloco.translate('listings.fastCreator.messages.rpPreviewDays', { days: this.newPolicyDeadline })

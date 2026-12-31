@@ -135,10 +135,11 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
             return _httpClient.SendAsync(req, tokenCt);
         }, ct);
 
+        var statusCode = (int)res.StatusCode;
         var body = await res.Content.ReadAsStringAsync(ct);
         if (!res.IsSuccessStatusCode)
         {
-            return (false, body, $"Etsy iade politikası oluşturulamadı (HTTP {(int)res.StatusCode}): {body}");
+            return (false, body, BuildLogisticsWriteErrorMessage("Etsy iade politikası oluşturulamadı", statusCode, body));
         }
 
         return (true, body, null);
@@ -196,7 +197,7 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
         var body = await res.Content.ReadAsStringAsync(ct);
         if (!res.IsSuccessStatusCode)
         {
-            return (false, statusCode, body, $"Etsy kargo profili oluşturulamadı (HTTP {statusCode}): {body}");
+            return (false, statusCode, body, BuildLogisticsWriteErrorMessage("Etsy kargo profili oluşturulamadı", statusCode, body));
         }
 
         return (true, statusCode, body, null);
@@ -238,10 +239,23 @@ public sealed class EtsyLogisticsApiClient : IEtsyLogisticsApiClient
         var body = await res.Content.ReadAsStringAsync(ct);
         if (!res.IsSuccessStatusCode)
         {
-            return (false, statusCode, body, $"Etsy hazırlık süresi profili oluşturulamadı (HTTP {statusCode}): {body}");
+            return (false, statusCode, body, BuildLogisticsWriteErrorMessage("Etsy hazırlık süresi profili oluşturulamadı", statusCode, body));
         }
 
         return (true, statusCode, body, null);
+    }
+
+    public static string BuildLogisticsWriteErrorMessage(string operationLabel, int statusCode, string? responseBody)
+    {
+        if (statusCode == 403 &&
+            !string.IsNullOrWhiteSpace(responseBody) &&
+            (responseBody.Contains("lacks scope", StringComparison.OrdinalIgnoreCase) ||
+             responseBody.Contains("shops_w", StringComparison.OrdinalIgnoreCase)))
+        {
+            return $"Mevcut Etsy bağlantınız 'shops_w' (mağaza ayarları yazma) iznine sahip değil. Lütfen Ayarlar → Etsy API sayfasından 'Etsy ile Yetkilendir' butonuna tıklayarak bağlantıyı yenileyin. (HTTP {statusCode})";
+        }
+
+        return $"{operationLabel} (HTTP {statusCode}): {responseBody}";
     }
 
     public async Task<string?> GetRawActiveListingsJsonAsync(string shopId, CancellationToken ct)

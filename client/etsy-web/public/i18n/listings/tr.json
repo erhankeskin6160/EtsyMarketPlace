@@ -646,6 +646,7 @@
       "rpCancelBtn": "İptal",
       "rpCreatingBtn": "⏳ Oluşturuluyor...",
       "rpSubmitBtn": "💾 Oluştur ve Seç",
+      "reconnectEtsyBtn": "🔑 Etsy Bağlantısını Yenile →",
       "spTitle": "🚚 Yeni Etsy Kargo Profili Oluştur",
       "spHint": "Etsy Open API v3 üzerinden mağazanız için yeni bir gönderim profili oluşturur ve bu üründe otomatik olarak seçer.",
       "spNameLabel": "Profil Adı:",

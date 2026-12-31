@@ -39,7 +39,15 @@
         </div>
 
         <div class="rp-error-banner" *ngIf="vm.returnPolicyModalError">
-          ⚠️ {{ vm.returnPolicyModalError }}
+          <div>⚠️ {{ vm.returnPolicyModalError }}</div>
+          <button
+            *ngIf="vm.isEtsyScopeError(vm.returnPolicyModalError)"
+            type="button"
+            class="btn-rp-cancel"
+            style="margin-top: 8px; width: 100%;"
+            (click)="vm.openEtsyApiSettings()">
+            {{ t('listings.fastCreator.modals.reconnectEtsyBtn') }}
+          </button>
         </div>
       </div>
 
@@ -136,7 +144,15 @@
         </div>
 
         <div class="rp-error-banner" *ngIf="vm.shippingProfileModalError">
-          ⚠️ {{ vm.shippingProfileModalError }}
+          <div>⚠️ {{ vm.shippingProfileModalError }}</div>
+          <button
+            *ngIf="vm.isEtsyScopeError(vm.shippingProfileModalError)"
+            type="button"
+            class="btn-rp-cancel"
+            style="margin-top: 8px; width: 100%;"
+            (click)="vm.openEtsyApiSettings()">
+            {{ t('listings.fastCreator.modals.reconnectEtsyBtn') }}
+          </button>
         </div>
       </div>
 
@@ -203,7 +219,15 @@
         </div>
 
         <div class="rp-error-banner" *ngIf="vm.readinessStateModalError">
-          ⚠️ {{ vm.readinessStateModalError }}
+          <div>⚠️ {{ vm.readinessStateModalError }}</div>
+          <button
+            *ngIf="vm.isEtsyScopeError(vm.readinessStateModalError)"
+            type="button"
+            class="btn-rp-cancel"
+            style="margin-top: 8px; width: 100%;"
+            (click)="vm.openEtsyApiSettings()">
+            {{ t('listings.fastCreator.modals.reconnectEtsyBtn') }}
+          </button>
         </div>
       </div>
 
